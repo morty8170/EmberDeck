@@ -68,7 +68,8 @@ public sealed class RemoteCommandsLaunchTests
         { "id": "sc-empty", "label": "Leer", "type": "app", "target": "" },
         { "id": "sc-unknown", "label": "Unbekannt", "type": "teleport", "target": "x" }
       ],
-      "settings": { "language": "de", "audioProfiles": [ { "id": "ap1", "name": "Abend", "output": "out-1", "apps": [] } ] }
+      "settings": { "language": "de", "audioProfiles": [ { "id": "ap1", "name": "Abend", "output": "out-1", "apps": [] } ],
+        "discordFavorites": [ { "id": "111", "name": "Lounge", "guildId": "900", "guildName": "Demo-Server" }, { "id": "222", "name": "Spiele", "guildId": "900", "guildName": "Demo-Server" } ] }
     }
     """;
 
@@ -159,6 +160,8 @@ public sealed class RemoteCommandsLaunchTests
             ["shortcut.start"] = (RemoteTier.Launch, RemoteScopes.None, Grant.None),
             // A block of a built widget by widget and block id; each action checks its own data area and right.
             ["custom.run"] = (RemoteTier.Launch, RemoteScopes.None, Grant.None),
+            // The Discord buttons: "Bedienen" with the right "Discord bedienen" and the voice channel's data area.
+            ["discord.action"] = (RemoteTier.Control, RemoteScopes.DiscordVoice, Grant.DiscordControl),
         };
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.LaunchNames.Order(StringComparer.Ordinal));
         Assert.All(expected, entry => Assert.Equal(entry.Value,
@@ -475,6 +478,89 @@ public sealed class RemoteCommandsLaunchTests
         // An empty built widget sends nothing.
         profile["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"] = JsonNode.Parse("""{"layout":"row","blocks":[]}""");
         Assert.Null(RemoteProjection.Profile(profile, RemoteScopes.All, new RemoteHandles(), "/m/CAP", null)["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"]);
+    }
+
+    /* ---------------- the Discord buttons ("discord.action") ---------------- */
+
+    private static readonly Caller Discord = new(RemoteTier.Control, discordControl: true);
+
+    [Fact]
+    public async Task DiscordMuteNeedsDiscordControl()
+    {
+        var host = new Host();
+        var table = host.Table();
+        // Without the right, whatever the tier; "Nur ansehen" with the right kept; without the voice channel's data area.
+        foreach (var caller in new[] { new Caller(RemoteTier.Control), new Caller(RemoteTier.Launch), new Caller(RemoteTier.View, discordControl: true),
+                     new Caller(RemoteTier.Control, RemoteScopes.All & ~RemoteScopes.DiscordVoice, discordControl: true) })
+            foreach (var action in new[] { "mute", "deafen", "leave" })
+                Assert.Equal(NotGranted, (await Refused(table, caller, "discord.action", $$"""{"action":"{{action}}"}""")).Message);
+        Assert.Empty(host.Calls);
+        Assert.Empty(host.Notices);
+        // With it: exactly the action, built anew; the notice on the PC comes first; the device gets "true", never
+        // Discord's own answer.
+        host.Answers["discord.action"] = _ => new { user = new { id = "secret-user" } };
+        foreach (var action in new[] { "mute", "deafen", "leave" })
+            Assert.Equal("true", Answer(await table.RunAsync(Discord, "discord.action", A($$"""{"action":"{{action}}","id":"999","value":5}"""))));
+        Assert.Equal(["""{"action":"mute"}""", """{"action":"deafen"}""", """{"action":"leave"}"""], host.Calls.Select(c => c.Args.ToJsonString(Json)));
+        Assert.Equal(["Demo-Pixel|discord|mute", "Demo-Pixel|discord|deafen", "Demo-Pixel|discord|leave"], host.Notices);
+        // Never while Windows is locked.
+        host.Locked = true;
+        Assert.Equal(LockedText, (await Refused(table, Discord, "discord.action", """{"action":"mute"}""")).Message);
+        Assert.Equal(3, host.Calls.Count);
+    }
+
+    [Fact]
+    public async Task DiscordActionListIsFixed()
+    {
+        // Only mute, sound, leaving and joining a saved favourite (and reading the favourites for that): servers, channels,
+        // messages, volumes and anything else of the host's "discord.action" stay on the PC.
+        var host = new Host();
+        var table = host.Table();
+        foreach (var action in new[] { "servers", "channels", "textChannels", "messages", "watch", "inputVolume", "outputVolume", "userVolume", "userMute", "MUTE", "join " })
+            Assert.Equal(PcOnly, (await Refused(table, Discord, "discord.action", $$"""{"action":"{{action}}","id":"111","value":1}""")).Message);
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A("{}")));
+        Assert.Empty(host.Calls);
+        Assert.Empty(host.Notices);
+    }
+
+    [Fact]
+    public async Task A_device_joins_a_favourite_of_the_pc_by_its_handle_only()
+    {
+        var host = new Host();
+        var table = host.Table();
+        // The favourites as the device gets them: a handle per channel, the channel's and the server's name.
+        var favorites = (await table.RunAsync(Discord, "discord.action", A("""{"action":"favorites"}""")))!["channels"]!.AsArray();
+        Assert.Equal(["Lounge|Demo-Server", "Spiele|Demo-Server"], favorites.Select(f => $"{f!["name"]}|{f["guildName"]}"));
+        Assert.All(favorites, f => Assert.StartsWith("h", f!["id"]!.GetValue<string>()));
+        Assert.DoesNotContain("111", Answer(favorites));
+        Assert.DoesNotContain("900", Answer(favorites));
+        Assert.Empty(host.Notices);
+        // Joining sends the real channel id, after the notice.
+        await table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{favorites[1]!["id"]}}"}"""));
+        Assert.Equal("""{"action":"join","id":"222"}""", Assert.Single(host.Calls).Args.ToJsonString(Json));
+        Assert.Equal(["Demo-Pixel|discord|join"], host.Notices);
+        // A real id, a handle of another kind or session, a channel that is no favourite: invalid, nothing runs.
+        var other = new Caller(RemoteTier.Control, discordControl: true);
+        var stray = other.Handles.Handle(RemoteHandles.DiscordChannel, "333");
+        foreach (var id in new[] { "111", Discord.Handles.Handle(RemoteHandles.AudioDevice, "111"), Discord.Handles.Handle(RemoteHandles.DiscordChannel, "333"), stray })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{id}}"}""")));
+        Assert.Single(host.Calls);
+        // Favourites need the right too.
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch), "discord.action", """{"action":"favorites"}""")).Message);
+    }
+
+    [Fact]
+    public void A_device_s_Discord_notice_names_what_happened()
+    {
+        // In the host's language (culture-independent: the test runs in either).
+        Assert.Equal(Loc.T("Discord-Mikrofon umgeschaltet", "Discord microphone switched"), EmberDeck.MainWindow.DiscordActionName("mute"));
+        Assert.Equal(Loc.T("Discord-Ton umgeschaltet", "Discord sound switched"), EmberDeck.MainWindow.DiscordActionName("deafen"));
+        Assert.Equal(Loc.T("Discord-Sprachkanal beigetreten", "Joined a Discord voice channel"), EmberDeck.MainWindow.DiscordActionName("join"));
+        Assert.Equal(Loc.T("Discord-Gespräch verlassen", "Left the Discord call"), EmberDeck.MainWindow.DiscordActionName("leave"));
+        // The host wires both hooks of this lane.
+        var source = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
+        Assert.Contains("DiscordAction = NoticeDiscordAction,", source);
+        Assert.Contains("RunSaved = RunSavedFromDeviceAsync,", source);
     }
 
     [Fact]

@@ -86,6 +86,8 @@ export type GitHubDetailPart = "issues" | "mine" | "pulls" | "runs" | "releases"
 export type MediaAction = "toggle" | "next" | "previous" | "seek" | "shuffle" | "repeat";
 /** What the voice buttons of the Discord widget send. */
 export type DiscordVoiceAction = "join" | "leave" | "mute" | "deafen";
+/** A voice channel the PC saved as a favourite, as a phone or tablet gets it (`id`: a handle of its session). */
+export interface DiscordFavorite { id: string; name: string; guildName: string }
 /** What a phone or tablet asks about before a start the PC marked "Vor dem Ausführen bestätigen" (imported entries are
  * marked; RemoteCommands.Launch.cs, lane L8b): the kind of tile or action, never a target. */
 export type DeviceAskKind = "app" | "folder" | "url" | "hotkey" | "script" | "system" | "chain" | "ha" | "power" | "audio";
@@ -273,8 +275,11 @@ export type Commands = {
     | { args: { action: "textChannels"; id: string }; result: { channels: Channel[] } }
     | { args: { action: "messages"; id: string }; result: Messages }
     | { args: { action: "watch"; id?: string }; result: unknown }
-    /** `id` (the voice channel) only with "join". Discord's own answer. */
+    /** `id` (the voice channel) only with "join". Discord's own answer (a phone or tablet gets `true`). */
     | { args: { action: DiscordVoiceAction; id?: string }; result: unknown }
+    /** A phone or tablet with "Discord bedienen" (lane L8b, remote/DiscordControls.tsx): the PC's saved favourites, each
+     * with a handle as `id` for "join". The panel reads its favourites from the profile. */
+    | { args: { action: "favorites" }; result: { channels: DiscordFavorite[] } }
     | { args: { action: "inputVolume" | "outputVolume"; value: number } | { action: "userVolume"; id: string; value: number } | { action: "userMute"; id: string; mute: boolean }; result: unknown };
   "discord.configure": { args: { clientId: string; clientSecret: string } | { remove: true }; result: DiscordAppStatus };
   "games.configure": { args: { apiKey: string } | { remove: true }; result: GamesStatus };

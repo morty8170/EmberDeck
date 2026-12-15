@@ -140,10 +140,11 @@ export const remotePcControl: Partial<Record<WidgetKind, LiveKind>> = {
   powerplan: pending(live(["system"], [], [])),
 };
 
-/** With the device's own right "Discord bedienen" (E10; the tier "Bedienen" at least): microphone, sound, joining and
- * leaving a voice channel. */
+/** With the device's own right "Discord bedienen" (E10; the tier "Bedienen" at least): microphone, sound, joining one of
+ * the PC's saved favourites and leaving the call (remote/DiscordControls.tsx; a fixed list on the host). Replaces the
+ * base entry for such a device, so it repeats the base command. */
 export const remoteDiscordControl: Partial<Record<WidgetKind, LiveKind>> = {
-  discord: pending(live(["discordVoice"], [], [])),
+  discord: live(["discordVoice"], ["demand.set", "discord.action"], []),
 };
 
 /** With the device's own right "KI-Freigaben" (E10; the tier "Bedienen" at least): allowing or denying the requests of

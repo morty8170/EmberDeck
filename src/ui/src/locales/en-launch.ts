@@ -14,6 +14,9 @@ export const enLaunch: Record<string, string> = {
   "Anwenden": "Apply",
   "Schaltet „{label}“ in Home Assistant.": "Switches “{label}” in Home Assistant.",
   "Am PC ist festgelegt, dass vorher gefragt wird. Der PC zeigt danach eine Mitteilung.": "The PC is set to ask first. The PC then shows a notification.",
+  // The Discord buttons with "Discord bedienen" (remote/DiscordControls.tsx).
+  "Discord am PC bedienen": "Control Discord on the PC",
+  "Favoriten zum Beitreten merkst du am PC im Discord-Widget (lange auf einen Sprachkanal drücken).": "Save favourites to join in the Discord widget on the PC (press and hold a voice channel).",
   // Music apps on an idle media card (widgets/DeviceMusic.tsx).
   "Musik am PC starten": "Start music on the PC",
   "{app} öffnen": "Open {app}",

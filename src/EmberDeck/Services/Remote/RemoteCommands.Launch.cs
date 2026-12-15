@@ -26,6 +26,8 @@ public sealed partial class RemoteCommandTable
         // A block of a built widget on the device's dashboard by widget and block id; each action checks its own data
         // area and right like the widget it stands for (RunCustomBlock).
         entries["custom.run"] = Launch(RemoteScopes.None, (t, c) => t.RunCustomBlock(c));
+        // The Discord buttons: microphone, sound, leaving the call and joining a saved favourite, a fixed list (DiscordButton).
+        entries["discord.action"] = Control(RemoteScopes.DiscordVoice, Grant.DiscordControl, (t, c) => t.DiscordButton(c));
     }
 
     /// <summary>The kinds of a saved tile (the shortcut editor, DashboardSettings.tsx).</summary>
@@ -259,6 +261,36 @@ public sealed partial class RemoteCommandTable
     }
 
     /* ---------------- Discord ---------------- */
+
+    /// <summary>The Discord buttons of a device (Grant.DiscordControl is checked before): "mute", "deafen", "leave", "join"
+    /// with the handle of one of the PC's saved favourites, and "favorites" to list them. Anything else of the host's
+    /// "discord.action" (servers, channels, text channels, messages, volumes) stays on the PC.</summary>
+    private async Task<JsonNode?> DiscordButton(Call c)
+    {
+        var action = Arg.Str(c.Args, "action");
+        switch (action)
+        {
+            case "mute" or "deafen" or "leave":
+                return await RunDiscord(c, action, null);
+            case "join":
+                var handle = Arg.Str(c.Args, "id");
+                if (!c.Caller.Handles.TryResolve(RemoteHandles.DiscordChannel, handle, out var channel)
+                    || !DiscordFavorites().Any(f => Text(f["id"]) == channel)) throw Arg.Invalid("id");
+                return await RunDiscord(c, "join", channel);
+            case "favorites":
+                var list = new JsonArray();
+                foreach (var favorite in DiscordFavorites())
+                    if (Text(favorite["id"]) is { Length: > 0 } id)
+                        list.Add(new JsonObject { ["id"] = c.Caller.Handles.Handle(RemoteHandles.DiscordChannel, id), ["name"] = Text(favorite["name"]) ?? "", ["guildName"] = Text(favorite["guildName"]) ?? "" });
+                return new JsonObject { ["channels"] = list };
+            default:
+                throw RemoteRefused.PcOnly();
+        }
+    }
+
+    /// <summary>The voice channels saved as favourites on the PC (Discord widget, settings.discordFavorites).</summary>
+    private IEnumerable<JsonObject> DiscordFavorites() =>
+        (Field(Field(_savedProfile(), "settings"), "discordFavorites") as JsonArray ?? []).OfType<JsonObject>().Take(12);
 
     /// <summary>"Discord bedienen" (Grant.DiscordControl, at least "Bedienen"): the host's Discord switches over, so this
     /// may turn the PC's microphone on (the user's decision for this right). With the data area of the voice channel,

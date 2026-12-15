@@ -1,0 +1,15 @@
+/* The Discord buttons of a phone or tablet (DiscordControls.tsx): one row of switches and one row of favourites, each
+   button at least 44 px (Apple's smallest touch target; Safari on iPhone and iPad), nothing wraps or scrolls – names
+   that do not fit end with "…" and keep their full name as the button's name. */
+.discord-controls { display: grid; gap: 8px; min-width: 0; }
+.discord-controls-switches, .discord-controls-join { display: flex; gap: 8px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+.discord-controls button {
+  flex: 1 1 0; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0 10px; border-radius: 12px; border: 1px solid var(--line, rgb(255 255 255 / .12)); background: rgb(255 255 255 / .06);
+  color: inherit; font: inherit; font-size: calc(14px * var(--font-scale, 1)); cursor: pointer;
+}
+.discord-controls button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.discord-controls button > svg { flex-shrink: 0; width: 20px; height: 20px; }
+.discord-controls button[aria-pressed="true"] { background: color-mix(in srgb, #ff5a4f 22%, transparent); border-color: color-mix(in srgb, #ff5a4f 45%, transparent); }
+.discord-controls button:disabled { opacity: .55; cursor: default; }
+.discord-controls-join small { color: var(--muted); font-size: calc(13px * var(--font-scale, 1)); line-height: 1.35; }

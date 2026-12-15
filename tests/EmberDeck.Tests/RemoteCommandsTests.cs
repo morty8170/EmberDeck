@@ -494,16 +494,18 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
-    public async Task Discord_mute_and_deafen_stay_on_the_pc()
+    public async Task Discord_switches_need_the_right_Discord_bedienen()
     {
-        // The host's mute and deafen switch over: a device could turn the PC's microphone on.
+        // The host's mute and deafen switch over, so they may turn the PC's microphone on: since the Android app plan
+        // (E10, lane L8b) a device switches Discord only with its own right "Discord bedienen" (RemoteCommandsLaunchTests);
+        // without it nothing, whatever its tier and link.
         var host = new Host();
         var table = host.Table();
         foreach (var caller in new[] { new Caller(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.DiscordVoice), new Caller(RemoteTier.Launch, RemoteScopes.Default | RemoteScopes.DiscordVoice, secure: true) })
             foreach (var action in new[] { "mute", "deafen", "join", "leave", "servers", "messages", "userVolume" })
-                Assert.Equal(PcOnly, (await Refused(table, caller, "discord.action", $$"""{"action":"{{action}}","id":"1"}""")).Message);
+                Assert.Equal(NotGranted, (await Refused(table, caller, "discord.action", $$"""{"action":"{{action}}","id":"1"}""")).Message);
         Assert.Empty(host.Calls);
-        Assert.DoesNotContain("discord.action", RemoteCommandTable.Names);
+        Assert.Contains("discord.action", (IEnumerable<string>)RemoteCommandTable.LaunchNames);
     }
 
     [Fact]
