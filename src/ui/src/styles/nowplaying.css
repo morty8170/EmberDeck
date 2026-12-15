@@ -6,6 +6,9 @@
 .eq-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 1em; }
 .eq-bars i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: 50% 100%; transform: scaleY(var(--v, .08)); transition: transform 90ms linear; }
 .eq-bars.mini { height: 14px; color: var(--accent); }
+/* The live bars, blocks, line and wave keep their short glide with "Bewegung reduzieren" (user decision, 0.30.0): they
+   show the music, so they run there too, and without the glide they would jump about 20 times a second. */
+.app.reduce-motion :is(.eq-bars > i, .eq-curve path) { transition: transform 90ms linear, clip-path 90ms linear, d 90ms linear !important; }
 /* Visualizer styles (0.30.0): LED blocks light whole segments (the level is rounded up to tenths), the line and the wave
    are one SVG path that Chromium morphs between two sets of bands. */
 .eq-blocks i { transform: none; border-radius: 2px; transition: clip-path 90ms linear;

@@ -179,8 +179,8 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
   const media = snapshot.media?.available ? snapshot.media : undefined;
   const last = snapshot.mediaLast;
   const control = useControl();
-  const reduced = profile.settings.reducedMotion;
-  const live = !!media?.playing && !reduced;
+  // The live bands also run with "Bewegung reduzieren" (user decision, 0.30.0): they show the music, not decoration.
+  const live = !!media?.playing;
   const cover = media?.cover ?? (!media ? last?.cover : null) ?? null;
   // The spectrum takes its colours from the cover (falls back to the accent).
   const tint = useImageColor(cover);
@@ -255,13 +255,13 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
  * a while without touching it.
  */
 export function MediaIsland() {
-  const reduced = useProfile().settings.reducedMotion;
   const raw = useSnapshot((s) => s.media);
   const media = raw?.available ? raw : undefined;
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const idle = useRef(0);
-  const live = !!media?.playing && !reduced;
+  // Live bars with "Bewegung reduzieren" too, like the media page.
+  const live = !!media?.playing;
   const control = useControl();
   const touch = () => { window.clearTimeout(idle.current); idle.current = window.setTimeout(() => setOpen(false), 9000); };
   useEffect(() => {

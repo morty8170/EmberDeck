@@ -22,7 +22,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Visualizer in the media widget and four styles:** the media widget can show the live spectrum behind its title and
   buttons while music plays (**Visualizer**, off by default), in the colours of the cover. Widget and media page offer
   **Bars** (*Säulen*), **Line** (*Linie*), **Blocks** (*Blöcke*) and **Wave** (*Welle*); the media page's style is set
-  under **Settings → Fixed pages** and stays bars unless you change it. With **Reduce motion** the widget shows none.
+  under **Settings → Fixed pages** and stays bars unless you change it. The live spectrum (media page, widget, audio
+  island) now also runs with **Reduce motion** (*Bewegung reduzieren*); before, it stood still there.
 
 ### Changed
 

@@ -83,8 +83,8 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
   };
   const spotify = /spotify/i.test(media.source ?? "");
   const extras = spotifyExtras(size, expanded);
-  // The card's own visualizer: only while music plays and motion is allowed, in the colours of the cover.
-  const visualizer = widget?.config.visualizer && media.playing && !profile.settings.reducedMotion ? widget.config.visualizer : null;
+  // The card's own visualizer: while music plays (also with "Bewegung reduzieren"), in the colours of the cover.
+  const visualizer = widget?.config.visualizer && media.playing ? widget.config.visualizer : null;
   return <div className={`media-player ${expanded ? "media-player-large" : "media-player-small"}${visualizer ? " with-visualizer" : ""}`}
     style={visualizer && tint ? { "--np-tint": tint } as CSSProperties : undefined}>
     {visualizer && <Visualizer live style={visualizer} count={size && size.width < 300 ? 12 : 24} className="media-visualizer" />}

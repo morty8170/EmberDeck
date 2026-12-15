@@ -281,7 +281,7 @@ export function WidgetSettings({
         <ChoiceChips label={t("Visualizer")} value={draft.visualizer ?? "off"} columns={5}
           options={[["off", t("Aus")], ...visualizerStyles.map((style) => [style, visualizerLabels[style]] as const)] as const}
           onChange={(visualizer) => setDraft({ ...draft, visualizer: visualizer === "off" ? undefined : visualizer })} />
-        <p className="muted">{t("Bewegt sich hinter Titel und Tasten, solange Musik läuft, in den Farben des Covers. Mit „Bewegung reduzieren“ bleibt er aus.")}</p>
+        <p className="muted">{t("Bewegt sich hinter Titel und Tasten, solange Musik läuft, in den Farben des Covers, auch mit „Bewegung reduzieren“.")}</p>
       </>}
       {widget.kind === "homecontrols" && <HomeEntityPicker value={draft.haEntities ?? []} onChange={(haEntities) => setDraft({ ...draft, haEntities })} />}
       {widget.kind === "agents" && (

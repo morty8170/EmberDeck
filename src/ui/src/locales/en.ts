@@ -1015,7 +1015,7 @@ export const en: Record<string, string> = {
   "Welle": "Wave",
   "Visualizer": "Visualizer",
   "Visualizer auf der Medien-Seite": "Visualizer on the media page",
-  "Bewegt sich hinter Titel und Tasten, solange Musik läuft, in den Farben des Covers. Mit „Bewegung reduzieren“ bleibt er aus.": "Moves behind the title and buttons while music plays, in the colours of the cover. Stays off with “Reduce motion”.",
+  "Bewegt sich hinter Titel und Tasten, solange Musik läuft, in den Farben des Covers, auch mit „Bewegung reduzieren“.": "Moves behind the title and buttons while music plays, in the colours of the cover, also with “Reduce motion”.",
   "Min/Max-Temperatur zeigen": "Show min/max temperature",
   "Tiefst- und Höchstwert jeder Temperatur seit dem Start von EmberDeck, etwa „↓ 38 · ↑ 81“. Ist keine Karte mit Sensoren zu sehen, misst EmberDeck nur alle 15 Sekunden; kurze Spitzen dazwischen fehlen dann.": "Lowest and highest value of each temperature since EmberDeck started, such as “↓ 38 · ↑ 81”. While no card with sensors is shown, EmberDeck measures only every 15 seconds, so short peaks in between are missed.",
   "Min/Max zurücksetzen": "Reset min/max",
