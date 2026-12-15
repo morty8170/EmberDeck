@@ -1,0 +1,4 @@
+/* The question before a marked start on a phone or tablet (DeviceAsk.tsx). Its buttons are the PC actions' (themes.css
+   .power-confirm: two columns, 60 px high – above Apple's 44 px touch target in Safari on iPhone and iPad); the note
+   stays calm and readable. */
+.device-ask .device-ask-note { margin: 0; color: var(--muted); font-size: calc(15px * var(--font-scale, 1)); line-height: 1.4; }

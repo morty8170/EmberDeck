@@ -17,6 +17,7 @@ import { setTransport, webviewTransport } from "../transport";
 import type { HostRequest } from "../transportTypes";
 import type { Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
+import { askTexts } from "../widgets/DeviceAsk";
 import { iconOnlyTiles, labelFits } from "../widgets/Shortcuts";
 import { clearRefused, RefusalTextContext, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { commandWay, refusedText } from "./grants";
@@ -124,6 +125,68 @@ describe("launch tiles on a device", () => {
     await click(getByRole("button", "Testspiel"));
     await answer({ error: "Für dieses Gerät nicht freigegeben." });
     expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(toasts + 1);
+  });
+
+  it("starts a key combination tile with its id only and says so (lane L8b: every kind of saved tile)", async () => {
+    await onPhone("shortcuts", false, "launch");
+    await click(getByRole("button", "Testspiel"));
+    expect(sent.map(({ method, args }) => ({ method, args }))).toEqual([{ method: "shortcut.start", args: { id: "s1" } }]);
+    await answer({ result: true });
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Testspiel wird gestartet …");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("asks on the device before a tile the PC marked, and starts only after the confirmation (lane L8b)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await onPhone("shortcuts", false, "launch");
+      await click(getByRole("button", "Testordner"));
+      // The host answers with a question (label and kind, never a target) instead of starting.
+      await answer({ result: { ask: { label: "Testordner", kind: "script" } } });
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(dialog).not.toBeNull();
+      expect(dialog.textContent).toContain("„Testordner“ starten?");
+      expect(dialog.textContent).toContain("Startet ein Skript am PC.");
+      expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+      // "Abbrechen": nothing more is sent.
+      await click(getByRole("button", "Abbrechen"));
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(sent).toHaveLength(1);
+      // Again, and this time "Starten" (armed after a moment, so a tap meant for the tile does not confirm).
+      await click(getByRole("button", "Testordner"));
+      await answer({ result: { ask: { label: "Testordner", kind: "chain", steps: 3 } } });
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Führt eine Aktionskette mit 3 Schritten am PC aus.");
+      await click(getByRole("button", "Starten"));
+      expect(sent).toHaveLength(2);
+      await act(async () => { vi.advanceTimersByTime(1000); });
+      await click(getByRole("button", "Starten"));
+      expect(sent.at(-1)).toMatchObject({ method: "shortcut.start", args: { id: "s2", confirmed: true } });
+      await answer({ result: true });
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Testordner wird gestartet …");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("names every kind of question in words, never a target", () => {
+    const words = askTexts;
+    expect(words({ label: "Editor", kind: "app" })).toEqual({ title: "„Editor“ starten?", detail: "Startet ein Programm am PC.", confirm: "Starten", danger: false });
+    expect(words({ label: "Tasten", kind: "hotkey" }).detail).toBe("Sendet ein Tastenkürzel an den PC.");
+    expect(words({ label: "Seite", kind: "url" })).toMatchObject({ detail: "Öffnet eine Webseite am PC.", confirm: "Öffnen" });
+    expect(words({ label: "Ordner", kind: "folder" }).detail).toBe("Öffnet einen Ordner am PC.");
+    expect(words({ label: "Ton", kind: "system" }).detail).toBe("Öffnet eine Windows-Einstellung am PC.");
+    expect(words({ label: "Licht", kind: "ha" })).toMatchObject({ title: "Home-Assistant-Aktion ausführen?", detail: "Schaltet „Licht“ in Home Assistant.", confirm: "Ausführen" });
+    expect(words({ label: "Abend", kind: "audio" }).detail).toBe("Wendet ein Audioprofil am PC an.");
+    expect(words({ label: "Aus", kind: "power", action: "shutdown" })).toEqual({ title: "Herunterfahren?", detail: "Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen.", confirm: "Herunterfahren", danger: true });
+  });
+
+  it("gives the question's buttons a finger's size on every device, Safari included", () => {
+    // The PC actions' buttons (two columns, 60 px high: above the 44 px Apple asks for).
+    const themes = cssRules(readFileSync(join(__dirname, "..", "styles", "themes.css"), "utf8"));
+    expect(themes.find((r) => r.selector === ".power-confirm button")?.declarations).toContainEqual({ prop: "min-height", value: "60px", important: false });
+    // Its own rules shrink nothing and use no Chromium-only property (iPhone and iPad use Safari).
+    const own = cssRules(readFileSync(join(__dirname, "..", "widgets", "deviceAsk.css"), "utf8"));
+    const props = own.flatMap((r) => r.declarations.map((d) => d.prop));
+    expect(props.filter((p) => p.startsWith("-webkit-") || p.startsWith("-ms-") || /^(min-|max-)?(height|width)$|^padding/.test(p))).toEqual([]);
   });
 
   it("shows launch tiles in the preview like the device does, and never sends a start from there", async () => {

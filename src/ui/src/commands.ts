@@ -86,6 +86,12 @@ export type GitHubDetailPart = "issues" | "mine" | "pulls" | "runs" | "releases"
 export type MediaAction = "toggle" | "next" | "previous" | "seek" | "shuffle" | "repeat";
 /** What the voice buttons of the Discord widget send. */
 export type DiscordVoiceAction = "join" | "leave" | "mute" | "deafen";
+/** What a phone or tablet asks about before a start the PC marked "Vor dem Ausführen bestätigen" (imported entries are
+ * marked; RemoteCommands.Launch.cs, lane L8b): the kind of tile or action, never a target. */
+export type DeviceAskKind = "app" | "folder" | "url" | "hotkey" | "script" | "system" | "chain" | "ha" | "power" | "audio";
+/** The host's answer instead of a start: the device asks, then sends the same ids again with `confirmed: true`. `steps`
+ * with "chain", `action` (a PC action's id) with "power". */
+export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; steps?: number; action?: string } }
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
 export type HaFineAction = "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
@@ -207,10 +213,11 @@ export type Commands = {
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
   "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
-  /** A saved shortcut by its id only: the host reads target, arguments and start folder from the saved profile. The
-   * panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and Wi-Fi, R44;
-   * widgets/shortcutStart.ts). */
-  "shortcut.start": { args: { id: string }; result: true };
+  /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
+   * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
+   * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile marked "Vor dem Ausführen bestätigen"
+   * answers a device with a question (DeviceAsk) until it sends the id again with `confirmed`. */
+  "shortcut.start": { args: { id: string; confirmed?: boolean }; result: true | DeviceAsk };
   // ---- AI agents and approvals ----
   "codex.connect": { args: None; result: AgentState };
   /** The session id. */

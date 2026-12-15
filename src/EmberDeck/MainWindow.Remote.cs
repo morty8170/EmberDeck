@@ -119,6 +119,9 @@ public partial class MainWindow
         LaunchGame = async id => await _games.LaunchAsync(id, RemoteRefused.PcOnly),
         Launched = NoticeLaunch,
         PcAction = NoticePcAction,
+        // Lane L8b (MainWindow.DeviceStart.cs): every kind of saved tile, and the Discord buttons.
+        RunSaved = RunSavedFromDeviceAsync,
+        DiscordAction = NoticeDiscordAction,
     };
 
     /// <summary>The window runs: the server starts if the usage, the switch and the network allow it.</summary>

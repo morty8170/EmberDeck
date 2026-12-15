@@ -228,7 +228,9 @@ public sealed class RemoteCommandsTests
             foreach (var (method, args) in Starts)
                 Assert.Equal(NotGranted, (await Refused(table, new Caller(tier, secure: false), method, args)).Message);
         var wifi = new Caller(RemoteTier.Launch, secure: false);
-        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-system", "sc-share" })
+        // (This table has no RemoteHostHooks.RunSaved: what the PC would ask about stays on the PC; with it, every kind
+        // starts from a device – RemoteCommandsLaunchTests, lane L8b.)
+        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-share" })
             Assert.Equal(PcOnly, (await Refused(table, wifi, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch, layoutId: "custom-1", secure: false), "shortcut.start", """{"id":"sc1"}""")).Message);
         host.AskingGames.Add("imported:1");
@@ -292,12 +294,13 @@ public sealed class RemoteCommandsTests
     [Fact]
     public async Task Shortcut_with_arguments_refused_remote()
     {
-        // SR-17: only entries the PC would start without asking. Arguments, scripts, keys, chains, another start folder,
-        // an imported entry ("confirm"), Windows settings and network folders stay on the PC.
+        // A table without the host's quiet start (RemoteHostHooks.RunSaved, lane L8b) starts only entries the PC would
+        // start without asking: arguments, scripts, keys, chains, another start folder and an imported entry ("confirm")
+        // stay on the PC, network folders and broken entries always (RemoteCommandsLaunchTests has the start with it).
         var host = new Host();
         var table = host.Table();
         var usb = new Caller(RemoteTier.Launch, secure: true);
-        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-system", "sc-share", "sc-odd", "sc-empty" })
+        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-share", "sc-odd", "sc-empty" })
             Assert.Equal(PcOnly, (await Refused(table, usb, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
         Assert.Empty(host.Calls);
         Assert.Empty(host.Notices);
@@ -667,8 +670,8 @@ public sealed class RemoteCommandsTests
             ["sleep.cancel"] = (RemoteTier.Control, RemoteScopes.Media),
             // Besides the tier the device's own grant "PC-Aktionen" (R42).
             ["power.action"] = (RemoteTier.Control, RemoteScopes.None),
-            // Launch: over USB and Wi-Fi (R44), not while Windows is locked (RunAsync), saved tiles by id only.
-            ["shortcut.start"] = (RemoteTier.Launch, RemoteScopes.None),
+            // Launch: over USB and Wi-Fi (R44), not while Windows is locked (RunAsync). "shortcut.start" (saved tiles by
+            // id) is an entry of the part RemoteCommands.Launch.cs (RemoteCommandsLaunchTests pins it).
             ["games.launch"] = (RemoteTier.Launch, RemoteScopes.Games),
             ["media.launch"] = (RemoteTier.Launch, RemoteScopes.Media),
             ["media.resume"] = (RemoteTier.Launch, RemoteScopes.Media),
