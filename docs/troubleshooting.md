@@ -62,6 +62,19 @@ message opens the overview.
   installation, antivirus quarantine): run the setup again, it repairs the installation and keeps your data. Its data
   folder cannot be written to (folder permissions, a portable copy in a read-only folder): check the folder named in
   the message. The message closes EmberDeck, so the next start tries again.
+- **Windows shows "Unknown Hard Error", or EmberDeck closes without writing a log:** Windows stopped EmberDeck before
+  it could start itself, so EmberDeck has nothing to report. The Windows popup alone does not name the reason; these
+  do:
+  1. Open **Reliability Monitor** (type *reliability* in the Start menu; German Windows: *Zuverlässigkeitsverlauf*),
+     click the EmberDeck.exe entry and choose **View technical details**. The exception code and the faulting module
+     are the important lines.
+  2. Or save Windows' crash entries for EmberDeck to a file on the desktop (PowerShell):
+     `Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1026} -MaxEvents 50 | ? Message -match 'EmberDeck' | fl TimeCreated,Id,Message > "$env:USERPROFILE\Desktop\emberdeck-crash.txt"`
+  3. Try once with your antivirus paused, or with an exception for EmberDeck's program folder. Some antivirus
+     programs load their own modules into every program at start, which can stop it at once.
+  4. Install pending Windows updates; a Windows 10 that has not been updated for years can be the cause too.
+
+  Attach the details or the file when you [report a problem](#reporting-a-problem).
 - **Still nothing:** open the log (**Report a problem → System overview → Open log**, or
   `%LOCALAPPDATA%\EmberDeck\emberdeck.log`). It
   contains only error types and areas, no personal content, and helps when you [report a problem](#reporting-a-problem).
@@ -250,6 +263,10 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
 - **After an update to 0.19.0 or earlier:** the automatic update could start EmberDeck again with administrator rights;
   then the Discord connection is refused. Close EmberDeck and start it normally (from 0.20.0 on the updater no longer
   does this).
+- **"Discord refuses the saved access"** (*Discord lehnt den gespeicherten Zugang ab*): EmberDeck first fetches a new
+  access token by itself (from 0.30.0 on; before, only a restart helped). If the message stays, the Discord app on this
+  PC is signed in with another account than the one that owns the application or is listed in it as a tester. Sign in
+  to Discord with that account, or connect again under **Settings → Integrations**.
 - **"Discord rejected the application":** check the client ID and secret in **Settings → Integrations**, or open the
   guide page (**Guide and setup** on the Discord widget). New values work within a few seconds, without a restart.
 - **The application was suspended in the Discord Developer Portal:** Discord officially opens its local interface only to

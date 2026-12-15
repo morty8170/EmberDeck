@@ -21,6 +21,8 @@ public sealed partial class DiscordConnection : IDisposable
     private NamedPipeClientStream? _pipe;
     private DateTimeOffset _retry, _tokenExpires;
     private string? _token, _application;
+    // The token in use was fetched for this connection attempt (not kept from an earlier one).
+    private bool _tokenFresh;
     // Refusals in a row (wrong client id or secret, another account, Discord throttling): each one waits longer.
     private int _refusals;
     /// <summary>Name of Discord's local pipes plus a number 0-9 (tests use their own name).</summary>
@@ -61,7 +63,11 @@ public sealed partial class DiscordConnection : IDisposable
         try
         {
             if (_pipe == null && DateTimeOffset.UtcNow < _retry) return _state.DeepClone();
-            await EnsureConnectedAsync();
+            try { await EnsureConnectedAsync(); }
+            // Discord refused the access token kept since an earlier connection (it revokes one, for example, when a
+            // newer one was issued for the application): connect once more with a fresh one. Only when that one is
+            // refused too, the account hint below is shown.
+            catch (InvalidDataException ex) when (TokenRefused(ex) && !_tokenFresh && CredentialStore.HasOwn("discord-id")) { _token = null; await EnsureConnectedAsync(); }
             var voice = await RequestAsync("GET_SELECTED_VOICE_CHANNEL", new { });
             var audio = await RequestAsync("GET_VOICE_SETTINGS", new { });
             await FollowChannelAsync(voice?["id"]?.GetValue<string>());
@@ -73,6 +79,8 @@ public sealed partial class DiscordConnection : IDisposable
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidDataException or HttpRequestException or JsonException)
         {
             _pipe?.Dispose(); _pipe = null; _subscribedChannel = null; ClearSpeaking();
+            // A refused token is never sent again: the next attempt fetches a new one.
+            if (TokenRefused(ex)) _token = null;
             // Discord closed or busy: again in 30 s (looking for the pipe asks nobody). A refusal waits longer each time.
             if (ex is InvalidDataException) _refusals++;
             _retry = DateTimeOffset.UtcNow + RetryDelay(ex is InvalidDataException ? _refusals : 0, Random.Shared.NextDouble());
@@ -401,6 +409,25 @@ public sealed partial class DiscordConnection : IDisposable
         };
     }
 
+    /// <summary>Discord's refusal as an exception. The codes for a revoked or invalid access token, or one of another
+    /// account, are marked (<see cref="TokenRefused"/>), so that token is dropped and never sent again.</summary>
+    internal static InvalidDataException RpcError(JsonNode? data, bool closed, string fallback)
+    {
+        bool token = data?["code"] is JsonValue value && value.TryGetValue<int>(out var code) && (closed, code) is (true, 4003) or (false, 4009) or (false, 4010);
+        return Refusal(RpcErrorMessage(data, closed) ?? fallback, token);
+    }
+
+    private const string TokenRefusedKey = "discord-token-refused";
+    private static InvalidDataException Refusal(string message, bool token)
+    {
+        var error = new InvalidDataException(message);
+        if (token) error.Data[TokenRefusedKey] = true;
+        return error;
+    }
+
+    /// <summary>Discord refused the access token (revoked, invalid, or issued for another account than the one signed in).</summary>
+    internal static bool TokenRefused(Exception ex) => ex is InvalidDataException && ex.Data.Contains(TokenRefusedKey);
+
     internal static string Snowflake(JsonNode? value)
     {
         string id = value?.GetValue<string>() ?? "";
@@ -426,7 +453,7 @@ public sealed partial class DiscordConnection : IDisposable
             {
                 ready = await FrameAsync(pipe, timeout.Token);
                 // Discord answers a refused handshake with an ERROR frame before it closes the pipe: keep its reason.
-                if (ready?["evt"]?.GetValue<string>() == "ERROR") throw new InvalidDataException(RpcErrorMessage(ready["data"], closed: false) ?? "Discord hat die Anwendung abgelehnt. Client-ID und Secret in den Einstellungen prüfen.");
+                if (ready?["evt"]?.GetValue<string>() == "ERROR") throw RpcError(ready["data"], closed: false, "Discord hat die Anwendung abgelehnt. Client-ID und Secret in den Einstellungen prüfen.");
             } while (ready?["evt"]?.GetValue<string>() != "READY");
             // The access token only now: Discord runs and accepted this client id (a refused id costs no token request).
             await EnsureTokenAsync(id);
@@ -447,7 +474,13 @@ public sealed partial class DiscordConnection : IDisposable
                 catch (InvalidDataException ex) { Log.Error("discord-notifications", ex); }
             await ResubscribeTextAsync();
         }
-        catch { pipe.Dispose(); if (ReferenceEquals(_pipe, pipe)) _pipe = null; throw; }
+        catch (Exception ex)
+        {
+            pipe.Dispose(); if (ReferenceEquals(_pipe, pipe)) _pipe = null;
+            // A refused token is never sent again, whichever request found out (the next connection fetches a new one).
+            if (TokenRefused(ex)) _token = null;
+            throw;
+        }
     }
 
     /// <summary>The first of Discord's pipes (0-9) that belongs to this Windows account, or null when Discord is not running.</summary>
@@ -473,6 +506,7 @@ public sealed partial class DiscordConnection : IDisposable
     /// <summary>An access token for the application, kept until shortly before it expires.</summary>
     private async Task EnsureTokenAsync(string id)
     {
+        _tokenFresh = false;
         if (_application == id && _token != null && _tokenExpires > DateTimeOffset.UtcNow.AddSeconds(60) && _tokenText == TextEnabled) return;
         // A saved RPC token exists only from the Console registration (EmberDeck itself never stores one): read it only
         // while that fallback is in use, own applications always get a fresh token from their client secret.
@@ -501,6 +535,7 @@ public sealed partial class DiscordConnection : IDisposable
             int seconds = token?["expires_in"]?.GetValue<int>() ?? 0;
             if (string.IsNullOrEmpty(_token) || seconds is < 1 or > 31_536_000) throw new InvalidDataException("Discord meldet keinen gültigen Zugang.");
             _tokenExpires = DateTimeOffset.UtcNow.AddSeconds(seconds);
+            _tokenFresh = true;
         }
         _application = id;
     }
@@ -516,7 +551,7 @@ public sealed partial class DiscordConnection : IDisposable
                 if (frame["nonce"] is JsonValue nonce && nonce.TryGetValue<string>(out var key) && _pending.TryRemove(key, out var waiter))
                 {
                     if (frame["evt"] is JsonValue evt && evt.TryGetValue<string>(out var name) && name == "ERROR")
-                        waiter.TrySetException(new InvalidDataException(RpcErrorMessage(frame["data"], closed: false) ?? "Discord hat die Aktion abgelehnt."));
+                        waiter.TrySetException(RpcError(frame["data"], closed: false, "Discord hat die Aktion abgelehnt."));
                     else waiter.TrySetResult(frame["data"]?.DeepClone());
                 }
                 else if (frame["cmd"] is JsonValue cmd && cmd.TryGetValue<string>(out var command) && command == "DISPATCH")
@@ -528,7 +563,7 @@ public sealed partial class DiscordConnection : IDisposable
             // The next ReadAsync sees the closed pipe and reconnects; waiting requests fail right away.
             pipe.Dispose();
             foreach (var key in _pending.Keys)
-                if (_pending.TryRemove(key, out var waiter)) waiter.TrySetException(ex is InvalidDataException known ? new InvalidDataException(known.Message) : new IOException("Discord hat die Verbindung geschlossen."));
+                if (_pending.TryRemove(key, out var waiter)) waiter.TrySetException(ex is InvalidDataException known ? Refusal(known.Message, TokenRefused(known)) : new IOException("Discord hat die Verbindung geschlossen."));
             ClearSpeaking();
             // Discord closed (or restarted): read again at once, so the deck shows it without waiting for the safety net.
             VoiceChanged?.Invoke();
@@ -579,7 +614,7 @@ public sealed partial class DiscordConnection : IDisposable
         {
             JsonNode? reason = null;
             try { reason = JsonNode.Parse(bytes); } catch (JsonException) { /* no readable reason: the general message below */ }
-            if (RpcErrorMessage(reason, closed: true) is { } message) throw new InvalidDataException(message);
+            if (RpcErrorMessage(reason, closed: true) is not null) throw RpcError(reason, closed: true, "");
             throw new IOException("Discord hat die Verbindung geschlossen.");
         }
         if (operation == 3)

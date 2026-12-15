@@ -156,6 +156,59 @@ public sealed class DiscordProtocolTests
         Assert.Equal(requests, http.Count("oauth2/token"));
     }
 
+    /// <summary>Each token request gets a new token: "token-1", "token-2", …</summary>
+    private static FakeHttp Tokens()
+    {
+        int issued = 0;
+        return new(_ => Task.FromResult(FakeHttp.Json(new { access_token = "token-" + Interlocked.Increment(ref issued), expires_in = 3600 })));
+    }
+
+    // Bug report (0.27.0): Discord refused the kept token after a while and the widget showed the account hint until
+    // EmberDeck was restarted, because every retry sent the same refused token.
+    [Theory]
+    [InlineData(false, 4009)] // AUTHENTICATE answered with ERROR "invalid token"
+    [InlineData(false, 4010)] // … or "invalid user"
+    [InlineData(true, 4003)]  // the pipe closed with "token revoked"
+    public async Task ARevokedTokenIsReplacedByAFreshOneWithoutTheAccountHint(bool close, int code)
+    {
+        var http = Tokens();
+        using var scope = Scope(http);
+        await using var fake = new FakeDiscord();
+        using var discord = new DiscordConnection { PipePrefix = fake.Prefix };
+        Assert.True((await discord.ReadAsync())["ready"]!.GetValue<bool>());
+
+        // Discord now refuses the first token; the connection drops (Discord restarts, the PC wakes up …).
+        fake.CloseOnRefusal = close;
+        fake.RefuseToken = token => token == "token-1" ? new JsonObject { ["code"] = code, ["message"] = "refused" } : null;
+        fake.Drop();
+        await FakeScope.Until(() => !discord.Connected);
+
+        var state = await discord.ReadAsync();
+        Assert.True(state["ready"]!.GetValue<bool>(), state["message"]?.ToString());
+        Assert.Equal(0, discord.Refusals);
+        Assert.Equal(2, http.Count("oauth2/token"));
+        var tokens = fake.Received.Where(c => c["cmd"]!.GetValue<string>() == "AUTHENTICATE").Select(c => c["args"]!["access_token"]!.GetValue<string>()).ToArray();
+        Assert.Equal(["token-1", "token-1", "token-2"], tokens);
+    }
+
+    [Fact]
+    public async Task AFreshTokenThatIsRefusedTooShowsTheAccountHintAndIsNotSentAgain()
+    {
+        var http = Tokens();
+        using var scope = Scope(http);
+        await using var fake = new FakeDiscord { RefuseToken = _ => new JsonObject { ["code"] = 4010, ["message"] = "Invalid user" } };
+        using var discord = new DiscordConnection { PipePrefix = fake.Prefix };
+        Assert.StartsWith("Discord lehnt den gespeicherten Zugang ab", (await discord.ReadAsync())["message"]!.GetValue<string>());
+        // Fresh already: no second attempt right away, the usual wait for a refusal instead.
+        Assert.Equal(1, http.Count("oauth2/token"));
+        Assert.Equal(1, discord.Refusals);
+
+        // A tap on the widget connects at once (no wait): with a new token, never the refused one.
+        await Assert.ThrowsAnyAsync<InvalidDataException>(() => discord.ActionAsync(new JsonObject { ["action"] = "servers" }));
+        var tokens = fake.Received.Where(c => c["cmd"]!.GetValue<string>() == "AUTHENTICATE").Select(c => c["args"]!["access_token"]!.GetValue<string>()).ToArray();
+        Assert.Equal(["token-1", "token-2"], tokens);
+    }
+
     /* ---------------- helpers ---------------- */
 
     internal static byte[] Frame(uint operation, string json)
@@ -203,6 +256,10 @@ internal sealed class FakeDiscord : IAsyncDisposable
     public bool PingFirst { get; init; }
     public JsonObject? HandshakeError { get; init; }
     public JsonObject? CloseInstead { get; init; }
+    /// <summary>Discord's answer to AUTHENTICATE with this access token, or null to accept it: an ERROR (4009, 4010), or
+    /// a closed pipe with the reason when <see cref="CloseOnRefusal"/> (4003, token revoked).</summary>
+    public Func<string, JsonObject?>? RefuseToken { get; set; }
+    public bool CloseOnRefusal { get; set; }
     public JsonNode? Pong { get; private set; }
     public ConcurrentQueue<JsonNode> Handshakes { get; } = new();
     public ConcurrentQueue<JsonNode> Received { get; } = new();
@@ -254,6 +311,12 @@ internal sealed class FakeDiscord : IAsyncDisposable
             if (operation != 1 || frame == null) continue;
             Received.Enqueue(frame);
             var command = frame["cmd"]!.GetValue<string>();
+            if (command == "AUTHENTICATE" && RefuseToken?.Invoke(frame["args"]!["access_token"]!.GetValue<string>()) is { } refusal)
+            {
+                if (CloseOnRefusal) { await WriteAsync(pipe, 2, refusal); return; }
+                await WriteAsync(pipe, 1, new { cmd = command, nonce = frame["nonce"]!.GetValue<string>(), evt = "ERROR", data = refusal });
+                continue;
+            }
             object? data = command switch
             {
                 "AUTHENTICATE" => new { user = new { id = "42", username = "tester" } },

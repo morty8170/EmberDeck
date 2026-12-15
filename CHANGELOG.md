@@ -6,6 +6,14 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Discord widget stuck on “Discord refuses the saved access”** (*Discord lehnt den gespeicherten Zugang ab*): when
+  Discord stopped accepting the access token EmberDeck had kept (optional Discord integration with your own
+  application), every retry sent that same token again, so the message stayed until EmberDeck was restarted. EmberDeck
+  now drops a refused token, fetches a new one and connects again by itself; the hint about another Discord account only
+  appears when the new token is refused too.
+
 ## [0.29.0] - 2026-12-15
 
 ### Added
