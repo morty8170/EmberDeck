@@ -115,13 +115,19 @@ public sealed partial class RemoteServer
     }
 
     /// <summary>Keeps what the device's hello said about the app (<see cref="RemoteDevice.LastClient"/>) when it changed;
-    /// the signed-in record with it. Display only: a failed write changes nothing for the sign-in (only its type is
-    /// logged).</summary>
+    /// the stored record with it. Only that line changes, on the record as it is stored right now – never on the one the
+    /// sign-in read, so a change of the device's rights made meanwhile on the PC is not written back over (the store has no
+    /// single call for it yet: a request to lane L5a). Display only: a failed write changes nothing for the sign-in (only
+    /// its type is logged).</summary>
     private RemoteDevice RememberClient(RemoteDevice device, string? client)
     {
         if (device.LastClient == client) return device;
-        var next = device with { LastClient = client };
-        try { if (_devices.Update(next)) return _devices.Find(device.Id) ?? next; }
+        try
+        {
+            if (_devices.Find(device.Id) is not { } stored) return device;
+            if (stored.LastClient == client) return stored;
+            return _devices.Update(stored with { LastClient = client }) ? _devices.Find(device.Id) ?? stored : device;
+        }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or CryptographicException) { Log.Info(Area, "client: " + ex.GetType().Name); }
         return device;
     }
