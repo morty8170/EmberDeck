@@ -281,6 +281,60 @@ public sealed class RemoteProjectionDataTests
         Assert.Equal("all", Config(RemoteScopes.Default)["friendsFilter"]!.GetValue<string>());
     }
 
+    /* ---------------- AI usage limits (data area "KI-Agenten") ---------------- */
+
+    private static JsonObject AgentsState() => A("""
+        {
+          "codex": { "status": "Verbunden", "installed": true, "connectionId": "conn-1",
+            "account": { "type": "chatgpt", "email": "person@example.com", "planType": "plus" },
+            "limits": { "rateLimits": { "primary": { "usedPercent": 42.5, "windowDurationMins": 300, "resetsAt": 1765800000 },
+                                        "secondary": { "usedPercent": 12, "windowDurationMins": 10080, "resetsAt": 1766300000, "label": "x" },
+                                        "planType": "plus", "credits": { "balance": "7" } } },
+            "limitsAt": "2026-12-15T09:30:00.0000000+00:00",
+            "sessions": [ { "id": "a", "title": "Geheimes Projekt", "status": "waiting", "cwd": "D:\\Projekte\\geheim" } ] },
+          "claude": { "status": "Bereit", "installed": true, "limitsProbing": true, "limitsAuto": false,
+            "limits": { "rateLimits": { "primary": { "usedPercent": "viel" }, "secondary": null } },
+            "limitsAt": "gestern",
+            "sessions": [] }
+        }
+        """);
+
+    [Fact]
+    public void LimitsUnderAgentsScope()
+    {
+        // Without the data area "KI-Agenten": neither the agents nor their limits.
+        var none = RemoteProjection.Snapshot(AgentsState(), RemoteScopes.All & ~RemoteScopes.Agents, new RemoteHandles(), Base);
+        Assert.False(none.ContainsKey("codex"));
+        Assert.False(none.ContainsKey("claude"));
+
+        var state = RemoteProjection.Snapshot(AgentsState(), RemoteScopes.Agents, new RemoteHandles(), Base);
+        var codex = state["codex"]!.AsObject();
+        // Status and counts as before, now with the two windows of the usage limits and when they were read.
+        Assert.Equal(["activeCount", "installed", "limits", "limitsAt", "sessionCount", "status", "waitingCount"], codex.Select(p => p.Key).Order(StringComparer.Ordinal));
+        var primary = codex["limits"]!["rateLimits"]!["primary"]!.AsObject();
+        Assert.Equal(["resetsAt", "usedPercent", "windowDurationMins"], primary.Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(42.5, primary["usedPercent"]!.GetValue<double>());
+        Assert.Equal(300, primary["windowDurationMins"]!.GetValue<double>());
+        Assert.Equal(1765800000, primary["resetsAt"]!.GetValue<double>());
+        Assert.Equal(["primary", "secondary"], codex["limits"]!["rateLimits"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(DateTimeOffset.Parse("2026-12-15T09:30:00+00:00", System.Globalization.CultureInfo.InvariantCulture),
+            DateTimeOffset.Parse(codex["limitsAt"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
+        // Never the plan, the credits, the account, a session's title or folder.
+        var text = state.ToJsonString();
+        foreach (var never in new[] { "plus", "credits", "balance", "example.com", "Geheimes", "Projekte", "conn-1", "label" })
+            Assert.DoesNotContain(never, text, StringComparison.Ordinal);
+        // A window that is not a number is "no data"; a time that is not one is left out.
+        var claude = state["claude"]!.AsObject();
+        Assert.Null(claude["limits"]!["rateLimits"]!["primary"]);
+        Assert.Null(claude["limits"]!["rateLimits"]!["secondary"]);
+        Assert.Null(claude["limitsAt"]);
+        Assert.False(claude.ContainsKey("limitsProbing"));
+        Assert.False(claude.ContainsKey("limitsAuto"));
+        // A push between two updates goes the same way.
+        var patch = RemoteProjection.Patch(A("""{"codex":{"status":"Verbunden","sessions":[],"limits":{"rateLimits":{"primary":{"usedPercent":50,"windowDurationMins":300,"resetsAt":1}}}}}"""), RemoteScopes.Agents, new RemoteHandles(), Base);
+        Assert.Equal(50, patch["codex"]!["limits"]!["rateLimits"]!["primary"]!["usedPercent"]!.GetValue<double>());
+    }
+
     [Fact]
     public async Task Init_still_sends_no_notifications_the_widget_asks_for_them()
     {

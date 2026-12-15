@@ -261,6 +261,8 @@ public static partial class RemoteProjection
         agent["sessionCount"] = sessions.Count;
         agent["activeCount"] = sessions.Count(s => s is "starting" or "running" or "waiting");
         agent["waitingCount"] = sessions.Count(s => s is "waiting");
+        // The usage limits belong to the AI agents' data area as well (Android app plan E10; RemoteProjection.Data.cs).
+        AgentLimits(agent, o);
         return agent;
     }
 

@@ -5,9 +5,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
+import { emptySnapshot } from "../snapshotStore";
 import { cleanup, render, settle } from "../test/dom";
 import { setTransport, webviewTransport } from "../transport";
-import type { Widget, WidgetKind } from "../types";
+import type { Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import type { LinkState, RemoteLink } from "./remoteLink";
@@ -84,6 +85,33 @@ describe("notifications on a device (data area “Mitteilungen”)", () => {
     await render(<WidgetContent widget={widget("notifications")} />);
     expect(calls("notifications.list")).toHaveLength(0);
     expect(document.body.textContent).toContain("Alles entspannt");
+  });
+});
+
+describe("AI usage limits on a device (data area “KI-Agenten”)", () => {
+  // The limits come with the agents' state (status, counts and the two windows; never plan, account or sessions).
+  const inAnHour = Math.round(Date.now() / 1000) + 3600;
+  const agent = (used: number) => ({ status: "Bereit", installed: true, sessions: [], sessionCount: 0, activeCount: 0, waitingCount: 0,
+    limits: { rateLimits: { primary: { usedPercent: used, windowDurationMins: 300, resetsAt: inAnHour }, secondary: { usedPercent: 12, windowDurationMins: 10080, resetsAt: inAnHour + 86_400 } } },
+    limitsAt: new Date().toISOString() });
+
+  it("shows both rings of each agent and leaves the PC's own switch out", async () => {
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, codex: agent(42), claude: agent(87) } as unknown as Snapshot });
+    await onPhone(widget("limits"), ["agents"]);
+    expect(placeholder()).toBeNull();
+    const gauges = [...document.querySelectorAll(".limit-gauge")].map((g) => g.getAttribute("aria-label"));
+    expect(gauges).toHaveLength(4);
+    expect(gauges[0]).toMatch(/^5 Std\.: 42 % genutzt/);
+    expect(gauges[2]).toMatch(/^5 Std\.: 87 % genutzt/);
+    // "Claude-Limits automatisch aktualisieren" is a setting of the PC: no note that leads into settings a device lacks.
+    expect(document.querySelector(".limits-auto-note")).toBeNull();
+    expect(document.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("without the data area shows the way to “KI-Agenten”", async () => {
+    await onPhone(widget("limits"), ["system"]);
+    expect(placeholder()?.dataset.kind).toBe("not-shared");
+    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Demo-Pixel“ → Datenbereiche → KI-Agenten freigeben.");
   });
 });
 

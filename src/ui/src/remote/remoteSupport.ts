@@ -91,7 +91,8 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   powerplan: pcOnly("switching the PC's power plan needs the right \"PC-Steuerung\": see remotePcControl"),
   // The data areas decide (E10): usage limits belong to the AI agents, Windows notifications and Steam friends have
   // their own.
-  limits: pending(live(["agents"], [], [])),
+  // The usage limits come with the agents' state (two windows each, never plan or account; lane L8c).
+  limits: live(["agents"], ["demand.set"], ["limitsAgent"]),
   // EmberDeck's notifications, read-only: titles and texts with the data area (lane L8c, remote/deviceInbox.ts).
   notifications: live(["notifications"], ["notifications.list"], []),
   // Who is online and what they play, to look at; the favourites come along, a device never changes them (lane L8c).

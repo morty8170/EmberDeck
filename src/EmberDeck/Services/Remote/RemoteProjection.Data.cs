@@ -100,6 +100,27 @@ public static partial class RemoteProjection
     /// <summary>The widget field "friendFavorites" (data area "Steam-Freunde"): its SteamID64s only.</summary>
     private static JsonArray? FriendIds(JsonNode value) => Strings(value, item => Str(item) is { } id && SteamFriendId(id) ? id : null);
 
+    /// <summary>The usage limits of an agent (data area "KI-Agenten", with its status and counts; the core's projection of
+    /// "codex" and "claude" calls this): the two windows Codex and Claude Code report ("rateLimits.primary" and
+    /// ".secondary") as used percent, length in minutes and reset time, and when they were read ("limitsAt"). Never the
+    /// plan, credits, account or anything else of the agent's answer; a window that is not a number is no data.</summary>
+    private static void AgentLimits(JsonObject agent, JsonObject source)
+    {
+        Put(agent, source, "limits", limits => limits is JsonObject l
+            ? new JsonObject { ["rateLimits"] = l["rateLimits"] is JsonObject rate ? new JsonObject { ["primary"] = RateWindow(rate["primary"]), ["secondary"] = RateWindow(rate["secondary"]) } : null }
+            : null);
+        Put(agent, source, "limitsAt", at => Time(at));
+    }
+
+    private static JsonObject? RateWindow(JsonNode? node) =>
+        node is JsonObject window && FiniteNumber(window["usedPercent"]) is { } used
+            ? new JsonObject { ["usedPercent"] = used, ["windowDurationMins"] = FiniteNumber(window["windowDurationMins"]), ["resetsAt"] = FiniteNumber(window["resetsAt"]) }
+            : null;
+
+    /// <summary>A finite JSON number, else null.</summary>
+    private static double? FiniteNumber(JsonNode? node) =>
+        node is JsonValue value && value.GetValueKind() == JsonValueKind.Number && value.TryGetValue<double>(out var number) && double.IsFinite(number) ? number : null;
+
     /// <summary>A whole JSON number (milliseconds, seconds), else null.</summary>
     private static long? WholeNumber(JsonNode? node) => node is JsonValue value && value.TryGetValue<long>(out var number) ? number : null;
 
