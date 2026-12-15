@@ -75,6 +75,8 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
             LanBindable = address => address.Equals(IPAddress.Loopback),
             AppShipped = appShipped,
             RateRefill = refill,
+            // An HTTP session without its stream ends soon (the tests stop their servers at the end).
+            HttpStreamGrace = TimeSpan.FromSeconds(2),
         };
         _servers.Add(server);
         Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, false)));
@@ -281,16 +283,14 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         foreach (var shape in new JsonNode?[]
         {
             JsonValue.Create("app 1.0.0"), new JsonArray(1), new JsonObject { ["app"] = "1", ["version"] = "1.0.0", ["webview"] = "124" },
-            new JsonObject { ["app"] = 0, ["version"] = "1.0.0", ["webview"] = "124" },
+            new JsonObject { ["app"] = 0, ["version"] = "1.0.0", ["webview"] = "124" }, new JsonObject { ["app"] = 1.5, ["version"] = "1.0.0", ["webview"] = "124" },
             new JsonObject { ["app"] = 1, ["webview"] = "124" }, new JsonObject { ["app"] = 1, ["version"] = "1.0.0", ["webview"] = "new" },
-            new JsonObject { ["app"] = 1, ["version"] = "<>", ["webview"] = "124" },
+            new JsonObject { ["app"] = 1, ["version"] = "<>", ["webview"] = "124" }, new JsonObject { ["app"] = 1, ["version"] = 100, ["webview"] = "124" },
         })
-        {
-            await Once(UsbHost(server), AppClient.DeepClone());
-            Assert.NotNull(StoredClient());
-            await Once(UsbHost(server), shape);
-            Assert.Null(StoredClient());
-        }
+            Assert.Null(RemoteServer.ReadClient(Hello(shape)));
+        // Read from parsed JSON as the server gets it, too.
+        Assert.Equal("app 1.0.0 · WebView 124", RemoteServer.ReadClient(JsonNode.Parse(Hello(AppClient.DeepClone()).ToJsonString())!.AsObject()));
+        Assert.Null(RemoteServer.ReadClient(JsonNode.Parse("""{"t":"hello","client":{"app":"1","version":"1.0.0","webview":"124"}}""")!.AsObject()));
         // The HTTP way keeps it the same.
         Assert.Equal(200, (await HttpSignIn(LanHost(server), AppClient.DeepClone())).Status);
         Assert.Equal("app 1.0.0 · WebView 124", StoredClient());
@@ -388,9 +388,7 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
             Assert.Null(refused.Body);
         }
         Assert.Equal(415, (await Proof(http, UsbHost(server), ProofBody(nonce), contentType: "text/plain")).Status);
-        // A removed device's key proves nothing any more.
-        _devices.Remove(DeviceId);
-        Assert.Equal(404, (await Proof(http, UsbHost(server), ProofBody(nonce))).Status);
+        // (A removed device is an unknown one to the store: the first case above.)
     }
 
     [Fact]

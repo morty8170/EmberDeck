@@ -296,6 +296,122 @@ public sealed class RemoteDiagnosisTests
         Assert.Equal((RemoteCheckStates.Fail, "E-LOAD-TIMEOUT"), (other.State, other.Params![RemoteCheckParams.BootCode]));
     }
 
+    /* ---------------- the EmberDeck app (Android app plan, lane L2 task 2.3) ---------------- */
+
+    [Fact]
+    public void SignatureCodeOffersRemoveAndReinstall()
+    {
+        var step = RemoteAppSteps.For(AndroidAppCodes.InstallSignature);
+        // „Andere App entfernen und neu installieren“, asked first: the pairing on the phone goes with the other app.
+        Assert.Equal([RemoteAppSteps.Remove, RemoteAppSteps.Browser], step.Actions);
+        Assert.True(step.AsksFirst);
+        Assert.Contains("Kopplung", step.German, StringComparison.Ordinal);
+        Assert.Contains("pairing", step.English, StringComparison.Ordinal);
+        // No other code removes anything, and none asks.
+        Assert.All(AndroidAppCodes.All.Where(c => c != AndroidAppCodes.InstallSignature), code =>
+        {
+            Assert.DoesNotContain(RemoteAppSteps.Remove, RemoteAppSteps.For(code).Actions);
+            Assert.False(RemoteAppSteps.For(code).AsksFirst);
+        });
+    }
+
+    [Fact]
+    public void RestrictedCodeNamesMakerSettings()
+    {
+        var step = RemoteAppSteps.For(AndroidAppCodes.InstallRestricted);
+        Assert.Equal(RemoteAppSteps.Install, step.Actions[0]);
+        // The switches by their names on the phone: Xiaomi „Über USB installieren“, Samsung „Automatische Sperre“.
+        foreach (var name in new[] { "Xiaomi", "„Über USB installieren“", "Samsung", "„Automatische Sperre“" })
+            Assert.Contains(name, step.German, StringComparison.Ordinal);
+        foreach (var name in new[] { "Xiaomi", "“Install via USB”", "Samsung", "“Auto Blocker”" })
+            Assert.Contains(name, step.English, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_app_code_has_a_step_with_known_buttons()
+    {
+        Assert.Equal(AndroidAppCodes.All, RemoteAppSteps.All.Select(s => s.Code));
+        foreach (var step in RemoteAppSteps.All)
+        {
+            Assert.NotEmpty(step.Actions);
+            Assert.All(step.Actions, action => Assert.Contains(action, RemoteAppSteps.Actions));
+            Assert.False(string.IsNullOrWhiteSpace(step.German));
+            Assert.False(string.IsNullOrWhiteSpace(step.English));
+            Assert.Equal(step.Code, RemoteAppSteps.For(step.Code).Code);
+        }
+        // Where the app cannot be installed at all, the browser is the way; the installation codes offer to try again.
+        Assert.Equal([RemoteAppSteps.Browser], RemoteAppSteps.For(AndroidAppCodes.Missing).Actions);
+        Assert.Equal([RemoteAppSteps.Browser], RemoteAppSteps.For(AndroidAppCodes.InstallAndroid).Actions);
+        Assert.Equal(RemoteAppSteps.Install, RemoteAppSteps.For(AndroidAppCodes.InstallTimeout).Actions[0]);
+        Assert.Equal(RemoteAppSteps.Retry, RemoteAppSteps.For(AndroidAppCodes.Unreachable).Actions[0]);
+        Assert.Equal(["app-install", "app-remove", "app-browser", "retry"], RemoteAppSteps.Actions);
+        Assert.Throws<ArgumentException>(() => RemoteAppSteps.For("E-BOOT-ERROR"));
+    }
+
+    private static RemoteStatus WithApps(params AndroidAppState?[] apps) => Status(usb: RemoteUsbInfo.Of(true, true, null,
+        new UsbStatus("ok", "path", [.. apps.Select((app, i) => new UsbDevice("ser" + i, "device", null, true, app)), new UsbDevice("ser9", "unauthorized")], true)));
+
+    private static AndroidAppState App(string state, int? installed, string? code = null) => new(state, installed, 3, code);
+
+    [Fact]
+    public void App_checks_read_the_app_of_each_device_on_the_cable()
+    {
+        // The USB mode off, or nothing on the cable that was looked at: nothing to say.
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.Off), Pair(Run(RemoteCheckIds.AppInstalled, Context(Status()))));
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.Off), Pair(Run(RemoteCheckIds.AppInstall, Context(Status()))));
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.NotRun), Pair(Run(RemoteCheckIds.AppInstalled, Context(WithApps((AndroidAppState?)null)))));
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.NotRun), Pair(Run(RemoteCheckIds.AppInstall, Context(WithApps((AndroidAppState?)null)))));
+
+        // "EmberDeck-App auf dem Handy": missing / outdated / newer warn, current is in order; a failed update counts by
+        // the version the phone has.
+        Assert.Equal((RemoteCheckStates.Ok, RemoteCheckCodes.Ok), Pair(Run(RemoteCheckIds.AppInstalled, Context(WithApps(App(AndroidAppStates.Current, 3))))));
+        Assert.Equal((RemoteCheckStates.Warn, RemoteCheckCodes.AppMissing), Pair(Run(RemoteCheckIds.AppInstalled, Context(WithApps(App(AndroidAppStates.Current, 3), App(AndroidAppStates.Missing, null))))));
+        Assert.Equal((RemoteCheckStates.Warn, RemoteCheckCodes.AppOutdated), Pair(Run(RemoteCheckIds.AppInstalled, Context(WithApps(App(AndroidAppStates.Failed, 2, AndroidAppCodes.InstallRestricted))))));
+        Assert.Equal((RemoteCheckStates.Warn, RemoteCheckCodes.AppNewer), Pair(Run(RemoteCheckIds.AppInstalled, Context(WithApps(App(AndroidAppStates.Newer, 4))))));
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.AppInstalling), Pair(Run(RemoteCheckIds.AppInstalled, Context(WithApps(App(AndroidAppStates.Installing, 2))))));
+        var unavailable = Run(RemoteCheckIds.AppInstalled, Context(WithApps(new AndroidAppState(AndroidAppStates.Unavailable, null, 0, AndroidAppCodes.Missing))));
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.AppUnavailable, AndroidAppCodes.Missing), (unavailable.State, unavailable.Code, unavailable.Params![RemoteCheckParams.AppCode]));
+
+        // "Letzte App-Installation": the code of a failed one, E-APP-MISSING without an APK, else in order.
+        var failed = Run(RemoteCheckIds.AppInstall, Context(WithApps(App(AndroidAppStates.Current, 3), App(AndroidAppStates.Failed, 2, AndroidAppCodes.InstallRestricted))));
+        Assert.Equal((RemoteCheckStates.Fail, RemoteCheckCodes.AppInstallFailed, AndroidAppCodes.InstallRestricted), (failed.State, failed.Code, failed.Params![RemoteCheckParams.AppCode]));
+        var noApk = Run(RemoteCheckIds.AppInstall, Context(WithApps(new AndroidAppState(AndroidAppStates.Unavailable, null, 0, AndroidAppCodes.Missing))));
+        Assert.Equal((RemoteCheckStates.Fail, RemoteCheckCodes.AppInstallFailed, AndroidAppCodes.Missing), (noApk.State, noApk.Code, noApk.Params![RemoteCheckParams.AppCode]));
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.AppInstalling), Pair(Run(RemoteCheckIds.AppInstall, Context(WithApps(App(AndroidAppStates.Installing, null))))));
+        Assert.Equal((RemoteCheckStates.Ok, RemoteCheckCodes.Ok), Pair(Run(RemoteCheckIds.AppInstall, Context(WithApps(App(AndroidAppStates.Current, 3))))));
+        // Never installed and nothing failed: nothing to say about an installation.
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.NotRun), Pair(Run(RemoteCheckIds.AppInstall, Context(WithApps(App(AndroidAppStates.Missing, null))))));
+    }
+
+    private static (string, string) Pair(RemoteDiagnosticCheck check) => (check.State, check.Code);
+
+    [Fact]
+    public void App_start_reads_the_codes_the_app_reported_and_phone_boot_leaves_them_alone()
+    {
+        // The app keeps its own codes (E-APP-UNREACHABLE …) and the phone page reports them once it runs.
+        Assert.NotNull(RemotePhoneReport.TryRead(new JsonObject { ["t"] = "diag", ["stage"] = "boot", ["code"] = "E-APP-UNREACHABLE", ["ago"] = 30L }, "d", true, T0));
+        foreach (var code in AndroidAppCodes.Reported)
+            Assert.Equal(code, RemotePhoneReport.TryRead(new JsonObject { ["t"] = "diag", ["stage"] = "boot", ["code"] = code }, "d", true, T0)!.Code);
+        // Only the app's own codes: the installation's codes come from the PC, never from a phone.
+        Assert.Null(RemotePhoneReport.TryRead(new JsonObject { ["t"] = "diag", ["stage"] = "boot", ["code"] = "E-APP-INSTALL-RESTRICTED" }, "d", true, T0));
+        Assert.Null(RemotePhoneReport.TryRead(new JsonObject { ["t"] = "diag", ["stage"] = "boot", ["code"] = "E-APP-OTHER" }, "d", true, T0));
+
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.NoReport), Pair(Run(RemoteCheckIds.AppStart, Context(Status()))));
+        // The app's newest code: fails, with the code; phone-boot says nothing about it.
+        var reports = new[] { new RemotePhoneReport("d", null, "ready", "loopback", T0.AddMinutes(-10)), new RemotePhoneReport("d", AndroidAppCodes.Unreachable, "boot", "lan", T0.AddMinutes(-1)) };
+        var failing = Run(RemoteCheckIds.AppStart, Context(Status(), phone: reports));
+        Assert.Equal((RemoteCheckStates.Fail, RemoteCheckCodes.AppError, AndroidAppCodes.Unreachable), (failing.State, failing.Code, failing.Params![RemoteCheckParams.AppCode]));
+        Assert.Equal((RemoteCheckStates.Ok, RemoteCheckCodes.Ok), Pair(Run(RemoteCheckIds.PhoneBoot, Context(Status(), phone: reports))));
+        // Started fine since: a warning while it is recent, then past.
+        var recovered = Run(RemoteCheckIds.AppStart, Context(Status(), phone: [.. reports, new RemotePhoneReport("d", null, "ready", "lan", T0)]));
+        Assert.Equal((RemoteCheckStates.Warn, AndroidAppCodes.Unreachable), (recovered.State, recovered.Params![RemoteCheckParams.AppCode]));
+        var old = Run(RemoteCheckIds.AppStart, Context(Status(), phone: [new RemotePhoneReport("d", AndroidAppCodes.Renderer, "boot", "lan", T0.AddHours(-30)), new RemotePhoneReport("d", null, "ready", "lan", T0)]));
+        Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.NoReport), Pair(old));
+        // A device that signed in as the app, without app codes: the app starts.
+        var device = new RemoteDeviceInfo("d", "Demo-Pixel", "phone", "view", ["system"], false, false, null, null, true, true, T0, T0) { LastClient = "app 1.0.0 · WebView 124" };
+        Assert.Equal((RemoteCheckStates.Ok, RemoteCheckCodes.Ok), Pair(Run(RemoteCheckIds.AppStart, Context(Status() with { Devices = [device] }))));
+    }
+
     /* ---------------- fakes ---------------- */
 
     private sealed class Fixed(string id, Func<RemoteCheckContext, Task<RemoteDiagnosticCheck>> run) : IRemoteCheck

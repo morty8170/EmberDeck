@@ -302,6 +302,65 @@ public sealed class RemoteDiagnosticsTests
     }
 
     [Fact]
+    public async Task ReportListsAppCodesOnly()
+    {
+        // The EmberDeck app (Android app plan, lane L2): its state, its versions (app and WebView major) and its codes –
+        // never the serial, the model or the device's name.
+        var status = Status() with
+        {
+            Devices = [Device("1", "view", true, true) with { LastClient = "app 1.0.0 · WebView 124" }, Device("2", "control", false, false)],
+            Usb = Status().Usb! with
+            {
+                Devices =
+                [
+                    new UsbDevice(Serial, "device", "Canary Model X", true, new AndroidAppState(AndroidAppStates.Failed, 2, 3, AndroidAppCodes.InstallRestricted) { InstalledName = "1.0.2", ShippedName = "1.0.3" }),
+                    new UsbDevice(Serial + "C", "device", "Canary Model Y", true, new AndroidAppState(AndroidAppStates.Current, 3, 3, null) { InstalledName = "1.0.3", ShippedName = "1.0.3" }),
+                    new UsbDevice(WirelessAdb, "wireless"),
+                ],
+            },
+            Diagnostics = new RemoteDiagnosticsView(
+                [RemoteDiagnosticCheck.Of(RemoteCheckIds.AppInstall, RemoteCheckStates.Fail, RemoteCheckCodes.AppInstallFailed, (RemoteCheckParams.AppCode, AndroidAppCodes.InstallRestricted))],
+                false, ReportCanaries.Now.AddMinutes(-1), RemoteRefusalsView.From(null),
+                [new RemotePhoneReport(DeviceId + "1", AndroidAppCodes.WebViewOld, RemotePhoneStages.Boot, "loopback", ReportCanaries.Now.AddSeconds(-20))]),
+        };
+        var facts = RemoteDiagnostics.From(status, Profile());
+        var json = facts.ToJsonString();
+        NoCanary(json);
+        Assert.DoesNotContain("Canary Model", json, StringComparison.Ordinal);
+        var apps = facts["usb"]!["apps"]!.AsArray();
+        Assert.Equal(2, apps.Count);
+        Assert.Equal("failed", apps[0]!["state"]!.GetValue<string>());
+        Assert.Equal(AndroidAppCodes.InstallRestricted, apps[0]!["code"]!.GetValue<string>());
+        Assert.Equal((2, 3, "1.0.2", "1.0.3"), (apps[0]!["installed"]!.GetValue<int>(), apps[0]!["shipped"]!.GetValue<int>(), apps[0]!["installedName"]!.GetValue<string>(), apps[0]!["shippedName"]!.GetValue<string>()));
+        var clients = facts["devices"]!["apps"]!.AsArray();
+        Assert.Equal(("1.0.0", "124"), (Assert.Single(clients)!["version"]!.GetValue<string>(), clients[0]!["webview"]!.GetValue<string>()));
+        Assert.Equal(["code", "installed", "installedName", "shipped", "shippedName", "state"], apps[0]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
+
+        var report = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(facts));
+        NoCanary(report.Text);
+        Assert.DoesNotContain("Canary Model", report.Text, StringComparison.Ordinal);
+        var lines = report.Text.Split('\n');
+        Assert.Contains("EmberDeck-App am Kabel 1: failed | installiert 2 (1.0.2) | mitgeliefert 3 (1.0.3) | Code E-APP-INSTALL-RESTRICTED", lines);
+        Assert.Contains("EmberDeck-App am Kabel 2: current | installiert 3 (1.0.3) | mitgeliefert 3 (1.0.3) | Code -", lines);
+        Assert.Contains("EmberDeck-App gekoppelt: app 1.0.0, WebView 124", lines);
+        Assert.Contains("Prüfung app-install: fail (app-install-failed; appCode=E-APP-INSTALL-RESTRICTED)", lines);
+        Assert.Contains("Handy-Meldung Gerät 1: E-APP-WEBVIEW-OLD | Stufe boot | Listener loopback | vor 20 s", lines);
+        var english = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(facts), english: true);
+        Assert.Contains("EmberDeck app on the cable 1: failed | installed 2 (1.0.2) | shipped 3 (1.0.3) | Code E-APP-INSTALL-RESTRICTED", english.Text, StringComparison.Ordinal);
+
+        // Anything else that reached these fields becomes "?" or "-": no name, address or serial gets through.
+        facts["usb"]!["apps"] = new JsonArray(new JsonObject
+        {
+            ["state"] = Serial, ["installed"] = DeviceName, ["shipped"] = 3, ["installedName"] = Lan, ["shippedName"] = "1.0 " + Serial, ["code"] = Adapter, ["serial"] = Serial,
+        });
+        facts["devices"]!["apps"] = new JsonArray(new JsonObject { ["version"] = DeviceName, ["webview"] = Lan, ["name"] = DeviceName });
+        var odd = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(facts));
+        NoCanary(odd.Text);
+        Assert.Contains("EmberDeck-App am Kabel 1: ? | installiert - (?) | mitgeliefert 3 (?) | Code ?", odd.Text.Split('\n'));
+        Assert.Contains("EmberDeck-App gekoppelt: app ?, WebView ?", odd.Text.Split('\n'));
+    }
+
+    [Fact]
     public void An_unknown_reason_or_state_is_reported_as_other()
     {
         var status = Status() with { Reason = "something " + Lan, Firewall = Adapter, Category = DeviceName, Usage = Serial, Listening = false, Usb = null };

@@ -32,6 +32,9 @@ public static class RemoteChecks
         new StatusCheck(RemoteCheckIds.UsbReverse, UsbReverse),
         new StatusCheck(RemoteCheckIds.PhoneReached, PhoneReached),
         new StatusCheck(RemoteCheckIds.PhoneBoot, PhoneBoot),
+        new StatusCheck(RemoteCheckIds.AppInstalled, AppInstalled),
+        new StatusCheck(RemoteCheckIds.AppInstall, AppInstall),
+        new StatusCheck(RemoteCheckIds.AppStart, AppStart),
     ];
 
     /// <summary>A check computed from the context alone, at once.</summary>
@@ -161,16 +164,85 @@ public static class RemoteChecks
     internal static RemoteDiagnosticCheck PhoneBoot(RemoteCheckContext c)
     {
         const string id = RemoteCheckIds.PhoneBoot;
-        if (c.Phone.Count == 0) return R(id, Unknown, C.NoReport);
-        var perDevice = c.Phone.GroupBy(p => p.DeviceId, StringComparer.Ordinal).Select(g => g.MaxBy(p => p.At)!).ToList();
+        // The EmberDeck app's own codes belong to "app-start".
+        var phone = c.Phone.Where(p => !AppCode(p.Code)).ToList();
+        if (phone.Count == 0) return R(id, Unknown, C.NoReport);
+        var perDevice = phone.GroupBy(p => p.DeviceId, StringComparer.Ordinal).Select(g => g.MaxBy(p => p.At)!).ToList();
         if (perDevice.Where(p => p.Code != null).MaxBy(p => p.At) is { } failing)
             return R(id, Fail, C.PhoneError, (P.BootCode, failing.Code!), (P.Stage, failing.Stage), (P.Listener, failing.Listener));
-        if (c.Phone.Where(p => p.Code != null && c.Now - p.At <= PhoneErrorRecent && p.At - c.Now <= PhoneErrorRecent).MaxBy(p => p.At) is { } recovered)
+        if (phone.Where(p => p.Code != null && c.Now - p.At <= PhoneErrorRecent && p.At - c.Now <= PhoneErrorRecent).MaxBy(p => p.At) is { } recovered)
             return R(id, Warn, C.PhoneError, (P.BootCode, recovered.Code!), (P.Stage, recovered.Stage), (P.Listener, recovered.Listener));
-        var newest = c.Phone.MaxBy(p => p.At)!;
+        var newest = phone.MaxBy(p => p.At)!;
         return newest.Stage == RemotePhoneStages.Ready
             ? R(id, Ok, C.Ok, (P.Listener, newest.Listener))
             : R(id, Unknown, C.NoReport, (P.Stage, newest.Stage), (P.Listener, newest.Listener));
+    }
+
+    /* ---------------- the EmberDeck app (Android app plan, lane L2) ---------------- */
+
+    /// <summary>A code the EmberDeck app reports itself (through the phone page's start report).</summary>
+    private static bool AppCode(string? code) => code != null && AndroidAppCodes.Reported.Contains(code);
+
+    /// <summary>The app state of each device on the cable in state "device" that was looked at; null while the USB mode is
+    /// off.</summary>
+    private static List<AndroidAppState>? CableApps(RemoteCheckContext c) =>
+        c.Status.Usb is not { Enabled: true } usb ? null
+        : [.. usb.Devices.Where(d => d.State == "device" && AdbBridge.OnCable(d.Serial)).Select(d => d.App).OfType<AndroidAppState>()];
+
+    /// <summary>The state an app is in by its version, whatever happened to its last installation.</summary>
+    private static string ByVersion(AndroidAppState app) => app.Installed switch
+    {
+        null => AndroidAppStates.Missing,
+        { } v when v < app.Shipped => AndroidAppStates.Outdated,
+        { } v when v > app.Shipped => AndroidAppStates.Newer,
+        _ => AndroidAppStates.Current,
+    };
+
+    /// <summary>"EmberDeck-App auf dem Handy": the app of the devices on the cable – missing, outdated or newer warn (the
+    /// first of them in that order), all current is in order, an installation under way says nothing yet; without an APK
+    /// in this EmberDeck the phone's app is not looked at (E-APP-MISSING).</summary>
+    internal static RemoteDiagnosticCheck AppInstalled(RemoteCheckContext c)
+    {
+        const string id = RemoteCheckIds.AppInstalled;
+        if (CableApps(c) is not { } apps) return R(id, Unknown, C.Off);
+        if (apps.Count == 0) return R(id, Unknown, C.NotRun);
+        var count = (P.Count, apps.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (apps.Any(a => a.State == AndroidAppStates.Unavailable)) return R(id, Unknown, C.AppUnavailable, (P.AppCode, AndroidAppCodes.Missing));
+        if (apps.Any(a => a.State == AndroidAppStates.Installing)) return R(id, Unknown, C.AppInstalling, count);
+        var states = apps.Select(ByVersion).ToList();
+        if (states.Contains(AndroidAppStates.Missing)) return R(id, Warn, C.AppMissing, count);
+        if (states.Contains(AndroidAppStates.Outdated)) return R(id, Warn, C.AppOutdated, count);
+        if (states.Contains(AndroidAppStates.Newer)) return R(id, Warn, C.AppNewer, count);
+        return R(id, Ok, C.Ok, count);
+    }
+
+    /// <summary>"Letzte App-Installation": the code of a failed installation on a device on the cable (E-APP-MISSING when
+    /// this EmberDeck has no APK to install); an installation under way says nothing yet; a device with the app and no
+    /// failure is in order; only devices without the app and no failure: nothing to say.</summary>
+    internal static RemoteDiagnosticCheck AppInstall(RemoteCheckContext c)
+    {
+        const string id = RemoteCheckIds.AppInstall;
+        if (CableApps(c) is not { } apps) return R(id, Unknown, C.Off);
+        if (apps.Count == 0) return R(id, Unknown, C.NotRun);
+        if (apps.Any(a => a.State == AndroidAppStates.Unavailable)) return R(id, Fail, C.AppInstallFailed, (P.AppCode, AndroidAppCodes.Missing));
+        if (apps.FirstOrDefault(a => a.State == AndroidAppStates.Failed && a.Code != null && AndroidAppCodes.All.Contains(a.Code)) is { } failed)
+            return R(id, Fail, C.AppInstallFailed, (P.AppCode, failed.Code!));
+        if (apps.Any(a => a.State == AndroidAppStates.Installing)) return R(id, Unknown, C.AppInstalling);
+        return apps.Any(a => a.Installed != null) ? R(id, Ok, C.Ok) : R(id, Unknown, C.NotRun);
+    }
+
+    /// <summary>"Start der App": the codes the app reported itself. A device whose newest report carries one fails (the
+    /// newest such device names it); one that reported one within <see cref="PhoneErrorRecent"/> and started fine since
+    /// warns; without any, a device that signed in as the app (its hello, RemoteDevice.LastClient) is in order.</summary>
+    internal static RemoteDiagnosticCheck AppStart(RemoteCheckContext c)
+    {
+        const string id = RemoteCheckIds.AppStart;
+        var perDevice = c.Phone.GroupBy(p => p.DeviceId, StringComparer.Ordinal).Select(g => g.MaxBy(p => p.At)!).ToList();
+        if (perDevice.Where(p => AppCode(p.Code)).MaxBy(p => p.At) is { } failing)
+            return R(id, Fail, C.AppError, (P.AppCode, failing.Code!), (P.Listener, failing.Listener));
+        if (c.Phone.Where(p => AppCode(p.Code) && c.Now - p.At <= PhoneErrorRecent && p.At - c.Now <= PhoneErrorRecent).MaxBy(p => p.At) is { } recovered)
+            return R(id, Warn, C.AppError, (P.AppCode, recovered.Code!), (P.Listener, recovered.Listener));
+        return c.Status.Devices.Any(d => d.LastClient?.StartsWith("app ", StringComparison.Ordinal) == true) ? R(id, Ok, C.Ok) : R(id, Unknown, C.NoReport);
     }
 
     private static DateTimeOffset? Max(DateTimeOffset? a, DateTimeOffset? b) => a == null ? b : b == null ? a : a > b ? a : b;
