@@ -49,6 +49,7 @@ public partial class MainWindow
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
         _remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));
+        _remote.GrantsRaised += count => Dispatcher.BeginInvoke(() => NoticeGrantsRaised(count));
         // Sessions come and go, a device shows the dashboard or not: the status, the tray and the update's pace follow.
         _remoteHub.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; UpdateDeckVisibility(); RemoteChanged(); });
     }
@@ -96,7 +97,8 @@ public partial class MainWindow
             var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, layouts, request.Cancelled);
             if (answer is not { } yes) return null;
             // Only a layout that is there; anything else means a new automatic one.
-            return new PairDecision(yes.Tier, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
+            var grants = yes.Tier == RemoteTier.View ? RemoteDefaults.Conservative : RemoteDefaults.Conservative with { Tier = RemoteTier.Control };
+            return new PairDecision(grants, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
         }).Task;
         if (decision != null) _remote.PairingConfirmed();
         return decision;

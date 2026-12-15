@@ -1,8 +1,137 @@
+using System.Security.Cryptography;
+
 namespace EmberDeck.Services.Remote;
 
-// The rights of new devices (Android app plan, lane L5a): "remote.defaults" (commands.ts: DeviceDefaults), new devices
-// getting RemoteConfig.DeviceDefaults instead of a fixed "Nur ansehen", and the one-time raise of existing devices
-// (RemoteConfig.GrantsVersion 1 → 2). Empty until lane L5a fills it; the host registers "remote.defaults" only then.
+// The rights of new devices and the one-time raise (Android app plan, lane L5a): "remote.defaults" (commands.ts:
+// DeviceDefaults; the pairing dialog preselects them), the installer's choice on a new install, and the raise of every
+// paired device to everything on the first start of this version (F2, RemoteConfig.GrantsVersion 1 → 2).
 public sealed partial class RemoteController
 {
+    // Devices the raise gave more on this start, for the one Windows notice once the window runs (0: none or told).
+    private int _raisedNow;
+    // The raise could not finish when the controller was built (the device list or remote.json could not be used): tried
+    // again with Start and before the defaults change.
+    private bool _raisePending;
+
+    /// <summary>The one-time raise gave <c>n</c> paired devices more rights: raised once, from the first
+    /// <see cref="Start"/> after it (the window runs then), for one Windows notification. Any thread.</summary>
+    public event Action<int>? GrantsRaised;
+
+    /// <summary>
+    /// The one-time raise (F2, user 2026-12-15: every phone and tablet may do everything after the update, the person
+    /// unticks what they do not want): on the first start of this version – whatever the usage, with or without paired
+    /// devices, with or without remote.json – every paired device gets <see cref="RemoteDefaults.Everything"/>, so do new
+    /// devices ("deviceDefaults"), and <see cref="RemoteConfig.GrantsVersion"/> is marked. Runs in the host, not in the
+    /// installer, so every way of updating meets it (installer, silent update, for all users or one, each Windows account
+    /// with its own data folder).
+    /// <para>All or nothing, in this order: (1) remote.json notes how many devices get more (<c>grantsNotice</c>), (2)
+    /// the device list is written once with every device raised, (3) remote.json gets the defaults and the version in one
+    /// write, then remote-grants.json. A start that ends before (3) does it all again next time; raising twice gives the
+    /// same, and the notice of (1) is kept, so a start that ended after (2) still tells. Once marked it never runs again:
+    /// later restrictions stay through restarts, further updates and a downgrade (an older EmberDeck rewrites remote.json
+    /// without the mark; remote-grants.json keeps it). A new install's choice marks the version first
+    /// (<see cref="TakeInstallerDefaults"/>), so it is never overridden.</para>
+    /// <para>A device list or remote.json that cannot be used right now leaves everything as it was and the raise
+    /// pending (<see cref="Start"/> and <see cref="SetDefaults"/> try again). Logs only the count.</para>
+    /// </summary>
+    private void RaiseGrantsOnce()
+    {
+        var config = Config;
+        if (config.GrantsVersion >= RemoteConfig.CurrentGrantsVersion)
+        {
+            _raisePending = false;
+            return;
+        }
+        var everything = RemoteDefaults.Everything;
+        try
+        {
+            var raise = _devices.All.Count(d => !RemoteDeviceStore.SameRights(d, everything.ApplyTo(d)));
+            var notice = Math.Max(config.GrantsNotice ?? 0, raise);
+            if (notice != (config.GrantsNotice ?? 0))
+            {
+                Save(config with { GrantsNotice = notice });
+                config = Config;
+            }
+            _devices.ChangeAll(everything.ApplyTo);
+            Save(config with { DeviceDefaults = everything, GrantsVersion = RemoteConfig.CurrentGrantsVersion, GrantsNotice = notice > 0 ? notice : null });
+            _raisePending = false;
+            Volatile.Write(ref _raisedNow, notice);
+            Log.Info("remote", "rights raised: " + notice);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or CryptographicException)
+        {
+            _raisePending = true;
+            Log.Error("remote-rights-raise", ex);
+        }
+    }
+
+    /// <summary>Inside the turn of <see cref="Start"/>: a pending raise once more, then the notice about a raise of this
+    /// start (once).</summary>
+    private void GrantsStarted()
+    {
+        if (_raisePending) RaiseGrantsOnce();
+        var raised = Interlocked.Exchange(ref _raisedNow, 0);
+        if (raised <= 0) return;
+        try { GrantsRaised?.Invoke(raised); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-rights-notice", ex); }
+        Raise();
+    }
+
+    /// <summary>The device centre's card about the raise: the count while it is not closed and the raise is marked.</summary>
+    private static int? RaisedNotice(RemoteConfig config) =>
+        config.GrantsVersion >= RemoteConfig.CurrentGrantsVersion && config.GrantsNotice is int notice and > 0 ? notice : null;
+
+    /// <summary>"remote.defaults" <c>set</c> (Einstellungen → Handy &amp; Tablet, the setup's step "Was darf das Gerät?"):
+    /// the rights a newly paired device gets – what the pairing dialog preselects – saved normalized in remote.json and
+    /// remote-grants.json. Only from the PC's own interface (the device's command table never has it). A raise still
+    /// pending is done first, so it can never override this choice later; when it still cannot be done the choice is
+    /// refused (German message) instead of being lost on the next start.</summary>
+    /// <returns>The defaults as saved.</returns>
+    public async Task<RemoteDefaults> SetDefaults(RemoteDefaults defaults)
+    {
+        ArgumentNullException.ThrowIfNull(defaults);
+        var normalized = defaults.Normalized();
+        await Turn(() =>
+        {
+            if (_raisePending) RaiseGrantsOnce();
+            // German like every host message the interface shows; English in src/ui/src/locales/en-host.ts.
+            if (_raisePending) throw new InvalidOperationException("Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.");
+            Save(Config with { DeviceDefaults = normalized });
+            return Task.CompletedTask;
+        }).ConfigureAwait(false);
+        Raise();
+        return normalized;
+    }
+
+    /// <summary>The card about the raise was closed ("remote.defaults" <c>noticeSeen</c>): it does not come back.</summary>
+    public async Task NoticeSeen()
+    {
+        await Turn(() =>
+        {
+            if (Config.GrantsNotice is not null) Save(Config with { GrantsNotice = null });
+            return Task.CompletedTask;
+        }).ConfigureAwait(false);
+        Raise();
+    }
+
+    /// <summary>
+    /// A new install's choice from the installer (lane L5b: registry value "DeviceRights" through
+    /// <see cref="RemoteDefaults.FromSetupTokens"/>, taken over once on the first start): saved as "deviceDefaults" with
+    /// <see cref="RemoteConfig.GrantsVersion"/> marked, so the one-time raise never overrides it – an unticked right stays
+    /// unticked, and devices that may already be paired in this data folder keep their rights. Call it before the
+    /// controller is built (MainWindow, before InitRemote): the controller reads remote.json once and writes its whole
+    /// state back with every change. Once the controller runs, <see cref="SetDefaults"/> is the way.
+    /// </summary>
+    /// <param name="configPath">remote.json (default: in the data folder).</param>
+    public static void TakeInstallerDefaults(RemoteDefaults choice, string? configPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(choice);
+        var path = configPath ?? RemoteConfig.DefaultPath;
+        var config = RemoteConfig.Load(path);
+        (config with
+        {
+            DeviceDefaults = choice.Normalized(),
+            GrantsVersion = Math.Max(config.GrantsVersion, RemoteConfig.CurrentGrantsVersion),
+        }).Save(path);
+    }
 }

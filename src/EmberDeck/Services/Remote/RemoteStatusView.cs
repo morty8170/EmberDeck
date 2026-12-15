@@ -82,6 +82,10 @@ public sealed record RemoteStatus(
 {
     /// <summary>"App automatisch aktualisieren" (<see cref="RemoteConfig.AppAutoUpdate"/>).</summary>
     public bool AppAutoUpdate { get; init; } = true;
+
+    /// <summary>How many paired devices the one-time raise of the rights gave more (F2), while the device centre's card
+    /// about it is not closed ("remote.defaults" <c>noticeSeen</c>); null: no card (<see cref="RemoteConfig.GrantsNotice"/>).</summary>
+    public int? GrantsRaised { get; init; }
 }
 
 /// <summary>Builds the status for the interface from the configuration and the paired devices.</summary>

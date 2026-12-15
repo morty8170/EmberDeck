@@ -151,8 +151,9 @@ export type Commands = {
   /** "App automatisch aktualisieren" (`RemoteStatus.appAutoUpdate`). */
   "remote.app.autoUpdate": { args: { on: boolean }; result: true };
   /** The rights of newly paired devices: reads them, or with `set` saves them first (host: RemoteController.Defaults.cs,
-   * lane L5a). Never from a device. */
-  "remote.defaults": { args: { set?: DeviceDefaults }; result: DeviceDefaults };
+   * lane L5a; normalized, "view" carries no right). `noticeSeen: true` closes the device centre's card about the one-time
+   * raise for good (`RemoteStatus.grantsRaised`). Never from a device. */
+  "remote.defaults": { args: { set?: DeviceDefaults; noticeSeen?: boolean }; result: DeviceDefaults };
   "settings.read": { args: None; result: SettingsRead };
   "project.pick": { args: None; result: string | null };
   /** A picture as data URL, scaled to `size` px (default 256). */
@@ -426,6 +427,9 @@ export interface RemoteStatus {
   /** "App automatisch aktualisieren" (remote.json "appAutoUpdate", on by default; "remote.app.autoUpdate"). The host
    * always sends it; optional only for data written before it existed. */
   appAutoUpdate?: boolean;
+  /** How many paired devices the one-time raise of the rights gave more on the update (everything allowed, F2), while
+   * the device centre's card about it is not closed (`remote.defaults` `noticeSeen`); null: no card. */
+  grantsRaised?: number | null;
 }
 /** The USB mode (Android over the cable): a second listener on 127.0.0.1 and adb reverse (host: AdbBridge). */
 export interface RemoteUsbStatus {

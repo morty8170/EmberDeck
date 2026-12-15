@@ -195,6 +195,9 @@ public sealed partial class RemoteController : IDisposable
         _diagnosisRaise = new RaiseThrottle(DiagnosisQuiet, Raise);
         _diagnosis.Changed += OnDiagnosisChanged;
         _config = RemoteConfig.Load(_configPath);
+        // The first start of this version: every device once to everything (RemoteController.Defaults.cs), before the
+        // server, the status or a pairing reads the rights.
+        RaiseGrantsOnce();
         // Until Start: off, no server, or none yet (starting).
         _reason = !UsageMode.ServerWanted(_config.Usage, _config.Enabled) ? RemoteReasons.Off : server == null ? RemoteReasons.NotAvailable : null;
         _network.Changed += OnNetworkChanged;
@@ -221,10 +224,13 @@ public sealed partial class RemoteController : IDisposable
 
     /* ---------------- start and stop ---------------- */
 
-    /// <summary>EmberDeck started: the server starts if the usage, the switch and the network allow it.</summary>
+    /// <summary>EmberDeck started: the server starts if the usage, the switch and the network allow it. A one-time raise
+    /// of the rights that could not finish when the controller was built is tried again first, and the notice about a
+    /// raise goes out once (<see cref="GrantsRaised"/>).</summary>
     public Task Start() => Turn(() =>
     {
         _halted = false;
+        GrantsStarted();
         return Reconcile();
     });
 
@@ -1128,6 +1134,7 @@ public sealed partial class RemoteController : IDisposable
             RemoteUsbInfo.Of(config.UsbEnabled, loopback != null, loopback != null ? null : usbReason, usb?.Status ?? UsbStatus.Unknown, download, opened))
         {
             AppAutoUpdate = config.AppAutoUpdate,
+            GrantsRaised = RaisedNotice(config),
         };
     }
 

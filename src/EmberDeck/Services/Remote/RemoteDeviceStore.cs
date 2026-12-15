@@ -132,8 +132,10 @@ public sealed class RemoteDeviceStore
         }
     }
 
-    /// <summary>A device signed in: last seen now, and the size it reported (for "size like the device").</summary>
-    public void Touch(string id, DateTimeOffset now, Viewport? viewport = null)
+    /// <summary>A device signed in: last seen now, the size it reported (for "size like the device") and what it said it
+    /// runs as in its hello (<paramref name="client"/>, cleaned by <see cref="CleanClient"/>; null: a browser or not
+    /// said). The client is for display and diagnosis only.</summary>
+    public void Touch(string id, DateTimeOffset now, Viewport? viewport = null, string? client = null)
     {
         lock (_gate)
         {
@@ -141,10 +143,51 @@ public sealed class RemoteDeviceStore
             var index = _devices.FindIndex(d => d.Id == id);
             if (index < 0) return;
             var next = _devices.ToList();
-            next[index] = next[index] with { LastSeen = now, LastViewport = ValidViewport(viewport) ?? next[index].LastViewport };
+            next[index] = next[index] with { LastSeen = now, LastViewport = ValidViewport(viewport) ?? next[index].LastViewport, LastClient = CleanClient(client) };
             Commit(next);
         }
     }
+
+    /// <summary>Changes every paired device at once (one write: all or none), e.g. the one-time raise of the rights (F2).
+    /// <paramref name="change"/> may not change a device's id; each result is cleaned like <see cref="Update"/>. Returns how
+    /// many devices' rights changed (<see cref="SameRights"/>); nothing is written when none did.</summary>
+    /// <exception cref="InvalidOperationException">The file cannot be read right now (German message).</exception>
+    public int ChangeAll(Func<RemoteDevice, RemoteDevice> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        lock (_gate)
+        {
+            EnsureReadable();
+            var next = new List<RemoteDevice>(_devices.Count);
+            var changed = 0;
+            foreach (var device in _devices)
+            {
+                var clean = Checked(change(Copy(device)));
+                if (clean.Id != device.Id) throw new ArgumentException("A change may not touch the device id.", nameof(change));
+                if (!SameRights(clean, device)) changed++;
+                next.Add(clean);
+            }
+            if (changed > 0) Commit(next);
+            return changed;
+        }
+    }
+
+    /// <summary>What a device said it runs as, fit to keep and show: only letters, digits, space, ".", "·" and "-", at most
+    /// 40 characters; nothing left → null.</summary>
+    public static string? CleanClient(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return null;
+        var kept = new StringBuilder(ClientLimit);
+        foreach (var c in text)
+        {
+            if (kept.Length >= ClientLimit) break;
+            if (char.IsAsciiLetterOrDigit(c) || c is ' ' or '.' or '·' or '-') kept.Append(c);
+        }
+        var cleaned = kept.ToString().Trim();
+        return cleaned.Length > 0 ? cleaned : null;
+    }
+
+    private const int ClientLimit = 40;
 
     /// <summary>Removes devices not seen for more than 90 days; the number removed.</summary>
     public int ExpireInactive(DateTimeOffset now)
@@ -236,6 +279,7 @@ public sealed class RemoteDeviceStore
             AgentApprovals = GrantsApply(device.Tier) && device.AgentApprovals,
             LayoutId = ValidLayoutId(device.LayoutId),
             LastViewport = ValidViewport(device.LastViewport),
+            LastClient = CleanClient(device.LastClient),
             Key = (byte[])device.Key.Clone(),
         };
     }
@@ -293,6 +337,7 @@ public sealed class RemoteDeviceStore
                 ["agentApprovals"] = d.AgentApprovals,
                 ["layoutId"] = d.LayoutId,
                 ["lastViewport"] = d.LastViewport is { } v ? new JsonObject { ["w"] = v.W, ["h"] = v.H, ["dpr"] = v.Dpr } : null,
+                ["lastClient"] = d.LastClient,
                 ["key"] = RemoteCrypto.B64Url(d.Key),
                 ["pairedAt"] = d.PairedAt,
                 ["lastSeen"] = d.LastSeen,
@@ -376,6 +421,7 @@ public sealed class RemoteDeviceStore
             ValidLayoutId(Text("layoutId")), viewport, key, pairedAt, lastSeen)
         {
             PcActions = Granted("pcActions"), PcControl = Granted("pcControl"), DiscordControl = Granted("discordControl"), AgentApprovals = Granted("agentApprovals"),
+            LastClient = CleanClient(Text("lastClient")),
         };
     }
 }

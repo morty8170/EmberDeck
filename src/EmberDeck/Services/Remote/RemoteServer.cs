@@ -29,9 +29,10 @@ public enum RemoteStartResult { Ok, PortInUse, PortReserved, NoFirewallRule, Not
 /// device's hello; <paramref name="Cancelled"/> fires when the device left or the server stops (the prompt may close).</summary>
 public sealed record PairRequest(string Name, string Compare, string Via, string Form, CancellationToken Cancelled);
 
-/// <summary>The PC's answer to a <see cref="PairRequest"/>: the rights and the layout choice (null = a new automatic
-/// layout). No answer (null) declines.</summary>
-public sealed record PairDecision(RemoteTier Tier, string? LayoutChoice);
+/// <summary>The PC's answer to a <see cref="PairRequest"/>: the rights the new device gets (tier, data areas and each
+/// right of its own; the dialog preselects the device defaults) and the layout choice (null = a new automatic layout). No
+/// answer (null) declines.</summary>
+public sealed record PairDecision(RemoteDefaults Grants, string? LayoutChoice);
 
 /// <summary>
 /// The local server for phones and tablets (E4–E6, E9, E12; protocol v1): Kestrel on one private LAN address
@@ -1044,7 +1045,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             Task? watcher = null;
             try
             {
-                (RemoteTier, string?)? answer = null;
+                (RemoteDefaults, string?)? answer = null;
                 try
                 {
                     await SendAsync(new JsonObject { ["t"] = "pairWait", ["compare"] = pending.Compare }).ConfigureAwait(false);
@@ -1055,7 +1056,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                         {
                             var decision = await confirm(new PairRequest(pending.Name, pending.Compare, pending.Via, _form, gone.Token))
                                 .WaitAsync(PairConfirmTimeout, gone.Token).ConfigureAwait(false);
-                            if (decision != null && !gone.IsCancellationRequested) answer = (decision.Tier, decision.LayoutChoice);
+                            if (decision != null && !gone.IsCancellationRequested) answer = (decision.Grants, decision.LayoutChoice);
                         }
                         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { /* declined */ }
                         catch (Exception ex) { Log.Info(Area, "pair confirm: " + ex.GetType().Name); }

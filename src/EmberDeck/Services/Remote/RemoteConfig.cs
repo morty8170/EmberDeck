@@ -22,11 +22,23 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
 
     /// <summary>Which state of the device rights this file has seen ("grantsVersion"): missing = 1, from before device
     /// defaults; <see cref="CurrentGrantsVersion"/> once the one-time raise of existing devices (F2) or a new install's
-    /// choice is in place.</summary>
+    /// choice is in place. Read as the higher of remote.json and <see cref="GrantsFileName"/>, so an older EmberDeck that
+    /// rewrote remote.json never makes the raise run a second time.</summary>
     public int GrantsVersion { get; init; } = 1;
 
     /// <summary>The version of the device rights this EmberDeck brings (the one-time raise sets it).</summary>
     public const int CurrentGrantsVersion = 2;
+
+    /// <summary>How many paired devices the one-time raise gave more rights ("grantsNotice"), while its card in the device
+    /// centre is not closed; null: no card. Written before the devices are raised and kept until "Schließen", so a start
+    /// that ended in between still tells about them.</summary>
+    public int? GrantsNotice { get; init; }
+
+    /// <summary>"remote-grants.json" beside remote.json: <see cref="GrantsVersion"/> and <see cref="DeviceDefaults"/> once
+    /// more, in a file no older EmberDeck knows (versions before 0.31 rebuild remote.json from the fields they know and so
+    /// drop "grantsVersion" and "deviceDefaults" with any settings change). Written with every save from version
+    /// <see cref="CurrentGrantsVersion"/> on; never lowered. Holds no secret.</summary>
+    public const string GrantsFileName = "remote-grants.json";
 
     /// <summary>"App automatisch aktualisieren" ("appAutoUpdate"): EmberDeck updates its Android app on a phone on the
     /// cable by itself (E4). On unless switched off.</summary>
@@ -53,8 +65,7 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
     internal static RemoteConfig Load(string path)
     {
         var json = AtomicFile.TryReadJson(path, "remote-config");
-        if (json == null) return Default;
-        return new RemoteConfig(
+        var config = json == null ? Default : new RemoteConfig(
             Text(json, "usage") is { } usage && ParseUsage(usage) is { } parsed ? parsed : Default.Usage,
             Flag(json, "enabled") ?? Default.Enabled,
             Number(json, "port") is { } port && ValidPort(port) ? port : Default.Port,
@@ -64,12 +75,25 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             ReadAdb(json["adb"]))
         {
             DeviceDefaults = json.ContainsKey("deviceDefaults") ? RemoteDefaults.FromJson(json["deviceDefaults"]) : Default.DeviceDefaults,
-            GrantsVersion = Number(json, "grantsVersion") is int version and >= 1 ? version : Default.GrantsVersion,
+            GrantsVersion = Version(json) ?? Default.GrantsVersion,
+            GrantsNotice = Number(json, "grantsNotice") is int notice and > 0 and <= RemoteDeviceStore.MaxDevices ? notice : null,
             AppAutoUpdate = Flag(json, "appAutoUpdate") ?? Default.AppAutoUpdate,
         };
+        // The rights' own file: its version when it is higher, its defaults when remote.json lost them (an older
+        // EmberDeck rewrote it); remote.json's own defaults win while it has them.
+        if (AtomicFile.TryReadJson(GrantsPath(path), "remote-grants") is not { } kept) return config;
+        if (Version(kept) is int keptVersion && keptVersion > config.GrantsVersion) config = config with { GrantsVersion = keptVersion };
+        if (json?.ContainsKey("deviceDefaults") != true && kept.ContainsKey("deviceDefaults")) config = config with { DeviceDefaults = RemoteDefaults.FromJson(kept["deviceDefaults"]) };
+        return config;
     }
 
-    /// <summary>Writes remote.json completely or not at all. A port outside 1024–65535 is refused.</summary>
+    /// <summary><see cref="GrantsFileName"/> in the folder of <paramref name="configPath"/>.</summary>
+    internal static string GrantsPath(string configPath) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath))!, GrantsFileName);
+
+    private static int? Version(JsonObject json) => Number(json, "grantsVersion") is int version and >= 1 ? version : null;
+
+    /// <summary>Writes remote.json completely or not at all, then (from <see cref="CurrentGrantsVersion"/> on)
+    /// <see cref="GrantsFileName"/>. A port outside 1024–65535 is refused.</summary>
     public void Save() => Save(DefaultPath);
 
     internal void Save(string path)
@@ -93,9 +117,14 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
                 : null,
             ["deviceDefaults"] = DeviceDefaults.ToJson(),
             ["grantsVersion"] = GrantsVersion,
+            ["grantsNotice"] = GrantsNotice is int notice and > 0 ? notice : null,
             ["appAutoUpdate"] = AppAutoUpdate,
         };
         AtomicFile.WriteAllText(path, json.ToJsonString(JsonOptions.Pretty));
+        // A version before the raise writes no mark (and so never lowers one).
+        if (GrantsVersion < CurrentGrantsVersion) return;
+        var kept = new JsonObject { ["grantsVersion"] = GrantsVersion, ["deviceDefaults"] = DeviceDefaults.ToJson() };
+        AtomicFile.WriteAllText(GrantsPath(path), kept.ToJsonString(JsonOptions.Pretty));
     }
 
     /// <summary>"adb": { "folder", "sha256": { file: hash } } as <see cref="Save(string)"/> writes it; anything else (a
