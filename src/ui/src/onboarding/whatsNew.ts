@@ -12,17 +12,29 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
-  release("0.28.1", [
-    "Das Deck auf dem Panel bleibt sichtbar, wenn ein Fenster maximiert wird, die Taskleiste einblendet oder ein anderes Programm ein Overlay über den Bildschirm legt. Nach einem Grafiktreiber-Reset zeichnet es sich von selbst neu.",
-    "Zwei EmberDeck-Kopien gleichzeitig stören sich nicht mehr: Nur die Kopie im Vollbild auf dem Panel stellt Helligkeit, OLED-Schutz und Taskleiste ein, und der Hauptmonitor wird nicht mehr abgedunkelt.",
-    "CPU-Temperatur: Nach einem Update startet der Sensordienst wieder. Ist er gestoppt, startest du ihn unter „Sensorstatus“ mit „Dienst starten“.",
+  release("0.29.0", [
+    "Handy & Tablet: Android koppelt wieder per USB-Kabel (kein „403“ mehr), und die Handy-Seite bleibt nie mehr schwarz – klappt der Start nicht, zeigt sie einen Hinweis mit Code.",
+    "Neue Einrichtung nach Gerät (Android, iPhone, iPad; bei Android WLAN, Kabel oder beides) und „Es klappt nicht?“: EmberDeck prüft am PC Netzwerk, Firewall, Adapter und Kabel und nennt den nächsten Schritt.",
+    "Das Deck auf dem Panel bleibt sichtbar, auch nach einem Grafiktreiber-Reset; zwei EmberDeck-Kopien stören sich nicht mehr, und der CPU-Sensordienst startet nach einem Update wieder.",
   ], [
-    "The deck on the panel stays visible when a window is maximised, the taskbar slides in or another program lays an overlay over the screen. After a graphics driver reset it draws itself anew.",
-    "Two EmberDeck copies at once no longer disturb each other: only the copy full screen on the panel sets brightness, OLED protection and the taskbar, and the main monitor is no longer dimmed.",
-    "CPU temperature: after an update the sensor service starts again. If it is stopped, “Start service” under “Sensor status” starts it.",
+    "Phone & tablet: Android pairs over the USB cable again (no more “403”), and the phone page never stays black – if the start fails, it shows a notice with a code.",
+    "New setup by device (Android, iPhone, iPad; for Android Wi-Fi, cable or both) and “Not working?”: EmberDeck checks network, firewall, adapter and cable on the PC and names the next step.",
+    "The deck on the panel stays visible, also after a graphics driver reset; two EmberDeck copies no longer disturb each other, and the CPU sensor service starts again after an update.",
   ], {
     de: {
+      added: [
+        "Handy & Tablet: Die Einrichtung fragt zuerst „Welches Gerät?“ (Android, iPhone, iPad) und bei Android „Wie verbinden?“ (WLAN, USB-Kabel oder beides). Der USB-Assistent läuft direkt in der Einrichtung; iPhone und iPad nehmen das WLAN, weil Apple keine Kabelverbindung für diese Seite erlaubt.",
+        "„Es klappt nicht?“ unter Einstellungen › Handy & Tablet, im USB-Assistenten, beim Koppeln und in der Gerätezentrale: Du wählst, was das Handy zeigt, EmberDeck prüft Netzwerkprofil, Firewall-Regel (auch eine abgelehnte Windows-Abfrage), blockierende Regeln, Adapter, Port, Kabel und ob das Handy den PC erreicht hat, und nennt die Schritte – mit Knopf, wo EmberDeck einen Schritt selbst erledigen kann. Die Prüfungen lesen nur.",
+        "Das Handy meldet einen gescheiterten Start nach der nächsten Anmeldung an den PC (nur Code, Stufe und Zeit). Die Adresse mit „#diag“ zeigt am Handy eine kleine Diagnose ohne Kopplung.",
+      ],
+      changed: [
+        "„Problem melden“ enthält jetzt auch die Handy-Verbindung: letzte Öffnung über das Kabel, Abweisungen des Servers, Prüfergebnisse und Startmeldungen der Handys – nur als feste Codes.",
+        "Eine abgewiesene Handy-Seite erklärt sich mit einer kurzen Seite und einem Grund-Code statt der nackten Fehlerseite des Browsers.",
+      ],
       fixed: [
+        "Android per USB-Kabel bekam „403 – Zugriff verweigert“: Androids Browser melden eine Seite, die eine andere App öffnet, als „von einer anderen Website“, und EmberDeck wies das ab. Eine echte Seitennavigation auf die Startadresse wird jetzt angenommen; alles andere bleibt streng geprüft.",
+        "Die Handy-Seite konnte schwarz oder leer bleiben. Jetzt erscheinen sofort Logo und „EmberDeck lädt …“, und ein Start, der nicht klappt, nennt einen Code (E-BOOT-ERROR, E-BOOT-TIMEOUT, E-BROWSER-OLD, E-LOAD-TIMEOUT, E-LOAD-FAILED, E-INIT-TIMEOUT) mit „Neu laden“.",
+        "Der USB-Assistent meldete „Am Handy geöffnet“, sobald Android den Link annahm. Jetzt wartet er, bis die Seite wirklich am PC ankommt; kommt nichts an, sagt er das und zeigt die Adresse zum Abtippen.",
         "Das Deck auf dem Panel konnte leer werden (nur der dunkle Hintergrund), wenn auf dem Hauptmonitor ein Fenster maximiert wurde, die automatisch ausgeblendete Taskleiste hereinglitt, ein anderes Programm den Fokus bekam oder ein Overlay über den ganzen Desktop legte. Der eingebettete Browser entscheidet nicht mehr selbst, dass das Deck verdeckt ist.",
         "Nach einem Grafiktreiber-Reset oder -Update (zum Beispiel Win+Strg+Umschalt+B) blieb das Deck weiß, bis EmberDeck neu startete. Jetzt zeichnet es sich kurz danach neu, höchstens ein paar Mal, damit ein immer wieder abstürzender Treiber es nicht endlos neu laden lässt.",
         "Ein Deck im Vollbild auf dem Panel erscheint beim Start (auch nach einem Update) gleich dort statt kurz als leeres Fenster auf dem Hauptmonitor; ohne angeschlossenes Panel wartet es mit dem gewohnten Hinweis im Infobereich.",
@@ -31,7 +43,19 @@ export const releases: Release[] = [
       ],
     },
     en: {
+      added: [
+        "Phone & tablet: the setup first asks “Which device?” (Android, iPhone, iPad) and, for Android, “How to connect?” (Wi-Fi, USB cable or both). The USB assistant runs right inside the setup; iPhone and iPad take Wi-Fi, because Apple allows no cable connection for this page.",
+        "“Not working?” under Settings › Phone & tablet, in the USB assistant, when pairing and in the device centre: you choose what the phone shows, EmberDeck checks the network profile, the firewall rule (also a declined Windows prompt), blocking rules, adapter, port, cable and whether the phone reached the PC, and lists the steps – with a button where EmberDeck can do a step itself. The checks only read.",
+        "The phone reports a failed start to the PC after its next sign-in (only code, stage and time). The address with “#diag” shows a small diagnostics view on the phone without pairing.",
+      ],
+      changed: [
+        "“Report a problem” now also covers the phone connection: the last opening over the cable, the server's refusals, the check results and the phones' start reports – as fixed codes only.",
+        "A refused phone page explains itself with a short page and a reason code instead of the browser's bare error page.",
+      ],
       fixed: [
+        "Android over the USB cable got “403 – access denied”: Android's browsers report a page another app opens as coming “from another site”, and EmberDeck refused it. A real page navigation to the start address is now accepted; everything else stays strictly checked.",
+        "The phone page could stay black or empty. Now the logo and “Loading EmberDeck …” appear at once, and a start that fails names a code (E-BOOT-ERROR, E-BOOT-TIMEOUT, E-BROWSER-OLD, E-LOAD-TIMEOUT, E-LOAD-FAILED, E-INIT-TIMEOUT) with “Reload”.",
+        "The USB assistant said “opened on the phone” as soon as Android took the link. It now waits until the page really reaches the PC; if nothing arrives, it says so and shows the address to type.",
         "The deck on the panel could go blank (only the dark background) when a window was maximised on the main monitor, the auto-hidden taskbar slid in, another program took the focus or laid an overlay over the whole desktop. The embedded browser no longer decides on its own that the deck is covered.",
         "After a graphics driver reset or update (for example Win+Ctrl+Shift+B) the deck stayed white until EmberDeck was restarted. It now draws itself anew a moment later, a few times at most, so a driver that keeps resetting never makes it reload over and over.",
         "A deck full screen on the panel appears there right at start (also after an update) instead of briefly as an empty window on the main monitor; without the panel connected it waits in the notification area with the usual notice.",

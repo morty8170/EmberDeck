@@ -54,7 +54,6 @@ behaviour; a patch version (0.x.y) only fixes things.
   says **Nothing from the phone reached the PC.** (*Vom Handy ist nichts am PC angekommen.*) and offers **Show the
   address to type** (*Adresse zum Abtippen anzeigen*); a refused page names its reason, and with several phones on the
   cable the address and short code stay in view.
-
 - **White deck after a graphics driver reset:** after a driver reset or update (for example Win+Ctrl+Shift+B) the deck
   could stay white until EmberDeck was restarted. It now draws itself anew a moment later, a few times at most, so a
   driver that keeps resetting never makes it reload over and over.
