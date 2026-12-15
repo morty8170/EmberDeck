@@ -94,11 +94,11 @@ public partial class MainWindow
 #if DEBUG
             if (_remoteLoopbackTest) return RemoteLoopbackTest.Confirm(layouts);
 #endif
-            var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, layouts, request.Cancelled);
+            // Every right preselected from the device defaults (remote.json "deviceDefaults"; after the update everything).
+            var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, _remote.Config.DeviceDefaults, layouts, request.Cancelled);
             if (answer is not { } yes) return null;
             // Only a layout that is there; anything else means a new automatic one.
-            var grants = yes.Tier == RemoteTier.View ? RemoteDefaults.Conservative : RemoteDefaults.Conservative with { Tier = RemoteTier.Control };
-            return new PairDecision(grants, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
+            return new PairDecision(yes.Grants, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
         }).Task;
         if (decision != null) _remote.PairingConfirmed();
         return decision;

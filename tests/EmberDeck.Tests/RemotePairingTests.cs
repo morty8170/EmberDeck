@@ -346,12 +346,18 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Contains("Flur[U+202E]", choices[2].Label);
         Assert.Single(RemotePairPrompt.LayoutChoices(null));
 
-        // Only "Zulassen" pairs; "Nur ansehen" unless "Bedienen" was chosen; a layout only from the offered list.
-        Assert.Null(RemotePairPrompt.Result(null, true, 1, choices));
-        Assert.Null(RemotePairPrompt.Result(false, true, 1, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, 0, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.Control, "layout-a"), RemotePairPrompt.Result(true, true, 1, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, 7, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, -1, choices));
+        // Only "Zulassen" pairs; the rights are the ticked ones ("Nur ansehen" when none is); a layout only from the offered
+        // list.
+        var control = new HashSet<string>(["control"]);
+        var none = new HashSet<string>();
+        var asView = RemoteDefaults.Conservative;
+        Assert.Null(RemotePairPrompt.Result(null, control, asView, 1, choices));
+        Assert.Null(RemotePairPrompt.Result(false, control, asView, 1, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, none, asView, 0, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView with { Tier = RemoteTier.Control }, "layout-a"), RemotePairPrompt.Result(true, control, asView, 1, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, none, asView, 7, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, none, asView, -1, choices));
+        // A token that is no right is ignored, never guessed.
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, new HashSet<string>(["root"]), asView, 0, choices));
     }
 }

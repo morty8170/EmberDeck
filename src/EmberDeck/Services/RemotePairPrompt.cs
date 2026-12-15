@@ -1,11 +1,20 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Shapes;
 using EmberDeck.Services.Remote;
+using Binding = System.Windows.Data.Binding;
 using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
+using Control = System.Windows.Controls.Control;
+using Cursors = System.Windows.Input.Cursors;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using Orientation = System.Windows.Controls.Orientation;
 using RadioButton = System.Windows.Controls.RadioButton;
+using ShapePath = System.Windows.Shapes.Path;
 
 namespace EmberDeck.Services;
 
@@ -13,10 +22,13 @@ namespace EmberDeck.Services;
 /// The host's own question before a phone or tablet is paired (E8, SR-09): a native window like
 /// <see cref="LaunchConfirmation"/>, never the web interface, so a page cannot answer it. It shows the name the device
 /// sent (control, direction and invisible characters as [U+XXXX]), its kind, how it was paired and the comparison code
-/// that must match the device's screen. The person chooses the rights ("Nur ansehen" preselected) and the layout (a new
-/// automatic layout, or an existing one). "Abbrechen" (Cancel) is the default button. In EmberDeck's dark look
-/// (<see cref="NativeDialog"/>, user test 1): the comparison code large on a calm card, rights and layouts as choice
-/// cards, "Zulassen" (Allow) on the accent.
+/// that must match the device's screen. The person ticks what the device may do – every right in the order of the rights
+/// model, and "Alle Datenbereiche", preselected from the device defaults (Android app plan, Task 5.2; after the update
+/// everything) – and chooses the layout (a new automatic layout, or an existing one). Ticking a right of its own ticks
+/// "Bedienen" with it; unticking "Bedienen" unticks them. "Abbrechen" (Cancel) is the default button and has the focus;
+/// Enter on a box ticks it instead of answering. In EmberDeck's dark look (<see cref="NativeDialog"/>, user test 1): the
+/// comparison code large on a calm card, the rights as boxes, layouts as choice cards, "Zulassen" (Allow) on the accent;
+/// a Windows contrast theme keeps its own colours.
 /// </summary>
 public static class RemotePairPrompt
 {
@@ -26,7 +38,33 @@ public static class RemotePairPrompt
     /// <summary>One line of the question.</summary>
     public sealed record Line(string Label, string Value);
 
+    /// <summary>One box of "Was darf dieses Gerät?": its token (<see cref="RemoteDefaults.SetupTokens"/>, the installer's
+    /// words), its name and what it covers.</summary>
+    public sealed record Right(string Token, string Label, string Detail);
+
     private const int TextLimit = 80;
+
+    /// <summary>The rights that need "Bedienen" (ticking one ticks it).</summary>
+    private static readonly string[] NeedControl = ["haScripts", "launch", "pcActions", "pcControl", "discord", "approvals"];
+
+    /// <summary>The boxes in the order of the rights model (Dialog, device centre, installer and setup use the same
+    /// words): "Bedienen", "Home-Assistant-Skripte und Szenen", "Programme und Shortcuts starten", "PC-Aktionen",
+    /// "PC-Steuerung", "Discord bedienen", "KI-Freigaben", then "Alle Datenbereiche".</summary>
+    public static IReadOnlyList<Right> Rights =>
+    [
+        new("control", Loc.T("Bedienen", "Control"), Loc.T("Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home", "Music, volume, audio device, sleep timer, smart home")),
+        new("haScripts", Loc.T("Home-Assistant-Skripte und Szenen", "Home Assistant scripts and scenes"), Loc.T("Skripte und Szenen aus den Smart-Home-Kacheln", "Scripts and scenes from the smart home tiles")),
+        new("launch", Loc.T("Programme und Shortcuts starten", "Start programs and shortcuts"),
+            Loc.T("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam", "Every kind of shortcut, custom widgets, games, music apps, Steam")),
+        new("pcActions", Loc.T("PC-Aktionen", "PC actions"),
+            Loc.T("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren", "Lock, displays off, sleep, hibernate, sign out, restart, shut down")),
+        new("pcControl", Loc.T("PC-Steuerung", "PC control"),
+            Loc.T("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler", "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher")),
+        new("discord", Loc.T("Discord bedienen", "Control Discord"), Loc.T("Mikrofon, Ton, Kanal beitreten oder verlassen", "Microphone, sound, join or leave a channel")),
+        new("approvals", Loc.T("KI-Freigaben", "AI approvals"), Loc.T("Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex")),
+        new("data", Loc.T("Alle Datenbereiche", "All data areas"),
+            Loc.T("Auch Kalender, Notizen, Fotos, Mitteilungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows")),
+    ];
 
     /// <summary>The lines the dialog shows, with every value made safe to look at.</summary>
     public static IReadOnlyList<Line> Lines(string name, string compare, string via, string form) =>
@@ -40,9 +78,10 @@ public static class RemotePairPrompt
         }),
         new(Loc.T("Gekoppelt über", "Paired with"), via switch
         {
-            "qr" => Loc.T("QR-Code", "QR code"),
-            "code" => Loc.T("Manueller Code", "Manual code"),
-            "cable" => Loc.T("USB-Kabel (von EmberDeck am Handy geöffnet)", "USB cable (opened on the phone by EmberDeck)"),
+            RemotePairVia.Qr => Loc.T("QR-Code", "QR code"),
+            RemotePairVia.Code => Loc.T("Manueller Code", "Manual code"),
+            RemotePairVia.Cable => Loc.T("USB-Kabel (von EmberDeck am Handy geöffnet)", "USB cable (opened on the phone by EmberDeck)"),
+            RemotePairVia.App => Loc.T("EmberDeck-App (USB-Kabel)", "EmberDeck app (USB cable)"),
             _ => Loc.T("Unbekannt", "Unknown") + " (" + Safe(via) + ")",
         }),
         new(Loc.T("Vergleichscode", "Comparison code"), compare is { Length: 6 } && compare.All(char.IsAsciiDigit) ? compare[..3] + " " + compare[3..] : Safe(compare)),
@@ -70,53 +109,113 @@ public static class RemotePairPrompt
         .. (layouts ?? []).Select(l => ((string?)l.Id, Loc.T($"Layout „{Safe(l.Name)}“", $"Layout “{Safe(l.Name)}”"))),
     ];
 
-    /// <summary>The answer: null unless "Zulassen" (Allow) was chosen; "Bedienen" (Control) only when ticked; a layout id
-    /// only from the offered choices (anything else = a new automatic layout).</summary>
-    public static (RemoteTier Tier, string? LayoutChoice)? Result(bool? allowed, bool control, int layoutIndex, IReadOnlyList<(string? Id, string Label)> choices) =>
-        allowed == true
-            ? (control ? RemoteTier.Control : RemoteTier.View, layoutIndex >= 0 && layoutIndex < choices.Count ? choices[layoutIndex].Id : null)
-            : null;
+    /// <summary>The boxes ticked for <paramref name="defaults"/>: "Bedienen" from that tier on, "Programme und Shortcuts
+    /// starten" for the tier, each right of its own, "Alle Datenbereiche" when every area is shared.</summary>
+    public static IReadOnlySet<string> Ticked(RemoteDefaults defaults)
+    {
+        ArgumentNullException.ThrowIfNull(defaults);
+        var d = defaults.Normalized();
+        var ticked = new HashSet<string>(StringComparer.Ordinal);
+        if (d.Tier >= RemoteTier.Control) ticked.Add("control");
+        if (d.Tier == RemoteTier.Launch) ticked.Add("launch");
+        if (d.HaScripts) ticked.Add("haScripts");
+        if (d.PcActions) ticked.Add("pcActions");
+        if (d.PcControl) ticked.Add("pcControl");
+        if (d.DiscordControl) ticked.Add("discord");
+        if (d.AgentApprovals) ticked.Add("approvals");
+        if (d.Scopes == RemoteScopes.All) ticked.Add("data");
+        return ticked;
+    }
 
-    /// <summary>Asks on the UI thread; null for "Abbrechen", closing the window or <paramref name="cancelled"/> (the device
-    /// left, the server stopped, the time ran out: the window closes by itself).</summary>
-    /// <param name="via">"qr", "code" or "cable".</param>
+    /// <summary>The boxes after <paramref name="token"/> was ticked (<paramref name="on"/>) or unticked: a right of its own
+    /// brings "Bedienen" with it; "Bedienen" unticked takes every right of its own with it ("Nur ansehen"); "Alle
+    /// Datenbereiche" stands on its own.</summary>
+    public static IReadOnlySet<string> Toggle(IReadOnlySet<string> ticked, string token, bool on)
+    {
+        var next = new HashSet<string>(ticked, StringComparer.Ordinal);
+        if (on)
+        {
+            next.Add(token);
+            if (NeedControl.Contains(token)) next.Add("control");
+        }
+        else
+        {
+            next.Remove(token);
+            if (token == "control") next.ExceptWith(NeedControl);
+        }
+        return next;
+    }
+
+    /// <summary>The answer: null unless "Zulassen" (Allow) was chosen; the rights of the ticked boxes (none ticked: "Nur
+    /// ansehen"), with every data area for "Alle Datenbereiche" and otherwise the areas of <paramref name="defaults"/>
+    /// (the usual ones when those were all of them), normalized; a box that is no right is ignored; a layout id only from
+    /// the offered choices (anything else = a new automatic layout).</summary>
+    public static (RemoteDefaults Grants, string? LayoutChoice)? Result(bool? allowed, IReadOnlySet<string> ticked, RemoteDefaults defaults, int layoutIndex,
+        IReadOnlyList<(string? Id, string Label)> choices)
+    {
+        ArgumentNullException.ThrowIfNull(ticked);
+        ArgumentNullException.ThrowIfNull(defaults);
+        if (allowed != true) return null;
+        var known = ticked.Where(t => Rights.Any(r => r.Token == t) && t != "data").Append("view");
+        var grants = RemoteDefaults.FromSetupTokens(string.Join(",", known)) ?? RemoteDefaults.Conservative;
+        var scopes = ticked.Contains("data") ? RemoteScopes.All : defaults.Scopes == RemoteScopes.All ? RemoteScopes.Default : defaults.Scopes;
+        return ((grants with { Scopes = scopes }).Normalized(), layoutIndex >= 0 && layoutIndex < choices.Count ? choices[layoutIndex].Id : null);
+    }
+
+    /// <summary>Asks on the UI thread, preselected with <paramref name="defaults"/>; null for "Abbrechen", closing the
+    /// window or <paramref name="cancelled"/> (the device left, the server stopped, the time ran out: the window closes by
+    /// itself).</summary>
+    /// <param name="via">"qr", "code", "cable" or "app" (<see cref="RemotePairVia"/>).</param>
     /// <param name="form">"phone" or "tablet" (from the device's hello).</param>
+    /// <param name="defaults">The device defaults (remote.json "deviceDefaults").</param>
     /// <param name="layouts">Existing device layouts of the profile to offer.</param>
-    public static (RemoteTier Tier, string? LayoutChoice)? Ask(string name, string compare, string via, string form, IReadOnlyList<LayoutOption>? layouts = null,
-        CancellationToken cancelled = default) => Ask(name, compare, via, form, layouts, cancelled, static _ => { });
+    public static (RemoteDefaults Grants, string? LayoutChoice)? Ask(string name, string compare, string via, string form, RemoteDefaults defaults,
+        IReadOnlyList<LayoutOption>? layouts = null, CancellationToken cancelled = default) => Ask(name, compare, via, form, defaults, layouts, cancelled, static _ => { });
 
     /// <summary>As above; <paramref name="prepare"/> sees the built question just before it is shown (the tests place it
     /// off screen and answer it).</summary>
-    internal static (RemoteTier Tier, string? LayoutChoice)? Ask(string name, string compare, string via, string form, IReadOnlyList<LayoutOption>? layouts,
-        CancellationToken cancelled, Action<Dialog> prepare)
+    internal static (RemoteDefaults Grants, string? LayoutChoice)? Ask(string name, string compare, string via, string form, RemoteDefaults defaults,
+        IReadOnlyList<LayoutOption>? layouts, CancellationToken cancelled, Action<Dialog> prepare)
     {
         if (cancelled.IsCancellationRequested) return null;
         var owner = Application.Current?.MainWindow is { IsVisible: true } main ? main : null;
-        var dialog = Build(name, compare, via, form, layouts, owner);
+        var dialog = Build(name, compare, via, form, defaults, layouts, owner);
         var window = dialog.Window;
         prepare(dialog);
         // The device left or the server stopped: the question is void, the window goes (on its own thread).
         using var closeWhenCancelled = cancelled.Register(() => window.Dispatcher.BeginInvoke(() => { if (window.IsVisible) window.Close(); }));
         var allowed = window.ShowDialog();
-        return cancelled.IsCancellationRequested ? null : Result(allowed, dialog.Control.IsChecked == true, dialog.LayoutIndex, dialog.Choices);
+        return cancelled.IsCancellationRequested ? null : Result(allowed, dialog.TickedNow, dialog.Defaults, dialog.LayoutIndex, dialog.Choices);
     }
 
-    /// <summary>The built question and the parts its answer is read from.</summary>
-    internal sealed record Dialog(Window Window, Button Allow, Button Cancel, RadioButton View, RadioButton Control,
-        IReadOnlyList<RadioButton> Layouts, IReadOnlyList<(string? Id, string Label)> Choices)
+    /// <summary>The built question and the parts its answer is read from: the boxes (in <see cref="Rights"/> order, each
+    /// with its token as Tag), the layout cards and their choices, the defaults it was preselected with.</summary>
+    internal sealed record Dialog(Window Window, Button Allow, Button Cancel, IReadOnlyList<CheckBox> Rights, IReadOnlyList<RadioButton> Layouts,
+        IReadOnlyList<(string? Id, string Label)> Choices, RemoteDefaults Defaults)
     {
+        /// <summary>The box of <paramref name="token"/>.</summary>
+        public CheckBox Right(string token) => Rights.Single(box => (string)box.Tag == token);
+
+        /// <summary>The tokens of the ticked boxes.</summary>
+        public IReadOnlySet<string> TickedNow => Rights.Where(box => box.IsChecked == true).Select(box => (string)box.Tag).ToHashSet(StringComparer.Ordinal);
+
         /// <summary>The chosen layout card (-1: none).</summary>
         public int LayoutIndex => Layouts.ToList().FindIndex(card => card.IsChecked == true);
+
+        /// <summary>What the question answers now with <paramref name="allowed"/> (true: "Zulassen").</summary>
+        public (RemoteDefaults Grants, string? LayoutChoice)? Answer(bool? allowed) => Result(allowed, TickedNow, Defaults, LayoutIndex, Choices);
     }
 
     /// <summary>Builds the question without showing it: a short headline, the comparison code and the device's facts on
-    /// one card, the rights and the layouts as choice cards, then "Zulassen" and "Abbrechen" (default and cancel button,
-    /// focused when the window opens). <paramref name="colors"/>: EmberDeck's, or Windows' while a contrast theme is on.</summary>
-    internal static Dialog Build(string name, string compare, string via, string form, IReadOnlyList<LayoutOption>? layouts, Window? owner,
+    /// one card, "Was darf dieses Gerät?" as boxes in two columns (preselected from <paramref name="defaults"/>) with the
+    /// note about Wi-Fi, the layouts as choice cards, then "Zulassen" and "Abbrechen" (default and cancel button, focused
+    /// when the window opens). <paramref name="colors"/>: EmberDeck's, or Windows' while a contrast theme is on.</summary>
+    internal static Dialog Build(string name, string compare, string via, string form, RemoteDefaults defaults, IReadOnlyList<LayoutOption>? layouts, Window? owner,
         NativeDialog.Palette? colors = null)
     {
+        ArgumentNullException.ThrowIfNull(defaults);
         colors ??= NativeDialog.Current;
-        var window = NativeDialog.Create(Loc.T("Gerät koppeln?", "Pair this device?"), 600, owner, showInTaskbar: owner == null, colors);
+        var window = NativeDialog.Create(Loc.T("Gerät koppeln?", "Pair this device?"), 680, owner, showInTaskbar: owner == null, colors);
         var list = new StackPanel { Margin = new Thickness(24, 20, 24, 22) };
         list.Children.Add(NativeDialog.Words(Loc.T("Ein Gerät möchte EmberDeck anzeigen", "A device wants to show EmberDeck"), 20, colors.Body, FontWeights.SemiBold));
         var intro = NativeDialog.Words(Loc.T("Lass es nur zu, wenn es dein Gerät ist und dort derselbe Vergleichscode steht.",
@@ -125,21 +224,49 @@ public static class RemotePairPrompt
         list.Children.Add(intro);
         list.Children.Add(Facts(Lines(name, compare, via, form), colors));
 
-        // Rights: a careful group (the arrows only move the focus, Space or Enter chooses), "Nur ansehen" chosen.
-        var view = NativeDialog.ChoiceCard(Loc.T("Nur ansehen", "View only"),
-            Loc.T("Zeigt das Dashboard und bedient nichts.", "Shows the dashboard and operates nothing."), "tier", colors);
-        var control = NativeDialog.ChoiceCard(Loc.T("Bedienen", "Control"),
-            Loc.T("Musik, Lautstärke und Smart Home lassen sich auch vom Gerät aus bedienen.", "Music, volume and smart home can be operated from the device as well."), "tier", colors);
-        view.IsChecked = true;
-        NativeDialog.RadioGroup([view, control], careful: true);
-        var tiers = new Grid();
-        tiers.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        tiers.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
-        tiers.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(control, 2);
-        tiers.Children.Add(view);
-        tiers.Children.Add(control);
-        var rights = NativeDialog.Section(Loc.T("Rechte", "Rights"), tiers, colors);
+        // Rights: one box each, two columns in the order of the rights model (row by row, as Tab goes).
+        var boxes = Rights.Select(right => CheckCard(right, colors)).ToList();
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            if (i % 2 == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            boxes[i].Margin = new Thickness(0, i < 2 ? 0 : 8, 0, 0);
+            Grid.SetRow(boxes[i], i / 2);
+            Grid.SetColumn(boxes[i], i % 2 == 0 ? 0 : 2);
+            grid.Children.Add(boxes[i]);
+        }
+        var ticked = Ticked(defaults);
+        var syncing = false;
+        void Show(IReadOnlySet<string> next)
+        {
+            syncing = true;
+            try { foreach (var box in boxes) box.IsChecked = next.Contains((string)box.Tag); }
+            finally { syncing = false; }
+        }
+        Show(ticked);
+        foreach (var box in boxes)
+        {
+            box.Checked += (_, _) => { if (!syncing) Show(Toggle(Now(), (string)box.Tag, true)); };
+            box.Unchecked += (_, _) => { if (!syncing) Show(Toggle(Now(), (string)box.Tag, false)); };
+            // Enter ticks the box; it never reaches the dialog's default button ("Abbrechen").
+            box.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
+                box.IsChecked = box.IsChecked != true;
+                e.Handled = true;
+            };
+        }
+        IReadOnlySet<string> Now() => boxes.Where(b => b.IsChecked == true).Select(b => (string)b.Tag).ToHashSet(StringComparer.Ordinal);
+        var rightsStack = new StackPanel();
+        rightsStack.Children.Add(grid);
+        var wifi = NativeDialog.Words(Loc.T("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.",
+            "Unencrypted over Wi-Fi – only in your own home network. Safest over the USB cable with the EmberDeck app."), 13, colors.Muted);
+        wifi.Margin = new Thickness(0, 10, 0, 0);
+        rightsStack.Children.Add(wifi);
+        var rights = NativeDialog.Section(Loc.T("Was darf dieses Gerät?", "What may this device do?"), rightsStack, colors);
         rights.Margin = new Thickness(0, 20, 0, 0);
         list.Children.Add(rights);
 
@@ -184,7 +311,90 @@ public static class RemotePairPrompt
         root.Children.Add(footer);
         window.Content = root;
         window.Loaded += (_, _) => cancel.Focus();
-        return new Dialog(window, confirm, cancel, view, control, cards, choices);
+        return new Dialog(window, confirm, cancel, boxes, cards, choices, defaults.Normalized());
+    }
+
+    /// <summary>A right as a box on a card: its name (the accessible name) and what it covers underneath (the help text);
+    /// at least 48 px high; ticked, the card and the box take the accent.</summary>
+    private static CheckBox CheckCard(Right right, NativeDialog.Palette colors)
+    {
+        var text = new StackPanel();
+        text.Children.Add(NativeDialog.Words(right.Label, 15, colors.Body, FontWeights.SemiBold));
+        var below = NativeDialog.Words(right.Detail, 13, colors.Muted);
+        below.Margin = new Thickness(0, 3, 0, 0);
+        text.Children.Add(below);
+        var box = new CheckBox
+        {
+            Content = text, Tag = right.Token, Template = CheckTemplate(colors), FocusVisualStyle = FocusRing(colors), Cursor = Cursors.Hand,
+            MinHeight = 48, Padding = new Thickness(14, 11, 14, 11),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(box, right.Label);
+        AutomationProperties.SetHelpText(box, right.Detail);
+        return box;
+    }
+
+    private static ControlTemplate CheckTemplate(NativeDialog.Palette colors)
+    {
+        var card = new FrameworkElementFactory(typeof(Border), "card");
+        card.SetValue(Border.CornerRadiusProperty, new CornerRadius(14));
+        card.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        card.SetValue(Border.BackgroundProperty, colors.Choice);
+        card.SetValue(Border.BorderBrushProperty, colors.ChoiceEdge);
+        card.SetBinding(Border.PaddingProperty, new Binding { RelativeSource = RelativeSource.TemplatedParent, Path = new PropertyPath(Control.PaddingProperty) });
+        var row = new FrameworkElementFactory(typeof(DockPanel));
+        var square = new FrameworkElementFactory(typeof(Border), "box");
+        square.SetValue(FrameworkElement.WidthProperty, 22.0);
+        square.SetValue(FrameworkElement.HeightProperty, 22.0);
+        square.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 1, 12, 0));
+        square.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Top);
+        square.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        square.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+        square.SetValue(Border.BorderBrushProperty, colors.Dot);
+        square.SetValue(Border.BackgroundProperty, colors.Choice);
+        var mark = new FrameworkElementFactory(typeof(ShapePath), "mark");
+        mark.SetValue(ShapePath.DataProperty, System.Windows.Media.Geometry.Parse("M 3.5,9 L 7.5,13 L 14.5,5"));
+        mark.SetValue(Shape.StrokeProperty, colors.AccentInk);
+        mark.SetValue(Shape.StrokeThicknessProperty, 2.4);
+        mark.SetValue(Shape.StrokeStartLineCapProperty, System.Windows.Media.PenLineCap.Round);
+        mark.SetValue(Shape.StrokeEndLineCapProperty, System.Windows.Media.PenLineCap.Round);
+        mark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        square.AppendChild(mark);
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        row.AppendChild(square);
+        row.AppendChild(content);
+        card.AppendChild(row);
+        var template = new ControlTemplate(typeof(CheckBox)) { VisualTree = card };
+        template.Triggers.Add(When(UIElement.IsMouseOverProperty, true, ("card", Border.BackgroundProperty, colors.ChoiceHover)));
+        template.Triggers.Add(When(ToggleButton.IsCheckedProperty, true,
+            ("card", Border.BackgroundProperty, colors.ChoiceChosen), ("card", Border.BorderBrushProperty, colors.Accent),
+            ("box", Border.BackgroundProperty, colors.Accent), ("box", Border.BorderBrushProperty, colors.Accent),
+            ("mark", UIElement.VisibilityProperty, Visibility.Visible)));
+        template.Triggers.Add(When(UIElement.IsEnabledProperty, false, ("card", UIElement.OpacityProperty, 0.4)));
+        return template;
+    }
+
+    private static Trigger When(DependencyProperty property, object value, params (string Target, DependencyProperty Property, object Value)[] sets)
+    {
+        var trigger = new Trigger { Property = property, Value = value };
+        foreach (var (target, set, to) in sets) trigger.Setters.Add(new Setter(set, to, target));
+        return trigger;
+    }
+
+    /// <summary>The keyboard focus as a 2 px ring in the accent colour around the card (as NativeDialog's cards).</summary>
+    private static Style FocusRing(NativeDialog.Palette colors)
+    {
+        var ring = new FrameworkElementFactory(typeof(Border));
+        ring.SetValue(Border.BorderBrushProperty, colors.Accent);
+        ring.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+        ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(19));
+        ring.SetValue(FrameworkElement.MarginProperty, new Thickness(-5));
+        ring.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+        var style = new Style();
+        style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate { VisualTree = ring }));
+        style.Seal();
+        return style;
     }
 
     /// <summary>The comparison code large on the left, the device's name, kind and way of pairing on the right, on one
