@@ -3,6 +3,7 @@
 // panel's layout editor (shell/Dock.tsx); plus the library and a widget's settings (opened by its gear in the preview)
 // working on the device's own pages. Ctrl+Z and Ctrl+Y work here as in the panel's editor; in the preview the page
 // sends them (remote/previewEdit.ts).
+import "../locales/en-remote-pc";
 import { useEffect, useRef, useState } from "react";
 import { Check, LayoutDashboard, Plus, Redo2, RotateCcw, Trash2, Undo2 } from "lucide-react";
 import { useDeckActions, useHistory } from "../DeckContext";

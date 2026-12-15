@@ -2,6 +2,7 @@
 // secure session over the cable, otherwise "WLAN (unverschlüsselt)"), and the warning beside the tier "Programme
 // starten" (DevicePanel.tsx, the USB assistant RemoteUsb.tsx; set like every tier with remote.device.set): since ruling
 // R44 it takes effect over Wi-Fi as over the cable, and over Wi-Fi the connection is unencrypted (threat model T31).
+import "../locales/en-remote-pc";
 import { TriangleAlert } from "lucide-react";
 import type { RemoteDeviceInfo, RemoteTierName } from "../commands";
 import { t } from "../i18n";

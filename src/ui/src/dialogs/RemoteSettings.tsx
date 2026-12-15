@@ -5,6 +5,7 @@
 // keeps all of it (remote.json and remote-devices.bin, never the profile); every remote.* command answers with the
 // status after the change, and the "remote" event brings changes made elsewhere (devices/useRemoteStatus.ts). Pairing
 // and the device centre open through their window events (devices/openDeviceCenter.ts).
+import "../locales/en-remote-pc";
 import { useEffect, useId, useState } from "react";
 import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletSmartphone, Trash2, Wifi } from "lucide-react";
 import { useDeckActions } from "../DeckContext";

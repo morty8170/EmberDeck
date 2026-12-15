@@ -2,6 +2,7 @@
 // the installer, else by the number of monitors; the PC takes the choice with "Weiter" (remote.usage, and for phones and
 // tablets remote.configure with remote access on), which starts or stops its server. A refusal (a toast says why) keeps
 // the setup on this step.
+import "../locales/en-remote-pc";
 import { useEffect, type RefObject } from "react";
 import { Monitor, MonitorSmartphone, Smartphone, type LucideIcon } from "lucide-react";
 import type { RemoteStatus } from "../commands";

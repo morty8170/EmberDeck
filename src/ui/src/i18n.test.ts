@@ -6,6 +6,9 @@ import { en } from "./locales/en";
 import { enHost } from "./locales/en-host";
 // Catalogs that load with their part, not with the start (they add themselves to `en` when imported).
 import "./locales/en-troubleshoot";
+import "./locales/en-remote-pc";
+import "./locales/en-usb";
+import "./locales/en-setup-device";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.
@@ -61,6 +64,33 @@ describe("English catalog", () => {
     // The theme keeps the name the guide and the changelog use.
     setLanguage("en");
     expect(t("Schlicht")).toBe("Flat dark");
+  });
+});
+
+describe("Catalogs that load with their part", () => {
+  // Such a catalog adds itself to `en` when imported. A module that shows one of its texts imports it itself, so the
+  // text is English from its first render (no German text before the catalog arrives with some other module).
+  // Reviewed exceptions: the module only stores msg() texts that a module importing the catalog shows.
+  const storesOnly = new Set([
+    "dialogs/troubleshootRules.ts: en-troubleshoot.ts", // the rules' steps; RemoteTroubleshoot.tsx shows them
+  ]);
+  it("are imported by every module that shows one of their texts", () => {
+    const lazyCatalogs = readdirSync(join(root, "locales")).filter((name) =>
+      /\.ts$/.test(name) && readFileSync(join(root, "locales", name), "utf8").includes("if (!(german in en)) en[german] = english;"));
+    expect(lazyCatalogs).toEqual(expect.arrayContaining(["en-remote-pc.ts", "en-setup-device.ts", "en-troubleshoot.ts", "en-usb.ts"]));
+    const missing: string[] = [];
+    for (const catalog of lazyCatalogs) {
+      const keys = new Set(readFileSync(join(root, "locales", catalog), "utf8").split(/\r?\n/)
+        .flatMap((line) => { const m = /^\s*("(?:[^"\\]|\\.)*")\s*:/.exec(line); return m ? [JSON.parse(m[1]) as string] : []; }));
+      const name = catalog.replace(/\.ts$/, "");
+      for (const file of sources(root)) {
+        const text = readFileSync(file, "utf8");
+        const shows = [...text.matchAll(literal)].some((m) => keys.has(m[1][0] === '"' ? JSON.parse(m[1]) : m[1].slice(1, -1).replace(/\\(.)/g, "$1")));
+        const entry = `${file.slice(root.length + 1).replace(/\\/g, "/")}: ${catalog}`;
+        if (shows && !storesOnly.has(entry) && !new RegExp(`^import "(\\.\\./)*(\\./)?locales/${name}";`, "m").test(text)) missing.push(entry);
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });
 

@@ -1,6 +1,7 @@
 // The device centre's bar (decision A5): every paired device with its symbol, a connection dot and whether its layout
 // is automatic or customised, "Gerät koppeln", and "Vorschau ohne Gerät" with typical phones and tablets to plan before
 // a device is paired. Two radio groups share one choice: the device or the size the preview shows.
+import "../locales/en-remote-pc";
 import type { ReactNode } from "react";
 import { Plus, Smartphone, Tablet } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";

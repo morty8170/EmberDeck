@@ -3,6 +3,7 @@
 // (ruling R21, `addressChangedAt`): paired devices look for the old address until they are paired again or scan the
 // new code; the host clears it with the next pairing. "Es klappt nicht?" (dialogs/RemoteTroubleshoot.tsx) beside a
 // stopped server, and on its own line while the server runs but a phone recently failed to start or was refused.
+import "../locales/en-remote-pc";
 import type { RemoteStatus } from "../commands";
 import { TroubleshootButton } from "../dialogs/TroubleshootButton";
 import { troubleSigns } from "../dialogs/troubleshootRules";

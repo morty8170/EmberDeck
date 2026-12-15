@@ -11,6 +11,7 @@
 // deleted on purpose ("Layout löschen", only unused ones).
 // Every removal says so with "Rückgängig". One instance per device center (it holds the assignments on their way and
 // the layouts it made), handed to the parts that change a device.
+import "../locales/en-remote-pc";
 import { useCallback, useLayoutEffect, useReducer, useRef } from "react";
 import type { CommandArgs, RemoteDeviceInfo, RemoteStatus } from "../commands";
 import { useDeckActions, useProfile } from "../DeckContext";

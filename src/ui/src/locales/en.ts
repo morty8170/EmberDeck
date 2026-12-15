@@ -1,12 +1,13 @@
 // English for the interface texts (German source text -> English). Every t()/msg() text in the code needs an
-// entry here; src/i18n.test.ts checks that and that the {placeholders} match.
+// entry here; src/i18n.test.ts checks that and that the {placeholders} match. Texts only the PC's lazy parts show (the
+// setup, the settings area "Handy & Tablet", the device centre, the USB assistant, "Es klappt nicht?") are in catalogs
+// that load with those parts and add themselves here when imported (en-remote-pc.ts, en-usb.ts, en-setup-device.ts,
+// en-troubleshoot.ts; bundleBudget.ts); the module that shows such a text imports its catalog (src/i18n.test.ts).
 import { enAgents } from "./en-agents";
 import { enFeatures } from "./en-features";
 import { enRemote } from "./en-remote";
 import { enReport } from "./en-report";
 import { enRights } from "./en-rights";
-import { enUsb } from "./en-usb";
-import { enSetupDevice } from "./en-setup-device";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -2045,10 +2046,6 @@ export const en: Record<string, string> = {
   ...enRemote,
   // A phone's rights: the way to a refused right, PC actions, launching over Wi-Fi (R42–R44).
   ...enRights,
-  // The USB assistant's check whether the page opened over the cable reached the PC (0.29).
-  ...enUsb,
-  // The setup's steps "Welches Gerät?", "Wie verbinden?" and "Per USB-Kabel verbinden" (0.29).
-  ...enSetupDevice,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

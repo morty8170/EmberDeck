@@ -6,6 +6,7 @@
 // the change from the host within its next update. A device's own layout is edited right in the preview
 // (useDeviceLayoutEditor.ts, DeviceEditTools.tsx, CustomLayoutPart.tsx). Only one device centre is shown at a time (one
 // preview, one lease holder). Loaded when first needed (lazy.tsx).
+import "../locales/en-remote-pc";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { EyeOff, Maximize2, Radar, RotateCw, X } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";

@@ -4,6 +4,7 @@
 // a preview size instead of a device it says what the preview shows and offers the pairing. "Rechte" and "Datenbereiche"
 // are sections of their own that a jump bar at the top reaches directly: a phone names them as the way to a refused
 // widget ("Geräte & Layouts → <Gerät> → Rechte", R43).
+import "../locales/en-remote-pc";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { QrCode, Smartphone, Tablet, Trash2 } from "lucide-react";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName } from "../commands";

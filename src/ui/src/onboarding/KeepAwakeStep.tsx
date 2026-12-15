@@ -3,6 +3,7 @@
 // and app pinning only hold the device on EmberDeck; they are offered as an addition, never instead. The steps fit the
 // device of this run (iPhone/iPad or Android: the kind chosen in the setup, else from the name it gave itself); with neither or a name that says
 // neither, both are shown. Hints on brightness, OLED screens and charging limits follow.
+import "../locales/en-remote-pc";
 import { BatteryCharging, Lock, Sun } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";
 import { msg, t } from "../i18n";

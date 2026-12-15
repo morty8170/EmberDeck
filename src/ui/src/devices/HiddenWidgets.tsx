@@ -2,6 +2,7 @@
 // device shows it. The layout stays automatic, so a widget added on the PC appears on the device by itself. The same
 // change is a tap in the preview ("Auf diesem Gerät ausblenden", DeviceCenter.tsx); this list is the way for the
 // keyboard and screen readers, and the way back for a hidden widget.
+import "../locales/en-remote-pc";
 import { useId } from "react";
 import { Toggle } from "../dialogs/controls";
 import { t } from "../i18n";

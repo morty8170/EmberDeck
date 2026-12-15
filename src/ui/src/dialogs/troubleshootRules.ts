@@ -5,6 +5,8 @@
 // Texts are German (msg) and translated where shown; codes and parameters come from remote/diagnostics.ts and never
 // carry an address or a name. What the PC cannot see (a guest network, client isolation, another program's firewall
 // rules) is never claimed as found: it comes as "bitte prüfen" (`verify`) with a short way to check.
+import "../locales/en-remote-pc";
+import "../locales/en-usb";
 import type { RemoteStatus } from "../commands";
 import { msg } from "../i18n";
 import { BOOT_CODES, type BootCode } from "../remote/bootCodes";

@@ -8,6 +8,8 @@
 // "Problem melden". Loaded when first opened (TroubleshootButton.tsx, onboarding/DeviceStep.tsx); never on a phone.
 // Nothing here is logged; the only address shown is the PC's own one that the settings show anyway.
 // Its English comes with it (not with the start): first, so every text below is translated.
+import "../locales/en-remote-pc";
+import "../locales/en-usb";
 import "../locales/en-troubleshoot";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, CircleDashed, LifeBuoy, LoaderCircle, MessageSquareWarning, RefreshCw, AlertTriangle, X } from "lucide-react";

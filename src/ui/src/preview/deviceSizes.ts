@@ -2,6 +2,7 @@
 // Gerät" (the CSS viewport a paired device reported). Sizes are CSS pixels in portrait; the preview frame gets exactly
 // this viewport, so media queries, dialogs, text size and the grid behave as on the device. The look of the frame drawn
 // around it (bezel.ts) comes with the typical sizes; a reported viewport has none (the host does not tell the platform).
+import "../locales/en-remote-pc";
 import { t } from "../i18n";
 
 export type DeviceForm = "phone" | "tablet";

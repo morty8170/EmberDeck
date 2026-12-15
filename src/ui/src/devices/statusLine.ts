@@ -1,5 +1,6 @@
 // The state of "Handy & Tablet" in words, one source for the settings area (dialogs/RemoteSettings.tsx) and the device
 // center (CenterHints.tsx): why the server does not listen, and the status line built from it.
+import "../locales/en-remote-pc";
 import type { RemoteStatus } from "../commands";
 import { t } from "../i18n";
 

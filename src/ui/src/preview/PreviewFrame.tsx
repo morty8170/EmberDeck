@@ -4,6 +4,7 @@
 // drawing scaled into the free space with a CSS transform. The panel feeds it (previewHost.ts) and tells it the safe area
 // of the drawn frame. It is inert while nothing is edited in it: a tap or a key never operates the widgets shown.
 // Render one PreviewFrame at a time: all previews share the host's lease holder "preview" (see previewHost.ts).
+import "../locales/en-remote-pc";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LoaderCircle, RotateCcw } from "lucide-react";
 import { call, subscribe } from "../bridge";

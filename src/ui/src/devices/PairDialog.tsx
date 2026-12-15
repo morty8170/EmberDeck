@@ -3,6 +3,7 @@
 // It waits for the device: the host confirms it in its own Windows dialog with the comparison code, then the device is
 // in the list, and the dialog says what it found (phone or tablet) and leads to its settings. Closing before that ends
 // the pairing window. "Per USB-Kabel (Android)" shows the USB assistant instead (dialogs/RemoteUsb.tsx).
+import "../locales/en-remote-pc";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CheckCircle2, RefreshCw, Smartphone, Tablet, Usb } from "lucide-react";
 import { useDeckActions } from "../DeckContext";

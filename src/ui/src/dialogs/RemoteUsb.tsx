@@ -11,6 +11,8 @@
 // with the warning that Wi-Fi is unencrypted, devices/UsbSection.tsx). The status says what is true:
 // the listener (its reason from devices/statusLine.ts), adb, the devices adb lists (one paired over the network is listed
 // but never forwarded: "Nur per USB-Kabel.") and the forwarding. "adb-Ordner wählen" waits under "Erweitert".
+import "../locales/en-remote-pc";
+import "../locales/en-usb";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Circle, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import { useDeckActions } from "../DeckContext";

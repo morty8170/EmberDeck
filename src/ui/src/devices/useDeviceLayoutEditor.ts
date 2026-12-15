@@ -8,6 +8,7 @@
 // widgets or places outside the raster changes nothing. Adding (the widget library), a widget's settings, pages and the
 // history run here, on the panel, through a device target (layoutTarget.ts): only that layout's own pages change, never
 // the panel's. A write that comes after the layout went back to automatic is dropped with a note.
+import "../locales/en-remote-pc";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { maxDeviceLayoutPages } from "../deviceLayouts";

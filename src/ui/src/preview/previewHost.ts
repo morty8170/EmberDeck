@@ -12,6 +12,7 @@
 // back (remote/previewEdit.ts); they are passed on only then, only from that frame, and only in their known shapes. The
 // device centre checks them against the layout (onEdit); a refused arrangement sends the profile again, so the page's
 // grid goes back to what is saved.
+import "../locales/en-remote-pc";
 import type { AppInfo } from "../DeckContext";
 import type { Command, InitResult, RemoteTierName } from "../commands";
 import { msg } from "../i18n";

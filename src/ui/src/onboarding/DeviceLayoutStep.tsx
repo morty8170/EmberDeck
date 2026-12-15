@@ -2,6 +2,7 @@
 // data areas, PreviewFrame) and what the device shows: "Wie mein PC-Dashboard (automatisch)" – the Start dashboard, so a
 // widget added on the PC appears on the device by itself – or a template from onboarding/presets.ts, which becomes the
 // Start dashboard the device follows. The preview shows the profile the end of the setup creates (setupResult).
+import "../locales/en-remote-pc";
 import { useMemo, useState } from "react";
 import { RotateCw } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";

@@ -1,6 +1,7 @@
 // What the setup's phone and tablet steps share: the PC's "Handy & Tablet" status (read once, then kept current by the
 // host's "remote" event), which paired device the setup is about, and the profile the setup creates at the end with
 // that device's layout. Pure apart from the hook, so finishing the setup and its preview agree.
+import "../locales/en-remote-pc";
 import { useCallback, useEffect, useState } from "react";
 import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
 import { useDeckActions } from "../DeckContext";

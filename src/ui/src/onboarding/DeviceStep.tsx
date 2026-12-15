@@ -6,6 +6,8 @@
 // person's consent to loading adb from Google, and the live checklist); a device it pairs counts as the one of this run.
 // "Es klappt nicht?" opens the PC's troubleshooting (dialogs/RemoteTroubleshoot.tsx, loaded when first opened) above
 // the setup.
+import "../locales/en-remote-pc";
+import "../locales/en-setup-device";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { LifeBuoy, LoaderCircle, Smartphone, Tablet, Usb, Wifi, type LucideIcon } from "lucide-react";
 import type { RemoteStatus } from "../commands";

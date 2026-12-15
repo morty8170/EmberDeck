@@ -4,6 +4,7 @@
 // Start dashboard again (and offers "Rückgängig"); "Neu vom PC" offers widgets added on the PC once ("hinzufügen" puts a
 // copy on this layout, "ignorieren" remembers them); "Layout übernehmen von …" copies another layout's pages (new ids,
 // "Rückgängig"). The panel's own pages never change; everything goes into the device layout (deviceLayoutEdit.ts).
+import "../locales/en-remote-pc";
 import { useEffect, useId, useRef, useState } from "react";
 import { Copy, LayoutTemplate, PencilRuler, RotateCcw } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";

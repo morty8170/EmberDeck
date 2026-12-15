@@ -3,6 +3,7 @@
 // it; this step only sees the device appear in the PC's status. The QR code is valid for two minutes and once, the short
 // code (for the iPhone's home-screen app) for ten minutes; an expired code is renewed with one tap. Leaving the step
 // without a device ends the open pairing.
+import "../locales/en-remote-pc";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Check, LoaderCircle, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
 import type { RemoteStatus } from "../commands";

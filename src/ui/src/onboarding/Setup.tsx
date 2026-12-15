@@ -1,6 +1,8 @@
 // First-run setup. One screen per step, all choices saved in the normal profile as they are made, so the
 // setup resumes where it stopped and every change is the real thing (theme, display, integrations), not a
 // mock-up. Progress is the EmberDeck mark itself: each finished step lights one tile of the E.
+import "../locales/en-remote-pc";
+import "../locales/en-setup-device";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, MonitorSmartphone, Music2, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";

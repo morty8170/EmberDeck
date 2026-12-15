@@ -2,6 +2,7 @@
 // missing (network set to "Private" in Windows, the firewall rule, a network at all). Everything comes from the PC's
 // status ("remote.status" and the "remote" event); nothing here is assumed. "Weiter" reads the status once more, so the
 // pairing starts from what the PC has now; going on while something is missing stays possible.
+import "../locales/en-remote-pc";
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { Check, LoaderCircle, ShieldCheck, Wifi } from "lucide-react";
 import type { RemoteStatus } from "../commands";

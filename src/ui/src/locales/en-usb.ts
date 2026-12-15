@@ -1,5 +1,9 @@
 // English texts of the USB assistant's check whether the page opened over the cable reached the PC
-// (dialogs/RemoteUsb.tsx, host: RemoteController.OpenOnPhone). Spread into en.ts like en-remote.ts.
+// (dialogs/RemoteUsb.tsx, host: RemoteController.OpenOnPhone). Loaded with the assistant, not with the start
+// (bundleBudget.ts): importing this module adds its texts to the catalog in en.ts (never replacing one there); every
+// module that shows one of them imports it (src/i18n.test.ts checks that).
+import { en } from "./en";
+
 export const enUsb: Record<string, string> = {
   "Die Seite ist am Handy aufgerufen. Warte, bis sie den PC erreicht …": "The page was called up on the phone. Waiting for it to reach the PC …",
   "EmberDeck hat die Seite am Handy abgewiesen (Grund: {code}).": "EmberDeck refused the page on the phone (reason: {code}).",
@@ -19,3 +23,5 @@ export const enUsb: Record<string, string> = {
   "Mehrere Geräte hängen am Kabel. Kommt keine Abfrage, die Adresse am richtigen Handy von Hand eintippen.": "Several devices are on the cable. If no request comes, type the address by hand on the right phone.",
   "Das Handy ist nicht mehr verbunden. Zum neuen Verbinden die Seite erneut am Handy öffnen.": "The phone is no longer connected. To connect again, open the page on the phone again.",
 };
+
+for (const [german, english] of Object.entries(enUsb)) if (!(german in en)) en[german] = english;
