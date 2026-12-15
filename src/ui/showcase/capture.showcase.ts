@@ -14,6 +14,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Folder, Gamepad2, Globe, Music2 } from "lucide-react";
 import { setLanguage, t } from "../src/i18n";
+// English of parts the app loads with them (setup's device steps, USB assistant, "Es klappt nicht?"), for the selectors.
+import "../src/locales/en-remote-pc";
+import "../src/locales/en-setup-device";
+import "../src/locales/en-usb";
+import "../src/locales/en-troubleshoot";
 
 const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9230";
 const out = path.resolve(process.env.EMBERDECK_SHOWCASE_OUT ?? "../../artifacts/showcase");
@@ -291,9 +296,11 @@ test.afterAll(async () => { await browser?.close(); });
 
 const views: [string, string][] = [["Start", "overview"], ["Gaming", "gaming"], ["Medien", "media"], ["Development", "development"], ["Discord Stream", "discord"], ["Standby", "standby"]];
 
+const deviceSetupScenes = ["setup-device", "setup-connect"];
 test("first-run setup", async () => {
-  test.skip(!wanted("setup") && !wanted("setup-usage"), "not selected");
-  // "-Only setup" takes every setup picture, "-Only setup-usage" only the usage step.
+  test.skip(!wanted("setup") && !wanted("setup-usage") && !deviceSetupScenes.some(wanted), "not selected");
+  // "-Only setup" takes every setup picture, "-Only setup-usage" only the usage step, "-Only setup-device" the phone
+  // part's first two steps.
   const all = wanted("setup");
   await expect(page.locator(".setup")).toBeVisible({ timeout: 30_000 });
   // The language comes first on the welcome step; the host starts in the Windows language.
@@ -306,7 +313,23 @@ test("first-run setup", async () => {
   // marked, then the panel's way.
   await page.getByRole("radio", { name: new RegExp(`^${t("Handy & Tablet")}`) }).click();
   await page.waitForTimeout(700);
-  await shot("setup-usage");
+  if (wanted("setup-usage")) await shot("setup-usage");
+  if (deviceSetupScenes.some(wanted)) {
+    // The phone part starts with the kind of device ("Welches Gerät?", Android chosen) and, for Android, the way to
+    // connect ("Wie verbinden?", the Wi-Fi recommended and preselected). Back to the usage step afterwards.
+    await page.locator(".setup-next").click();
+    const android = page.getByRole("radio", { name: new RegExp(`^${t("Android-Handy oder -Tablet")}`) });
+    await expect(android).toBeVisible({ timeout: 15_000 });
+    await android.click();
+    await page.waitForTimeout(700);
+    if (wanted("setup-device")) await shot("setup-device");
+    await page.locator(".setup-next").click();
+    await expect(page.getByRole("radiogroup", { name: t("Wie verbinden?") })).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(700);
+    if (wanted("setup-connect")) await shot("setup-connect");
+    for (let i = 0; i < 2; i++) { await page.locator(".setup-back").click(); await page.waitForTimeout(500); }
+    await expect(page.getByRole("radio", { name: new RegExp(`^${t("Zweiter Bildschirm")}`) })).toBeVisible();
+  }
   if (!all) return;
   await page.getByRole("radio", { name: new RegExp(`^${t("Zweiter Bildschirm")}`) }).click();
   await page.locator(".setup-next").click();
@@ -415,6 +438,16 @@ function deviceDashboard(p: Profile) {
   Object.assign(controls, { kind: "micmute", config: {} });
 }
 
+/** Scrolls only the nearest scrolling box (the settings' content pane) so that `selector` starts at its top, or just
+ *  below its child `below` (scrollIntoView would also move the dialog itself and cut off its title). */
+const scrollPaneTo = (selector: string, below?: string) => page.locator(selector).first().evaluate((el, child) => {
+  let box = el.parentElement;
+  while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+  if (!box) return;
+  const from = child ? el.querySelector(child)?.getBoundingClientRect().bottom ?? el.getBoundingClientRect().top : el.getBoundingClientRect().top;
+  box.scrollTop += from - box.getBoundingClientRect().top;
+}, below);
+
 // Phone and tablet (optional "Handy & Tablet"): the settings area with the pairing, the device centre and the phone page
 // itself in its live preview. The status, the three paired devices (neutral demo names), the documentation address
 // 192.0.2.10 and the QR code come from the shim's demo (demo-data.ts: demoRemote); the host's own server stays off.
@@ -429,15 +462,6 @@ test("phone and tablet", async () => {
     await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
     await page.waitForTimeout(12_000);
   };
-  /** Scrolls only the nearest scrolling box (the settings' content pane) so that `selector` starts at its top, or just
-   *  below its child `below` (scrollIntoView would also move the dialog itself and cut off its title). */
-  const scrollPaneTo = (selector: string, below?: string) => page.locator(selector).first().evaluate((el, child) => {
-    let box = el.parentElement;
-    while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
-    if (!box) return;
-    const from = child ? el.querySelector(child)?.getBoundingClientRect().bottom ?? el.getBoundingClientRect().top : el.getBoundingClientRect().top;
-    box.scrollTop += from - box.getBoundingClientRect().top;
-  }, below);
   await useProfile(demoProfile("balanced"));
   await page.waitForTimeout(5000);
   try {
@@ -521,6 +545,125 @@ test("phone and tablet", async () => {
     await viewport(1280, 720).catch(() => undefined);
     await setRemote({ usage: "panel" }).catch(() => undefined);
     await page.waitForTimeout(1500);
+  }
+});
+
+// Help when a phone does not connect: the USB assistant in two states and "Es klappt nicht?" (questions answered, then
+// the steps from the invented diagnosis in demo-data.ts). Demo-Pixel is on the cable again and is being set up anew
+// (left out of the paired devices), its forwarding is active. The next scene's reload starts the demo afresh.
+const helpScenes = ["remote-usb-open", "remote-usb-noresponse", "remote-troubleshoot"];
+test("phone help", async () => {
+  test.skip(!helpScenes.some(wanted), "not selected");
+  const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(3000);
+  try {
+    // A taller window, so the assistant fits from its switch down to its last step.
+    await viewport(1280, 1080);
+    await setRemote({ usage: "both", hidden: ["demo-device-pixel"], demoOpen: { ok: true, state: "confirmed" },
+      usb: { ...bundle.remote.usb, devices: [{ serial: "DEMO0PIXEL0001", state: "device", model: "Demo-Pixel", reversed: true }], opened: null } });
+    await openSettings("remote");
+    await expect(page.locator(".remote-usb")).toBeVisible({ timeout: 20_000 });
+    // The assistant opens the page on the phone by itself: "Am Handy geöffnet. Bestätige die Kopplung hier am PC …".
+    await expect(page.locator(".remote-usb .usb-step[data-state=active]")).toBeVisible();
+    await page.waitForTimeout(1200);
+    await scrollPaneTo(".remote-usb", "h3");
+    await page.waitForTimeout(900);
+    if (wanted("remote-usb-open")) await shot("remote-usb-open");
+    if (wanted("remote-usb-noresponse")) {
+      // Nothing arrived from the phone (the browser held the call back): the address to type with the short code.
+      await setRemote({ demoOpen: { ok: false, state: "noResponse" } });
+      await page.locator(".usb-open-again").click();
+      await page.locator(".usb-open-problem").getByRole("button", { name: t("Adresse zum Abtippen anzeigen"), exact: true }).click();
+      await expect(page.locator(".usb-manual .device-pair-code")).toBeVisible();
+      await scrollPaneTo(".usb-steps");
+      await page.waitForTimeout(900);
+      await shot("remote-usb-noresponse");
+    }
+    if (wanted("remote-troubleshoot")) {
+      // "Es klappt nicht?" for an Android phone on the Wi-Fi whose page does not load; then the steps.
+      await page.getByRole("button", { name: t("Es klappt nicht?"), exact: true }).first().click();
+      const dialog = page.locator(".trouble-dialog");
+      await expect(dialog).toBeVisible({ timeout: 20_000 });
+      await dialog.getByRole("radio", { name: /^Android/ }).click();
+      await dialog.getByRole("radio", { name: new RegExp(`^${t("WLAN")}`) }).click();
+      await dialog.getByRole("radio", { name: new RegExp(`^${t("Seite lädt nicht / Zeitüberschreitung").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).click();
+      // The questions are taller than the window: the picture shows them from the end, with "Prüfungen starten".
+      await viewport(1280, 1200);
+      await dialog.getByRole("button", { name: t("Prüfungen starten") }).evaluate((el) => {
+        let box = el.parentElement;
+        while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+        if (box) box.scrollTop = box.scrollHeight;
+      });
+      await page.waitForTimeout(700);
+      await shot("remote-troubleshoot");
+      await dialog.getByRole("button", { name: t("Prüfungen starten") }).click();
+      await expect(dialog.locator(".trouble-steps")).toBeVisible({ timeout: 20_000 });
+      await page.waitForTimeout(900);
+      await shot("remote-troubleshoot-result");
+    }
+    await closeDialogs();
+  } finally {
+    await viewport(1280, 720).catch(() => undefined);
+  }
+});
+
+// The phone page's own card when the PC opened the link but sends no data (E-INIT-TIMEOUT, "PC antwortet nicht"). The
+// panel's host serves the phone page only as the device centre's preview, which never shows link cards, so this one
+// picture comes from the built page (dist) in a separate headless Edge with a phone's size: every request to the demo
+// address 192.0.2.10 is answered here (files from dist, a socket that signs in and then stays silent); nothing leaves
+// this PC. The key is an invented demo value.
+test("phone error card", async () => {
+  test.skip(!wanted("phone-error"), "not selected");
+  const { PROTOCOL_VERSION } = await import("../src/remote/protocol");
+  const appVersion = JSON.parse(await fs.readFile(path.resolve("package.json"), "utf8")).version as string;
+  const dist = path.resolve("dist");
+  const origin = "http://192.0.2.10:47823";
+  const phone = await chromium.launch({ channel: "msedge", headless: true });
+  try {
+    const context = await phone.newContext({
+      viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: lang === "en" ? "en-US" : "de-DE",
+      userAgent: "Mozilla/5.0 (Linux; Android 15; Demo) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+    });
+    const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json" };
+    await context.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      const file = path.join(dist, decodeURIComponent(url.pathname === "/" ? "/remote.html" : url.pathname));
+      if (!file.startsWith(dist)) return route.abort();
+      try { await route.fulfill({ status: 200, body: await fs.readFile(file), contentType: types[path.extname(file)] ?? "application/octet-stream" }); }
+      catch { await route.fulfill({ status: 404, body: "" }); }
+    });
+    await context.routeWebSocket(`${origin.replace("http", "ws")}/ws`, (ws) => {
+      ws.send(JSON.stringify({ t: "challenge", v: PROTOCOL_VERSION, nonceS: "ZGVtby1zaG93Y2FzZS1ub25jZQ" }));
+      ws.onMessage((message) => {
+        let frame: any; try { frame = JSON.parse(String(message)); } catch { return; }
+        if (frame?.t === "auth") ws.send(JSON.stringify({ t: "ready", appVersion, tier: "view", scopes: ["system", "media", "weather"], secure: false, name: "Demo-Pixel", layout: null }));
+        else if (frame?.t === "ping") ws.send(JSON.stringify({ t: "pong" }));
+        // Every command (the first data, "init") stays unanswered: that is the fault shown.
+      });
+    });
+    await context.addInitScript(({ origin, language, key }) => {
+      localStorage.setItem("emberdeck-language", language);
+      localStorage.setItem(`emberdeck.remote.${origin}`, JSON.stringify({ device: "demo-device-pixel", key }));
+    }, { origin, language: lang, key: Buffer.from("demo-showcase-device-key-0000000").toString("base64url") });
+    const remote = await context.newPage();
+    // An afternoon on the phone's clock (timers keep running): at night the page dims itself (Standby.tsx).
+    const afternoon = new Date(); afternoon.setHours(15, 0, 0, 0);
+    await remote.clock.setFixedTime(afternoon);
+    await remote.goto(`${origin}/remote.html`);
+    const card = remote.locator(".remote-card", { hasText: t("PC antwortet nicht") });
+    await expect(card).toBeVisible({ timeout: 40_000 });
+    await expect(card).toContainText("E-INIT-TIMEOUT");
+    await remote.waitForTimeout(800);
+    const text = (await remote.evaluate(() => document.body.innerText)).toLowerCase();
+    const hit = guard.find((g) => text.includes(g.value.toLowerCase()));
+    if (hit) throw new Error(`Capture "phone-error" shows private text (${hit.kind}). Nothing was saved.`);
+    if (lang === "en" && /[äöüß]/i.test(text)) throw new Error(`Capture "phone-error" shows German text: ${text.match(/[^\n]*[äöüß][^\n]*/i)?.[0]}`);
+    await fs.mkdir(path.join(out, "shots"), { recursive: true });
+    await remote.screenshot({ path: path.join(out, "shots", "phone-error.png") });
+  } finally {
+    await phone.close();
   }
 });
 

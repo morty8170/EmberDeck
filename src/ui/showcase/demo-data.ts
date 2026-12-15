@@ -291,7 +291,34 @@ export const demoRemote = () => ({
   usb: {
     enabled: true, listening: false, reason: null as string | null, adb: "ok", source: "emberdeck" as string | null,
     devices: [{ serial: "DEMO0PIXEL0001", state: "device", model: "Demo-Pixel" }] as { serial: string; state: string; model?: string | null }[],
-    reverse: true, download: null as null | { state: string; done: number; total: number; error: string | null }, opened: null as null | { serial: string; ok: boolean },
+    reverse: true, download: null as null | { state: string; done: number; total: number; error: string | null },
+    opened: null as null | { serial: string; ok: boolean; state?: string; code?: string | null },
+  },
+  /** Devices left out of the status (a scene that sets one up anew); set by the capture, never sent to the page. */
+  hidden: [] as string[],
+  /** What remote.usb.open answers (the capture picks the outcome); null: paired, confirm the code on the PC. */
+  demoOpen: null as null | { ok: boolean; state: string; code?: string | null },
+  diagnostics: null as null | Record<string, unknown>,
+  /** "Es klappt nicht?": an invented run of the PC's checks. Windows treats the network as public and EmberDeck's
+   *  firewall rule is missing, so the server waits; the rest is in order or was not run. Codes only, no address. */
+  demoDiagnostics: {
+    checks: [
+      { id: "network-profile", state: "fail", code: "profile-public", params: { category: "public" } },
+      { id: "firewall-rule", state: "fail", code: "rule-missing", params: null },
+      { id: "firewall-blocking", state: "ok", code: "ok", params: null },
+      { id: "adapter-choice", state: "ok", code: "ok", params: null },
+      { id: "adapter-virtual", state: "ok", code: "ok", params: null },
+      { id: "listener-lan", state: "unknown", code: "not-run", params: null },
+      { id: "port-free", state: "ok", code: "ok", params: null },
+      { id: "self-reach-lan", state: "unknown", code: "not-run", params: null },
+      { id: "usb-adb", state: "ok", code: "ok", params: null },
+      { id: "usb-device", state: "ok", code: "ok", params: null },
+      { id: "usb-reverse", state: "ok", code: "ok", params: null },
+      { id: "phone-reached", state: "unknown", code: "not-run", params: null },
+      { id: "phone-boot", state: "unknown", code: "no-report", params: null },
+    ],
+    refusals: { counts: {}, total: 0, last: null, documentServed: { loopback: null, lan: null } },
+    phone: [] as unknown[],
   },
 });
 

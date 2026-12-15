@@ -67,8 +67,10 @@ export function installShim(demo: DemoBundle) {
     s.listening = on; s.reason = on ? null : "off"; s.address = on ? s.address : null;
     // The USB listener runs with the server and the switch; a device paired over the cable is connected only then.
     s.usb.listening = on && s.usb.enabled; s.usb.reverse = s.usb.listening && s.usb.reverse;
-    s.devices = s.devices.map(({ pairedDaysAgo: _p, seenMinutesAgo: _s, ...d }: any) => ({ ...d, connected: on && d.connected && (!d.secure || s.usb.listening) }));
-    delete s.demoPairing;
+    s.devices = s.devices.filter((d: any) => !(s.hidden ?? []).includes(d.id))
+      .map(({ pairedDaysAgo: _p, seenMinutesAgo: _s, ...d }: any) => ({ ...d, connected: on && d.connected && (!d.secure || s.usb.listening) }));
+    delete s.demoPairing; delete s.demoOpen; delete s.demoDiagnostics; delete s.hidden;
+    if (!s.diagnostics) delete s.diagnostics;
     return s;
   };
   const remoteChanged = () => { const s = remoteNow(); setTimeout(() => emit({ event: "remote", data: structuredClone(s) }), 20); return s; };
@@ -233,7 +235,16 @@ export function installShim(demo: DemoBundle) {
       case "remote.usb": remote.usb.enabled = !!args?.enabled; return remoteChanged();
       // Nothing is downloaded and no phone is asked to open a page: the demo tool is already there.
       case "remote.adb.download": case "remote.adb.cancel": return remoteNow();
-      case "remote.usb.open": remote.usb.opened = { serial: String(args?.serial ?? ""), ok: true }; return remoteChanged();
+      // What came of the page opened over the cable: the demo's chosen outcome (default: paired, confirm on the PC). As
+      // the host does, the opening starts a pairing window, whose short code the address to type shows.
+      case "remote.usb.open":
+        remote.usb.opened = { serial: String(args?.serial ?? ""), ...(remote.demoOpen ?? { ok: true, state: "confirmed" }) };
+        remote.pairing = { ...remote.demoPairing, expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() };
+        return remoteChanged();
+      // "Es klappt nicht?": the invented diagnosis (demo-data.ts demoRemote.demoDiagnostics), finished at once.
+      case "remote.diagnose":
+        if (args?.run) remote.diagnostics = { ...structuredClone(remote.demoDiagnostics), running: false, lastRun: new Date().toISOString() };
+        return args?.run ? remoteChanged() : remoteNow();
       default: return true;
     }
   };
