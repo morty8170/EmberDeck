@@ -824,6 +824,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
         private volatile Task? _closing;
         private Viewport? _viewport;
         private string _form = "phone";
+        // What the hello said about the EmberDeck app (display only, RemoteServer.ReadClient).
+        private string? _client;
         private bool _hello;
 
         public void Abort()
@@ -993,6 +995,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             if (_hello) return;
             _hello = true;
             (_viewport, _form) = ReadHello(hello);
+            _client = ReadClient(hello);
         }
 
         private async Task<RemoteDevice?> AuthAsync(JsonObject frame)
@@ -1009,7 +1012,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             switch (result)
             {
                 case AuthResult.Ok when _auth.Device is { } device:
-                    return device;
+                    return server.RememberClient(device, _client);
                 case AuthResult.Revoked:
                     server.NoteRefusal(RemoteRefusalCodes.Revoked, RemoteRouteClasses.Ws, binding.Loopback);
                     await CloseAsync(RemoteCloseCodes.Revoked, null).ConfigureAwait(false);
@@ -1126,7 +1129,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
                         secure: binding.Loopback);
                     // Ready goes first: whatever the hub publishes comes after it.
-                    admitted.SendControl(ReadyFrame(device, admitted));
+                    admitted.SendControl(server.ReadyFrame(device, admitted));
                     running.Sessions.TryAdd(admitted, 0);
                     server._hub.Add(admitted);
                 }

@@ -49,6 +49,9 @@ public interface IUsbBridge
     /// <summary>The next round reads the rules back from the devices and sets a missing one again (the opened page never
     /// reached EmberDeck: the rule may be gone).</summary>
     void VerifySoon();
+    /// <summary>The EmberDeck app on the devices on the cable (install, open, remove, the automatic update); null when this
+    /// side does not look after it.</summary>
+    AndroidApp? App => null;
     /// <summary>The status changed (any thread).</summary>
     event Action? Changed;
 }
@@ -92,6 +95,8 @@ public sealed partial class AdbBridge : IUsbBridge
     private readonly Func<DateTimeOffset> _now;
     // One round or stop at a time; the fields below are used only inside it.
     private readonly SemaphoreSlim _turn = new(1, 1);
+    // The status is published by the round and by the app's changes (AndroidApp) under this lock, so the newer list wins.
+    private readonly object _publish = new();
     private readonly HashSet<string> _reversed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTimeOffset> _failed = new(StringComparer.Ordinal);
     private readonly object _gate = new();
@@ -132,7 +137,11 @@ public sealed partial class AdbBridge : IUsbBridge
         _port = port;
         _run = run ?? ProcessRunner(locator, () => _pin);
         _now = now ?? (() => DateTimeOffset.UtcNow);
-        if (app != null) App = new AndroidApp(app.Shipped, AppReady, AppForwarded, AppCallAsync);
+        if (app != null)
+        {
+            App = new AndroidApp(app.Shipped, AppReady, AppForwarded, AppCallAsync, _now);
+            App.Changed += Republish;
+        }
     }
 
     public UsbStatus Status => _status;
@@ -302,7 +311,11 @@ public sealed partial class AdbBridge : IUsbBridge
                     Log.Info(Area, "reverse failed: " + reversed.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
             }
+            // The EmberDeck app of each device on the cable: read when new and then every 30 s; an outdated one is updated
+            // after the round is published (the installation runs on by itself, outside the turn).
+            if (App is { } app) await app.PollAsync(ready, cancel).ConfigureAwait(false);
             Set(new UsbStatus("ok", source, [.. devices.Select(d => _reversed.Contains(d.Serial) ? d with { Reversed = true } : d)], _reversed.Count > 0));
+            App?.UpdateOutdated();
         }
         finally { _turn.Release(); }
     }
@@ -432,6 +445,14 @@ public sealed partial class AdbBridge : IUsbBridge
             catch (OperationCanceledException) { /* ended */ }
             loop.Dispose();
         }
+        // A running installation of the app ends with the USB mode (its adb process is ended; it counts as neither success
+        // nor failure), and every device is read again when it is back.
+        if (App is { } app)
+        {
+            app.Reset();
+            try { await app.Idle().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
+            catch (TimeoutException) { Log.Info(Area, "stop: app installation still ending"); }
+        }
         await _turn.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -490,14 +511,31 @@ public sealed partial class AdbBridge : IUsbBridge
         }
     }
 
-    private void Set(UsbStatus status)
+    /// <summary>Publishes <paramref name="status"/> with the EmberDeck app's state of each device on the cable in state
+    /// "device" (none for any other device); raises <see cref="Changed"/> outside the lock when it differs.</summary>
+    private void Set(UsbStatus status) => Publish(status);
+
+    /// <summary>The app's state changed outside a round (an installation started or ended): the devices as last published,
+    /// with the new state.</summary>
+    private void Republish() => Publish(null);
+
+    private void Publish(UsbStatus? status)
     {
-        var before = _status;
-        _status = status;
-        if (before.Same(status)) return;
+        bool changed;
+        lock (_publish)
+        {
+            var before = _status;
+            var next = WithApps(status ?? before);
+            _status = next;
+            changed = !before.Same(next);
+        }
+        if (!changed) return;
         try { Changed?.Invoke(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-usb-changed", ex); }
     }
+
+    private UsbStatus WithApps(UsbStatus status) => App is not { } app ? status
+        : status with { Devices = [.. status.Devices.Select(d => d with { App = d.State == "device" && OnCable(d.Serial) ? app.StateOf(d.Serial) : null })] };
 
     private static string Verdict(AdbLookup lookup) => lookup.HashChanged ? "hashChanged" : lookup.Tool == null ? "missing" : "ok";
 

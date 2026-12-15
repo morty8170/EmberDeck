@@ -1,0 +1,408 @@
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using EmberDeck.Services;
+using EmberDeck.Services.Remote;
+using Xunit;
+
+namespace EmberDeck.Tests;
+
+/// <summary>The EmberDeck app at the local server (Android app plan, lane L2): one device signs in over the cable and over
+/// Wi-Fi with the same key (each listener keeps its own Host and Origin check), what the app's hello says about itself is
+/// kept filtered for display and never decides anything, and the ready frame names the app version this EmberDeck ships
+/// (so the app on Wi-Fi can ask for a cable visit).</summary>
+public sealed class AndroidAppServerTests : IAsyncDisposable
+{
+    private const string DeviceId = "dev-AAAAAAAAAAAAAAAAAAAA";
+    private static readonly byte[] Key = [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+    /// <summary>The hello of the app (lane L3: client = { app: bridge level, version, webview }).</summary>
+    private static readonly JsonObject AppClient = new() { ["app"] = 1, ["version"] = "1.0.0", ["webview"] = "124.0.6367.82" };
+
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "emberdeck-android-server-" + Guid.NewGuid().ToString("N"));
+    private readonly RemoteDeviceStore _devices;
+    private readonly DemandService _demand = new();
+    private readonly AudioSpectrum _spectrum = new(() => "speakers", () => throw new InvalidOperationException("no capture in tests"));
+    private readonly NetworkService _network = new();
+    private readonly HaInterest _ha = new();
+    private readonly RemoteHub _hub;
+    private readonly List<RemoteServer> _servers = [];
+    private readonly List<IDisposable> _disposables = [];
+
+    public AndroidAppServerTests()
+    {
+        Directory.CreateDirectory(_dir);
+        _devices = new RemoteDeviceStore(Path.Combine(_dir, RemoteDeviceStore.FileName));
+        _devices.Add(new RemoteDevice(DeviceId, "Demo-Pixel", "phone", RemoteTier.View, RemoteScopes.Default, false, null, null, Key, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+        _hub = new RemoteHub(_demand, _spectrum, _network, _ha, () => null, action => action());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var server in _servers) await server.DisposeAsync();
+        foreach (var item in _disposables) item.Dispose();
+        _spectrum.Dispose();
+        try { Directory.Delete(_dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    /* ---------------- helpers (as RemoteServerTests) ---------------- */
+
+    private static RemoteCommandTable Commands()
+    {
+        var host = new BridgeCommands();
+        foreach (var name in RemoteCommandTable.Names) host.Add(name, _ => (object?)true);
+        return RemoteCommandTable.Build(host, () => null, new RemoteHostHooks
+        {
+            Snapshot = () => [],
+            ImageBase = caller => ((RemoteSession)caller).ImageBase,
+            Demand = (_, _, _) => { },
+            Spectrum = (_, _) => { },
+            Ping = (_, _) => { },
+            Watch = (_, _) => { },
+            Version = "9.9.9",
+        });
+    }
+
+    /// <summary>A server whose LAN listener is 127.0.0.1 standing in for a private address (bound as a LAN address: not
+    /// secure, the LAN's Host check), and its USB listener.</summary>
+    private async Task<RemoteServer> Start(Func<int?>? appShipped = null, double refill = 1)
+    {
+        var server = new RemoteServer(_hub, Commands(), _devices, step => step(), RemoteStatic.Empty, new RemotePictures(new RemotePictures.Sources()), null)
+        {
+            LanBindable = address => address.Equals(IPAddress.Loopback),
+            AppShipped = appShipped,
+            RateRefill = refill,
+        };
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, false)));
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        return server;
+    }
+
+    private static string LanHost(RemoteServer server) => "127.0.0.1:" + server.Binding!.Port;
+    private static string UsbHost(RemoteServer server) => "localhost:" + server.LoopbackBinding!.Port;
+
+    private static string Nonce() => RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+
+    private static JsonObject Hello(JsonNode? client) => new() { ["t"] = "hello", ["w"] = 412, ["h"] = 915, ["dpr"] = 2.6, ["form"] = "phone", ["client"] = client };
+
+    private static JsonObject Auth(string nonceS, string nonceC, byte[]? key = null) =>
+        new() { ["t"] = "auth", ["device"] = DeviceId, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "auth", nonceS, nonceC)) };
+
+    private sealed class Client(ClientWebSocket socket) : IDisposable
+    {
+        public WebSocketCloseStatus? CloseStatus { get; private set; }
+
+        public async Task<JsonObject?> Next()
+        {
+            using var timeout = new CancellationTokenSource(Patience);
+            using var message = new MemoryStream();
+            var buffer = new byte[16384];
+            while (true)
+            {
+                var result = await socket.ReceiveAsync(buffer, timeout.Token);
+                if (result.MessageType == WebSocketMessageType.Close) { CloseStatus = result.CloseStatus; return null; }
+                message.Write(buffer, 0, result.Count);
+                if (result.EndOfMessage) return JsonNode.Parse(message.ToArray())!.AsObject();
+            }
+        }
+
+        public Task Send(JsonNode frame) => socket.SendAsync(Encoding.UTF8.GetBytes(frame.ToJsonString()), WebSocketMessageType.Text, true, CancellationToken.None);
+        public void Dispose() => socket.Dispose();
+    }
+
+    /// <summary>A WebSocket sign-in with the hello's <paramref name="client"/>: the frame after auth (ready, or null with
+    /// the close code in the client).</summary>
+    private async Task<(Client Client, JsonObject? Answer)> WsSignIn(string host, JsonNode? client, byte[]? key = null)
+    {
+        var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Origin", "http://" + host);
+        using (var timeout = new CancellationTokenSource(Patience)) await socket.ConnectAsync(new Uri($"ws://{host}/ws"), timeout.Token);
+        var link = new Client(socket);
+        _disposables.Add(link);
+        var challenge = (await link.Next())!;
+        var nonceS = challenge["nonceS"]!.GetValue<string>();
+        var nonceC = Nonce();
+        await link.Send(Hello(client));
+        await link.Send(Auth(nonceS, nonceC, key));
+        return (link, await link.Next());
+    }
+
+    private HttpClient Http()
+    {
+        var http = new HttpClient(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+        _disposables.Add(http);
+        return http;
+    }
+
+    private static async Task<(int Status, JsonObject? Body)> Post(HttpClient http, string host, string path, JsonNode body, string? session = null)
+    {
+        var port = host[(host.LastIndexOf(':') + 1)..];
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}{path}") { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+        request.Headers.Host = host;
+        request.Headers.TryAddWithoutValidation("Origin", "http://" + host);
+        if (session != null) request.Headers.TryAddWithoutValidation("X-ED-Session", session);
+        using var response = await http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return ((int)response.StatusCode, text.StartsWith('{') ? JsonNode.Parse(text)!.AsObject() : null);
+    }
+
+    /// <summary>The HTTP sign-in of the phone page (/api/session with the hello, /api/auth): the answer to auth.</summary>
+    private async Task<(int Status, JsonObject? Body)> HttpSignIn(string host, JsonNode? client)
+    {
+        var http = Http();
+        var challenge = await Post(http, host, "/api/session", Hello(client));
+        Assert.Equal(200, challenge.Status);
+        var nonceS = challenge.Body!["nonceS"]!.GetValue<string>();
+        return await Post(http, host, "/api/auth", Auth(nonceS, Nonce()), challenge.Body["session"]!.GetValue<string>());
+    }
+
+    private static async Task<int> GetStatus(int port, string host)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, port);
+        var stream = tcp.GetStream();
+        await stream.WriteAsync(Encoding.ASCII.GetBytes($"GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"));
+        using var reader = new StreamReader(stream, Encoding.ASCII);
+        var first = await reader.ReadLineAsync().WaitAsync(Patience);
+        return int.Parse(first!.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+
+    private string? StoredClient() => _devices.Find(DeviceId)!.LastClient;
+
+    private static async Task Eventually(Func<bool> condition, string what)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (watch.Elapsed > Patience) Assert.Fail("Timed out waiting for: " + what);
+            await Task.Delay(10);
+        }
+    }
+
+    /// <summary>The device leaves (its WebSocket is cut) and the server has noticed: one session of the device fewer (a
+    /// device may hold two at a time; an HTTP session stays a while without its stream).</summary>
+    private async Task Leave(Client link)
+    {
+        var before = _hub.Sessions.Count(s => s.Device.Id == DeviceId);
+        link.Dispose();
+        await Eventually(() => _hub.Sessions.Count(s => s.Device.Id == DeviceId) < before, "the session gone");
+    }
+
+    /// <summary>One WebSocket sign-in that leaves again at once: the answer to auth.</summary>
+    private async Task<JsonObject?> Once(string host, JsonNode? client, byte[]? key = null)
+    {
+        var (link, answer) = await WsSignIn(host, client, key);
+        await Leave(link);
+        return answer;
+    }
+
+    /// <summary>Refused by the Host check: Kestrel answers some names with 400 itself, the server the rest with 421.</summary>
+    private static void Refused(int status) => Assert.Contains(status, new[] { 400, 421 });
+
+    /* ---------------- the brief's cases ---------------- */
+
+    [Fact]
+    public async Task SameDeviceSignsInOverCableAndWifi()
+    {
+        // E6: the app keeps one key natively and tries the cable first, then the Wi-Fi address – one device, not two.
+        var server = await Start();
+        var (wifi, wifiReady) = await WsSignIn(LanHost(server), AppClient.DeepClone());
+        var (cable, cableReady) = await WsSignIn(UsbHost(server), AppClient.DeepClone());
+        Assert.Equal("ready", wifiReady!["t"]!.GetValue<string>());
+        Assert.Equal("ready", cableReady!["t"]!.GetValue<string>());
+        // Secure follows the listener the device came through.
+        Assert.False(wifiReady["secure"]!.GetValue<bool>());
+        Assert.True(cableReady["secure"]!.GetValue<bool>());
+        Assert.Equal(2, _hub.Sessions.Count(s => s.Device.Id == DeviceId));
+        Assert.Single(_devices.All);
+        await Leave(wifi);
+        await Leave(cable);
+        // The HTTP way of each listener takes the same key too.
+        Assert.Equal(200, (await HttpSignIn(LanHost(server), AppClient.DeepClone())).Status);
+        Assert.Equal(200, (await HttpSignIn(UsbHost(server), AppClient.DeepClone())).Status);
+        Assert.Single(_devices.All);
+
+        // Each listener keeps its own Host check: the cable's name is not taken on the LAN listener and the other way
+        // round, and a foreign name on neither.
+        var lan = server.Binding!.Port;
+        var usb = server.LoopbackBinding!.Port;
+        Refused(await GetStatus(lan, "localhost:" + lan));
+        Refused(await GetStatus(usb, "127.0.0.2:" + usb));
+        Refused(await GetStatus(usb, "evil.example:" + usb));
+        Refused(await GetStatus(lan, "evil.example:" + lan));
+        // And its Origin check: a page of another origin does not get the cable's WebSocket.
+        var foreign = new ClientWebSocket();
+        _disposables.Add(foreign);
+        foreign.Options.SetRequestHeader("Origin", "http://evil.example");
+        await Assert.ThrowsAnyAsync<WebSocketException>(() => foreign.ConnectAsync(new Uri($"ws://{UsbHost(server)}/ws"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ClientInfoIsFilteredAndNeverAuthorizes()
+    {
+        var server = await Start();
+        // The app's hello: kept as one short line for display (the device bar, "Problem melden"), nothing else.
+        var (link, ready) = await WsSignIn(UsbHost(server), AppClient.DeepClone());
+        Assert.Equal("ready", ready!["t"]!.GetValue<string>());
+        Assert.Equal("app 1.0.0 · WebView 124", StoredClient());
+        Assert.Equal("app 1.0.0 · WebView 124", Assert.Single(_hub.Sessions).Device.LastClient);
+        await Leave(link);
+
+        // Anything else in it never gets through: only letters, digits, spaces, . · - and at most 40 characters.
+        var odd = new JsonObject
+        {
+            ["app"] = 1, ["version"] = "1.0<script>alert(1)</script>" + new string('9', 60), ["webview"] = "124\n; reboot",
+            ["tier"] = "launch", ["scopes"] = new JsonArray("photos"),
+        };
+        var again = await Once(LanHost(server), odd);
+        Assert.Equal("view", again!["tier"]!.GetValue<string>());
+        var stored = StoredClient()!;
+        Assert.Matches("^[A-Za-z0-9 .·-]{0,40}$", stored);
+        Assert.Equal("app 1.0scriptalert1s · WebView 124", stored);
+        // The rights stay those of the device, whatever the hello claims.
+        var device = _devices.Find(DeviceId)!;
+        Assert.Equal((RemoteTier.View, RemoteScopes.Default), (device.Tier, device.Scopes));
+
+        // The right client with a wrong key: refused, and the stored line stays as it was.
+        var before = StoredClient();
+        var (wrong, refused) = await WsSignIn(UsbHost(server), AppClient.DeepClone(), key: [.. Enumerable.Repeat((byte)7, 32)]);
+        Assert.Null(refused);
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)wrong.CloseStatus!);
+        Assert.Equal(before, StoredClient());
+
+        // A browser (no client) or a client that is not the app's shape: no app line.
+        await Once(UsbHost(server), null);
+        Assert.Null(StoredClient());
+        foreach (var shape in new JsonNode?[]
+        {
+            JsonValue.Create("app 1.0.0"), new JsonArray(1), new JsonObject { ["app"] = "1", ["version"] = "1.0.0", ["webview"] = "124" },
+            new JsonObject { ["app"] = 0, ["version"] = "1.0.0", ["webview"] = "124" },
+            new JsonObject { ["app"] = 1, ["webview"] = "124" }, new JsonObject { ["app"] = 1, ["version"] = "1.0.0", ["webview"] = "new" },
+            new JsonObject { ["app"] = 1, ["version"] = "<>", ["webview"] = "124" },
+        })
+        {
+            await Once(UsbHost(server), AppClient.DeepClone());
+            Assert.NotNull(StoredClient());
+            await Once(UsbHost(server), shape);
+            Assert.Null(StoredClient());
+        }
+        // The HTTP way keeps it the same.
+        Assert.Equal(200, (await HttpSignIn(LanHost(server), AppClient.DeepClone())).Status);
+        Assert.Equal("app 1.0.0 · WebView 124", StoredClient());
+    }
+
+    [Fact]
+    public async Task The_ready_frame_names_the_shipped_app_version_only_when_there_is_one()
+    {
+        // New requirement (2026-12-16): an app older than the one this EmberDeck ships says so on Wi-Fi ("plug in the
+        // cable for the update"). Information only, for every device (also a browser).
+        var with = await Start(appShipped: () => 3);
+        var ready = await Once(LanHost(with), AppClient.DeepClone());
+        Assert.Equal(3, ready!["appShipped"]!.GetValue<int>());
+        var http = await HttpSignIn(UsbHost(with), null);
+        Assert.Equal(200, http.Status);
+        Assert.Equal(3, http.Body!["appShipped"]!.GetValue<int>());
+
+        // No verified APK in this build, or "App automatisch aktualisieren" off (RemoteController.AppShippedForDevices gives
+        // null): the field is left out (not 0, not null).
+        var off = await Start(appShipped: () => null);
+        Assert.False((await Once(UsbHost(off), AppClient.DeepClone()))!.ContainsKey("appShipped"));
+        var without = await Start();
+        var plain = await Once(UsbHost(without), AppClient.DeepClone());
+        Assert.Equal("ready", plain!["t"]!.GetValue<string>());
+        Assert.False(plain.ContainsKey("appShipped"));
+        var httpPlain = await HttpSignIn(LanHost(without), AppClient.DeepClone());
+        Assert.Equal(200, httpPlain.Status);
+        Assert.False(httpPlain.Body!.ContainsKey("appShipped"));
+    }
+
+    /* ---------------- the cable proof (ruling R17) ---------------- */
+
+    /// <summary>The app's native call: no Origin unless given, JSON.</summary>
+    private static async Task<(int Status, JsonObject? Body)> Proof(HttpClient http, string host, string body, string? origin = null, string contentType = "application/json")
+    {
+        var port = host[(host.LastIndexOf(':') + 1)..];
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}{RemoteServer.AppProofPath}") { Content = new StringContent(body, Encoding.UTF8, contentType) };
+        request.Headers.Host = host;
+        if (origin != null) request.Headers.TryAddWithoutValidation("Origin", origin);
+        using var response = await http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return ((int)response.StatusCode, text.StartsWith('{') ? JsonNode.Parse(text)!.AsObject() : null);
+    }
+
+    private static string ProofBody(string nonce, string device = DeviceId) => new JsonObject { ["device"] = device, ["nonce"] = nonce }.ToJsonString();
+
+    private static string Expected(string nonce) =>
+        RemoteCrypto.B64Url(System.Security.Cryptography.HMACSHA256.HashData(Key, Encoding.UTF8.GetBytes("emberdeck-cable-proof\n" + nonce)));
+
+    [Fact]
+    public async Task The_cable_proof_answers_on_the_loopback_listener_with_the_devices_mac()
+    {
+        var server = await Start();
+        var http = Http();
+        var nonce = RemoteCrypto.B64Url(RemoteCrypto.Random(32));
+        var answer = await Proof(http, UsbHost(server), ProofBody(nonce));
+        Assert.Equal(200, answer.Status);
+        Assert.Equal(Expected(nonce), answer.Body!["mac"]!.GetValue<string>());
+        // Only the MAC: never the key, nothing else.
+        Assert.Equal(["mac"], answer.Body.Select(p => p.Key));
+        Assert.DoesNotContain(RemoteCrypto.B64Url(Key), answer.Body.ToJsonString());
+        // Another nonce, another MAC.
+        var other = RemoteCrypto.B64Url(RemoteCrypto.Random(32));
+        var second = await Proof(http, UsbHost(server), ProofBody(other));
+        Assert.Equal(Expected(other), second.Body!["mac"]!.GetValue<string>());
+        Assert.NotEqual(answer.Body["mac"]!.GetValue<string>(), second.Body["mac"]!.GetValue<string>());
+        // An Origin may come with it, but only the loopback page's own.
+        Assert.Equal(200, (await Proof(http, UsbHost(server), ProofBody(nonce), origin: "http://" + UsbHost(server))).Status);
+        Assert.Equal(403, (await Proof(http, UsbHost(server), ProofBody(nonce), origin: "http://evil.example")).Status);
+        // The Host check of every request applies.
+        Refused((await Proof(http, "evil.example:" + server.LoopbackBinding!.Port, ProofBody(nonce))).Status);
+    }
+
+    [Fact]
+    public async Task The_cable_proof_does_not_exist_on_the_lan_and_says_nothing_about_unknown_devices()
+    {
+        // A refill far above the rate: this test is about the answers, not the rate.
+        var server = await Start(refill: 1000);
+        var http = Http();
+        var nonce = RemoteCrypto.B64Url(RemoteCrypto.Random(32));
+        // On the LAN listener the path does not exist (like any unknown path), with or without the page's Origin.
+        Assert.Equal(404, (await Proof(http, LanHost(server), ProofBody(nonce))).Status);
+        Assert.Equal(404, (await Proof(http, LanHost(server), ProofBody(nonce), origin: "http://" + LanHost(server))).Status);
+        // Unknown or removed device, other shapes, other lengths: 404 without detail.
+        foreach (var body in new[]
+        {
+            ProofBody(nonce, "dev-BBBBBBBBBBBBBBBBBBBB"), ProofBody(nonce, "x"), ProofBody(RemoteCrypto.B64Url(RemoteCrypto.Random(31))),
+            ProofBody(RemoteCrypto.B64Url(RemoteCrypto.Random(33))), ProofBody(nonce + "="), ProofBody("not base64!"),
+            new JsonObject { ["device"] = DeviceId }.ToJsonString(), new JsonObject { ["device"] = DeviceId, ["nonce"] = nonce, ["key"] = "x" }.ToJsonString(),
+            new JsonObject { ["device"] = DeviceId, ["nonce"] = 5 }.ToJsonString(), "[1]", "{",
+        })
+        {
+            var refused = await Proof(http, UsbHost(server), body);
+            Assert.Equal(404, refused.Status);
+            Assert.Null(refused.Body);
+        }
+        Assert.Equal(415, (await Proof(http, UsbHost(server), ProofBody(nonce), contentType: "text/plain")).Status);
+        // A removed device's key proves nothing any more.
+        _devices.Remove(DeviceId);
+        Assert.Equal(404, (await Proof(http, UsbHost(server), ProofBody(nonce))).Status);
+    }
+
+    [Fact]
+    public async Task The_cable_proof_has_a_rate()
+    {
+        // Without refill exactly the burst passes; then 429 "rate", whatever the body.
+        var server = await Start(refill: 0);
+        var http = Http();
+        for (var i = 0; i < RemoteServer.ProofBurst; i++)
+            Assert.Equal(200, (await Proof(http, UsbHost(server), ProofBody(RemoteCrypto.B64Url(RemoteCrypto.Random(32))))).Status);
+        Assert.Equal(429, (await Proof(http, UsbHost(server), ProofBody(RemoteCrypto.B64Url(RemoteCrypto.Random(32))))).Status);
+        Assert.Equal(429, (await Proof(http, UsbHost(server), ProofBody("x", "y"))).Status);
+        Assert.True(server.Refusals.Counts[RemoteRefusalCodes.Rate] >= 2);
+    }
+}

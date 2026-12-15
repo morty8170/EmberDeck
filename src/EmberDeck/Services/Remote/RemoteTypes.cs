@@ -107,7 +107,13 @@ public static class RemotePairVia
 /// <paramref name="State"/> is one of <see cref="AndroidAppStates"/>; <paramref name="Installed"/> the version code on the
 /// device (null: none or not known); <paramref name="Shipped"/> the version code of the APK in this EmberDeck (0 when
 /// <see cref="AndroidAppStates.Unavailable"/>); <paramref name="Code"/> the last error code (E-APP-…) or null.</summary>
-public sealed record AndroidAppState(string State, int? Installed, int Shipped, string? Code);
+public sealed record AndroidAppState(string State, int? Installed, int Shipped, string? Code)
+{
+    /// <summary>The version name of the app on the device ("1.0.0"; ruling R16), or null when not known.</summary>
+    public string? InstalledName { get; init; }
+    /// <summary>The version name of the APK this EmberDeck ships, or null when not known.</summary>
+    public string? ShippedName { get; init; }
+}
 
 /// <summary>What <see cref="AndroidAppState.State"/> says.</summary>
 public static class AndroidAppStates

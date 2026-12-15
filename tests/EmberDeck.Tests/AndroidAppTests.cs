@@ -63,6 +63,8 @@ public sealed class AndroidAppTests : IDisposable
             var serial = args.Count > 1 && args[0] == "-s" ? args[1] : "";
             if (line.Contains(" shell cmd package list packages ", StringComparison.Ordinal))
                 return Task.FromResult(new AdbRun(0, Installed.TryGetValue(serial, out var code) ? $"package:{AndroidApp.Package} versionCode:{code}\n" : "", ""));
+            if (line.EndsWith(" shell dumpsys package " + AndroidApp.Package, StringComparison.Ordinal))
+                return Task.FromResult(new AdbRun(0, Installed.TryGetValue(serial, out var named) ? Dumpsys(named, Name(named)) : "", ""));
             if (line.Contains(" install -r ", StringComparison.Ordinal))
             {
                 if (InstallThrows != null) throw InstallThrows;
@@ -76,6 +78,24 @@ public sealed class AndroidAppTests : IDisposable
         public List<string> Taken() { lock (_calls) return [.. _calls]; }
         public int Count(Func<string, bool> which) { lock (_calls) return _calls.Count(which); }
     }
+
+    /// <summary>The version name the fakes give a version code (android/version.properties: versionName).</summary>
+    private static string Name(int code) => "1.0." + code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The app state with the version names the fakes give (R16: "Version 1.0.3" instead of a bare code).</summary>
+    private static AndroidAppState S(string state, int? installed, int shipped, string? code) =>
+        new(state, installed, shipped, code) { InstalledName = installed is > 0 ? Name(installed.Value) : null, ShippedName = shipped > 0 ? Name(shipped) : null };
+
+    /// <summary>What "dumpsys package io.github.morty8170.emberdeck" prints for the app (shortened, as Android 14 writes it).</summary>
+    private static string Dumpsys(int code, string name) =>
+        "Activity Resolver Table:\n  Non-Data Actions:\n      io.github.morty8170.emberdeck.OPEN:\n        2b1c3d4 io.github.morty8170.emberdeck/.MainActivity filter 5e6f7a8\n\n" +
+        "Key Set Manager:\n  [io.github.morty8170.emberdeck]\n      Signing KeySets: 61\n\n" +
+        "Packages:\n  Package [io.github.morty8170.emberdeck] (9f8e7d6):\n    appId=10234\n    pkg=Package{1a2b3c4 io.github.morty8170.emberdeck}\n" +
+        "    codePath=/data/app/~~AbCdEf==/io.github.morty8170.emberdeck-XyZ==\n    resourcePath=/data/app/~~AbCdEf==/io.github.morty8170.emberdeck-XyZ==\n" +
+        $"    primaryCpuAbi=null\n    versionCode={code} minSdk=29 targetSdk=35\n    minExtensionVersions=[]\n    versionName={name}\n" +
+        "    usesNonSdkApi=false\n    splits=[base]\n    apkSigningVersion=2\n    flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]\n" +
+        "    timeStamp=2026-12-15 12:00:00\n    lastUpdateTime=2026-12-15 12:00:01\n    installerPackageName=null\n\n" +
+        "Queries:\n  system apps queryable: false\n";
 
     /// <summary>An IPv4 address from its numbers (the repository keeps no private address as text: the privacy scanner).</summary>
     private static string Ip(params int[] octets) => string.Join('.', octets);
@@ -97,7 +117,7 @@ public sealed class AndroidAppTests : IDisposable
         var path = Path.Combine(folder, "EmberDeck.apk");
         File.WriteAllText(path, content);
         var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
-        return AndroidApp.Shipped(_dir, sha, versionCode.ToString(System.Globalization.CultureInfo.InvariantCulture))!;
+        return AndroidApp.Shipped(_dir, sha, versionCode.ToString(System.Globalization.CultureInfo.InvariantCulture), Name(versionCode))!;
     }
 
     private AdbBridge Bridge(FakeAdb adb, AndroidAppPackage? shipped) =>
@@ -208,10 +228,12 @@ public sealed class AndroidAppTests : IDisposable
     {
         var home = Lan(Ip(192, 168, 1, 10));
         var args = AndroidApp.OpenArgs("TEST0001", PairUrl, home);
-        Assert.Equal(["-s", "TEST0001", "shell", "am", "start", "-n", "io.github.morty8170.emberdeck/.MainActivity", "-a", "io.github.morty8170.emberdeck.OPEN",
+        Assert.Equal(["-s", "TEST0001", "shell", "am", "start", "-n", "io.github.morty8170.emberdeck/.OpenFromPc", "-a", "io.github.morty8170.emberdeck.OPEN",
             "--es", "url", PairUrl, "--es", "lan", home], args);
         Assert.DoesNotContain("android.intent.action.VIEW", args);
         Assert.DoesNotContain("-d", args);
+        // Ruling R17: the alias only the adb shell may start, never the launcher's activity.
+        Assert.DoesNotContain(AndroidApp.Package + "/.MainActivity", args);
         // Without a LAN address the app knows only the cable; every private range counts.
         Assert.Equal(["-s", "TEST0001", "shell", "am", "start", "-n", AndroidApp.Component, "-a", AndroidApp.OpenAction, "--es", "url", PairUrl],
             AndroidApp.OpenArgs("TEST0001", PairUrl, null));
@@ -348,5 +370,259 @@ public sealed class AndroidAppTests : IDisposable
         Assert.Null(bridge.App);
         Assert.Equal(["devices -l", $"-s TEST0001 reverse tcp:{Port} tcp:{Port}"], adb.Taken());
         Assert.Null(Assert.Single(bridge.Status.Devices).App);
+    }
+
+    /* ---------------- Task 2.2: the app state per cable device, the automatic update ---------------- */
+
+    private static string Query(string serial) => $"-s {serial} shell cmd package list packages --show-versioncode {AndroidApp.Package}";
+    private static bool IsInstall(string call) => call.Contains(" install -r ", StringComparison.Ordinal);
+
+    /// <summary>A round, then whatever installation it started.</summary>
+    private static async Task Round(AdbBridge bridge)
+    {
+        await bridge.PollAsync();
+        await bridge.App!.Idle();
+    }
+
+    [Fact]
+    public void The_installed_version_name_is_read_from_dumpsys_and_nothing_else()
+    {
+        Assert.Equal("1.0.3", AndroidApp.ParseInstalledName(Dumpsys(3, "1.0.3")));
+        Assert.Equal("2.1.0-beta.1+7", AndroidApp.ParseInstalledName(Dumpsys(9, "2.1.0-beta.1+7")));
+        Assert.Equal("1.0.3", AndroidApp.ParseInstalledName(Dumpsys(3, "1.0.3").Replace("\n", "\r\n", StringComparison.Ordinal)));
+        // Not installed, another package's section, garbage, too long or with other characters: no name.
+        Assert.Null(AndroidApp.ParseInstalledName(""));
+        Assert.Null(AndroidApp.ParseInstalledName("Unable to find package: io.github.morty8170.emberdeck\n"));
+        Assert.Null(AndroidApp.ParseInstalledName(Dumpsys(3, "1.0.3").Replace("Package [io.github.morty8170.emberdeck]", "Package [io.github.morty8170.emberdeck.debug]", StringComparison.Ordinal)));
+        Assert.Null(AndroidApp.ParseInstalledName("versionName=1.0.3\n"));
+        Assert.Null(AndroidApp.ParseInstalledName(Dumpsys(3, "1.0.3<script>")));
+        Assert.Null(AndroidApp.ParseInstalledName(Dumpsys(3, "1.0 3")));
+        Assert.Null(AndroidApp.ParseInstalledName(Dumpsys(3, new string('1', 33))));
+        Assert.Null(AndroidApp.ParseInstalledName(Dumpsys(3, "")));
+        Assert.Null(AndroidApp.ParseInstalledName("\u0000\u0001 Package [io.github.morty8170.emberdeck] versionName=ÿ\n"));
+        // The first name of the app's own section counts (a hidden system copy listed later does not).
+        Assert.Equal("1.0.3", AndroidApp.ParseInstalledName(Dumpsys(3, "1.0.3") + "Hidden system packages:\n  Package [io.github.morty8170.emberdeck] (1):\n    versionName=0.9\n"));
+        // The shipped one: the build's metadata, checked the same way.
+        Assert.True(AndroidApp.ValidVersionName("1.0.0"));
+        Assert.False(AndroidApp.ValidVersionName("1.0.0\n"));
+        Assert.Null(AndroidApp.Shipped(_dir, null, "3", "1.0.3"));
+        var apk = Apk(versionCode: 5);
+        Assert.Equal("1.0.5", apk.VersionName);
+        Assert.Null(AndroidApp.Shipped(_dir, apk.Sha256, "5", "1.0 5")!.VersionName);
+        Assert.Null(AndroidApp.Shipped(_dir, apk.Sha256, "5")!.VersionName);
+    }
+
+    [Fact]
+    public async Task OnlyCableDevicesGetAppState()
+    {
+        var wifi = Ip(192, 168, 1, 5) + ":5555";
+        var adb = new FakeAdb
+        {
+            Devices = List(("TEST0001", "device"), (wifi, "device"), ("TEST0002", "unauthorized"), ("TEST0003", "offline"), ("emulator-5554", "device")),
+        };
+        adb.Installed["TEST0001"] = 3;
+        adb.Installed[wifi] = 1;
+        var bridge = Bridge(adb, Apk(versionCode: 3));
+        await Round(bridge);
+        var devices = bridge.Status.Devices.ToDictionary(d => d.Serial);
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), devices["TEST0001"].App);
+        // The emulator on this PC counts like the cable; the app is not on it.
+        Assert.Equal(S(AndroidAppStates.Missing, null, 3, null), devices["emulator-5554"].App);
+        // Wireless, unauthorized and offline devices are not looked at, and never asked.
+        Assert.Null(devices[wifi].App);
+        Assert.Null(devices["TEST0002"].App);
+        Assert.Null(devices["TEST0003"].App);
+        Assert.Equal([Query("TEST0001"), Query("emulator-5554")], adb.Taken().Where(c => c.Contains(" list packages ", StringComparison.Ordinal)));
+        Assert.DoesNotContain(adb.Taken(), c => c.Contains(wifi, StringComparison.Ordinal) || c.Contains("TEST0002", StringComparison.Ordinal) || c.Contains("TEST0003", StringComparison.Ordinal));
+
+        // A build without an APK: every cable device says so, and nothing is asked.
+        var none = new FakeAdb { Devices = List(("TEST0001", "device"), (wifi, "device")) };
+        var bare = Bridge(none, null);
+        await Round(bare);
+        Assert.Equal(S(AndroidAppStates.Unavailable, null, 0, AndroidAppCodes.Missing), bare.Status.Devices.Single(d => d.Serial == "TEST0001").App);
+        Assert.Null(bare.Status.Devices.Single(d => d.Serial == wifi).App);
+        Assert.DoesNotContain(none.Taken(), c => c.Contains(" package ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_first_status_that_lists_a_device_on_the_cable_carries_its_app()
+    {
+        // The USB assistant (lane L3) decides between the app and the browser on the first status that lists the phone:
+        // its app state is in it, never in a later round.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "unauthorized")) };
+        adb.Installed["TEST0001"] = 3;
+        var bridge = Bridge(adb, Apk(versionCode: 3));
+        var published = new List<UsbStatus>();
+        bridge.Changed += () => { lock (published) published.Add(bridge.Status); };
+        await Round(bridge);
+        Assert.Null(Assert.Single(bridge.Status.Devices).App);
+        // "Immer zulassen" on the phone: the very status that first shows it ready shows its app.
+        adb.Devices = List(("TEST0001", "device"));
+        await Round(bridge);
+        UsbStatus first;
+        lock (published) first = published.First(s => s.Devices.Any(d => d.Serial == "TEST0001" && d.State == "device"));
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), first.Devices.Single().App);
+        // A new device without the app: "missing" right away as well.
+        adb.Devices = List(("TEST0001", "device"), ("TEST0002", "device"));
+        await Round(bridge);
+        lock (published) first = published.First(s => s.Devices.Any(d => d.Serial == "TEST0002"));
+        Assert.Equal(S(AndroidAppStates.Missing, null, 3, null), first.Devices.Single(d => d.Serial == "TEST0002").App);
+    }
+
+    [Fact]
+    public async Task A_new_device_is_looked_at_at_once_and_then_every_thirty_seconds()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Installed["TEST0001"] = 4;
+        var bridge = Bridge(adb, Apk(versionCode: 3));
+        await Round(bridge);
+        Assert.Equal(S(AndroidAppStates.Newer, 4, 3, null), Assert.Single(bridge.Status.Devices).App);
+        await Round(bridge);
+        Assert.Equal(1, adb.Count(c => c == Query("TEST0001")));
+        _now += AndroidApp.CheckEvery;
+        await Round(bridge);
+        Assert.Equal(2, adb.Count(c => c == Query("TEST0001")));
+        // Cable out and in again: a new device, looked at in the first round it is back.
+        adb.Devices = List();
+        await Round(bridge);
+        adb.Devices = List(("TEST0001", "device"));
+        await Round(bridge);
+        Assert.Equal(3, adb.Count(c => c == Query("TEST0001")));
+        // Newer on the phone than here: never "updated" back (no downgrade).
+        Assert.DoesNotContain(adb.Taken(), IsInstall);
+    }
+
+    [Fact]
+    public async Task AutoUpdateTriesOncePerVersionAndSerial()
+    {
+        // Review Focus 3: a phone and the emulator on the cable, both with an older app; the update fails on the phone.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device"), ("emulator-5554", "device")) };
+        adb.Installed["TEST0001"] = 2;
+        adb.Installed["emulator-5554"] = 2;
+        var apk = Apk(versionCode: 3);
+        adb.Answer = line => IsInstall(line) && line.StartsWith("-s TEST0001 ", StringComparison.Ordinal)
+            ? new AdbRun(1, "", "adb: failed to install x.apk: Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]\n")
+            : null;
+        var bridge = Bridge(adb, apk);
+        await Round(bridge);
+        // Each device on its own serial, exactly once.
+        Assert.Equal(new[] { $"-s TEST0001 install -r {apk.Path}", $"-s emulator-5554 install -r {apk.Path}" }.Order(StringComparer.Ordinal),
+            adb.Taken().Where(IsInstall).Order(StringComparer.Ordinal));
+        var devices = bridge.Status.Devices.ToDictionary(d => d.Serial);
+        Assert.Equal(S(AndroidAppStates.Failed, 2, 3, AndroidAppCodes.InstallRestricted), devices["TEST0001"].App);
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), devices["emulator-5554"].App);
+
+        // The second look at the phone (30 s later) finds it outdated again: no second try of the same version.
+        _now += AndroidApp.CheckEvery;
+        await Round(bridge);
+        _now += AndroidApp.CheckEvery;
+        await Round(bridge);
+        Assert.Equal(1, adb.Count(c => IsInstall(c) && c.StartsWith("-s TEST0001 ", StringComparison.Ordinal)));
+        Assert.Equal(AndroidAppStates.Failed, bridge.Status.Devices.Single(d => d.Serial == "TEST0001").App!.State);
+        // Not after the cable comes back either (no loop) …
+        adb.Devices = List();
+        await Round(bridge);
+        adb.Devices = List(("TEST0001", "device"));
+        await Round(bridge);
+        Assert.Equal(1, adb.Count(c => IsInstall(c) && c.StartsWith("-s TEST0001 ", StringComparison.Ordinal)));
+        Assert.Equal(S(AndroidAppStates.Failed, 2, 3, AndroidAppCodes.InstallRestricted), Assert.Single(bridge.Status.Devices).App);
+        // … but the person's own "App installieren" tries again, and a success ends the failure.
+        adb.Answer = _ => null;
+        adb.Installed["TEST0001"] = 3;
+        Assert.Equal(AndroidApp.Ok, await bridge.App!.InstallAsync("TEST0001"));
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), Assert.Single(bridge.Status.Devices).App);
+
+        // A newer EmberDeck ships version 4: one try for that version.
+        adb.Installed["TEST0001"] = 3;
+        var next = Bridge(adb, Apk(versionCode: 4, content: "version four"));
+        adb.Answer = line => IsInstall(line) ? new AdbRun(1, "", "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]\n") : null;
+        var before = adb.Count(IsInstall);
+        await Round(next);
+        _now += AndroidApp.CheckEvery;
+        await Round(next);
+        Assert.Equal(before + 1, adb.Count(IsInstall));
+        Assert.Equal(S(AndroidAppStates.Failed, 3, 4, AndroidAppCodes.InstallStorage), Assert.Single(next.Status.Devices).App);
+    }
+
+    [Fact]
+    public async Task AutoUpdateOffDoesNothing()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Installed["TEST0001"] = 2;
+        var bridge = Bridge(adb, Apk(versionCode: 3));
+        bridge.App!.AutoUpdate = false;
+        for (var i = 0; i < 3; i++)
+        {
+            await Round(bridge);
+            _now += AndroidApp.CheckEvery;
+        }
+        Assert.DoesNotContain(adb.Taken(), IsInstall);
+        Assert.Equal(S(AndroidAppStates.Outdated, 2, 3, null), Assert.Single(bridge.Status.Devices).App);
+        // Switched on again: the next look updates it.
+        bridge.App.AutoUpdate = true;
+        await Round(bridge);
+        Assert.Equal(1, adb.Count(IsInstall));
+        // A missing app is never installed by itself: that is the person's choice (the USB assistant offers it).
+        var missing = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        var fresh = Bridge(missing, Apk(versionCode: 3));
+        await Round(fresh);
+        Assert.DoesNotContain(missing.Taken(), IsInstall);
+        Assert.Equal(AndroidAppStates.Missing, Assert.Single(fresh.Status.Devices).App!.State);
+    }
+
+    [Fact]
+    public async Task An_installation_shows_installing_runs_once_per_device_and_the_rounds_go_on()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        var release = new TaskCompletionSource<AdbRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var installs = 0;
+        var gate = new Func<AdbTool, IReadOnlyList<string>, CancellationToken, Task<AdbRun>>((tool, args, cancel) =>
+        {
+            if (IsInstall(string.Join(' ', args)))
+            {
+                Interlocked.Increment(ref installs);
+                return release.Task.WaitAsync(cancel);
+            }
+            return adb.Run(tool, args, cancel);
+        });
+        var bridge = new AdbBridge(new AdbLocator(new FakeEnv()), null, Port, gate, () => _now, new AndroidAppSupport(Apk(versionCode: 3)));
+        bridge.App!.AutoUpdate = false;
+        await bridge.PollAsync();
+        var changes = 0;
+        bridge.Changed += () => Interlocked.Increment(ref changes);
+        var first = bridge.App.InstallAsync("TEST0001");
+        var second = bridge.App.InstallAsync("TEST0001");
+        Assert.Equal(AndroidAppStates.Installing, Assert.Single(bridge.Status.Devices).App!.State);
+        Assert.True(Volatile.Read(ref changes) > 0);
+        // The device list is still read while the phone asks the person (an installation may take two minutes).
+        await bridge.PollAsync();
+        Assert.Equal(2, adb.Count(c => c == "devices -l"));
+        Assert.Equal(AndroidAppStates.Installing, Assert.Single(bridge.Status.Devices).App!.State);
+        release.SetResult(new AdbRun(0, "Success\n", ""));
+        Assert.Equal((AndroidApp.Ok, AndroidApp.Ok), (await first, await second));
+        Assert.Equal(1, Volatile.Read(ref installs));
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), Assert.Single(bridge.Status.Devices).App);
+    }
+
+    [Fact]
+    public async Task The_stop_ends_a_running_installation_without_counting_it_as_failed()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Installed["TEST0001"] = 2;
+        var hold = true;
+        var hang = new Func<AdbTool, IReadOnlyList<string>, CancellationToken, Task<AdbRun>>((tool, args, cancel) =>
+            Volatile.Read(ref hold) && IsInstall(string.Join(' ', args)) ? Task.Delay(Timeout.Infinite, cancel).ContinueWith<AdbRun>(_ => throw new OperationCanceledException(cancel), TaskScheduler.Default)
+            : adb.Run(tool, args, cancel));
+        var bridge = new AdbBridge(new AdbLocator(new FakeEnv()), null, Port, hang, () => _now, new AndroidAppSupport(Apk(versionCode: 3)));
+        await bridge.PollAsync();
+        Assert.Equal(AndroidAppStates.Installing, Assert.Single(bridge.Status.Devices).App!.State);
+        await bridge.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await bridge.App!.Idle().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Empty(bridge.Status.Devices);
+        // Not a failure of this version: when the device is there again, it is updated again.
+        Volatile.Write(ref hold, false);
+        await Round(bridge);
+        Assert.Equal(1, adb.Count(IsInstall));
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), Assert.Single(bridge.Status.Devices).App);
     }
 }
