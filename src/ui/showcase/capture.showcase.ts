@@ -9,7 +9,7 @@ import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
 import { defaultProfile, profileSchema } from "../src/profile";
 import { applyPreset, allCapabilities, presetById } from "../src/onboarding/presets";
-import type { Profile, Shortcut } from "../src/types";
+import type { Profile, Shortcut, Widget } from "../src/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Folder, Gamepad2, Globe, Music2 } from "lucide-react";
@@ -383,6 +383,26 @@ test("panel sizes", async () => {
   // Portrait panel: the Home page in its own 6 × 12 raster, arranged automatically from the landscape layout.
   await viewport(600, 1024); await page.waitForTimeout(9000); await shot("overview-portrait-600x1024"); // graphs restart with the new raster
   await viewport(1280, 720);
+});
+
+// The 24-column raster (0.30.0): clock and network lower than the 12-column raster allows, the hardware widget with
+// min/max temperatures, the media widget with its visualizer.
+test("fine grid", async () => {
+  test.skip(!wanted("fine"), "not selected");
+  await useProfile(demoProfile("balanced", (p) => {
+    const keep = (kind: string) => structuredClone(p.layouts.standard.flatMap((pg) => pg.widgets).find((w) => w.kind === kind)!);
+    const place = (kind: string, x: number, y: number, w: number, h: number, config?: Widget["config"]) => ({ ...keep(kind), x, y, w, h, ...(config ? { config } : {}) });
+    const network = { ...keep("clock"), id: "demo-network", kind: "network" as const, config: {} };
+    p.settings.columns = 24;
+    p.layouts.standard = [{ id: p.layouts.standard[0].id, name: p.layouts.standard[0].name, fine: true, widgets: [
+      place("clock", 0, 0, 6, 3), { ...network, x: 6, y: 0, w: 6, h: 3 },
+      place("sensors", 12, 0, 12, 4, { display: "graph", showRange: true }),
+      place("media", 0, 3, 12, 9, { visualizer: "wave" }),
+      place("controls", 12, 4, 12, 4), place("weather", 12, 8, 12, 4),
+    ] }];
+  }));
+  await page.waitForTimeout(18_000); // several snapshots, so the graphs have a history
+  await shot("overview-fine-grid");
 });
 
 test("presets", async () => {

@@ -155,6 +155,11 @@
 .app .widget .sensor-range:not(.sensor-detail) { display: block; margin-top: 2px; color: var(--muted); white-space: nowrap;
   font-size: calc(12px * var(--font-scale)); font-variant-numeric: tabular-nums; }
 @container deck-widget (max-height: 150px) { .app .widget .default-sensors.graphs .sensor-detail.sensor-range { display: none; } }
+/* With the range line the fixed 42 px graph pushed temperature and range out of a medium card (about 190 px): the graph
+   takes what is left instead, as on low cards. */
+.app .widget .default-sensors.graphs .sensor-row:has(.sensor-range) { justify-content: flex-start; }
+.app .widget .default-sensors.graphs .sensor-row:has(.sensor-range) > svg,
+.app .widget .default-sensors.graphs .sensor-row:has(.sensor-range) > .sparkline-placeholder { flex: 1 1 0; min-height: 0; }
 
 /* Fixed views (0.21): secondary text (temperatures, FPS lows, reset times, status lines) as readable as the hardware
    widget's, sized by each card (cards are size containers). */

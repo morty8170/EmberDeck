@@ -28,6 +28,13 @@
 | ![The Home view on a 600 by 1024 portrait panel, arranged in its own six-column grid](media/overview-portrait-600x1024.webp) | ![The Design step of the setup on an 800 by 480 panel with a large live preview](media/setup-design-800x480.webp) |
 | 600 × 1024, portrait (own arrangement) | Setup step **Design** at 800 × 480 |
 
+## The 24-column grid
+
+![The Home view in the 24-column grid: a low clock and network card, the hardware widget with lowest and highest temperatures, the media widget with a wave visualizer behind its controls, PC controls and weather](media/overview-fine-grid.webp)
+
+**24 columns · extra fine**: clock and network lower than the 12-column grid allows, **Show min/max temperature** on
+the hardware widget and the media widget's **Visualizer** (all optional, off by default).
+
 ## Dashboard templates
 
 | | |

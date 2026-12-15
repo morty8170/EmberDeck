@@ -27,6 +27,12 @@
   gap: 8px;
   flex-shrink: 0;
 }
+/* The lowest cards of the 24-column raster in a small window (about 70 px high, 0.30.0): the 44 px title row would leave
+   the values no room, so it gives way outside edit mode; the card keeps its name for screen readers (role="article").
+   Fine pages only: coarse cards (existing dashboards) look as before. */
+@container deck-widget (max-height: 72px) {
+  .grid-stack:is([data-raster="24x12"], [data-raster="12x24"]):not(.editing) .widget-drag-handle { display: none; }
+}
 .widget-heading {
   display: flex;
   align-items: center;

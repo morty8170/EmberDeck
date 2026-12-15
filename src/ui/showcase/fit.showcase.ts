@@ -13,9 +13,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
-import { defaultProfile } from "../src/profile";
+import { defaultProfile, newWidget } from "../src/profile";
 import { allCapabilities, applyPreset, presets } from "../src/onboarding/presets";
-import type { Profile } from "../src/types";
+import { fineUnit, toFinePage } from "../src/gridUnit";
+import type { Page as DeckPage, Profile, WidgetConfig, WidgetKind } from "../src/types";
 import { setLanguage, t } from "../src/i18n";
 
 const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9232";
@@ -74,6 +75,26 @@ function demoProfile(presetId: string, pageIndex: number): Profile {
   p.settings.autoMode = false;
   p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, seenVersion: version, community: { done: true } };
   for (const w of p.layouts.standard.flatMap((pg) => pg.widgets)) if (w.kind === "homecontrols") w.config.haEntities = ["light.desk", "light.ceiling", "switch.fan", "scene.evening"];
+  return p;
+}
+/** The 24-column raster (0.30.0): the balanced template doubled, with min/max temperatures and the media widget's
+ * visualizer on, and a page of every card at its lowest fine height (three rows: clock, network, hardware as tiles,
+ * bars and values, the single tiles). */
+function finePages(): DeckPage[] {
+  const balanced = toFinePage(applyPreset(defaultProfile(), presets.find((p) => p.id === "balanced")!, allCapabilities(), "replace").layouts.standard[0]);
+  for (const w of balanced.widgets) { if (w.kind === "sensors") w.config.showRange = true; if (w.kind === "media") w.config.visualizer = "wave"; }
+  const card = (kind: WidgetKind, x: number, y: number, w: number, h: number, config: WidgetConfig = {}) => ({ ...newWidget(kind, x, y, fineUnit), w, h, config });
+  const lowest: DeckPage = { id: "fit-fine-lowest", name: "Lowest", fine: true, widgets: [
+    card("clock", 0, 0, 4, 3), card("network", 4, 0, 4, 3), card("sensors", 8, 0, 8, 3, { display: "graph", showRange: true }),
+    card("sensors", 16, 0, 8, 3, { display: "bars" }), card("volume", 0, 3, 4, 3), card("micmute", 4, 3, 4, 3), card("dnd", 8, 3, 4, 3),
+    card("sensors", 12, 3, 12, 3, { display: "numbers" }), card("media", 0, 6, 12, 6, { visualizer: "blocks" }), card("weather", 12, 6, 12, 6),
+  ] };
+  return [balanced, lowest];
+}
+function fineProfile(index: number): Profile {
+  const p = demoProfile("balanced", 0);
+  p.layouts.standard = [finePages()[index]];
+  p.settings.columns = 24;
   return p;
 }
 async function openView(name: string) {
@@ -156,7 +177,8 @@ async function check(target: string, screen: { name: string; width: number; heig
       if (label.scrollWidth > label.clientWidth + 1 || lines > 1.5) found.push({ problem: "menu bar name cut", detail: `"${label.textContent}" ${label.clientWidth}px${lines > 1.5 ? ", two lines" : ""}` });
     }
     // Text squeezed by its card: a visible text line of which less than 60 % shows (a sliver, as on a too flat card).
-    for (const el of document.querySelectorAll<HTMLElement>(".widget-body :is(strong, h2, h3, h4, p)")) {
+    // Also the hardware tiles' temperature, memory and min/max lines (spans; seen cut by the graph in 0.30.0 work).
+    for (const el of document.querySelectorAll<HTMLElement>(".widget-body :is(strong, h2, h3, h4, p, .sensor-detail)")) {
       if (!shown(el) || !el.textContent?.trim()) continue;
       const r = el.getBoundingClientRect();
       if (r.height < 4) continue;
@@ -238,7 +260,7 @@ const [shardIndex, shardCount] = shardSpec ? [Number(shardSpec[1]), Number(shard
 const shardOf = new Map<string, number>();
 {
   const load = Array<number>(shardCount).fill(0);
-  const targets = [...presets.map((p) => ({ id: p.id, weight: p.pages.length })), { id: "views", weight: 5 }];
+  const targets = [...presets.map((p) => ({ id: p.id, weight: p.pages.length })), { id: "views", weight: 5 }, { id: "fine", weight: 2 }];
   for (const target of targets.sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id))) {
     const lightest = load.indexOf(Math.min(...load));
     shardOf.set(target.id, lightest + 1);
@@ -272,6 +294,16 @@ for (const preset of presets) {
     }
   });
 }
+
+test("24-column raster", async () => {
+  test.skip(!wanted("fine"));
+  for (let index = 0; index < 2; index++) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    await useProfile(fineProfile(index));
+    await page.evaluate(() => (window as any).__showcaseSetMedia(true));
+    for (const screen of screens) await check(`fine-${index + 1}`, screen);
+  }
+});
 
 test("fixed views", async () => {
   test.skip(!wanted("views"));
