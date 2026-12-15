@@ -651,8 +651,23 @@ begin
 #endif
 end;
 
+{ /DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data for a silent installation (IT): what phones
+  and tablets may do ("view" for nothing), left in the installing user's registry for EmberDeck's first start, as the front
+  end's rights page does (it writes the value itself and does not pass the parameter). Letters and commas only; EmberDeck
+  checks the tokens itself. An update never writes it. }
+function DeviceRightsParam(): String;
+var Text: String; I: Integer;
+begin
+  Result := '';
+  Text := Trim(ExpandConstant('{param:DEVICERIGHTS|}'));
+  if (Text = '') or (Length(Text) > 120) then Exit;
+  for I := 1 to Length(Text) do
+    if not (((Text[I] >= 'a') and (Text[I] <= 'z')) or ((Text[I] >= 'A') and (Text[I] <= 'Z')) or (Text[I] = ',')) then Exit;
+  Result := Text;
+end;
+
 procedure CurStepChanged(CurrentStep: TSetupStep);
-var Image, StartEntry, Failure: String; Code: Integer;
+var Image, StartEntry, Failure, Rights: String; Code: Integer;
 begin
   if CurrentStep = ssDone then begin Report('done'); Exit; end;
   if CurrentStep <> ssPostInstall then Exit;
@@ -690,6 +705,9 @@ begin
   if RegQueryStringValue(HKCU, RunKey, 'EmberDeck', StartEntry) then
     if Pos(Lowercase(ExpandConstant('{app}\EmberDeck.exe')), Lowercase(StartEntry)) = 0 then
       RegWriteStringValue(HKCU, RunKey, 'EmberDeck', '"' + ExpandConstant('{app}\EmberDeck.exe') + '" --autostart');
+  Rights := DeviceRightsParam();
+  if (Rights <> '') and (WizardForm.PrevAppDir = '') then
+    RegWriteStringValue(HKCU, 'Software\EmberDeck', 'DeviceRights', Rights);
 #endif
   Report('stage finishing');
   { An update closed EmberDeck: start it again for the signed-in user, also in silent mode. The bootstrapper

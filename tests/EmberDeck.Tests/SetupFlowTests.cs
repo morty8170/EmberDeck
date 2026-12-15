@@ -57,6 +57,86 @@ public sealed class SetupFlowTests
         Assert.Equal(Step.Install, Next(Button.UserInstall, false, false, false, false));
     }
 
+    // ---- "Was darf ein Handy oder Tablet?" (Android app plan, task 5.4) ----
+
+    [Fact]
+    public void RightsPageOnlyForDevicesOrBoth()
+    {
+        Assert.False(DeviceRightsChoice.Needed("panel"));
+        Assert.True(DeviceRightsChoice.Needed("devices"));
+        Assert.True(DeviceRightsChoice.Needed("both"));
+        Assert.False(DeviceRightsChoice.Needed("unknown"));
+        // After the usage page's own button a new installation meets the rights page, then the rest of the way.
+        Assert.Equal(Step.Rights, Next(Button.Usage, true, usageConfirmed: true, false, false, rightsNeeded: true, rightsConfirmed: false));
+        Assert.Equal(Step.Install, Next(Button.Usage, true, true, false, false, rightsNeeded: false, rightsConfirmed: false));
+        Assert.Equal(Step.Install, Next(Button.Rights, true, true, false, false, rightsNeeded: true, rightsConfirmed: true));
+        Assert.Equal(Step.Notice, Next(Button.Rights, true, true, true, false, rightsNeeded: true, rightsConfirmed: true));
+        // The protection pages do not skip it: with the usage chosen but the rights not, "Ja, installieren" leads there.
+        Assert.Equal(Step.Rights, Next(Button.Confirm, true, true, true, true, rightsNeeded: true, rightsConfirmed: false));
+        Assert.Equal(Step.Usage, Next(Button.Welcome, true, false, false, false, rightsNeeded: true, rightsConfirmed: false));
+    }
+
+    [Fact]
+    public void RightsPageAllCheckedByDefault()
+    {
+        Assert.Equal(8, DeviceRightsChoice.Items.Count);
+        Assert.Equal(new[] { "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data" }, DeviceRightsChoice.Items.Select(i => i.Token));
+        Assert.All(DeviceRightsChoice.Items, i => Assert.True(i.Default));
+        Assert.All(DeviceRightsChoice.Items, i => Assert.False(string.IsNullOrWhiteSpace(i.Title(false)) || string.IsNullOrWhiteSpace(i.Title(true)) || string.IsNullOrWhiteSpace(i.Detail(false)) || string.IsNullOrWhiteSpace(i.Detail(true))));
+        var window = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml.cs").Replace("\r\n", "\n");
+        // The window builds its rows from that table and checks them as it says (nothing of its own).
+        Assert.Contains("foreach (var item in DeviceRightsChoice.Items)", window, StringComparison.Ordinal);
+        Assert.Contains("IsChecked = item.Default", window, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"RightsPage\"", Repository.Read("src/EmberDeck.Setup/MainWindow.xaml"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UpdateSkipsRightsPage()
+    {
+        foreach (var button in All)
+            foreach (var protectionNeeded in new[] { false, true })
+                Assert.NotEqual(Step.Rights, Next(button, newInstall: false, usageConfirmed: false, protectionNeeded, protectionConfirmed: protectionNeeded, rightsNeeded: true, rightsConfirmed: false));
+        // And the window writes the choice for a new installation only.
+        var window = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml.cs").Replace("\r\n", "\n");
+        Assert.Contains("if (_existing == null && !_payload.TestBuild) { Engine.SetUpdateMode(UpdatesBox.IsChecked == true); Engine.SetUsage(options.Usage); Engine.SetDeviceRights(options.DeviceRights); }", window, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TokensWrittenExactly()
+    {
+        var all = DeviceRightsChoice.Items.Select(_ => true).ToArray();
+        Assert.Equal("control,launch,haScripts,pcActions,pcControl,discord,approvals,data", DeviceRightsChoice.Tokens(all));
+        // Nothing checked: "view" (ruling R12), never an empty value.
+        Assert.Equal("view", DeviceRightsChoice.Tokens(new bool[8]));
+        // Data alone stays a choice of its own; the extra rights need "control" and are left out without it.
+        Assert.Equal("view,data", DeviceRightsChoice.Tokens(new[] { false, false, false, false, false, false, false, true }));
+        Assert.Equal("control", DeviceRightsChoice.Tokens(new[] { true, false, false, false, false, false, false, false }));
+        Assert.Equal("view", DeviceRightsChoice.Tokens(new[] { false, true, true, true, true, true, true, false }));
+        Assert.Equal("control,pcControl,data", DeviceRightsChoice.Tokens(new[] { true, false, false, false, true, false, false, true }));
+        // A wrong count never writes a partial answer.
+        Assert.Equal("view", DeviceRightsChoice.Tokens(new[] { true }));
+        // "launch" is a tier: it carries "control" with it.
+        Assert.Equal("control,launch", DeviceRightsChoice.Tokens(new[] { true, true, false, false, false, false, false, false }));
+    }
+
+    [Fact]
+    public void The_registry_value_holds_the_tokens_and_only_known_ones()
+    {
+        var key = @"Software\EmberDeckSetupTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Engine.SetDeviceRights("control,launch,data", Microsoft.Win32.Registry.CurrentUser, key);
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key)) Assert.Equal("control,launch,data", k!.GetValue("DeviceRights"));
+            // An unknown or empty list writes nothing (the app then offers everything by default).
+            Engine.SetDeviceRights("control,evil", Microsoft.Win32.Registry.CurrentUser, key);
+            Engine.SetDeviceRights("", Microsoft.Win32.Registry.CurrentUser, key);
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key)) Assert.Equal("control,launch,data", k!.GetValue("DeviceRights"));
+            Engine.SetDeviceRights("view", Microsoft.Win32.Registry.CurrentUser, key);
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key)) Assert.Equal("view", k!.GetValue("DeviceRights"));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
     [Fact]
     public void The_setup_window_routes_every_install_button_through_the_flow()
     {
@@ -68,7 +148,7 @@ public sealed class SetupFlowTests
         Assert.Single(Regex.Matches(window, @"_ = InstallAsync\("));
         var go = window[window.IndexOf("private void Go(SetupFlow.Button button)", StringComparison.Ordinal)..];
         go = go[..go.IndexOf("\n    }", StringComparison.Ordinal)];
-        Assert.Contains("SetupFlow.Next(button, _existing == null, _usageConfirmed, ProtectionNoteNeeded, _protectionConfirmed)", go, StringComparison.Ordinal);
+        Assert.Contains("SetupFlow.Next(button, _existing == null, _usageConfirmed, ProtectionNoteNeeded, _protectionConfirmed, DeviceRightsChoice.Needed(Usage), _rightsConfirmed)", go, StringComparison.Ordinal);
         Assert.Contains("default: _ = InstallAsync(CurrentUser.IsChecked != true); break;", go, StringComparison.Ordinal);
         foreach (var handler in new[] { "OnConfirmInstall", "OnUserInstall", "OnInstall" })
         {
