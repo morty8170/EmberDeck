@@ -123,6 +123,51 @@ describe("settings sections", () => {
   });
 });
 
+describe("settings follow the usage", () => {
+  const withUsage = (usage: "panel" | "devices" | "both") => {
+    (deck.value as { run: unknown }).run = vi.fn(async (method: string) => (method === "remote.status" ? { usage, devices: [], enabled: true } : undefined));
+    (deck.value as { snapshot: Snapshot }).snapshot.monitors = [{ id: "m1", deviceName: "\\\\.\\DISPLAY1", width: 1920, height: 1080, primary: true }] as Snapshot["monitors"];
+  };
+  const pane = () => document.querySelector(".settings-pane")!.textContent ?? "";
+  const panelOnly = ["Dashboard-Monitor", "Vollbild ohne Titelleiste", "Monitorzuordnung übernehmen", "Mauszeiger bleibt auf dem Hauptmonitor",
+    "Keine Windows-Taskleiste auf dem Panel", "Hardwarehelligkeit"];
+
+  it("devicesModeHidesPanelOnlySections: the panel's monitor options go, the rest stays, nothing is changed", async () => {
+    withUsage("devices");
+    await render(settings("display"));
+    for (const text of panelOnly) expect(pane(), text).not.toContain(text);
+    expect(pane()).toContain("Nur für einen Bildschirm am PC – oben unter „EmberDeck zeigen auf“ auf „Zweiter Bildschirm“ oder „Beides“ umstellen.");
+    // What also applies to the normal window stays.
+    expect(pane()).toContain("Auch in der Taskleiste anzeigen");
+    expect(pane()).toContain("EmberDeck zeigen auf");
+    // Hiding is not switching: no setting was written and no command sent for them.
+    expect((deck.value as { update: ReturnType<typeof vi.fn> }).update).not.toHaveBeenCalled();
+  });
+
+  it("bothModeShowsEverything (and so do the panel and an unknown usage)", async () => {
+    for (const usage of ["both", "panel"] as const) {
+      withUsage(usage);
+      await render(settings("display"));
+      for (const text of panelOnly) expect(pane(), `${usage}: ${text}`).toContain(text);
+      expect(pane()).not.toContain("Nur für einen Bildschirm am PC");
+      act(() => root.render(<div />));
+    }
+    (deck.value as { run: unknown }).run = vi.fn(async () => undefined);
+    await render(settings("display"));
+    for (const text of panelOnly) expect(pane(), `unknown: ${text}`).toContain(text);
+  });
+
+  it("brings the options back when the usage changes again", async () => {
+    withUsage("devices");
+    await render(settings("display"));
+    expect(pane()).not.toContain("Dashboard-Monitor");
+    act(() => root.render(<div />));
+    withUsage("both");
+    await render(settings("display"));
+    expect(pane()).toContain("Dashboard-Monitor");
+  });
+});
+
 describe("appearance section", () => {
   it("shows no developer note about the glass skill", async () => {
     await render(settings("appearance"));

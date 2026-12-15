@@ -198,11 +198,11 @@ describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
     expect(queryByRole("alert", /Windows hat die Firewall-Freigabe nicht erlaubt/)).toBeNull();
   });
 
-  it("keeps the panel settings and says when they wait for a panel", async () => {
+  it("hides the panel's monitor settings with Handy & Tablet alone and says where to get them back", async () => {
     current = status({ usage: "devices" });
     await open("display");
-    expect(pane().textContent).toContain("Bei „Handy & Tablet“ ist das PC-Fenster ein normales Fenster");
-    expect(getByRole("radiogroup", "Dashboard-Monitor")).toBeTruthy();
+    expect(pane().textContent).toContain("Nur für einen Bildschirm am PC");
+    expect(queryByRole("radiogroup", "Dashboard-Monitor")).toBeNull();
     expect(pane().textContent).toContain("Ohne Panel startet EmberDeck trotzdem, damit sich Handy und Tablet verbinden können.");
   });
 

@@ -10,4 +10,6 @@ export const enEdit: Record<string, string> = {
   "Handy „{name}“": "Phone “{name}”",
   "Tablet „{name}“": "Tablet “{name}”",
   "Koppel zuerst ein Gerät – dann passt du sein Layout direkt in der Vorschau an.": "Pair a device first – then you customise its layout right in the preview.",
+  // ---- Settings that follow the usage (dialogs/SettingsDialog.tsx; replaces the older note of en-remote.ts) ----
+  "Nur für einen Bildschirm am PC – oben unter „EmberDeck zeigen auf“ auf „Zweiter Bildschirm“ oder „Beides“ umstellen.": "Only for a screen at the PC – switch to “Second screen” or “Both” above under “Show EmberDeck on”.",
 };

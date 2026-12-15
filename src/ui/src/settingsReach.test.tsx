@@ -25,7 +25,8 @@ const snapshot = (claude: Partial<Snapshot["claude"]> = {}): Snapshot => ({ ...e
   claude: { status: "CLI angemeldet", sessions: [], installed: true, ...claude } });
 const answers: Record<string, unknown> = {
   "settings.read": { autostartAvailable: true, autostartEnabled: false, integrations: { games: { steamGridDb: false }, discord: { configured: false, consoleFallback: false } } },
-  "remote.status": { usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok",
+  // "both": the panel's monitor options are shown (with "devices" alone they are hidden, settingsNav.test.tsx).
+  "remote.status": { usage: "both", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok",
     category: "private", isolated: false, startHidden: true, pairing: null, devices: [], interfaces: [] },
   "integrations.status": { github: { authenticated: false }, markets: { coingecko: false, twelvedata: false }, steam: { key: false },
     spotify: { connected: false, redirectUri: "http://127.0.0.1/callback", signingIn: false }, discordText: { enabled: false } },
