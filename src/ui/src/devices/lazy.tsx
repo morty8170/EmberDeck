@@ -9,15 +9,18 @@ import { Dialog } from "../dialogs";
 import { t } from "../i18n";
 import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
+import type { EditRequest } from "./useDeviceCenter";
 
 /** The device centre in its place (the main view, or the dialog's content); a slow load shows the usual loading line. */
 export const LazyDeviceCenter = lazyPart(notOnPhone("devices/DeviceCenter.tsx", () => import("./DeviceCenter").then((m) => m.DeviceCenter)));
 export const preloadDeviceCenter = () => LazyDeviceCenter.preload();
 
 /** The device centre as a large dialog (usage "panel" or "both"): the frame is there at once, the centre loads inside. */
-export function LazyDeviceCenterDialog({ onClose, prefer, openCount }: { onClose: () => void; prefer?: string | null; openCount?: number }) {
+export function LazyDeviceCenterDialog({ onClose, prefer, openCount, edit, onEditStarted }: {
+  onClose: () => void; prefer?: string | null; openCount?: number; edit?: EditRequest | null; onEditStarted?: () => void;
+}) {
   return <Dialog wide className="device-center-dialog" icon={<TabletSmartphone size={24} />} title={t("Geräte & Layouts")} onClose={onClose}>
-    <LazyDeviceCenter prefer={prefer} openCount={openCount} />
+    <LazyDeviceCenter prefer={prefer} openCount={openCount} edit={edit} onEditStarted={onEditStarted} />
   </Dialog>;
 }
 
