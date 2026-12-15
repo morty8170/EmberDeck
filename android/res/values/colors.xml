@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The phone page's colours (src/ui/remote.html, manifest.webmanifest), so the app never flashes white. -->
+<resources>
+    <color name="ic_launcher_background">#FF101114</color>
+    <color name="background">#FF101114</color>
+    <color name="text">#FFF1F1F3</color>
+    <color name="text_muted">#FFC4C7CE</color>
+    <color name="accent">#FFFF7A59</color>
+    <color name="on_accent">#FF101114</color>
+    <color name="field">#FF1B1C21</color>
+    <color name="field_line">#FF3A3B44</color>
+</resources>
