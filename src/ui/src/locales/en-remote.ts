@@ -188,6 +188,9 @@ export const enRemote: Record<string, string> = {
   "{name}: Für dieses Gerät nicht freigegeben.": "{name}: Not shared with this device.",
   // Keeping the screen on (remote/KeepAwakeHelp.tsx, onboarding/KeepAwakeStep.tsx)
   "Per USB-Kabel bleibt der Bildschirm von selbst an (am PC: Einstellungen → Handy & Tablet → „Per USB (Android)“).": "Over a USB cable the screen stays on by itself (on the PC: Settings → Phone & tablet → “Over USB (Android)”).",
+  // ---- Tour of what's new in 0.29 (onboarding/newsTour.ts) ----
+  "Handy & Tablet: Hilfe, wenn es nicht klappt": "Phone & tablet: help when it does not work",
+  "Kommt ein Handy oder Tablet nicht durch, hilft hier „Es klappt nicht?“: Du wählst, was das Gerät zeigt, EmberDeck prüft Netzwerk, Firewall, Adapter und Kabel und nennt den nächsten Schritt. Die Einrichtung fragt jetzt zuerst nach dem Gerät; ein Android-Gerät verbindet sich auch per USB-Kabel.": "If a phone or tablet does not get through, “Not working?” helps here: you choose what the device shows, EmberDeck checks network, firewall, adapter and cable and names the next step. The setup now asks for the device first; an Android device also connects over a USB cable.",
   // ---- Tour of what's new in 0.28 (onboarding/newsTour.ts; "Anzeige & Geräte" is above) ----
   "Handy & Tablet (optional)": "Phone & tablet (optional)",
   "Neu: iPhone, iPad oder Android im selben WLAN zeigen dein Dashboard. Standardmäßig aus; hier schaltest du es ein und koppelst ein Gerät per QR-Code. Die Karte „Neu: EmberDeck auf Handy oder Tablet“ führt dich auf Wunsch durch die Einrichtung. Die WLAN-Verbindung ist unverschlüsselt.": "New: an iPhone, iPad or Android device on the same Wi-Fi shows your dashboard. Off by default; here you switch it on and pair a device with a QR code. The card “New: EmberDeck on a phone or tablet” guides you through the setup if you like. The Wi-Fi connection is not encrypted.",

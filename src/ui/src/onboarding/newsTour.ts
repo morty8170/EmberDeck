@@ -52,6 +52,12 @@ const tours: Record<string, TourStep[]> = {
     { enter: "start", target: ".volume-tile", title: msg("Lautstärke auf der Kachel"), text: msg("Die Lautstärke-Kachel stellt die Lautstärke jetzt selbst ein: Leiste antippen oder ziehen, auf breiten Kacheln auch − und +. Ihr Name öffnet weiter den Mixer.") },
     later,
   ],
+  // 0.29: the phone connection's help "Es klappt nicht?" and the setup by device, both in the area Handy & Tablet. The
+  // panel fixes of the never-published 0.28.1 change nothing visible, so they need no step.
+  "0.29.0": [
+    { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("Handy & Tablet: Hilfe, wenn es nicht klappt"), text: msg("Kommt ein Handy oder Tablet nicht durch, hilft hier „Es klappt nicht?“: Du wählst, was das Gerät zeigt, EmberDeck prüft Netzwerk, Firewall, Adapter und Kabel und nennt den nächsten Schritt. Die Einrichtung fragt jetzt zuerst nach dem Gerät; ein Android-Gerät verbindet sich auch per USB-Kabel.") },
+    later,
+  ],
 };
 // Once per step object: the closing step is shared, and a second call would wrap an already translated text.
 for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text"]);

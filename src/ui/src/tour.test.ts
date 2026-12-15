@@ -60,7 +60,7 @@ describe("0.25.1 repeats the 0.25 tour", () => {
     expect(hasNewsTour("0.25.2")).toBe(true);
     expect(newsTour(undefined, "0.25.2")!.steps.length).toBe(newsTour(undefined, "0.25.1")!.steps.length);
     expect(newsTour("0.25.1", "0.25.2")).toBeNull();
-    expect(hasNewsTour("0.29.0")).toBe(false); // a new minor version without a tour has none
+    expect(hasNewsTour("0.30.0")).toBe(false); // a new minor version without a tour has none
   });
   it("shows every step once when updating across several versions", () => {
     expect(newsVersions("0.24.0", "0.25.1")).toEqual(["0.25.0", "0.25.1"]);
