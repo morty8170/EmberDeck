@@ -48,9 +48,11 @@ describe("widgets on a device", () => {
     await onPhone(widget("custom", {}), null);
     expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarEigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.");
     cleanup();
-    // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed.
-    await onPhone(widget("notifications"), ["system", "notifications"]);
-    expect(way()).toBe("Mitteilungen bleiben in dieser Version am PC, weil sie Persönliches enthalten können.");
+    // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed. Since the Android app
+    // plan (lane L8c) they are live with their data area, and without it the way names that area.
+    await onPhone(widget("notifications"), ["system"], { name: "Testgerät" });
+    expect(placeholder()?.dataset.kind).toBe("not-shared");
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Mitteilungen freigeben.");
   });
 
   it("every PC-only kind says why it stays on the PC", () => {

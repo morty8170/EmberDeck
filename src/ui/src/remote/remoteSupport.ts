@@ -92,7 +92,8 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   // The data areas decide (E10): usage limits belong to the AI agents, Windows notifications and Steam friends have
   // their own.
   limits: pending(live(["agents"], [], [])),
-  notifications: pending(live(["notifications"], [], [])),
+  // EmberDeck's notifications, read-only: titles and texts with the data area (lane L8c, remote/deviceInbox.ts).
+  notifications: live(["notifications"], ["notifications.list"], []),
   friends: pending(live(["friends"], [], [])),
 };
 

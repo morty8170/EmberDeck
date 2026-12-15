@@ -55,12 +55,14 @@ export const previewReads: ReadonlySet<string> = new Set<Command>([
   "demand.set", "audio.spectrum", "network.ping", "ha.watch",
   "games.library", "games.cover", "media.apps", "weather.read", "feeds.read", "markets.quotes",
   "github.repos", "github.details", "github.stars", "spotify.read", "photos.list", "ha.events",
+  "notifications.list",
 ]);
 /** Read commands that need data areas of the device, all of them, as on the device itself (the calendars come from Home
  * Assistant: both areas). */
 export const readScopes: Readonly<Partial<Record<string, readonly PreviewScope[]>>> = {
   "photos.list": ["photos"],
   "ha.events": ["homeAssistant", "calendar"],
+  "notifications.list": ["notifications"],
 };
 /** Leases: forwarded with the preview's own holder, so they never replace the panel's. */
 const leaseCommands: ReadonlySet<string> = new Set<Command>(["demand.set", "audio.spectrum", "network.ping", "ha.watch"]);

@@ -98,6 +98,8 @@ public partial class MainWindow
         { "requests.dismissStale", _ => DismissStale() },
         { "notifications.delete", args => DeleteNotification(args) },
         { "notifications.read", _ => MarkNotifications() },
+        // The list itself, for a phone's or tablet's notifications widget (reduced there per device: RemoteCommands.Data.cs).
+        { "notifications.list", _ => _notifications.Read() },
         { "notification.add", args => AddNotification(args) },
         { "ha.configure", async args => await ConfigureHaAsync(args) },
         { "ha.test", async _ => await _ha.TestAsync() },

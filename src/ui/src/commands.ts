@@ -14,6 +14,7 @@ import type { DemandTopic } from "./featureHooks";
 import type { ReportPreview, ReportRequest, VerboseState } from "./report/types";
 import type { PowerAction } from "./power";
 import type { RemoteDiagnosticsView } from "./remote/diagnostics";
+import type { DeviceNotification } from "./remote/deviceInbox";
 import type { FpsPermitResult } from "./FpsPermit";
 import type { SensorServiceResult } from "./sensorService";
 import type { LibraryEntry } from "./gameLibrary";
@@ -227,6 +228,8 @@ export type Commands = {
   "requests.dismissStale": { args: None; result: true };
   "notifications.delete": { args: { id?: string } | undefined; result: true };
   "notifications.read": { args: None; result: true };
+  /** The notification list for a phone's or tablet's widget (data area "Mitteilungen"; reduced per device). */
+  "notifications.list": { args: None; result: DeviceNotification[] };
   /** The host keeps "Timer" (finished timer) and "Kurse" (price alert of the Markets widget) as source, both with normal
    * priority (NotificationCenter.FromInterface); anything else becomes "Hardware" with high priority. */
   "notification.add": { args: { id: string; source: "Timer" | "Kurse"; title: string; message: string }; result: true };
