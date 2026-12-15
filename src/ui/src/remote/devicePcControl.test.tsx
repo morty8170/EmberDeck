@@ -158,13 +158,13 @@ describe("the PC controls on a device", () => {
     expect(getByRole("button", /^Helligkeit 40 %/)).toBeTruthy();
     await click(getByRole("button", /^Helligkeit 40 %/));
     // One slider per monitor, the main one first; a monitor without DDC/CI says so.
-    expect(getByRole("group", "Display 1 · Hauptmonitor").textContent).toContain("40 %");
-    expect(getByRole("group", "Display 2").textContent).toContain("Nicht einstellbar");
+    expect(getByRole("slider", "Helligkeit von Display 1 · Hauptmonitor").getAttribute("aria-valuenow")).toBe("40");
+    expect(getByRole("group", "Display 2").textContent).toContain("Dieser Monitor lässt die Helligkeit nicht per DDC/CI einstellen.");
+    expect(queryByRole("slider", "Helligkeit von Display 2")).toBeNull();
+    expect(queryByRole("button", "Display 2 erhöhen")).toBeNull();
     expect(getByRole("group", "Display 3 · EmberDeck")).toBeTruthy();
     await click(getByRole("button", "Display 1 · Hauptmonitor erhöhen"));
     expect(sent("display.brightness")).toContainEqual({ widget: "w-controls", id: "hA", value: 50 });
-    await click(getByRole("button", "Display 2 erhöhen"));
-    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Dieser Monitor lässt die Helligkeit nicht per DDC/CI einstellen.");
     expect(sent("display.brightness").filter((args) => (args as { id: string }).id === "hB" && "value" in (args as object))).toEqual([]);
   });
 

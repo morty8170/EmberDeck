@@ -80,20 +80,23 @@ function BrightnessSheet({ monitors, levels, read, set, onClose }: { monitors: D
       {ordered.map((monitor) => {
         const level = levels[monitor.id];
         const name = [monitor.label, monitor.primary ? t("Hauptmonitor") : null, monitor.panel ? t("EmberDeck") : null].filter(Boolean).join(" · ");
-        const refuse = () => toast(mayControl ? t("Dieser Monitor lässt die Helligkeit nicht per DDC/CI einstellen.") : hint);
-        const value = typeof level === "number" ? level : null;
-        const readOnly = !mayControl || value === null;
-        const step = (by: number) => (value === null || !mayControl ? refuse() : set(monitor.id, value + by));
-        return <div key={monitor.id} className="brightness-row" role="group" aria-label={name}>
+        const refuse = () => toast(hint);
+        // Not read yet ("…") or a monitor that does not answer DDC/CI: no slider that would only pretend.
+        if (typeof level !== "number") return <div key={monitor.id} className="brightness-row" role="group" aria-label={name}>
           <span className="brightness-name"><SunDim size={18} aria-hidden="true" /><strong>{name}</strong>
-            <small>{level === undefined ? "…" : value === null ? t("Nicht einstellbar") : `${value} %`}</small></span>
+            <small>{level === undefined ? "…" : t("Nicht einstellbar")}</small></span>
+          {level === null && <small className="brightness-note">{t("Dieser Monitor lässt die Helligkeit nicht per DDC/CI einstellen.")}</small>}
+        </div>;
+        const step = (by: number) => (mayControl ? set(monitor.id, level + by) : refuse());
+        return <div key={monitor.id} className="brightness-row" role="group" aria-label={name}>
+          <span className="brightness-name"><SunDim size={18} aria-hidden="true" /><strong>{name}</strong></span>
           <div className="volume-tile-controls">
-            <button className="icon-button volume-step" aria-label={t("{label} verringern", { label: name })} aria-disabled={readOnly || undefined}
-              disabled={value !== null && mayControl && value <= 0} onClick={() => step(-STEP)}><Minus size={20} /></button>
-            <VolumeSlider label={t("Helligkeit von {name}", { name })} value={(value ?? 0) / 100} readOnly={readOnly} onRefused={refuse}
+            <button className="icon-button volume-step" aria-label={t("{label} verringern", { label: name })} aria-disabled={!mayControl || undefined}
+              disabled={mayControl && level <= 0} onClick={() => step(-STEP)}><Minus size={20} /></button>
+            <VolumeSlider label={t("Helligkeit von {name}", { name })} value={level / 100} readOnly={!mayControl} onRefused={refuse}
               onCommit={(next) => set(monitor.id, next * 100)} showValue />
-            <button className="icon-button volume-step" aria-label={t("{label} erhöhen", { label: name })} aria-disabled={readOnly || undefined}
-              disabled={value !== null && mayControl && value >= 100} onClick={() => step(STEP)}><Plus size={20} /></button>
+            <button className="icon-button volume-step" aria-label={t("{label} erhöhen", { label: name })} aria-disabled={!mayControl || undefined}
+              disabled={mayControl && level >= 100} onClick={() => step(STEP)}><Plus size={20} /></button>
           </div>
         </div>;
       })}
