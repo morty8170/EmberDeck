@@ -2,7 +2,7 @@
 // page, duplicating and removing. The widget lives on a page of a layout target (layoutTarget.ts): the panel's pages
 // of `mode` unless another target is given.
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Blocks, Check, ChevronRight, Copy, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Blocks, Check, ChevronRight, Copy, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { controlTiles, type CardStyle, type ControlTile, type Mode, type Widget } from "../types";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { freePosition, uid, widgetCatalog } from "../profile";
@@ -30,6 +30,7 @@ import { ChoiceChips, ChoiceList, Stepper, Toggle } from "./controls";
 import { usePanelTarget } from "./raster";
 import { highlightLabel } from "./searchHit";
 import { addBreadcrumb } from "../report/breadcrumbs";
+import { hostRole } from "../transport";
 
 /** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
  * each card keeps for itself). Detail: { id, focus }. */
@@ -70,6 +71,7 @@ export function WidgetSettings({
   // "Problem melden" remembers the kind of card whose settings were opened (never its title).
   useEffect(() => { addBreadcrumb("widget", "settings", widget.kind); }, [widget.kind]);
   const { toast, run } = useDeckActions();
+  const resetRange = async () => { if (await run("sensors.resetRange", {})) toast(t("Min/Max beginnt neu mit den aktuellen Werten.")); };
   const profile = useProfile();
   const snapshot = useSnapshotOf("claude", "codex", "dashboardDeviceName", "monitors", "oledActive", "sensors");
   const panel = usePanelTarget(mode);
@@ -204,6 +206,10 @@ export function WidgetSettings({
             onChange={(display) => setDraft({ ...draft, display })} />
           <Toggle label={t("Modellnamen zeigen")} detail={t("Prozessor, Grafikkarte und Arbeitsspeicher mit Namen, etwa „Ryzen 7 7800X3D“, „RTX 4070“ oder „32 GB DDR5-6000“. Kleine Karten kürzen den Namen. Aus: nur CPU, GPU und RAM.")}
             checked={draft.hardwareNames ?? true} onChange={(hardwareNames) => setDraft({ ...draft, hardwareNames: hardwareNames ? undefined : false })} />
+          <Toggle label={t("Min/Max-Temperatur zeigen")} detail={t("Tiefst- und Höchstwert jeder Temperatur seit dem Start von EmberDeck, etwa „↓ 38 · ↑ 81“. Ist keine Karte mit Sensoren zu sehen, misst EmberDeck nur alle 15 Sekunden; kurze Spitzen dazwischen fehlen dann.")}
+            checked={draft.showRange ?? false} onChange={(showRange) => setDraft({ ...draft, showRange: showRange || undefined })} />
+          {draft.showRange && hostRole() === "panel" && <button className="secondary-button sensor-range-reset" onClick={() => void resetRange()}>
+            <RotateCcw size={16} />{t("Min/Max zurücksetzen")}</button>}
           <ChoiceChips label={t("Anzeige alle")} value={sensorDisplaySeconds(draft.pollSeconds)}
             options={sensorDisplaySteps.map((s) => [s, `${s} s`] as const)}
             onChange={(pollSeconds) => setDraft({ ...draft, pollSeconds })} />

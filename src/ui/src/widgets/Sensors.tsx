@@ -42,10 +42,18 @@ function Sparkline({ values }: { values: number[] }) {
     </svg>
   );
 }
+/** Lowest and highest temperature since EmberDeck started or the last reset (host SensorRange), as "↓ 38 · ↑ 81". */
+function TemperatureRange({ sensor, className }: { sensor: Sensor; className: string }) {
+  if (sensor.min == null || sensor.max == null) return null;
+  const whole = (value: number) => value.toLocaleString(locale(), { maximumFractionDigits: 0 });
+  const label = t("Tiefstwert {min} °C, Höchstwert {max} °C", { min: whole(sensor.min), max: whole(sensor.max) });
+  return <span className={className} role="img" aria-label={label} title={label}>↓ {whole(sensor.min)} · ↑ {whole(sensor.max)}</span>;
+}
 export function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
   // Numbers and bars render again only when one of their own values changed (a 2-second update usually changes a few
   // sensors, not those of every card); the graph adds a point on every update, so it follows each one.
   const graph = widget.config.display === "graph";
+  const showRange = widget.config.showRange === true;
   // While the card is shown the host measures with every update (otherwise only every 15 s for the warnings).
   useDemand("sensors");
   const snapshot = useSnapshot((s) => ({ sensors: s.sensors, hardwareNames: s.hardwareNames }),
@@ -136,9 +144,11 @@ export function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () =
                 {sensor.value === null ? t("Nicht verfügbar") : sensor.unit}
               </small>
             </strong>
+            {showRange && !category && sensor.unit === "°C" && <TemperatureRange sensor={sensor} className="sensor-range" />}
           </div>
           {category === "CPU" && temperature?.value == null && <button className="sensor-issue" onClick={onOpen}>{t("Temperatur fehlt · Details")}</button>}
           {temperature?.value != null && <span className="sensor-detail">{temperature.value.toLocaleString(locale(), {maximumFractionDigits: 0})} °C{/hot.?spot/i.test(temperature.name)?" · Hotspot":""}</span>}
+          {showRange && temperature && <TemperatureRange sensor={temperature} className="sensor-detail sensor-range" />}
           {category === "RAM" && ramUsed != null && ramTotal != null && <span className="sensor-detail ram" title={`${num(ramUsed, 1)} / ${Math.round(ramTotal)} ${t("GB")}`}>{num(ramUsed, 1)}<span className="ram-total"> / {Math.round(ramTotal)}</span> {t("GB")}</span>}
           {widget.config.display === "graph" ? (
             <Sparkline values={samples.current[sensor.id] ?? []} />

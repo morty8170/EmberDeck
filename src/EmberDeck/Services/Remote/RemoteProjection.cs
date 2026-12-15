@@ -81,7 +81,7 @@ public static partial class RemoteProjection
     private static readonly FrozenDictionary<string, Func<JsonNode, Ctx, JsonNode?>> Projectors = new Dictionary<string, Func<JsonNode, Ctx, JsonNode?>>
     {
         ["time"] = (n, _) => Scalar(n),
-        ["sensors"] = (n, c) => Each(n, s => Pick(s, "name", "group", "kind", "unit", "value") is { } sensor
+        ["sensors"] = (n, c) => Each(n, s => Pick(s, "name", "group", "kind", "unit", "value", "min", "max") is { } sensor
             ? Str(s["id"]) is { } id ? With(sensor, "id", SensorId(id, c)) : sensor : null),
         ["sensorError"] = (n, _) => Text(n),
         ["sensorsAt"] = (n, _) => Scalar(n),

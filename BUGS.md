@@ -82,10 +82,14 @@
 | Low | **Phone and tablet display**: little room left in the panel's start budget | The JavaScript the panel loads at start is about 12 kB below its budget (1,558,047 of 1,570,000 bytes, December 2026), less than the 40 kB reserve aimed for; the budget is not raised. New panel parts that are not needed at start are loaded later. The phone page has about 88 kB left |
 | Low | **Phone and tablet display**: window and usage behaviour tested through a model of the window code | Showing, hiding and moving the window between panel, main screen and notification area are tested with a model of the host's state and with checks on the source text, not with a real window in every case; such tests need care when the window code changes, and a mismatch between model and code could hide a mistake |
 | Low | **Phone and tablet display**: the device centre's preview shows the PC's own values within what a device may see | The preview gets the same parts of the live data as the device and leaves out the same drive names and Wi-Fi name, and the hardware card is checked to look the same on both. Other values inside those parts come from the PC unchanged (for example all Home Assistant entities instead of only those on the device's dashboard, Discord details, settings the device gets neutralised); the preview may therefore show slightly more than the device in such places |
+| Low | Min/max temperature of the hardware widget follows the sensor schedule | The host keeps the lowest and highest value of each temperature from the readings it takes: every 2 seconds while a card with sensors is on screen, otherwise every 15 seconds, so a short peak in between is missed. The values live in memory only and start over with each start of EmberDeck or **Reset min/max** |
 | Low | Window mode: keyboard shortcuts of the title bar not tried | The title bar of window mode (move, minimise, maximise, close, resize at the edges) was checked in the running app; Alt+Space, Win+arrow keys and Snap layouts were not tried with real input. Since 0.28.1 a deck that starts full screen on its panel is placed there before it appears (before, a borderless window could show for about 0.4 s on the main screen); this is tested with a model of the window code, a start right after an update has not been seen yet |
 
 ## Fixed
 
+- Unreleased: The Discord widget kept showing "Discord refuses the saved access" (*Discord lehnt den gespeicherten Zugang
+  ab*) until EmberDeck was restarted: a token Discord no longer accepted was sent again on every retry. A refused token
+  is now dropped and replaced by a fresh one (community report, 0.27.0).
 - Unreleased: Android over the USB cable got a bare "403": Android's browsers report a page opened by another app as
   cross-site, which the server refused. A real page navigation to the start address is now accepted.
 - Unreleased: The phone page could stay black or empty without a word (a hanging or failing start, a browser's dark

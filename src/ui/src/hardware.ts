@@ -53,7 +53,7 @@ export function sameCardSensors(shownIds: string[] | undefined) {
       const x = a.sensors[i];
       if (x.id !== y.id) return false;
       if (!watched.has(y.id) && y.kind !== "Temperature" && y.id !== "windows/ram/used" && y.id !== "windows/ram/total") return true;
-      return x.value === y.value && x.name === y.name && x.group === y.group && x.unit === y.unit && x.kind === y.kind;
+      return x.value === y.value && x.name === y.name && x.group === y.group && x.unit === y.unit && x.kind === y.kind && x.min === y.min && x.max === y.max;
     });
   };
 }

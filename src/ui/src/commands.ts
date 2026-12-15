@@ -286,6 +286,8 @@ export type Commands = {
   "security.open": { args: None; result: { opened: boolean } };
   /** A topic the interface shows right now (a lease, renewed while shown). */
   "demand.set": { args: { topic: DemandTopic; enabled: boolean } & LeaseHolder; result: true };
+  /** "Min/Max zurücksetzen": the temperatures' lowest and highest values start over (Sensor.min/max). */
+  "sensors.resetRange": { args: None; result: true };
   "power.plans": { args: None; result: PowerPlanState };
   "power.setPlan": { args: { id: string }; result: PowerPlanState };
   // ---- picture frame and sleep timer ----

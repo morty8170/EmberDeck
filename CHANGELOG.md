@@ -6,6 +6,13 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Min/max temperature in the hardware widget:** **Show min/max temperature** (*Min/Max-Temperatur zeigen*, off by
+  default) shows the lowest and highest value of each temperature since EmberDeck started, for example “↓ 38 · ↑ 81”,
+  under the CPU and GPU temperature and under temperatures you picked yourself. **Reset min/max** (*Min/Max
+  zurücksetzen*) in the widget's settings starts over. Phones and tablets show the same values.
+
 ### Fixed
 
 - **Discord widget stuck on “Discord refuses the saved access”** (*Discord lehnt den gespeicherten Zugang ab*): when

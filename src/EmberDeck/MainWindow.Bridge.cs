@@ -152,6 +152,7 @@ public partial class MainWindow
         { "security.check", async _ => JsonOptions.Node(await _security.RunAsync()) },
         { "security.open", _ => new { opened = WindowsProtection.OpenSmartAppControlSettings() != null } },
         { "demand.set", args => SetDemand(args) },
+        { "sensors.resetRange", _ => ResetSensorRange() },
         { "power.plans", _ => PowerPlanService.Read() },
         { "power.setPlan", args => SetPowerPlan(args) },
         { "photos.pickFolder", _ => _photos.PickFolder(this) },

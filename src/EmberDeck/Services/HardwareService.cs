@@ -1,10 +1,47 @@
 using System.Runtime.InteropServices;
 using System.Net.NetworkInformation;
+using System.Text.Json.Serialization;
 using LibreHardwareMonitor.Hardware;
 
 namespace EmberDeck.Services;
 
-public record SensorReading(string Id, string Name, string Group, string Kind, string Unit, double? Value);
+/// <param name="Min">Temperatures only: the lowest value since EmberDeck started or the range was reset (<see cref="SensorRange"/>).</param>
+/// <param name="Max">Temperatures only: the highest value in the same time.</param>
+public record SensorReading(string Id, string Name, string Group, string Kind, string Unit, double? Value,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Min = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Max = null);
+
+/// <summary>
+/// Lowest and highest value of every temperature sensor since EmberDeck started, or since the range was reset
+/// ("Min/Max zurücksetzen" in the hardware widget's settings). Fed with each new reading: every 2 s while something shows
+/// sensors, otherwise every 15 s, so a short peak in between can be missed. Kept in memory only.
+/// </summary>
+public sealed class SensorRange
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, (double Min, double Max)> _range = new(StringComparer.Ordinal);
+
+    /// <summary>The readings with Min and Max for every temperature that ever had a value in the time.</summary>
+    public SensorReading[] Apply(SensorReading[] readings)
+    {
+        lock (_gate)
+        {
+            var result = new SensorReading[readings.Length];
+            for (var i = 0; i < readings.Length; i++)
+            {
+                var reading = readings[i];
+                if (reading.Kind != "Temperature") { result[i] = reading; continue; }
+                if (reading.Value is { } value && double.IsFinite(value))
+                    _range[reading.Id] = _range.TryGetValue(reading.Id, out var known) ? (Math.Min(known.Min, value), Math.Max(known.Max, value)) : (value, value);
+                result[i] = _range.TryGetValue(reading.Id, out var range) ? reading with { Min = range.Min, Max = range.Max } : reading with { Min = null, Max = null };
+            }
+            return result;
+        }
+    }
+
+    /// <summary>Starts over: the next reading is the first value of every sensor.</summary>
+    public void Reset() { lock (_gate) _range.Clear(); }
+}
 public sealed class HardwareService : IDisposable
 {
     private readonly Computer _computer = new() { IsCpuEnabled = true, IsGpuEnabled = true, IsMemoryEnabled = true, IsStorageEnabled = true, IsMotherboardEnabled = false, IsNetworkEnabled = false };

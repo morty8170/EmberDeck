@@ -40,7 +40,7 @@ public partial class MainWindow
                 var read = await BoundedAsync("sensors", _sensorRead is { IsCompleted: false } ? _sensorRead : _sensorRead = Task.Run(_hardware.Read), _lastSensors);
                 if (!ReferenceEquals(read, _lastSensors))
                 {
-                    _lastSensors = read; _sensorsAt = DateTimeOffset.UtcNow;
+                    _lastSensors = read = _sensorRange.Apply(read); _sensorsAt = DateTimeOffset.UtcNow;
                     Try("sensor-warnings", () => _notifications.CheckSensors(read, _profile));
                 }
             }
@@ -201,6 +201,14 @@ public partial class MainWindow
             });
         if (batteriesShown && _publisher.Snapshot["batteries"] is JsonNode known) state["batteries"] = known.DeepClone();
         if (now - _warningsAt > TimeSpan.FromMinutes(10)) { _warningsAt = now; try { _storage.CheckWarnings(_profile, _notifications); } catch (Exception ex) { Log.Error("storage-warn", ex); } }
+    }
+    /// <summary>"Min/Max zurücksetzen": the temperatures' range starts over with the values shown now.</summary>
+    private object ResetSensorRange()
+    {
+        _sensorRange.Reset();
+        _lastSensors = _sensorRange.Apply(_lastSensors);
+        Patch(new JsonObject { ["sensors"] = JsonOptions.Node(_lastSensors) });
+        return true;
     }
     private object SetDemand(JsonNode args)
     {

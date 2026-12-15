@@ -124,6 +124,7 @@ export const settingIndex: SettingEntry[] = [
   { widget: "mixer", label: msg("Apps im Mixer"), words: "Mixer Apps alle wichtig ausblenden Lautstärke" },
   { widget: "power", label: msg("Aktion"), words: "Herunterfahren Neustart Sperren Energiesparen Knopf Power" },
   { widget: "sensors", label: msg("Modellnamen zeigen"), words: "CPU GPU RAM Prozessor Grafikkarte Namen Hardware" },
+  { widget: "sensors", label: msg("Min/Max-Temperatur zeigen"), words: "Temperatur Minimum Maximum Höchstwert Tiefstwert Spitze zurücksetzen Hardware" },
   { widget: "sensors", label: msg("Sensoren auswählen"), words: "Sensor Hardware Temperatur Lüfter Auswahl" },
   { widget: "sensors", label: msg("Warnschwelle für % und °C"), words: "Temperatur Warnung Sensor Grenze" },
   { widget: "sensors", label: msg("Anzeige alle"), words: "Sensor Intervall Sekunden aktualisieren" },

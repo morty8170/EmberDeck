@@ -58,6 +58,7 @@ public partial class MainWindow : Window
     private readonly CloseFlush _closeFlush = new();
     private DateTimeOffset _storageAt, _powerAt, _warningsAt;
     private SensorReading[] _lastSensors = [];
+    private readonly SensorRange _sensorRange = new();
     private TrayService? _tray;
     private readonly HomeAssistantService _ha;
     private readonly CodexAdapter _codex;

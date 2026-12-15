@@ -77,6 +77,8 @@ export interface WidgetConfig {
   display?: "numbers" | "bars" | "graph";
   warning?: number;
   pollSeconds?: number;
+  /** System widget: lowest and highest temperature since EmberDeck started or the range was reset (missing = off). */
+  showRange?: boolean;
   agent?: "codex" | "claude";
   pinnedSession?: string;
   monitorId?: string;
@@ -480,6 +482,9 @@ export interface Sensor {
   kind: string;
   unit: string;
   value: number | null;
+  /** Temperatures only: lowest and highest value since EmberDeck started or "Min/Max zurücksetzen" (host SensorRange). */
+  min?: number;
+  max?: number;
 }
 export interface AudioDevice {
   id: string;
