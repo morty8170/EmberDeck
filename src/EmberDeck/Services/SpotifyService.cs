@@ -22,7 +22,19 @@ public sealed partial class SpotifyService : IDisposable
     public static string RedirectUri => $"http://127.0.0.1:{CallbackPort}/callback";
     private const string Scopes = "user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative user-library-read user-library-modify user-read-recently-played";
     private readonly HttpClient _http = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(12));
-    private readonly string _configPath = AppPaths.FilePath("spotify.json");
+    private readonly string _configPath;
+    /// <summary>Opens the sign-in page in the browser; tests replace it.</summary>
+    private readonly Action<string> _openBrowser;
+    private readonly TimeSpan _waitingAfter;
+
+    public SpotifyService() : this(null) { }
+    /// <param name="configPath">Tests: a settings file of their own instead of the person's.</param>
+    internal SpotifyService(string? configPath, Action<string>? openBrowser = null, TimeSpan? waitingAfter = null)
+    {
+        _configPath = configPath ?? AppPaths.FilePath("spotify.json");
+        _openBrowser = openBrowser ?? (url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }));
+        _waitingAfter = waitingAfter ?? WaitingAfter;
+    }
     private readonly Dictionary<string, string?> _covers = [];
     /// <summary>Endpoints Spotify asked to leave alone (HTTP 429) and until when. Asking again during the pause can
     /// make it longer, so EmberDeck waits for the time Spotify names in Retry-After.</summary>
@@ -96,7 +108,7 @@ public sealed partial class SpotifyService : IDisposable
     /// the authorize page), in the background; the settings read the result with the next status.</summary>
     private object StartCheck()
     {
-        var clientId = ClientId ?? throw new InvalidDataException("Zuerst die Client-ID der eigenen Spotify-App eintragen.");
+        var clientId = ClientId ?? throw new InvalidDataException(Loc.T("Zuerst die Client-ID der eigenen Spotify-App eintragen.", "First enter the client ID of your own Spotify app."));
         if (_checking) return Status();
         _checking = true; _checked = false; _problem = null;
         _ = Task.Run(async () =>
@@ -157,7 +169,7 @@ public sealed partial class SpotifyService : IDisposable
         {
             if (_signInTask is { IsCompleted: false } running)
             {
-                if (_signInUrl != null) Process.Start(new ProcessStartInfo(_signInUrl) { UseShellExecute = true });
+                if (_signInUrl != null) _openBrowser(_signInUrl);
                 return running;
             }
             return _signInTask = SignInOnceAsync();
@@ -177,7 +189,7 @@ public sealed partial class SpotifyService : IDisposable
     private async Task<object> SignInOnceAsync()
     {
         _problem = null; _checked = false; _waiting = false;
-        var clientId = ClientId ?? throw new InvalidDataException("Zuerst die Client-ID der eigenen Spotify-App eintragen.");
+        var clientId = ClientId ?? throw new InvalidDataException(Loc.T("Zuerst die Client-ID der eigenen Spotify-App eintragen.", "First enter the client ID of your own Spotify app."));
         // A Client ID of the wrong shape never reaches Spotify: no browser, the cause at once.
         if (!SpotifyProblem.ValidClientId(clientId)) throw Fail(SpotifyProblemKind.ClientIdFormat);
         using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -194,10 +206,10 @@ public sealed partial class SpotifyService : IDisposable
             if (await PreflightAsync(clientId) is { } found) throw Fail(found);
             var url = AuthorizeUrl(clientId, challenge, state);
             _signInUrl = url;
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            _openBrowser(url);
             // No answer after WaitingAfter: the settings name what Spotify's own page usually says and how to fix it.
             var waitToken = cancel.Token;
-            _ = Task.Delay(WaitingAfter, waitToken).ContinueWith(task => { if (!task.IsCanceled && ReferenceEquals(_signIn, cancel)) _waiting = true; }, TaskScheduler.Default);
+            _ = Task.Delay(_waitingAfter, waitToken).ContinueWith(task => { if (!task.IsCanceled && ReferenceEquals(_signIn, cancel)) _waiting = true; }, TaskScheduler.Default);
             string? code = null, error = null;
             while (code == null && error == null)
             {
@@ -216,7 +228,7 @@ public sealed partial class SpotifyService : IDisposable
             if (error != null)
             {
                 var kind = SpotifyProblem.Classify(0, new JsonObject { ["error"] = error }.ToJsonString(), "authorize");
-                throw Fail(kind, kind == SpotifyProblemKind.Unknown ? "Spotify hat die Anmeldung nicht bestätigt." : null);
+                throw Fail(kind, kind == SpotifyProblemKind.Unknown ? Loc.T("Spotify hat die Anmeldung nicht bestätigt.", "Spotify did not confirm the sign-in.") : null);
             }
             using var response = await _http.PostAsync("https://accounts.spotify.com/api/token", new FormUrlEncodedContent(new Dictionary<string, string>
             {

@@ -1,5 +1,9 @@
-// English texts of the Spotify diagnosis in "Settings → Integrations → Spotify": the cause of a failed connection and the
-// checklist (lane L7). Spread into en.ts like en-rights.ts.
+// English for the Spotify failure help (SpotifyHelp.tsx, "Einstellungen → Integrationen → Spotify"): the cause of a failed
+// connection and the checklist. Loaded with that part, not with the start (bundleBudget.ts): importing this module adds
+// its texts to the catalog in en.ts (never replacing one there). src/i18n.test.ts imports it as well. The texts of the
+// buttons and toasts that show before the part is loaded stay in en.ts.
+import { en } from "./en";
+
 export const enSpotify: Record<string, string> = {
   "Die Client-ID hat nicht 32 Zeichen (0–9, a–f). Bitte aus dem Spotify-Entwicklerbereich neu kopieren.":
     "The client ID is not 32 characters long (0–9, a–f). Please copy it again from the Spotify developer dashboard.",
@@ -32,8 +36,6 @@ export const enSpotify: Record<string, string> = {
   "Dein eigenes Konto steht in der App unter „User Management“.": "Your own account is listed in the app under “User Management”.",
   "Der Besitzer der App hat Spotify Premium.": "The owner of the app has Spotify Premium.",
   "Neue Entwicklerkonten dürfen nur eine App haben: überzählige Apps löschen.": "New developer accounts may have only one app: delete any extra apps.",
-  "Weiterleitungs-URI kopieren": "Copy redirect URI",
-  "Spotify-Einstellungen prüfen": "Check Spotify settings",
-  "Weiterleitungs-URI kopiert.": "Redirect URI copied.",
-  "Kopieren ging nicht. Die Adresse steht in der Liste und lässt sich markieren.": "Copying did not work. The address is in the list and can be selected.",
 };
+
+for (const [german, english] of Object.entries(enSpotify)) if (!(german in en)) en[german] = english;

@@ -8,7 +8,6 @@ import { enFeatures } from "./en-features";
 import { enRemote } from "./en-remote";
 import { enReport } from "./en-report";
 import { enRights } from "./en-rights";
-import { enSpotify } from "./en-spotify";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -2070,8 +2069,11 @@ export const en: Record<string, string> = {
   ...enRemote,
   // A phone's rights: the way to a refused right, PC actions, launching over Wi-Fi (R42–R44).
   ...enRights,
-  // Spotify diagnosis: the cause of a failed connection and the checklist.
-  ...enSpotify,
+  // Spotify settings: buttons and toasts that show before the failure help (SpotifyHelp.tsx, en-spotify.ts) is loaded.
+  "Weiterleitungs-URI kopieren": "Copy redirect URI",
+  "Spotify-Einstellungen prüfen": "Check Spotify settings",
+  "Weiterleitungs-URI kopiert.": "Redirect URI copied.",
+  "Kopieren ging nicht. Die Adresse steht in der Liste und lässt sich markieren.": "Copying did not work. The address is in the list and can be selected.",
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",
