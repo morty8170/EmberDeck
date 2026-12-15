@@ -153,10 +153,14 @@ export function DeviceCenter({ prefer = null, openCount = 0, edit: editRequest =
     columns: layout?.columns ?? profile.settings.columns };
   const editor = useDeviceLayoutEditor(keyOf(choice), device ? layout : null, raster);
   // "Layout anpassen" in the settings: once the asked-for device is the chosen one, its own layout is edited right away,
-  // an automatic one is copied first (customLayout). Taken once per request.
+  // an automatic one is copied first (customLayout). Taken once per request; a request for a device that is not in the
+  // loaded list ends without editing anything.
   const handled = useRef(0);
   useEffect(() => {
-    if (!editRequest || editRequest.seq === handled.current || !device || device.id !== editRequest.deviceId) return;
+    if (!editRequest || editRequest.seq === handled.current) return;
+    // The device list is loaded and the device is not in it (removed meanwhile): the request ends, nothing is edited.
+    if (devices && !devices.some((d) => d.id === editRequest.deviceId)) { handled.current = editRequest.seq; onEditStarted?.(); return; }
+    if (!device || device.id !== editRequest.deviceId) return;
     handled.current = editRequest.seq;
     editDeviceLayout(profile, device, layout, edit, editor);
     onEditStarted?.();

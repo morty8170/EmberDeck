@@ -77,7 +77,7 @@ export function PanelDialogs({
         actions={
           <div className="settings-actions">
             {/* The name follows the usage (editTarget.ts): the panel's editor, a device's editor, or the question which. */}
-            <button onClick={onEditLayout}><Pencil/>{usage === "devices" ? t("Handy-Layout anpassen") : usage === "both" ? t("Layout anpassen …") : t("Layout anpassen")}</button>
+            <button className={usage === "devices" || usage === "both" ? "wrap-label" : undefined} onClick={onEditLayout}><Pencil/>{usage === "devices" ? t("Handy-Layout anpassen") : usage === "both" ? t("Layout anpassen …") : t("Layout anpassen")}</button>
             <button onClick={() => onPanel("hardware")}><Activity/>{t("Sensorstatus")}</button>
             <button onClick={() => void run("window.minimize")}><Minimize2/>{t("Minimieren")}</button>
             <button onClick={onQuit}><X/>{t("EmberDeck beenden")}</button>

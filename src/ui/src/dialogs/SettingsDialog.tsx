@@ -184,7 +184,7 @@ export function SettingsDialog({
   const place = useRef<HTMLDivElement>(null);
   useSettingsPlace(place, current, compact, opened.top);
   // "Anzeige & Geräte": where EmberDeck shows (panel, phone and tablet, or both) decides what the panel options mean.
-  const remote = useRemoteStatus(current === "display");
+  const remote = useRemoteStatus(current === "display" || current === "layouts" || current === "pages" || current === "automation");
   useEffect(() => { RemoteSettings.preload(); RemoteUsageSettings.preload(); ProblemReportPanel.preload(); SecurityPanel.preload(); }, []);
   const panelUsage = !remote.status || remote.status.usage === "panel";
   // "Handy & Tablet" alone: no panel, so the panel-only options below are not shown (unknown usage shows everything).
@@ -370,7 +370,7 @@ export function SettingsDialog({
           )}
           {current === "themes" && <ThemeSettings mode={mode} />}
           {current === "hotkeys" && <HotkeySettings />}
-          {current === "pages" && <PageSettings />}
+          {current === "pages" && <PageSettings hidePanelOnly={devicesOnly} />}
           {current === "navigation" && <DockSettings />}
           {current === "integrations" && <><IntegrationSettings /><div className="section-divider" /><OnlineServices /></>}
           {current === "background" && <>
@@ -609,7 +609,9 @@ export function SettingsDialog({
               <ChoiceChips label={t("Ausrichtung")} value={profile.settings.orientation ?? "auto"} columns={3}
                 options={[["auto", t("Automatisch")], ["landscape", t("Querformat")], ["portrait", t("Hochformat")]] as const}
                 onChange={(orientation) => update((p) => { if (orientation === "auto") delete p.settings.orientation; else p.settings.orientation = orientation; })} />
-              <p className="muted">{t("Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung. Sie entsteht automatisch aus dem Querformat; „Layout anpassen“ im Hochformat ändert nur sie.")}</p>
+              <p className="muted">{devicesOnly
+                ? t("Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung für ein Panel am PC. Sie entsteht automatisch aus dem Querformat. Handy und Tablet haben ihre eigenen Layouts: „Handy-Layout anpassen“.")
+                : t("Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung. Sie entsteht automatisch aus dem Querformat; „Layout anpassen“ im Hochformat ändert nur sie.")}</p>
               <button className="secondary-button" onClick={() => {
                 update((p) => { for (const m of modes) for (const page of p.layouts[m]) for (const w of page.widgets) delete w.portrait; });
                 toast(t("Hochformat wird wieder automatisch angeordnet."));
@@ -705,7 +707,7 @@ export function SettingsDialog({
           {current === "remote" && <RemoteSettings />}
           {current === "shortcuts" && <ShortcutSettings />}
           {current === "weather" && <WeatherLocation />}
-          {current === "automation" && <><ModeSettings /><div className="section-divider" /><AudioProfilesSettings /></>}
+          {current === "automation" && <><ModeSettings hidePanelOnly={devicesOnly} /><div className="section-divider" /><AudioProfilesSettings /></>}
           {current === "agents" && <AgentSettings />}
           {current === "ha" && (
             <>

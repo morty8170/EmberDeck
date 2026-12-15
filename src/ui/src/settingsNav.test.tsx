@@ -157,6 +157,36 @@ describe("settings follow the usage", () => {
     for (const text of panelOnly) expect(pane(), `unknown: ${text}`).toContain(text);
   });
 
+  it("hides the panel brightness per view, Standby and its OLED option with devices alone, shows them otherwise", async () => {
+    const hidden = ["Panel-Helligkeit je Ansicht", "Sekunden an der Uhr"];
+    withUsage("devices");
+    await render(settings("pages"));
+    for (const text of hidden) expect(pane(), text).not.toContain(text);
+    expect(pane()).toContain("Schnellschalter");
+    act(() => root.render(<div />));
+    await render(settings("automation"));
+    expect(pane()).not.toContain("Auch OLED-Schutz einschalten");
+    expect(pane()).toContain("Der passende Modus");
+    act(() => root.render(<div />));
+    withUsage("both");
+    await render(settings("pages"));
+    for (const text of hidden) expect(pane(), text).toContain(text);
+    act(() => root.render(<div />));
+    await render(settings("automation"));
+    expect(pane()).toContain("Auch OLED-Schutz einschalten");
+  });
+
+  it("names the right button for the portrait raster with devices alone", async () => {
+    withUsage("devices");
+    await render(settings("layouts"));
+    expect(pane()).toContain("„Handy-Layout anpassen“");
+    expect(pane()).not.toContain("„Layout anpassen“ im Hochformat");
+    act(() => root.render(<div />));
+    withUsage("panel");
+    await render(settings("layouts"));
+    expect(pane()).toContain("„Layout anpassen“ im Hochformat");
+  });
+
   it("brings the options back when the usage changes again", async () => {
     withUsage("devices");
     await render(settings("display"));

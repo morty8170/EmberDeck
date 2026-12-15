@@ -20,7 +20,7 @@ import App from "../App";
 import { defaultProfile, newWidget } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, settle } from "../test/dom";
-import { openDeviceCenter, openPairingEvent } from "./openDeviceCenter";
+import { openDeviceCenter, openDeviceEditor, openPairingEvent } from "./openDeviceCenter";
 import type { DeviceLayout } from "../types";
 
 const device: RemoteDeviceInfo = {
@@ -175,6 +175,19 @@ describe("\"Layout anpassen\" by the usage", () => {
     window.removeEventListener(openPairingEvent, paired);
     expect(paired).toHaveBeenCalledTimes(1);
     expect(queryByRole("dialog", "Handy-Layout anpassen")).toBeNull();
+  });
+
+  it("a request for a device that is not in the list ends without editing, and does not come back", async () => {
+    await renderApp(statusOf("devices", [device]));
+    await act(async () => { openDeviceEditor("dev-gone-9999"); });
+    await settle();
+    expect(queryByRole("toolbar", "Layout bearbeiten")).toBeNull();
+    expect(fakeDeck.recorder).toBeNull();
+    // Opening the centre again later starts no editing either.
+    await act(async () => { openDeviceCenter(); });
+    await settle();
+    expect(queryByRole("toolbar", "Layout bearbeiten")).toBeNull();
+    expect(fakeDeck.recorder).toBeNull();
   });
 
   it("keeps the panel's editor for the usage panel, under its old name", async () => {
