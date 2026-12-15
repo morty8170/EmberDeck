@@ -123,6 +123,19 @@ describe("http transport", () => {
   const start = (host: FakeHost, extra = {}) =>
     httpTransport(BASE, creds, { fetchImpl: host.fetch, pageVersion: "9.9.9", backoff: fixed, watchVisibility: false, ...extra });
 
+  it("helloCarriesClientInfo: in the Android app the hello says which app and WebView this is; in a browser it says nothing", async () => {
+    const plain = new FakeHost();
+    start(plain);
+    await settle();
+    expect(plain.seen[0].body).not.toHaveProperty("client");
+    const info = { api: 1, version: "1.0.0", code: 1, webview: "124", via: "cable" };
+    vi.stubGlobal("EmberDeckApp", { info: () => JSON.stringify(info) });
+    const host = new FakeHost();
+    start(host);
+    await settle();
+    expect(host.seen[0].body).toMatchObject({ t: "hello", client: { app: 1, version: "1.0.0", webview: "124" } });
+  });
+
   it("signs in like the socket and sends only what a script of this page can send", async () => {
     const host = new FakeHost();
     const ready: unknown[] = [];

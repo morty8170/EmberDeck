@@ -1,7 +1,7 @@
 // The Android app's bridge (window.EmberDeckApp): absent in a browser; in the app every method may be missing (an older
 // app) or throw, and the page keeps working.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appBridge, readAppInfo, type RawAppBridge } from "./appBridge";
+import { appBridge, appNeedsUpdate, helloClient, readAppInfo, requiredBridgeApi, type RawAppBridge } from "./appBridge";
 
 // The page's window is its globalThis (this test runs without a DOM).
 const install = (raw: RawAppBridge | undefined) => { (globalThis as { EmberDeckApp?: RawAppBridge }).EmberDeckApp = raw; };
@@ -40,5 +40,35 @@ describe("app bridge", () => {
     }
     install({ info: () => { throw new Error("gone"); } });
     expect(readAppInfo(appBridge()!)).toBeNull();
+  });
+});
+
+describe("what the page needs of the app", () => {
+  it("appBridgeMissingMethodsAreIgnored: an old app with a new page does nothing instead of breaking", () => {
+    // An app from before orientation and brightness existed: only the first three methods are there.
+    install({ info: () => JSON.stringify(info), setKeepAwake: () => undefined, loadKey: () => "" });
+    const bridge = appBridge()!;
+    expect(() => { bridge.setOrientation("landscape"); bridge.setBrightness(0.15); bridge.setBrightness(-1); bridge.clearKey(); }).not.toThrow();
+    expect(bridge.saveKey("{}")).toBe(false);
+  });
+
+  it("names the bridge level it needs and says when the app is older", () => {
+    expect(requiredBridgeApi).toBe(1);
+    expect(appNeedsUpdate()).toBe(false); // a browser: no app, nothing to update
+    install({ info: () => JSON.stringify({ ...info, api: 1 }) });
+    expect(appNeedsUpdate()).toBe(false);
+    install({ info: () => JSON.stringify({ ...info, api: 0 }) });
+    expect(appNeedsUpdate()).toBe(true);
+    // An answer that is not info is no reason for a notice.
+    install({ info: () => "rubbish" });
+    expect(appNeedsUpdate()).toBe(false);
+  });
+
+  it("helloCarriesClientInfo: the client of the hello is the bridge level, the app's version and the WebView", () => {
+    expect(helloClient()).toBeUndefined();
+    install({ info: () => JSON.stringify({ ...info, api: 1, version: "1.2.3", webview: "126" }) });
+    expect(helloClient()).toEqual({ app: 1, version: "1.2.3", webview: "126" });
+    install({ info: () => "rubbish" });
+    expect(helloClient()).toBeUndefined();
   });
 });

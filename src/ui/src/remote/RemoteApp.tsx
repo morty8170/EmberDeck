@@ -16,6 +16,7 @@ import { onRim, safeAreaInsets } from "../shell/useSwipes";
 import { RefusalTextContext, WidgetGateContext } from "../widgetContext";
 import "../styles/index";
 import "./remote.css";
+import { appBridge } from "./appBridge";
 import { ConnectionState } from "./ConnectionState";
 import { currentDevice, viewportForm, type DeviceInfo } from "./device";
 import { DeviceSheet } from "./DeviceSheet";
@@ -26,7 +27,8 @@ import { PairScreen } from "./PairScreen";
 import { cablePage } from "./pairing";
 import type { PreviewEditing } from "./previewEdit";
 import type { RemoteLink } from "./remoteLink";
-import { layoutOrientation, turnTo, useScreenShape } from "./orientation";
+import { AppUpdateNotice } from "./AppUpdateNotice";
+import { layoutOrientation, turnTo, useAppOrientation, useScreenShape } from "./orientation";
 import { RemoteGate } from "./RemoteWidgets";
 import { RotateHint } from "./RotateHint";
 import { cleanStandby, Standby, type StandbySettings } from "./Standby";
@@ -110,8 +112,8 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   // The start went through: the PC hears "ready" once (its diagnosis, check phone-boot).
   const linkOpen = state?.state === "open";
   useEffect(() => { if (phone && ready && linkOpen) link.reportReady?.(); }, [phone, ready, linkOpen, link]);
-  // Over USB (a secure localhost link) the screen stays on by itself.
-  const wake = useWakeLock(phone && state?.secure === true);
+  // Over USB (a secure localhost link) the screen stays on by itself; in the Android app also over Wi-Fi (appBridge).
+  const wake = useWakeLock(phone && (state?.secure === true || appBridge() !== null));
   const [sheet, setSheet] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const openSheet = useCallback(() => {
@@ -130,7 +132,9 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   // A layout with a fixed orientation on a device held the other way: the hint instead of the squeezed raster (also in
   // the preview, which shows what the device shows). Gone as soon as the device is turned.
   const shape = useScreenShape();
-  const turn = ready ? turnTo(layoutOrientation(layout), shape) : null;
+  // In the Android app the app turns the screen itself; in a browser (iPhone, iPad) the hint stays.
+  const appTurns = useAppOrientation(phone ? layoutOrientation(layout) : "auto");
+  const turn = ready && !appTurns ? turnTo(layoutOrientation(layout), shape) : null;
   return <WidgetGateContext.Provider value={RemoteGate}>
     {/* No screen saver in the preview: the device center shows it live. */}
     <Standby settings={standby} enabled={phone}>
@@ -141,6 +145,7 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
       {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} />}
+      {phone && <AppUpdateNotice />}
     </Standby>
     {phone && <IdentifyOverlay />}
   </WidgetGateContext.Provider>;
