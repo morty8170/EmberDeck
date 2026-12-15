@@ -190,6 +190,8 @@
 .usage-choices button { display: grid; justify-items: start; align-content: start; gap: 8px; min-height: 150px; padding: 18px 20px; border-radius: 22px; text-align: left; background: #ffffff09; border: 1px solid #ffffff1e; }
 .usage-choices button svg { color: #d7ced4; }
 .usage-choices strong { font-size: calc(18px * var(--font-scale)); }
+/* "-Tablet" in "Android-Handy oder -Tablet" stays with its hyphen (DeviceStep.tsx keepElided). */
+.usage-choices .keep-together { white-space: nowrap; }
 .usage-choices small { color: #c3bac0; font-size: calc(14px * var(--font-scale)); line-height: 1.4; }
 .usage-choices button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .usage-choices button.active svg { color: var(--accent); }

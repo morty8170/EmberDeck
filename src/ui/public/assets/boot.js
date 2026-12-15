@@ -51,7 +51,7 @@
   var texts = de ? {
     loading: "EmberDeck lädt …",
     reload: "Neu laden",
-    help: "Klappt es weiter nicht? Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“ prüft die Verbindung.",
+    help: "Klappt es weiter nicht? Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“ prüft die Verbindung (am englischen PC: Settings → Phone & tablet → “Not working?”).",
     diag: "Diagnose anzeigen",
     diagTitle: "Diagnose",
     diagIntro: "Was dieses Gerät über die Verbindung zum PC weiß. Es wird nichts gekoppelt und nichts gesendet.",
@@ -70,7 +70,7 @@
   } : {
     loading: "Loading EmberDeck …",
     reload: "Reload",
-    help: "Still not working? On the PC: Settings → Phone & tablet → “Not working?” checks the connection.",
+    help: "Still not working? On the PC: Settings → Phone & tablet → “Not working?” checks the connection (on a German PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“).",
     diag: "Show diagnostics",
     diagTitle: "Diagnostics",
     diagIntro: "What this device knows about its connection to the PC. Nothing is paired and nothing is sent.",

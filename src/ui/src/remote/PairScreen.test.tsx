@@ -128,6 +128,7 @@ describe("pairing screen", () => {
 
   it("says when the PC no longer knows this device", async () => {
     await show(fakeLink({ problem: "removed" }), null);
-    expect(queryByRole("alert")?.textContent).toBe("Gerät wurde entfernt – neu koppeln");
+    // Removed, expired or never paired here (another data folder): the PC answers the same, the text claims no removal.
+    expect(queryByRole("alert")?.textContent).toBe("Nicht mit diesem PC gekoppelt – neu koppeln");
   });
 });

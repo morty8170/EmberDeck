@@ -1,8 +1,8 @@
 /* Phone and tablet page (remote.html, remote/RemoteApp.tsx): the safe area of notched screens, the calm surfaces that
    stand in for widgets, the pairing screen, the connection state, standby and the device sheet. Content stays on calm
    surfaces (DESIGN_SYSTEM.md); overlays are solid, no glass. Colours follow the theme like the global stylesheets.
-   Layers from the bottom: dashboard, banner and connection cards (--z-system), night dimming (+1), screen saver (+2),
-   "Identifizieren" (+3). */
+   Layers from the bottom: dashboard, night dimming (--z-system + 1), banner and connection cards (+2, readable at
+   night), screen saver (+3), "Identifizieren" (+4). */
 :root {
   /* Read by shell/useSwipes.ts (safeAreaInsets) for the rim and the edge zones. */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -148,18 +148,19 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   :root:has(.device-island) .remote-chip-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 /* Below the strip, over the tops of the cards whose data it calls old; it never covers the island or the dot. */
-.remote-banner { position: fixed; top: calc(var(--safe-top) + var(--device-bar) + 4px); left: 50%; translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px); z-index: var(--z-system); margin: 0;
+.remote-banner { position: fixed; top: calc(var(--safe-top) + var(--device-bar) + 4px); left: 50%; translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px); z-index: calc(var(--z-system) + 2); margin: 0;
   display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: #1b1c22; border: 1px solid #ffffff1f;
   color: #e8eaef; font-size: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 16px #0006; }
-.remote-overlay { position: fixed; inset: 0; z-index: var(--z-system); display: grid; place-items: center; padding: 24px; background: #101114; }
+/* Above the night dimming: a connection or error card must stay readable at night (its own near-black backdrop keeps
+   the screen dark); the screen saver still covers it after the layout's minutes. */
+.remote-overlay { position: fixed; inset: 0; z-index: calc(var(--z-system) + 2); display: grid; place-items: center; padding: 24px; background: #101114; }
 .remote-overlay.over-dashboard { background: #0c0d10f2; }
 .remote-card { max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 26px 24px; border-radius: 22px;
   background: #1b1c22; border: 1px solid #ffffff17; text-align: center; color: #f1f1f3; box-shadow: 0 12px 40px #0008;
   translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out; }
 .remote-card > svg { color: var(--accent); }
 .remote-card strong { font-size: calc(18px * var(--font-scale)); font-weight: 500; }
-/* Light enough to stay readable under the night dimming (.remote-dim, 45 % black over everything, E24): about 4.8:1 on
-   the card then, about 14:1 by day. */
+/* The card lies above the night dimming (.remote-dim, E24), so its text keeps about 14:1 at night as by day. */
 .remote-card p { margin: 0; color: #e4e7ec; }
 .remote-card .remote-card-hint { color: #d8dce4; font-size: calc(14px * var(--font-scale)); }
 /* A start code (remote/bootCodes.ts) to read out or look up; the card's buttons keep a touch target of 48 px. */
@@ -301,9 +302,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* Standby: dimmed at night, the screen saver (a clock or black), "Identifizieren". Pure black stays black in every
    theme (OLED). */
 .remote-dim { position: fixed; inset: 0; z-index: calc(var(--z-system) + 1); background: #000 /* keep-color */; opacity: .45; pointer-events: none; }
-.remote-saver { position: fixed; inset: 0; z-index: calc(var(--z-system) + 2); background: #000 /* keep-color */; display: grid; place-items: center; cursor: pointer; }
+.remote-saver { position: fixed; inset: 0; z-index: calc(var(--z-system) + 3); background: #000 /* keep-color */; display: grid; place-items: center; cursor: pointer; }
 .remote-saver time { font-size: clamp(56px, 22vmin, 180px); font-weight: 300; color: #8d929c; font-variant-numeric: tabular-nums; transition: translate 2s ease-in-out; }
-.remote-identify { position: fixed; inset: 0; z-index: calc(var(--z-system) + 3); display: flex; flex-direction: column; align-items: center; justify-content: center;
+.remote-identify { position: fixed; inset: 0; z-index: calc(var(--z-system) + 4); display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 18px; background: #101114f2; color: var(--accent); }
 .remote-identify strong { font-size: clamp(32px, 11vmin, 96px); font-weight: 600; color: #f6f6f8; text-align: center; padding: 0 20px; overflow-wrap: anywhere; }
 

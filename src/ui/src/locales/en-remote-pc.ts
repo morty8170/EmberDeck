@@ -109,9 +109,9 @@ export const enRemotePc: Record<string, string> = {
   "Netzwerkadapter übernommen.": "Network adapter applied.",
   // ---- First-run setup: usage, network check, pairing, device layout, keeping awake (onboarding/) ----
   "Wie möchtest du EmberDeck nutzen?": "How do you want to use EmberDeck?",
-  "Auf einem kleinen Bildschirm am PC, auf Handy oder Tablet im selben WLAN, oder beides.": "On a small screen at the PC, on a phone or tablet on the same Wi-Fi, or both.",
+  "Auf einem kleinen Bildschirm am PC, auf Handy oder Tablet (WLAN oder USB-Kabel), oder beides.": "On a small screen at the PC, on a phone or tablet (Wi-Fi or USB cable), or both.",
   "Ein kleiner Monitor oder Touch-Panel neben dem PC.": "A small monitor or touch panel next to the PC.",
-  "iPhone, iPad oder Android im selben WLAN. Kein zweiter Monitor nötig.": "iPhone, iPad or Android on the same Wi-Fi. No second monitor needed.",
+  "iPhone, iPad oder Android im selben WLAN, Android auch per USB-Kabel. Kein zweiter Monitor nötig.": "iPhone, iPad or Android on the same Wi-Fi, Android also over a USB cable. No second monitor needed.",
   "Ein Bildschirm am PC und dazu Handy oder Tablet.": "A screen at the PC plus a phone or tablet.",
   "Du kannst das später jederzeit ändern (Einstellungen → Anzeige & Geräte).": "You can change this any time later (Settings → Display & devices).",
   "Netzwerk prüfen": "Check the network",

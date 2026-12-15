@@ -25,8 +25,9 @@ const allowed: [string, RegExp][] = [
   ["sensorServiceHint.tsx", /^Der CPU-Sensordienst ist gestoppt\. /], // CpuSensorAccess.ServiceStopped, compared as it is
   ["tourChapters.ts", /aria-label=/], // tour targets select German aria-labels (the tour translates them)
   // The phone page's start notices when its interface file did not load or hangs (E-LOAD-FAILED, E-LOAD-TIMEOUT): no
-  // catalog is loaded then, so they bring both languages (also the next step on the PC, the same words as boot.js).
-  ["remote/loadFailure.ts", /^(EmberDeck ließ sich nicht laden\. Bitte die Seite neu laden\.|Hilft das nicht: Handy und PC im selben WLAN\?|EmberDeck lädt ungewöhnlich lange\.|Die Seite wartet weiter\.|Klappt es weiter nicht\? Am PC: Einstellungen)/],
+  // catalog is loaded then, so they bring both languages (also the next step on the PC, the same words as boot.js; the
+  // English one names the German button too, since the PC's language may differ from the phone's).
+  ["remote/loadFailure.ts", /^(EmberDeck ließ sich nicht laden\. Bitte die Seite neu laden\.|Hilft das nicht: Handy und PC im selben WLAN\?|EmberDeck lädt ungewöhnlich lange\.|Die Seite wartet weiter\.|Klappt es weiter nicht\? Am PC: Einstellungen|Still not working\? On the PC: .* \(on a German PC: Einstellungen)/],
 ];
 
 function literals(file: string): string[] {

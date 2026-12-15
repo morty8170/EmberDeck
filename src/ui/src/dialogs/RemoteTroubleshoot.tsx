@@ -21,15 +21,35 @@ import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import type { RemoteCheckState, RemoteDiagnosticsView } from "../remote/diagnostics";
 import { diagnoseRemote } from "../remote/remoteApi";
-import { ChoiceList } from "./controls";
+import { ChoiceChips, ChoiceList } from "./controls";
 import { Dialog } from "./Dialog";
 import {
-  actionLabels, BOOT_CODE_LIST, checkLabels, checksFor, pcClean, REFUSAL_CODE_LIST, stateLabels, symptomDetails, symptomLabels, SYMPTOMS,
-  troubleshootSteps, type Symptom, type TroubleAction, type TroubleDevice, type TroubleStep, type TroubleVia,
+  actionLabels, BOOT_CODE_LIST, checkLabels, checksFor, pcClean, REFUSAL_CODE_LIST, settingsHereLabel, stateLabels, symptomDetails, symptomLabels, SYMPTOMS,
+  troubleshootSteps, type Symptom, type TroubleAction, type TroubleDevice, type TroublePlace, type TroubleStep, type TroubleVia,
 } from "./troubleshootRules";
 import "./troubleshoot.css";
 
-export type { Symptom, TroubleDevice, TroubleVia } from "./troubleshootRules";
+export type { Symptom, TroubleDevice, TroublePlace, TroubleVia } from "./troubleshootRules";
+
+/** The part of "Handy & Tablet" each step that leads there names (RemoteSettings.tsx, RemoteUsb.tsx). */
+const settingsTargets: Record<string, string> = {
+  "turn-on": ".remote-settings", "not-listening": ".remote-settings", port: ".remote-advanced", "usb-adb": ".remote-usb", "switch-usb": ".remote-usb",
+};
+/** Shows a part of "Handy & Tablet" once it is there (the settings may still be opening; the help's own focus return
+ * comes first): scrolled to, a closed "Erweitert" opened, the focus on its first control. */
+export function revealInSettings(selector: string) {
+  let tries = 0;
+  const look = () => {
+    const target = document.querySelector<HTMLElement>(`.remote-settings ${selector}`) ?? document.querySelector<HTMLElement>(selector);
+    if (!target) { if (++tries < 20) window.setTimeout(look, 100); return; }
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    const control = target.matches("details") ? target.querySelector<HTMLElement>("summary")
+      : target.querySelector<HTMLElement>("button:not([disabled]), input:not([disabled]), summary, select");
+    target.scrollIntoView?.({ block: "start" });
+    control?.focus({ preventScroll: true });
+  };
+  window.setTimeout(look, 60);
+}
 
 /** Waiting longer than this for the checks shows the steps with what is there (each check takes at most 10 s). */
 export const CHECKS_GIVE_UP_MS = 60_000;
@@ -75,6 +95,13 @@ function CheckList({ status, via, pending = "running" }: { status: RemoteStatus;
   </ul>;
 }
 
+/** How many checks of this connection there are and how many found something (a hint or a problem). */
+function issuesOf(status: RemoteStatus, via: TroubleVia) {
+  const ids = checksFor(via);
+  const issues = (status.diagnostics?.checks ?? []).filter((c) => ids.includes(c.id) && (c.state === "warn" || c.state === "fail")).length;
+  return { all: ids.length, issues };
+}
+
 /** The address to type on the phone: the PC's own one (Wi-Fi) or the phone's localhost (cable), and the short code
  * while a pairing is open. */
 function AddressBox({ status, via }: { status: RemoteStatus; via: TroubleVia }) {
@@ -102,8 +129,15 @@ function AdapterChoice({ status, onChoose }: { status: RemoteStatus; onChoose: (
   </div>;
 }
 
-function StepCard({ step, index, status, via, onAction, open }: {
-  step: TroubleStep; index: number; status: RemoteStatus; via: TroubleVia; onAction: (action: TroubleAction) => void; open: TroubleAction | null;
+/** The button a step gets where the help was opened (none where it would only lead to the open setup's background). */
+function actionLabel(action: TroubleAction, place: TroublePlace, canShowUsb: boolean): string | null {
+  if (action === "settings") return place === "setup" ? null : place === "settings" ? settingsHereLabel : actionLabels.settings;
+  if (action === "usb-show" && place === "setup" && !canShowUsb) return null;
+  return actionLabels[action];
+}
+
+function StepCard({ step, index, status, via, onAction, open, label }: {
+  step: TroubleStep; index: number; status: RemoteStatus; via: TroubleVia; onAction: (step: TroubleStep) => void; open: TroubleAction | null; label: string | null;
 }) {
   const vars = { port: status.port };
   return <li className="trouble-step">
@@ -112,15 +146,19 @@ function StepCard({ step, index, status, via, onAction, open }: {
       <strong>{t(step.title)}</strong>
       {step.verify && <span className="trouble-verify">{t("Bitte prüfen")}</span>}
       <p>{t(step.detail, vars)}</p>
-      {step.action && <button className="secondary-button" aria-expanded={step.action === "address" || step.action === "adapter" ? open === step.action : undefined}
-        onClick={() => onAction(step.action!)}>{t(actionLabels[step.action])}</button>}
+      {step.action && label && <button className="secondary-button" aria-expanded={step.action === "address" || step.action === "adapter" ? open === step.action : undefined}
+        onClick={() => onAction(step)}>{t(label)}</button>}
       {step.action === "address" && open === "address" && <AddressBox status={status} via={via} />}
     </div>
   </li>;
 }
 
-export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: givenDevice, via: givenVia, backdropClassName }: {
+export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: givenDevice, via: givenVia, backdropClassName, place = "devicecenter", onShowUsb }: {
   onClose: () => void; symptom?: Symptom; device?: "android" | "iphone" | "ipad"; via?: "wlan" | "usb"; backdropClassName?: string;
+  /** Where it was opened (TroubleshootButton.tsx): no button leads to where the person already is. */
+  place?: TroublePlace;
+  /** The setup's own way to the USB assistant (its step "Per USB-Kabel verbinden"). */
+  onShowUsb?: () => void;
 }) {
   const remote = useRemoteStatus();
   const { run, toast } = useDeckActions();
@@ -142,7 +180,7 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
   const started = useRef<CheckRun | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstPhase = useRef(true);
-  const codeId = useId(), blockedId = useId();
+  const codeId = useId(), blockedId = useId(), reportId = useId();
 
   // One run per entry into "check" (also in StrictMode's second effect run).
   useEffect(() => {
@@ -191,13 +229,35 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
   const start = () => { runId.current += 1; setRunCount((n) => n + 1); setOpen(null); setPhase("check"); };
   const ready = !!symptom && !!via && (symptom !== "code" || !!code);
 
-  const act = async (action: TroubleAction) => {
-    if (!status) return;
+  // To the USB assistant: the opener's own way (the setup's cable step, the pairing dialog's cable mode), here in the
+  // settings, or the settings opened at it.
+  const showUsb = () => {
+    onClose();
+    if (onShowUsb) { onShowUsb(); return; }
+    if (place === "setup") return;
+    if (place !== "settings") openSettingsTab("remote");
+    revealInSettings(".remote-usb");
+  };
+  const act = async (step: TroubleStep) => {
+    const action = step.action;
+    if (!status || !action) return;
     switch (action) {
       case "address": case "adapter": setOpen((o) => o === action ? null : action); return;
       case "network": void run("system.open", { name: "network" }); return;
-      case "settings": openSettingsTab("remote"); onClose(); return;
-      case "pair": openPairing(); onClose(); return;
+      case "settings":
+        if (place !== "settings") openSettingsTab("remote");
+        onClose();
+        revealInSettings(settingsTargets[step.id] ?? ".remote-settings");
+        return;
+      case "usb-show": showUsb(); return;
+      case "pair": {
+        // A pairing is on screen already (its dialog, the setup): a new one starts right there.
+        if (place === "pairdialog" || place === "setup") {
+          if (remote.take(await run("remote.pair.start"))) { toast(t("Neue Kopplung gestartet.")); onClose(); }
+          return;
+        }
+        openPairing(); onClose(); return;
+      }
       case "retry": start(); return;
       case "firewall": {
         const next = await run("remote.firewall", { action: "add" });
@@ -208,7 +268,8 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
       }
       case "usb-enable": {
         const next = await run("remote.usb", { enabled: true });
-        if (remote.take(next) && next.usb.enabled) toast(t("USB-Verbindung eingeschaltet. Den Assistenten findest du unter „Handy & Tablet“."));
+        // Switched on: straight on to the assistant (it starts with the tool and the phone on the cable).
+        if (remote.take(next) && next.usb.enabled) { toast(t("USB-Verbindung eingeschaltet.")); showUsb(); }
         return;
       }
       case "usb-open": {
@@ -224,23 +285,31 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
   };
   const report = () => { openSettingsTab("report"); onClose(); };
 
-  let body;
+  // The content scrolls; the actions of each part stay in view in the footer below it (also on a 480 px panel).
+  let body, actions;
   if (!status) {
     body = remote.failed
       ? <div className="info-box remote-hint" role="note"><p>{t("Der Stand von Handy & Tablet ließ sich nicht lesen.")}</p>
         <button className="secondary-button" onClick={() => void remote.read()}>{t("Erneut lesen")}</button></div>
       : <p className="muted" role="status">{t("Der Stand von Handy & Tablet wird gelesen …")}</p>;
   } else if (phase === "ask") {
+    // Device and connection as segments side by side, what the phone shows as compact rows (two columns where there
+    // is room): the whole question fits on a panel without hunting for the start button.
+    const askVia = !ios && !givenVia && symptom !== "usb-not-found";
     body = <>
       <h3 ref={headingRef} tabIndex={-1}>{t("Worum geht es?")}</h3>
-      {!givenDevice && <ChoiceList label={t("Welches Gerät?")} value={device as TroubleDevice}
-        options={deviceChoices.map((c) => ({ value: c.value, label: c.label }))} onChange={setDevice} />}
-      {ios ? <p className="muted">{t("iPhone und iPad verbinden sich nur per WLAN.")}</p>
-        : !givenVia && symptom !== "usb-not-found" && <ChoiceList label={t("Wie ist das Gerät verbunden?")} value={chosenVia as TroubleVia}
-          options={[{ value: "wlan", label: t("WLAN") }, { value: "usb", label: t("USB-Kabel (Android)") }]} onChange={setVia} />}
-      <ChoiceList label={t("Was siehst du am Handy?")} value={symptom as Symptom}
-        options={SYMPTOMS.filter((s) => !(ios && s === "usb-not-found")).map((s) => ({ value: s, label: t(symptomLabels[s]), detail: symptomDetails[s] && t(symptomDetails[s]!) }))}
-        onChange={setSymptom} />
+      {(!givenDevice || askVia) && <div className="trouble-ask-row">
+        {!givenDevice && <ChoiceChips label={t("Welches Gerät?")} value={device as TroubleDevice} columns={3}
+          options={deviceChoices.map((c) => [c.value, c.label] as const)} onChange={setDevice} />}
+        {askVia && <ChoiceChips label={t("Wie ist das Gerät verbunden?")} value={chosenVia as TroubleVia} columns={2}
+          options={[["wlan", t("WLAN")], ["usb", t("USB-Kabel (Android)")]] as const} onChange={setVia} />}
+      </div>}
+      {ios && <p className="muted trouble-ios">{t("iPhone und iPad verbinden sich nur per WLAN.")}</p>}
+      <div className="trouble-symptoms">
+        <ChoiceList label={t("Was siehst du am Handy?")} value={symptom as Symptom}
+          options={SYMPTOMS.filter((s) => !(ios && s === "usb-not-found")).map((s) => ({ value: s, label: t(symptomLabels[s]), detail: symptomDetails[s] && t(symptomDetails[s]!) }))}
+          onChange={setSymptom} />
+      </div>
       {symptom === "code" && <label className="field trouble-code" htmlFor={codeId}>
         <span className="field-label">{t("Code am Handy")}</span>
         <select id={codeId} value={code} onChange={(e) => setCode(e.target.value)}>
@@ -249,11 +318,11 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
           <optgroup label={t("Abweisung durch den PC")}>{REFUSAL_CODE_LIST.map((c) => <option key={c} value={c}>{c}</option>)}</optgroup>
         </select>
       </label>}
-      <div className="help-actions">
-        <button className="primary-button" disabled={!ready} aria-describedby={ready ? undefined : blockedId} onClick={start}>
-          <LifeBuoy size={18} aria-hidden="true" />{t("Prüfungen starten")}</button>
-        {!ready && <small id={blockedId} className="muted">{symptom === "code" && !code ? t("Erst den Code wählen.") : t("Erst auswählen, was du am Handy siehst.")}</small>}
-      </div>
+    </>;
+    actions = <>
+      <button className="primary-button" disabled={!ready} aria-describedby={ready ? undefined : blockedId} onClick={start}>
+        <LifeBuoy size={18} aria-hidden="true" />{t("Prüfungen starten")}</button>
+      {!ready && <small id={blockedId} className="muted">{symptom === "code" && !code ? t("Erst den Code wählen.") : t("Erst auswählen, was du am Handy siehst.")}</small>}
     </>;
   } else if (phase === "check" && via) {
     const done = (status.diagnostics?.checks ?? []).filter((c) => checksFor(via).includes(c.id) && c.state !== "running").length;
@@ -270,26 +339,31 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
       {failed && <p className="info-box" role="note">{t("Die Prüfungen ließen sich nicht starten. Die Schritte beruhen nur auf dem Stand von Handy & Tablet.")}</p>}
       {pcClean(status) && <p className="muted">{t("Am PC haben die Prüfungen nichts gefunden. Die Ursache liegt dann eher am Handy oder im Netz.")}</p>}
       {steps.length ? <ol className="trouble-steps" role="list" aria-label={t("Schritte")}>
-        {steps.map((step, index) => <StepCard key={step.id} step={step} index={index} status={status} via={via} onAction={(a) => void act(a)} open={open} />)}
+        {steps.map((step, index) => <StepCard key={step.id} step={step} index={index} status={status} via={via} onAction={(s) => void act(s)} open={open}
+          label={step.action ? actionLabel(step.action, place, !!onShowUsb) : null} />)}
       </ol> : <p>{t("Keine bekannte Ursache gefunden.")}</p>}
       {open === "adapter" && <AdapterChoice status={status} onChoose={(id) => void chooseAdapter(id)} />}
       {(status.diagnostics?.checks.length ?? 0) > 0 && <details className="mode-more trouble-details">
-        <summary>{t("Ergebnis der Prüfungen")}</summary>
+        {/* A disclosure that says so (chevron) and what it holds (count), never a bare heading. */}
+        <summary><span>{t("Ergebnis der Prüfungen")}</span>
+          <span className="trouble-details-count">{t("{all} Prüfungen · {issues} mit Befund", issuesOf(status, via))}</span></summary>
         <CheckList status={status} via={via} pending="unknown" />
       </details>}
-      <div className="help-actions">
-        <button className="secondary-button" onClick={start}><RefreshCw size={16} aria-hidden="true" />{t("Erneut prüfen")}</button>
-        <button className="text-button" onClick={() => { setOpen(null); setPhase("ask"); }}>{t("Andere Auswahl")}</button>
-      </div>
+    </>;
+    actions = <>
+      <button className="secondary-button" onClick={start}><RefreshCw size={16} aria-hidden="true" />{t("Erneut prüfen")}</button>
+      <button className="text-button" onClick={() => { setOpen(null); setPhase("ask"); }}>{t("Andere Auswahl")}</button>
     </>;
   }
 
   return <Dialog wide className="trouble-dialog" icon={<LifeBuoy size={24} />} title={t("Es klappt nicht?")} backdropClassName={backdropClassName}
     subtitle={t("Hilfe, wenn sich ein Handy oder Tablet nicht verbindet.")} onClose={onClose}>
     {body}
-    <div className="trouble-report">
-      <p className="muted">{t("Hilft nichts davon? EmberDeck erstellt einen Bericht ohne persönliche Daten.")}</p>
-      <button className="text-button" onClick={report}><MessageSquareWarning size={16} aria-hidden="true" />{t("Problem melden")}</button>
+    <p id={reportId} className="muted trouble-report-note">{t("Hilft nichts davon? EmberDeck erstellt einen Bericht ohne persönliche Daten.")}</p>
+    <div className="trouble-footer">
+      {actions && <div className="trouble-actions">{actions}</div>}
+      <button className="text-button trouble-report" aria-describedby={reportId} onClick={report}>
+        <MessageSquareWarning size={16} aria-hidden="true" />{t("Problem melden")}</button>
     </div>
   </Dialog>;
 }

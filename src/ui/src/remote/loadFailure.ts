@@ -27,10 +27,11 @@ export interface StartNotice {
   help?: { text: string; diag: string; onDiag: () => void };
 }
 
-/** The next step on the PC, in the notice's language (the same words as boot.js). */
+/** The next step on the PC, in the notice's language (the same words as boot.js). Before the first pairing the phone's
+ * language may differ from the PC's, so the way on the PC is named in both languages. */
 export const startHelp = (german: boolean, onDiag: () => void = () => openDiagnosis()) => ({
-  text: german ? "Klappt es weiter nicht? Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“ prüft die Verbindung."
-    : "Still not working? On the PC: Settings → Phone & tablet → “Not working?” checks the connection.",
+  text: german ? "Klappt es weiter nicht? Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“ prüft die Verbindung (am englischen PC: Settings → Phone & tablet → “Not working?”)."
+    : "Still not working? On the PC: Settings → Phone & tablet → “Not working?” checks the connection (on a German PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“).",
   diag: german ? "Diagnose anzeigen" : "Show diagnostics",
   onDiag,
 });

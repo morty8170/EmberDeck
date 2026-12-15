@@ -35,7 +35,7 @@ export const enTroubleshoot: Record<string, string> = {
   "Für einen kurzen Code „Kopplung neu starten“ wählen.": "For a short code, choose “Restart pairing”.",
   "Kein Handy mit Weiterleitung am Kabel. Erst das Handy per Kabel verbinden und zulassen.":
     "No phone with forwarding on the cable. First connect the phone by cable and allow it.",
-  "USB-Verbindung eingeschaltet. Den Assistenten findest du unter „Handy & Tablet“.": "USB connection switched on. You find the assistant under “Phone & tablet”.",
+  "USB-Verbindung eingeschaltet.": "USB connection switched on.",
   // ---- Symptoms ----
   "Zugriff verweigert": "Access denied",
   "Schwarzer oder leerer Bildschirm": "Black or empty screen",
@@ -49,6 +49,10 @@ export const enTroubleshoot: Record<string, string> = {
   "Netzwerkadapter wählen": "Choose network adapter",
   "USB-Verbindung einschalten": "Switch on USB connection",
   "Kopplung neu starten": "Restart pairing",
+  "USB-Assistent öffnen": "Open the USB assistant",
+  "Zur Einstellung": "Go to the setting",
+  "Neue Kopplung gestartet.": "New pairing started.",
+  "{all} Prüfungen · {issues} mit Befund": "{all} checks · {issues} with a finding",
   // ---- Checks ----
   "Netzwerkprofil": "Network profile",
   "Blockierende Firewall-Regeln": "Blocking firewall rules",
@@ -142,8 +146,8 @@ export const enTroubleshoot: Record<string, string> = {
   "Seite direkt öffnen": "Open the page directly",
   "Die Anfrage kam von einer anderen Seite. Die Adresse direkt in die Adresszeile eintippen, nicht aus einer anderen Seite heraus öffnen. Browser-Erweiterungen oder ein Proxy am Handy können das ebenfalls auslösen.":
     "The request came from another page. Type the address directly into the address bar instead of opening it from another page. Browser extensions or a proxy on the phone can cause this too.",
-  "Gerät wurde entfernt": "Device was removed",
-  "Dieses Gerät ist am PC nicht mehr gekoppelt. Neu koppeln.": "This device is no longer paired with the PC. Pair again.",
+  "Nicht mit diesem PC gekoppelt": "Not paired with this PC",
+  "Das Gerät ist mit diesem PC nicht (mehr) gekoppelt: entfernt, abgelaufen oder nie gekoppelt. Neu koppeln.": "The device is not (or no longer) paired with this PC: removed, expired or never paired. Pair again.",
   "Anmeldung passt nicht": "Sign-in does not match",
   "Der Schlüssel des Handys passt nicht zum PC, etwa nach einer Neuinstallation oder auf einem anderen PC. Neu koppeln.":
     "The phone's key does not match the PC, for example after a reinstallation or on another PC. Pair again.",

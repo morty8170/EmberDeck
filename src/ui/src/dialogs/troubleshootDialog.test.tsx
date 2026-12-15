@@ -117,6 +117,8 @@ describe("Es klappt nicht?: checks and steps", () => {
       "Firewall-Freigabe fehlt", "Vom Handy kommt nichts am PC an", "Netz prüfen", "Adresse von Hand eintippen", "Auf das USB-Kabel wechseln",
     ]);
     expect(steps[2].textContent).toContain("Bitte prüfen");
+    // The checks' result folds away, but names what it holds: never a bare heading.
+    expect(dialog().querySelector(".trouble-details > summary")!.textContent).toBe("Ergebnis der Prüfungen10 Prüfungen · 2 mit Befund");
     // The firewall rule: the existing command, then the checks run again.
     await click(getByRole("button", "Firewall freigeben", steps[0]));
     expect(calls("remote.firewall")).toEqual([{ action: "add" }]);
@@ -153,6 +155,56 @@ describe("Es klappt nicht?: checks and steps", () => {
     window.removeEventListener("emberdeck:open-settings", asked);
     expect((asked.mock.calls[0][0] as CustomEvent).detail).toBe("report");
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("never leads to where it was opened: the cable from the settings, the pairing dialog and the setup", async () => {
+    const usbOn = { usb: { enabled: true, listening: true, reason: null, adb: "ok" as const, source: "path" as const, devices: [], reverse: false } };
+    status = base(usbOn);
+    remote.answer = base({ ...usbOn, diagnostics: diag({ running: false, lastRun: new Date().toISOString(), checks: [check("phone-reached", "warn", "not-reached")] }) });
+    const asked = vi.fn();
+    window.addEventListener("emberdeck:open-settings", asked);
+    // In the settings: straight to the USB assistant there, no "Handy & Tablet öffnen".
+    const onClose = vi.fn();
+    await render(<RemoteTroubleshoot onClose={onClose} device="android" via="wlan" symptom="timeout" place="settings" />);
+    await settle();
+    expect(queryByRole("button", "Handy & Tablet öffnen")).toBeNull();
+    await click(getByRole("button", "USB-Assistent öffnen"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(asked).not.toHaveBeenCalled();
+    cleanup();
+    // The pairing dialog (or the setup) has its own cable way.
+    const showUsb = vi.fn();
+    await render(<RemoteTroubleshoot onClose={() => undefined} device="android" via="wlan" symptom="timeout" place="pairdialog" onShowUsb={showUsb} />);
+    await settle();
+    await click(getByRole("button", "USB-Assistent öffnen"));
+    expect(showUsb).toHaveBeenCalledTimes(1);
+    expect(asked).not.toHaveBeenCalled();
+    cleanup();
+    // Elsewhere (the device centre): the settings open at the assistant.
+    await render(<RemoteTroubleshoot onClose={() => undefined} device="android" via="wlan" symptom="timeout" />);
+    await settle();
+    await click(getByRole("button", "USB-Assistent öffnen"));
+    expect((asked.mock.calls[0][0] as CustomEvent).detail).toBe("remote");
+    window.removeEventListener("emberdeck:open-settings", asked);
+    cleanup();
+    // A step that leads into the settings: "Zur Einstellung" there, nothing in the setup (the settings lie behind it).
+    status = base({ enabled: false, listening: false, reason: "disabled" as RemoteStatus["reason"], diagnostics: undefined });
+    remote.answer = status;
+    await render(<RemoteTroubleshoot onClose={() => undefined} device="android" via="wlan" symptom="timeout" place="settings" />);
+    await settle();
+    expect(getByRole("list", "Schritte").textContent).toContain("Handy & Tablet einschalten");
+    expect(getByRole("button", "Zur Einstellung")).toBeTruthy();
+    cleanup();
+    await render(<RemoteTroubleshoot onClose={() => undefined} device="android" via="wlan" symptom="timeout" place="setup" />);
+    await settle();
+    expect(queryByRole("button", /Zur Einstellung|Handy & Tablet öffnen/)).toBeNull();
+  });
+
+  it("keeps the start of the checks in a footer below the scrolling question", async () => {
+    await render(<RemoteTroubleshoot onClose={() => undefined} />);
+    const footer = dialog().querySelector(".trouble-footer")!;
+    expect(getByRole("button", /Prüfungen starten/, footer as HTMLElement)).toBeTruthy();
+    expect(getByRole("button", "Problem melden", footer as HTMLElement)).toBeTruthy();
   });
 
   it("a host without the diagnosis: the steps from the status alone, nothing guessed as checked", async () => {

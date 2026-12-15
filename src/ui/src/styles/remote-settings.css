@@ -40,9 +40,11 @@
 .usb-step[data-state="active"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 /* A step still to come dims only its mark and title: hints in it (the manufacturers) stay readable and usable. */
 .usb-step[data-state="todo"] > .usb-step-mark, .usb-step[data-state="todo"] strong { opacity: .6; }
-.usb-step-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ffffff10; color: var(--muted); }
+.usb-step-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ffffff10; color: var(--muted);
+  font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 700; font-variant-numeric: tabular-nums; }
 .usb-step[data-state="done"] .usb-step-mark { background: #83bf9a33; color: #83bf9a; }
-.usb-step[data-state="active"] .usb-step-mark { color: var(--accent); }
+/* The active step: its number in the accent, inside an accent ring (not only a tint). */
+.usb-step[data-state="active"] .usb-step-mark { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 .usb-step strong { display: block; line-height: 26px; }
 .usb-step p { margin: 4px 0; line-height: 1.45; }
 .usb-step .mode-more { margin: 4px 0; }
@@ -56,3 +58,18 @@
 .usb-progress > span { display: block; height: 100%; background: var(--accent); transition: width .3s ease; }
 .remote-usb-licence { margin: 2px 0 6px; font-size: max(12px, calc(13px * var(--font-scale))); }
 .device-pair-cable { margin-top: 12px; }
+/* Nothing arrived / refused (RemoteUsb.tsx OpenResult): the explanation, then the address and the short code, each a
+   group of its own with clear space; the address large enough to type off the screen, the code set apart. */
+.usb-open-problem { display: grid; gap: 14px; }
+.usb-open-problem p { margin: 0; }
+.usb-open-why { display: grid; gap: 6px; line-height: 1.45; }
+.usb-open-title { font-weight: 650; }
+.usb-manual { display: grid; gap: 12px; padding: 12px 16px; border-radius: 14px; background: #ffffff08; border: 1px solid #ffffff14; }
+.usb-manual-group { display: grid; gap: 4px; }
+.usb-manual-label { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+/* ".app" because the info box's small-text rule (.app :is(.info-box p, …)) would win otherwise. */
+.app .usb-manual .device-pair-address { color: #fff4e6; font-size: calc(24px * var(--font-scale)); font-weight: 700; font-variant-numeric: tabular-nums;
+  letter-spacing: .01em; overflow-wrap: anywhere; user-select: text; }
+.usb-manual-code { padding-top: 12px; border-top: 1px solid #ffffff14; }
+.app :is(.usb-manual, .usb-open-problem) .device-pair-code { color: #fff4e6; font-size: calc(24px * var(--font-scale)); font-weight: 800;
+  letter-spacing: .08em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: text; }

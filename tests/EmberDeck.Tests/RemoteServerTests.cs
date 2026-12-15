@@ -632,6 +632,34 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(3, lines.Count);
     }
 
+    /// <summary>Chrome asks for /favicon.ico right after a refused page: that refusal is counted, but "last" keeps the page's
+    /// (the meaningful one); an asset refusal is "last" only when nothing else was refused, or after another asset.</summary>
+    [Fact]
+    public void Refusal_log_keeps_the_page_refusal_as_last_over_a_following_asset()
+    {
+        var log = new RemoteRefusalLog { Write = _ => { } };
+        log.Record(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Asset, false);
+        Assert.Equal(RemoteRouteClasses.Asset, log.Snapshot().Last!.RouteClass);
+        log.Record(RemoteRefusalCodes.HostMismatch, RemoteRouteClasses.Doc, true);
+        log.Record(RemoteRefusalCodes.HostMismatch, RemoteRouteClasses.Asset, true);
+        var snapshot = log.Snapshot();
+        Assert.Equal((RemoteRefusalCodes.HostMismatch, RemoteRouteClasses.Doc), (snapshot.Last!.Code, snapshot.Last.RouteClass));
+        Assert.Equal(2, snapshot.Counts[RemoteRefusalCodes.HostMismatch]);
+        log.Record(RemoteRefusalCodes.WsOrigin, RemoteRouteClasses.Ws, true);
+        Assert.Equal(RemoteRouteClasses.Ws, log.Snapshot().Last!.RouteClass);
+    }
+
+    /// <summary>The same through the server: a refused page and the browser's favicon request after it.</summary>
+    [Fact]
+    public async Task Favicon_after_a_refused_page_does_not_replace_the_last_refusal()
+    {
+        var server = await Start();
+        Assert.Equal(403, (await Get(server, "/", extra: "Sec-Fetch-Site: cross-site\n")).Status);
+        Assert.Equal(403, (await Get(server, "/favicon.ico", extra: "Sec-Fetch-Site: cross-site\n")).Status);
+        var last = server.Refusals.Last!;
+        Assert.Equal((RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc), (last.Code, last.RouteClass));
+    }
+
     [Fact]
     public async Task Ws_with_foreign_origin_is_403()
     {

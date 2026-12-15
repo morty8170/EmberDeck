@@ -588,7 +588,7 @@ test("phone help", async () => {
       await dialog.getByRole("radio", { name: /^Android/ }).click();
       await dialog.getByRole("radio", { name: new RegExp(`^${t("WLAN")}`) }).click();
       await dialog.getByRole("radio", { name: new RegExp(`^${t("Seite lädt nicht / Zeitüberschreitung").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).click();
-      // The questions are taller than the window: the picture shows them from the end, with "Prüfungen starten".
+      // The questions fit with "Prüfungen starten" in the dialog's footer; on a lower window they scroll from the end.
       await viewport(1280, 1200);
       await dialog.getByRole("button", { name: t("Prüfungen starten") }).evaluate((el) => {
         let box = el.parentElement;
@@ -596,12 +596,10 @@ test("phone help", async () => {
         if (box) box.scrollTop = box.scrollHeight;
       });
       await page.waitForTimeout(700);
-      await shot("remote-troubleshoot");
-      await dialog.getByRole("button", { name: t("Prüfungen starten") }).click();
+      await shot("remote-troubleshoot");      await dialog.getByRole("button", { name: t("Prüfungen starten") }).click();
       await expect(dialog.locator(".trouble-steps")).toBeVisible({ timeout: 20_000 });
       await page.waitForTimeout(900);
-      await shot("remote-troubleshoot-result");
-    }
+      await shot("remote-troubleshoot-result");    }
     await closeDialogs();
   } finally {
     await viewport(1280, 720).catch(() => undefined);

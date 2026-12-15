@@ -1,6 +1,6 @@
-// The phone page around the dashboard: standby runs from the start, also while the PC is away, and its screen saver and
-// night dimming cover the connection card (an OLED phone at night must not keep a bright card on screen); the card takes
-// part in the burn-in shift. The device sheet can be reached without a long press (keyboard, screen reader). Invented data.
+// The phone page around the dashboard: standby runs from the start, also while the PC is away; the night dimming lies
+// under the connection card (readable at night), the screen saver over it (an OLED phone must not keep a card on screen
+// all night); the card takes part in the burn-in shift. The device sheet can be reached without a long press (keyboard, screen reader). Invented data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
@@ -46,10 +46,14 @@ describe("phone page around the dashboard", () => {
     expect(document.querySelector(".remote-dim")).not.toBeNull();
     await later(60_000);
     expect(document.querySelector(".remote-saver")?.getAttribute("data-saver")).toBe("black");
-    // Above the card, the dimming between them, both pure black in every theme.
-    expect(rule(".remote-overlay")).toContain("z-index: var(--z-system)");
+    // Changed on purpose (showcase review 2026-12-14): the dimming used to lie over the card too, which made the error
+    // and connection cards hard to read at night. Now the dimming covers the dashboard, the card (on its own near-black
+    // backdrop) lies above it, and the screen saver still covers everything after the layout's minutes (OLED); dimming
+    // and saver stay pure black in every theme.
     expect(rule(".remote-dim")).toMatch(/z-index: calc\(var\(--z-system\) \+ 1\).*keep-color/);
-    expect(rule(".remote-saver")).toMatch(/z-index: calc\(var\(--z-system\) \+ 2\).*keep-color/);
+    expect(rule(".remote-overlay")).toContain("z-index: calc(var(--z-system) + 2)");
+    expect(rule(".remote-banner")).toContain("z-index: calc(var(--z-system) + 2)");
+    expect(rule(".remote-saver")).toMatch(/z-index: calc\(var\(--z-system\) \+ 3\).*keep-color/);
     // The card moves with the burn-in shift, and so do the dot, the chip and the banner (finding B-5; the page dots and
     // the grid note sit inside the shifted workspace).
     expect(rule(".remote-card")).toContain("translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px)");

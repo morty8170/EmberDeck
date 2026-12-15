@@ -54,6 +54,14 @@ describe("the phone page's interface does not load", () => {
     localStorage.removeItem(BOOT_LOG_KEY);
   });
 
+  it("names the button on the PC in both languages (the phone's language may not be the PC's)", () => {
+    for (const german of [true, false]) {
+      const text = startHelp(german).text;
+      expect(text).toContain("„Es klappt nicht?“");
+      expect(text).toContain("“Not working?”");
+    }
+  });
+
   it("the entry shows the notice when its interface file is missing (after the reloads it was allowed)", async () => {
     (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM.setURL("http://192.0.2.10:47823/remote.html");
     document.body.innerHTML = '<div id="root"></div>';

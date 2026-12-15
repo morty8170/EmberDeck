@@ -79,6 +79,8 @@ describe("Welches Gerät?", () => {
     const group = getByRole("radiogroup", "Welches Gerät?");
     const radios = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
     expect(radios.map((r) => r.querySelector("strong")?.textContent)).toEqual(["Android-Handy oder -Tablet", "iPhone", "iPad"]);
+    // "-Tablet" never breaks away from its hyphen; the text (the radio's name) stays the same.
+    expect(radios[0].querySelector("strong .keep-together")?.textContent).toBe("-Tablet");
     // Nothing chosen yet: the first is the one Tab stop.
     expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
     expect(text()).toContain("Ohne Auswahl geht es mit dem WLAN weiter.");

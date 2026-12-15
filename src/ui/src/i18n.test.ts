@@ -102,6 +102,11 @@ describe("t()", () => {
     expect(t("Seite {v}", { v: 2 })).toBe("Page 2");
     expect(t("Speichern")).toBe("Save");
   });
+  it("never lets “Wi-Fi” break at its hyphen (a non-breaking hyphen in the shown English)", () => {
+    setLanguage("en");
+    expect(t("WLAN")).toBe("Wi‑Fi");
+    expect(t("Empfohlen ist das WLAN: Es braucht kein Kabel und keine Entwickleroptionen. Das Kabel hilft, wenn Handy und PC nicht im selben WLAN sind.")).not.toContain("Wi-Fi");
+  });
   it("leaves unknown texts (names, user content) as they are", () => {
     setLanguage("en");
     expect(t("Mein Lieblingsspiel")).toBe("Mein Lieblingsspiel");

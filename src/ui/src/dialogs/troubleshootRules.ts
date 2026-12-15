@@ -38,19 +38,26 @@ export const REFUSAL_CODE_LIST: readonly RemoteRefusalCode[] = REMOTE_REFUSAL_CO
 const isBootCode = (code: string | null | undefined): code is BootCode => !!code && (BOOT_CODE_LIST as readonly string[]).includes(code);
 const isRefusalCode = (code: string | null | undefined): code is RemoteRefusalCode => !!code && (REFUSAL_CODE_LIST as readonly string[]).includes(code);
 
-/** The way the person can act on a step right in the dialog (each an existing command or window event). */
-export type TroubleAction = "firewall" | "network" | "adapter" | "usb-enable" | "pair" | "address" | "usb-open" | "retry" | "settings";
+/** The way the person can act on a step right in the dialog (each an existing command or window event). "usb-show"
+ * leads to the USB assistant (the cable is allowed already); "settings" to the part of "Handy & Tablet" the step names. */
+export type TroubleAction = "firewall" | "network" | "adapter" | "usb-enable" | "usb-show" | "pair" | "address" | "usb-open" | "retry" | "settings";
 export const actionLabels: Record<TroubleAction, string> = {
   firewall: msg("Firewall freigeben"),
   network: msg("Netzwerk in Windows öffnen"),
   adapter: msg("Netzwerkadapter wählen"),
   "usb-enable": msg("USB-Verbindung einschalten"),
+  "usb-show": msg("USB-Assistent öffnen"),
   pair: msg("Kopplung neu starten"),
   address: msg("Adresse zum Abtippen anzeigen"),
   "usb-open": msg("Erneut am Handy öffnen"),
   retry: msg("Erneut prüfen"),
   settings: msg("Handy & Tablet öffnen"),
 };
+/** Where the help was opened: the dialog never offers a button that only leads to where the person already is
+ * (settings: it goes to the named part instead; setup: the setup's own steps; pairdialog: the pairing that is open). */
+export type TroublePlace = "settings" | "setup" | "pairdialog" | "devicecenter";
+/** "settings" while "Handy & Tablet" is open already: it shows the named part. */
+export const settingsHereLabel = msg("Zur Einstellung");
 
 export interface TroubleStep {
   /** Stable name of the step (tests, keys); never shown. */
@@ -167,8 +174,8 @@ const STEPS = {
     msg("Die Adresse kam in anderer Form an als erwartet (zum Beispiel ein anderer Name für den PC). Die Adresse genau so eintippen, wie EmberDeck sie zeigt."), { action: "address" }),
   refusalOrigin: (r: number) => s("refusal-origin", r, msg("Seite direkt öffnen"),
     msg("Die Anfrage kam von einer anderen Seite. Die Adresse direkt in die Adresszeile eintippen, nicht aus einer anderen Seite heraus öffnen. Browser-Erweiterungen oder ein Proxy am Handy können das ebenfalls auslösen."), { action: "address" }),
-  refusalRevoked: (r: number) => s("refusal-revoked", r, msg("Gerät wurde entfernt"),
-    msg("Dieses Gerät ist am PC nicht mehr gekoppelt. Neu koppeln."), { action: "pair" }),
+  refusalRevoked: (r: number) => s("refusal-revoked", r, msg("Nicht mit diesem PC gekoppelt"),
+    msg("Das Gerät ist mit diesem PC nicht (mehr) gekoppelt: entfernt, abgelaufen oder nie gekoppelt. Neu koppeln."), { action: "pair" }),
   refusalAuth: (r: number) => s("refusal-auth", r, msg("Anmeldung passt nicht"),
     msg("Der Schlüssel des Handys passt nicht zum PC, etwa nach einer Neuinstallation oder auf einem anderen PC. Neu koppeln."), { action: "pair" }),
   refusalRate: (r: number) => s("refusal-rate", r, msg("Zu viele Versuche"),
@@ -190,7 +197,7 @@ const STEPS = {
   networkCheck: (r: number) => s("network-check", r, msg("Netz prüfen"),
     msg("Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. VPN an PC und Handy ausschalten, am Handy WLAN statt mobiler Daten nutzen."), { verify: true }),
   switchUsb: (r: number, usbOn: boolean) => s("switch-usb", r, msg("Auf das USB-Kabel wechseln"),
-    msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN."), { action: usbOn ? "settings" : "usb-enable" }),
+    msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN."), { action: usbOn ? "usb-show" : "usb-enable" }),
   typeAddress: (r: number) => s("type-address", r, msg("Adresse von Hand eintippen"),
     msg("Die Adresse genau so in die Adresszeile des Browsers eintippen, wie EmberDeck sie zeigt, und mit dem kurzen Code koppeln."), { action: "address" }),
   reloadPhone: (r: number) => s("reload-phone", r, msg("Seite am Handy neu laden"),

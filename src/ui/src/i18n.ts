@@ -70,10 +70,14 @@ function fromPattern(text: string): string | undefined {
   return undefined;
 }
 
+/** English "Wi-Fi" never breaks at its hyphen ("Wi-" at a line end, "Fi" on the next): a non-breaking hyphen (U+2011).
+ * The search folds it like any punctuation (search.ts). */
+const keepWords = (text: string) => text.includes("Wi-Fi") ? text.replace(/Wi-Fi/g, "Wi‑Fi") : text;
+
 /** Translates a German interface text; {name} placeholders are filled from vars in both languages. */
 export function t(text: string, vars?: Vars): string {
   if (current === "de" || !text) return fill(text, vars);
-  return fill(en[text] ?? enHost[text] ?? fromPattern(text) ?? text, vars);
+  return keepWords(fill(en[text] ?? enHost[text] ?? fromPattern(text) ?? text, vars));
 }
 
 /** Marks a German text stored in data; it is translated with t() where it is shown. */

@@ -1,12 +1,28 @@
 /* "Es klappt nicht?" (RemoteTroubleshoot.tsx): loaded with the dialog. Calm surfaces inside the dialog (no glass on
-   content), touch targets of at least 44 px, the state of each check also in words (never only by colour). */
+   content), touch targets of at least 44 px (the main action 56 px), the state of each check also in words (never only
+   by colour). The content scrolls; the footer with the actions of each part stays in view at the bottom of the dialog,
+   also on the 800 x 480 panel (full-screen dialog there). */
+.trouble-dialog { --trouble-pad-x: 24px; }
+.app .trouble-dialog .dialog-content { padding: 18px var(--trouble-pad-x) 0; }
+@media (max-width: 1100px), (max-height: 650px) {
+  .trouble-dialog { --trouble-pad-x: 18px; }
+  .app .trouble-dialog .dialog-content { padding-top: 12px; }
+}
+.trouble-dialog h3 { margin: 0 0 10px; }
 .trouble-dialog h3:focus { outline: none; }
 .trouble-dialog h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
-.trouble-dialog .help-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
-.trouble-dialog .help-actions button,
-.trouble-step button,
-.trouble-report button { min-height: 44px; }
+.trouble-step button { min-height: 44px; }
 
+/* The question: device and connection as segments side by side, what the phone shows as compact radio rows. */
+.trouble-ask-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px 20px; margin-bottom: 14px; }
+.trouble-ask-row .choice-chips > button { min-height: 48px; padding: 6px 12px; }
+.trouble-ios { margin: 0 0 12px; }
+.trouble-symptoms .choice-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 6px 10px; }
+.trouble-symptoms .choice-list > button { min-height: 48px; padding: 6px 12px; gap: 10px; border-radius: 12px; }
+.trouble-symptoms .choice-dot { width: 18px; height: 18px; }
+.trouble-symptoms .choice-list strong { white-space: normal; }
+.trouble-symptoms .choice-list small { line-height: 1.3; }
+.trouble-code { margin-top: 12px; }
 .trouble-code select { min-height: 44px; width: min(100%, 320px); }
 
 .trouble-checks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
@@ -29,6 +45,21 @@
 .trouble-address { margin: 4px 0 0; justify-self: stretch; }
 .trouble-adapters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .trouble-details { margin-top: 14px; }
+/* The checks' result folds away, but shows that it does (a chevron) and what it holds (the count). */
+.trouble-details > summary { gap: 10px; flex-wrap: wrap; }
+.trouble-details > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 2px; border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.trouble-details[open] > summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .trouble-details > summary::before { transition: none; } }
+.trouble-details-count { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
 
-.trouble-report { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
-.trouble-report p { margin: 0; flex: 1 1 240px; }
+.trouble-report-note { margin: 16px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); }
+/* The footer: sticky at the bottom of the scrolling content, as wide as the dialog, on a solid surface (the dialog's
+   content surface is translucent; nothing scrolling under it may show through). */
+.trouble-footer { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  margin: 12px calc(-1 * var(--trouble-pad-x)) 0; padding: 12px var(--trouble-pad-x) 14px; background: var(--surface); border-top: 1px solid var(--line);
+  box-shadow: 0 -10px 18px -12px #0009; }
+.trouble-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.trouble-actions button, .trouble-footer .trouble-report { min-height: 44px; }
+.trouble-actions .primary-button { min-height: 56px; padding-inline: 22px; }
+.trouble-footer .trouble-report { margin-left: auto; }

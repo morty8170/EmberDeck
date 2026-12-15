@@ -2,8 +2,9 @@
 // dashboard (App in the role "remote", or "preview" in the device center's frame) with the screens around it – the
 // connection state, standby and screen saver, "Identifizieren", the device sheet (long press on the rim, or the
 // "Dieses Gerät" button for keyboard and screen reader) and the hint to turn the device for a layout with a fixed
-// orientation (RotateHint.tsx). Standby covers everything, the connection cards included, and
-// runs on a phone from the start, also while the PC is away (with the last known settings of its layout).
+// orientation (RotateHint.tsx). Standby runs on a phone from the start, also while the PC is away (with the last known
+// settings of its layout): the night dimming lies under the connection cards (readable at night), the screen saver over
+// everything.
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from "react";
 import { createRoot } from "react-dom/client";
 import App from "../App";

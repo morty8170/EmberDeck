@@ -14,7 +14,7 @@
 import "../locales/en-remote-pc";
 import "../locales/en-usb";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Circle, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
+import { Check, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsbOpenState, RemoteUsbStatus } from "../commands";
 import { notListeningReason } from "../devices/statusLine";
@@ -99,13 +99,16 @@ const openStateOf = (opened: NonNullable<RemoteUsbStatus["opened"]>): RemoteUsbO
 
 /** The address to type on the phone (its own localhost, without the one-time secret) and the short code. */
 function ManualAddress({ status }: { status: RemoteStatus }) {
+  // Two calm groups: the address large enough to type off the screen, the short code set apart below it.
   return <div className="usb-manual">
-    <p>{t("Am Handy in die Adresszeile des Browsers eintippen:")}</p>
-    <p className="device-pair-address">{`http://localhost:${status.port}`}</p>
-    {status.pairing ? <>
-      <p>{t("Dann auf der Seite mit diesem kurzen Code koppeln, nicht per QR:")}</p>
+    <div className="usb-manual-group">
+      <p className="usb-manual-label">{t("Am Handy in die Adresszeile des Browsers eintippen:")}</p>
+      <p className="device-pair-address">{`http://localhost:${status.port}`}</p>
+    </div>
+    {status.pairing ? <div className="usb-manual-group usb-manual-code">
+      <p className="usb-manual-label">{t("Dann auf der Seite mit diesem kurzen Code koppeln, nicht per QR:")}</p>
       <p className="device-pair-code">{status.pairing.code}</p>
-    </> : <p className="muted">{t("Für einen neuen kurzen Code „Erneut am Handy öffnen“ wählen.")}</p>}
+    </div> : <p className="muted">{t("Für einen neuen kurzen Code „Erneut am Handy öffnen“ wählen.")}</p>}
   </div>;
 }
 
@@ -131,28 +134,30 @@ function OpenResult({ sending, opened, status, showAddress, onShowAddress, sever
       <ManualAddress status={status} />
     </>}
   </div>;
-  if (state === "failed") return <div className="info-box" role="note">
+  if (state === "failed") return <div className="info-box usb-open-problem" role="note">
     <p>{t("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>
     {status.pairing && <p className="device-pair-code">{status.pairing.code}</p>}
   </div>;
   return <div className="info-box usb-open-problem" role="alert">
-    {state === "refused" ? <>
-      <p>{t("EmberDeck hat die Seite am Handy abgewiesen (Grund: {code}).", { code: opened.code ?? "?" })}</p>
+    {state === "refused" ? <div className="usb-open-why">
+      <p className="usb-open-title">{t("EmberDeck hat die Seite am Handy abgewiesen (Grund: {code}).", { code: opened.code ?? "?" })}</p>
       <p>{t(refusalTexts[opened.code ?? ""] ?? refusalOther)}</p>
-    </> : <>
-      <p>{t("Vom Handy ist nichts am PC angekommen.")}</p>
+    </div> : <div className="usb-open-why">
+      <p className="usb-open-title">{t("Vom Handy ist nichts am PC angekommen.")}</p>
       <p>{t("Vielleicht blockiert der Browser den Aufruf, oder eine andere App hat den Link geöffnet. EmberDeck prüft die USB-Weiterleitung neu. Danach erneut öffnen oder die Adresse von Hand eintippen.")}</p>
-      <p>{t("Kommt die Seite am Handy noch (etwa nach der Wahl des Browsers), geht es hier von selbst weiter.")}</p>
-    </>}
+      <p className="muted">{t("Kommt die Seite am Handy noch (etwa nach der Wahl des Browsers), geht es hier von selbst weiter.")}</p>
+    </div>}
     {showAddress ? <ManualAddress status={status} />
       : <button className="secondary-button" onClick={onShowAddress}>{t("Adresse zum Abtippen anzeigen")}</button>}
   </div>;
 }
 
 type StepState = "done" | "active" | "todo";
-function Step({ state, title, children }: { state: StepState; title: string; children?: ReactNode }) {
+/** One step of the checklist: done with a tick, the active one with its number in an accent ring (and "aria-current"),
+ * the ones to come with their number, calm. */
+function Step({ state, number, title, children }: { state: StepState; number: number; title: string; children?: ReactNode }) {
   return <li className="usb-step" data-state={state} aria-current={state === "active" ? "step" : undefined}>
-    <span className="usb-step-mark" aria-hidden="true">{state === "done" ? <Check size={16} /> : <Circle size={12} />}</span>
+    <span className="usb-step-mark" aria-hidden="true">{state === "done" ? <Check size={16} /> : number}</span>
     <div><strong>{title}</strong>{state === "done" && <span className="sr-only">{t("erledigt")}</span>}{children}</div>
   </li>;
 }
@@ -264,7 +269,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     <p className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
 
     {usb.enabled && <ol className="usb-steps" aria-label={t("Einrichtung per USB")}>
-      <Step state={toolStep} title={t("Android-Werkzeug (adb)")}>
+      <Step state={toolStep} number={1}title={t("Android-Werkzeug (adb)")}>
         {toolReady ? <p className="muted">{t(sourceTexts[usb.source ?? "path"])}</p>
           : download?.state === "running" ? <div className="usb-download">
             <div className="usb-progress" role="progressbar" aria-label={t("Android-Werkzeug wird geladen")} aria-valuemin={0} aria-valuemax={100}
@@ -287,7 +292,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
               <RefreshCw size={16} aria-hidden="true" />{t("Werkzeug aktualisieren")}</button>}
           </>}
       </Step>
-      <Step state={cableStep} title={t("Handy per USB-Kabel verbinden")}>
+      <Step state={cableStep} number={2}title={t("Handy per USB-Kabel verbinden")}>
         {cableStep !== "done" && <>
           <p className="muted">{t("Am Handy Entwickleroptionen und USB-Debugging einschalten, dann mit einem Datenkabel verbinden (ein reines Ladekabel reicht nicht).")}</p>
           {vendors.map(([name, how]) => <details key={name} className="mode-more usb-vendor"><summary>{t(name)}</summary><p>{t(how)}</p></details>)}
@@ -297,17 +302,17 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
           <div className="help-actions">{DRIVERS.map(([label, url]) => <button key={url} className="text-button" onClick={() => open(url)}>{t(label)}</button>)}</div>
         </div>}
       </Step>
-      <Step state={allowStep} title={t("Am Handy zulassen")}>
+      <Step state={allowStep} number={3}title={t("Am Handy zulassen")}>
         {asking && !ready && <p className="usb-allow" role="note">{t("Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).")}</p>}
       </Step>
-      <Step state={openStep} title={t("Seite am Handy öffnen und koppeln")}>
+      <Step state={openStep} number={4}title={t("Seite am Handy öffnen und koppeln")}>
         {openStep === "active" && <OpenResult sending={opening} opened={opened} status={status} several={several} gone={gone && !!forwarded}
           showAddress={showAddress} onShowAddress={() => setShowAddress(true)} />}
         {openStep === "active" && !forwarded && !opening && <p className="muted">{t("Wartet auf die Weiterleitung zum Handy …")}</p>}
         {openStep === "active" && forwarded && !opening && openState !== "opening" && <button className="secondary-button usb-open-again" onClick={() => openOnPhone(forwarded.serial)}>
           <RefreshCw size={15} aria-hidden="true" />{t("Erneut am Handy öffnen")}</button>}
       </Step>
-      <Step state={done ? "done" : "todo"} title={t("Fertig")}>
+      <Step state={done ? "done" : "todo"} number={5}title={t("Fertig")}>
         {done && <>
           <p className="muted">{t("„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.", { name: done.name })}</p>
           <Toggle label={t("Programme starten")} checked={done.tier === "launch"}

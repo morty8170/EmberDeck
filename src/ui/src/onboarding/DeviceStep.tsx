@@ -35,6 +35,13 @@ export const viaLabels: Record<SetupVia, [string, string, LucideIcon[]]> = {
 /** The way as the summary shows it. */
 export const viaSummary: Record<SetupVia, string> = { wlan: msg("WLAN"), usb: msg("USB-Kabel"), both: msg("WLAN und USB-Kabel") };
 
+/** An elided compound ("Android-Handy oder -Tablet") keeps its hyphen with its word: it never breaks as "… -" / "Tablet".
+ * The text (and so the accessible name) stays the same. */
+function keepElided(text: string): ReactNode {
+  const parts = text.split(/(?<=\s)(-\p{L}+)/u);
+  return parts.length === 1 ? text : parts.map((part, i) => i % 2 ? <span key={i} className="keep-together">{part}</span> : part);
+}
+
 export function DeviceStep({ kind, onChange }: { kind: SetupDeviceKind | undefined; onChange: (kind: SetupDeviceKind) => void }) {
   // One Tab stop, arrow keys choose (radioGroup.ts).
   const radios = useRadioGroup(setupDeviceKinds, kind);
@@ -43,7 +50,7 @@ export function DeviceStep({ kind, onChange }: { kind: SetupDeviceKind | undefin
       {setupDeviceKinds.map((id, index) => {
         const [name, , detail, Icon] = deviceKindLabels[id];
         return <button key={id} role="radio" aria-checked={kind === id} tabIndex={radios.tabIndex(index)} className={kind === id ? "active" : ""} onClick={() => onChange(id)}>
-          <Icon size={30} aria-hidden="true" /><strong>{t(name)}</strong><small>{t(detail)}</small>
+          <Icon size={30} aria-hidden="true" /><strong>{keepElided(t(name))}</strong><small>{t(detail)}</small>
         </button>;
       })}
     </div>
@@ -102,12 +109,14 @@ const Troubleshoot = lazyPart<TroubleshootProps>(notOnPhone("dialogs/RemoteTroub
   frame: (content, state) => (state === "waiting" ? null : <TroubleshootFrame>{content}</TroubleshootFrame>),
 });
 
-/** "Es klappt nicht?" on a step that does not get on: the PC's troubleshooting for this device and way. */
-export function TroubleshootButton({ device, via }: { device?: SetupDeviceKind; via: "wlan" | "usb" }) {
+/** "Es klappt nicht?" on a step that does not get on: the PC's troubleshooting for this device and way. `onShowUsb`: the
+ * way to the setup's own cable step (the help offers no way into the settings, which would lie behind the setup). */
+export function TroubleshootButton({ device, via, onShowUsb }: { device?: SetupDeviceKind; via: "wlan" | "usb"; onShowUsb?: () => void }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return <>
     <button className="secondary-button setup-trouble" onClick={() => setOpen(true)}><LifeBuoy size={18} aria-hidden="true" />{t("Es klappt nicht?")}</button>
-    {open && <FrameClose.Provider value={close}><Troubleshoot onClose={close} device={device} via={via} backdropClassName="setup-backdrop" /></FrameClose.Provider>}
+    {open && <FrameClose.Provider value={close}><Troubleshoot onClose={close} device={device} via={via} backdropClassName="setup-backdrop"
+      place="setup" onShowUsb={onShowUsb} /></FrameClose.Provider>}
   </>;
 }

@@ -97,7 +97,9 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
     <BrandMark size={44} />
     <h1>{t("Mit dem PC koppeln")}</h1>
     <OldBrowserNotice />
-    {problem === "removed" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("Gerät wurde entfernt – neu koppeln")}</p>}
+    {/* 4403 from the PC: removed there, expired, or never known (a saved pairing from another PC or data folder) – the PC
+        cannot tell these apart, so the text does not claim a removal. */}
+    {problem === "removed" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("Nicht mit diesem PC gekoppelt – neu koppeln")}</p>}
     {problem === "refused" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />
       {refusedText(state?.pairReason)}</p>}
     {problem === "refused" && <PcHelp />}

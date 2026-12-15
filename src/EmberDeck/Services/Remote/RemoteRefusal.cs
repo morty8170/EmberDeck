@@ -58,7 +58,9 @@ public sealed record RemoteRefusal(string Code, string RouteClass, bool Loopback
 public sealed record RemoteDocumentServed(bool Loopback, DateTimeOffset At);
 
 /// <summary>What the server refused since it was created (across restarts of its listeners): a count per code (every code
-/// of <see cref="RemoteRefusalCodes.All"/>, zero included), the last refusal, and when each listener last served the page.
+/// of <see cref="RemoteRefusalCodes.All"/>, zero included), the last refusal (an asset refusal replaces only another asset
+/// refusal: the favicon request after a refused page never hides why the page was refused), and when each listener last
+/// served the page.
 /// Holds no address, host, origin, header or path.</summary>
 public sealed record RemoteRefusalSnapshot(IReadOnlyDictionary<string, long> Counts, RemoteRefusal? Last, DateTimeOffset? DocumentLoopback, DateTimeOffset? DocumentLan)
 {
@@ -98,7 +100,9 @@ internal sealed class RemoteRefusalLog
             var now = Clock();
             refusal = new RemoteRefusal(code, routeClass, loopback, now);
             _counts[code]++;
-            _last = refusal;
+            // A side request (the browser's /favicon.ico after a refused page, a stale build file) is counted, but never
+            // hides the refusal of the page, socket or API before it: only an asset refusal follows an asset refusal.
+            if (_last == null || routeClass != RemoteRouteClasses.Asset || _last.RouteClass == RemoteRouteClasses.Asset) _last = refusal;
             if (!_logged.TryGetValue(code, out var logged) || now - logged >= LogInterval || now < logged)
             {
                 _logged[code] = now;

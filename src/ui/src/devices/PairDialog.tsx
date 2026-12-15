@@ -147,7 +147,7 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
     {body}
     {status && !paired && !cable && <button className="secondary-button device-pair-cable" onClick={() => setCable(true)}>
       <Usb size={16} aria-hidden="true" />{t("Per USB-Kabel (Android)")}</button>}
-    {status && !paired && !cable && <TroubleshootButton className="text-button" />}
+    {status && !paired && !cable && <TroubleshootButton className="text-button" onShowUsb={() => setCable(true)} />}
   </Dialog>;
 }
 

@@ -149,16 +149,28 @@ public static class RemoteChecks
         return R(id, Unknown, C.NotReached);
     }
 
+    /// <summary>A start error this recent stays visible as a warning after the same device started fine again (the same
+    /// 24 hours the troubleshooting dialog reads the reports: troubleshootRules.ts REPORT_RECENT_MS).</summary>
+    internal static readonly TimeSpan PhoneErrorRecent = TimeSpan.FromHours(24);
+
+    /// <summary>Each device's newest report decides for that device: a device whose newest report carries an error code
+    /// fails (the newest such device names the code). Without one, a device that reported an error within
+    /// <see cref="PhoneErrorRecent"/> and started fine afterwards warns with that code (it went wrong just now, so the
+    /// dialog's steps and this check name the same code). Otherwise the newest report: "ready" is in order, an earlier
+    /// stage without a code says nothing yet.</summary>
     internal static RemoteDiagnosticCheck PhoneBoot(RemoteCheckContext c)
     {
         const string id = RemoteCheckIds.PhoneBoot;
         if (c.Phone.Count == 0) return R(id, Unknown, C.NoReport);
+        var perDevice = c.Phone.GroupBy(p => p.DeviceId, StringComparer.Ordinal).Select(g => g.MaxBy(p => p.At)!).ToList();
+        if (perDevice.Where(p => p.Code != null).MaxBy(p => p.At) is { } failing)
+            return R(id, Fail, C.PhoneError, (P.BootCode, failing.Code!), (P.Stage, failing.Stage), (P.Listener, failing.Listener));
+        if (c.Phone.Where(p => p.Code != null && c.Now - p.At <= PhoneErrorRecent && p.At - c.Now <= PhoneErrorRecent).MaxBy(p => p.At) is { } recovered)
+            return R(id, Warn, C.PhoneError, (P.BootCode, recovered.Code!), (P.Stage, recovered.Stage), (P.Listener, recovered.Listener));
         var newest = c.Phone.MaxBy(p => p.At)!;
-        return newest.Code is { } code
-            ? R(id, Fail, C.PhoneError, (P.BootCode, code), (P.Stage, newest.Stage), (P.Listener, newest.Listener))
-            : newest.Stage == RemotePhoneStages.Ready
-                ? R(id, Ok, C.Ok, (P.Listener, newest.Listener))
-                : R(id, Unknown, C.NoReport, (P.Stage, newest.Stage), (P.Listener, newest.Listener));
+        return newest.Stage == RemotePhoneStages.Ready
+            ? R(id, Ok, C.Ok, (P.Listener, newest.Listener))
+            : R(id, Unknown, C.NoReport, (P.Stage, newest.Stage), (P.Listener, newest.Listener));
     }
 
     private static DateTimeOffset? Max(DateTimeOffset? a, DateTimeOffset? b) => a == null ? b : b == null ? a : a > b ? a : b;

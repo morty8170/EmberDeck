@@ -474,7 +474,7 @@ for (const target of targets) test.describe(target.name, () => {
   test("removing the device on the PC ends its session within 1 s", async () => {
     const started = Date.now();
     await native("remote.device.remove", { id: deviceId });
-    await phone.getByText("Gerät wurde entfernt – neu koppeln").waitFor({ state: "visible", timeout: 5_000 });
+    await phone.getByText("Nicht mit diesem PC gekoppelt – neu koppeln").waitFor({ state: "visible", timeout: 5_000 });
     const elapsed = Date.now() - started;
     test.info().annotations.push({ type: "measured", description: `session ended after ${elapsed} ms` });
     expect(elapsed, `session ended after ${elapsed} ms`).toBeLessThanOrEqual(1_000);
@@ -485,7 +485,7 @@ for (const target of targets) test.describe(target.name, () => {
   test("pairs again with the short code and a name of its own on the same page", async () => {
     // The removed device's page offers the form again: no secret is left in it, so it asks for the short code from the
     // PC ("Per USB-Kabel (Android): … auf der localhost-Seite mit dem kurzen Code koppeln") and takes the name typed.
-    await expect(phone.getByText("Gerät wurde entfernt – neu koppeln")).toBeVisible();
+    await expect(phone.getByText("Nicht mit diesem PC gekoppelt – neu koppeln")).toBeVisible();
     const offer = (await native<Status>("remote.pair.start")).pairing;
     expect(offer?.code).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
     // Safari on an iPhone first suggests the home screen; the browser works as well.

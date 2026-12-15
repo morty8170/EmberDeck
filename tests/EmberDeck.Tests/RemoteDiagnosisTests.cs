@@ -213,6 +213,19 @@ public sealed class RemoteDiagnosisTests
         Assert.Equal(RemoteCheckStates.Ok, Run(RemoteCheckIds.PhoneBoot, Context(Status(), phone: [new RemotePhoneReport("d", null, "ready", "lan", T0)])).State);
     }
 
+    /// <summary>An error a minute ago, then "ready" of the same device (the emulator run): a warning with the code, so the
+    /// check and the dialog's step name the same thing; an old error is past; another device's error still fails.</summary>
+    [Fact]
+    public void Phone_boot_warns_after_a_recent_error_and_fails_while_a_device_still_fails()
+    {
+        var recovered = Run(RemoteCheckIds.PhoneBoot, Context(Status(), phone: [new RemotePhoneReport("d", null, "ready", "loopback", T0), new RemotePhoneReport("d", "E-BOOT-ERROR", "boot", "loopback", T0.AddMinutes(-1))]));
+        Assert.Equal((RemoteCheckStates.Warn, RemoteCheckCodes.PhoneError, "E-BOOT-ERROR"), (recovered.State, recovered.Code, recovered.Params![RemoteCheckParams.BootCode]));
+        var past = Run(RemoteCheckIds.PhoneBoot, Context(Status(), phone: [new RemotePhoneReport("d", null, "ready", "lan", T0), new RemotePhoneReport("d", "E-BOOT-ERROR", "boot", "lan", T0.AddHours(-25))]));
+        Assert.Equal((RemoteCheckStates.Ok, RemoteCheckCodes.Ok), (past.State, past.Code));
+        var other = Run(RemoteCheckIds.PhoneBoot, Context(Status(), phone: [new RemotePhoneReport("a", null, "ready", "lan", T0), new RemotePhoneReport("b", "E-LOAD-TIMEOUT", "load", "lan", T0.AddMinutes(-5))]));
+        Assert.Equal((RemoteCheckStates.Fail, "E-LOAD-TIMEOUT"), (other.State, other.Params![RemoteCheckParams.BootCode]));
+    }
+
     /* ---------------- fakes ---------------- */
 
     private sealed class Fixed(string id, Func<RemoteCheckContext, Task<RemoteDiagnosticCheck>> run) : IRemoteCheck

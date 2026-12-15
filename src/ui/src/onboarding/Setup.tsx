@@ -36,7 +36,7 @@ import { useFpsPermit } from "../FpsPermit";
 const interestIcons: Record<Interest, typeof Gamepad2> = { gaming: Gamepad2, monitor: Gauge, media: Music2, smarthome: House, ai: Bot, communication: MessageCircle, productivity: Zap, info: CloudSun };
 const stepTitles: Record<SetupStep, [string, string]> = {
   welcome: [msg("Willkommen bei EmberDeck"), msg("Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home, auf einem eigenen kleinen Bildschirm.")],
-  usage: [msg("Wie möchtest du EmberDeck nutzen?"), msg("Auf einem kleinen Bildschirm am PC, auf Handy oder Tablet im selben WLAN, oder beides.")],
+  usage: [msg("Wie möchtest du EmberDeck nutzen?"), msg("Auf einem kleinen Bildschirm am PC, auf Handy oder Tablet (WLAN oder USB-Kabel), oder beides.")],
   display: [msg("Wo soll EmberDeck laufen?"), msg("Wähle den Bildschirm für das Dashboard. EmberDeck füllt ihn dann ganz aus.")],
   device: [msg("Welches Gerät?"), msg("Wähle das Gerät, das du verbinden möchtest. Danach zeigt EmberDeck den passenden Weg.")],
   connect: [msg("Wie verbinden?"), msg("Ein Android-Gerät verbindet sich über das WLAN, das USB-Kabel oder beides.")],
@@ -216,7 +216,8 @@ export function Setup({ onFinish, onCancelRerun }: {
           {step === "network" && <NetworkStep status={remote} onStatus={setRemote} beforeNext={beforeNext} />}
           {step === "pair" && <PairStep status={remote} onStatus={setRemote} pairedId={pairedId} onPaired={setPairedId} onNetwork={() => go("network")} beforeNext={beforeNext} />}
           {step === "usb" && <UsbStep status={remote} onStatus={setRemote} pairedId={pairedId} onPaired={setPairedId} />}
-          {stuck && <TroubleshootButton device={o.remoteDevice} via={step === "usb" ? "usb" : "wlan"} />}
+          {stuck && <TroubleshootButton device={o.remoteDevice} via={step === "usb" ? "usb" : "wlan"}
+            onShowUsb={step === "usb" ? undefined : () => setOnboarding({ remoteDevice: "android", remoteVia: "usb", step: "usb" })} />}
           {step === "devicelayout" && <DeviceLayoutStep device={device} preset={preset} caps={caps} onboarding={o} usage={usage} onChoose={(id) => setOnboarding({ devicePreset: id })} />}
           {step === "keepawake" && <KeepAwakeStep device={device} kind={o.remoteDevice} />}
           {step === "interests" && <InterestStep chosen={chosen} onChange={(list) => setOnboarding({ interests: list, preset: undefined })} />}

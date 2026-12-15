@@ -70,7 +70,7 @@ describe("Es klappt nicht?: rules from the PC's checks", () => {
     expect(android.at(-1)!.id).toBe("switch-usb");
     expect(ids(found([["phone-reached", "no-request"]]), "timeout", "wlan", "iphone")).not.toContain("switch-usb");
     // With the cable already allowed, the way leads to its assistant instead of switching it on.
-    expect(android.at(-1)!.action).toBe("settings");
+    expect(android.at(-1)!.action).toBe("usb-show");
     expect(steps(found([["phone-reached", "not-reached"]], { usb: { ...status().usb, enabled: false } }), "timeout", "wlan", "android").at(-1)!.action).toBe("usb-enable");
   });
 
@@ -172,7 +172,7 @@ describe("Es klappt nicht?: symptoms without a finding", () => {
   it("every step once, every action one the dialog knows", () => {
     const all = steps(found([["phone-reached", "not-reached"], ["firewall-rule", "rule-missing"]]), "timeout", "wlan", "android");
     expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
-    for (const s of all) expect([undefined, "firewall", "network", "adapter", "usb-enable", "pair", "address", "usb-open", "retry", "settings"]).toContain(s.action);
+    for (const s of all) expect([undefined, "firewall", "network", "adapter", "usb-enable", "usb-show", "pair", "address", "usb-open", "retry", "settings"]).toContain(s.action);
   });
 });
 
