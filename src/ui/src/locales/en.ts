@@ -6,6 +6,7 @@ import { enRemote } from "./en-remote";
 import { enReport } from "./en-report";
 import { enRights } from "./en-rights";
 import { enUsb } from "./en-usb";
+import { enSetupDevice } from "./en-setup-device";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -2046,4 +2047,9 @@ export const en: Record<string, string> = {
   ...enRights,
   // The USB assistant's check whether the page opened over the cable reached the PC (0.29).
   ...enUsb,
+  // The setup's steps "Welches Gerät?", "Wie verbinden?" and "Per USB-Kabel verbinden" (0.29).
+  ...enSetupDevice,
+  // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
+  "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
+  "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",
 };

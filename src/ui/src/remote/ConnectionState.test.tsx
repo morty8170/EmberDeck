@@ -7,6 +7,7 @@ import { cleanup, render } from "../test/dom";
 import { ASLEEP_AFTER_MS, ConnectionState, NEW_ADDRESS_AFTER_MS, NEW_ADDRESS_ATTEMPTS, RELOAD_SECONDS } from "./ConnectionState";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { INIT_TIMEOUT_MS } from "./bootCodes";
+import { BOOT_LOG_KEY, readBootLog } from "./bootLog";
 import { RELOAD_KEY } from "./reloadGuard";
 import { RemoteLinkContext } from "./useLink";
 
@@ -138,6 +139,18 @@ describe("connection state on a phone", () => {
     await render(view(true));
     expect(overlayText()).toBeNull();
     expect(cover).toHaveBeenLastCalledWith(false);
+  });
+
+  it("keeps E-INIT-TIMEOUT for the PC and names the next step there and the diagnosis view", async () => {
+    localStorage.removeItem(BOOT_LOG_KEY);
+    await render(<RemoteLinkContext.Provider value={linkWith({ state: "open" })}><ConnectionState ready={false} /></RemoteLinkContext.Provider>);
+    await later(INIT_TIMEOUT_MS + 100);
+    expect(readBootLog(Date.now())).toEqual([{ code: "E-INIT-TIMEOUT", stage: "init", at: Date.now() }]);
+    expect(overlayText()).toContain("Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“");
+    const diag = document.querySelector(".remote-overlay .remote-diag-link") as HTMLButtonElement;
+    expect(diag.textContent).toBe("Diagnose anzeigen");
+    expect(diag.type).toBe("button");
+    localStorage.removeItem(BOOT_LOG_KEY);
   });
 
   it("counts the wait for the first data from the session's start, also after a switch to the HTTP fallback", async () => {

@@ -1,0 +1,390 @@
+// "Es klappt nicht?" (help on the PC for "Handy & Tablet", plan 3.2): the rules that turn what the person sees on the
+// phone (the symptom, perhaps a code read off the phone) and what the PC knows (the automatic diagnosis's checks, the
+// server's refusals, the phones' start reports, the USB assistant's last opening, the status) into an ordered list of
+// concrete steps. Pure functions without the interface, so every combination is testable (troubleshootRules.test.ts).
+// Texts are German (msg) and translated where shown; codes and parameters come from remote/diagnostics.ts and never
+// carry an address or a name. What the PC cannot see (a guest network, client isolation, another program's firewall
+// rules) is never claimed as found: it comes as "bitte prüfen" (`verify`) with a short way to check.
+import type { RemoteStatus } from "../commands";
+import { msg } from "../i18n";
+import { BOOT_CODES, type BootCode } from "../remote/bootCodes";
+import { REMOTE_REFUSAL_CODES, type RemoteCheckCode, type RemoteCheckId, type RemoteDiagnosticCheck, type RemoteRefusalCode } from "../remote/diagnostics";
+
+/** What the person sees on the phone, in the order the dialog offers it. */
+export const SYMPTOMS = ["refused", "blank", "timeout", "code", "pairing", "usb-not-found", "pc-silent"] as const;
+export type Symptom = (typeof SYMPTOMS)[number];
+export type TroubleDevice = "android" | "iphone" | "ipad";
+export type TroubleVia = "wlan" | "usb";
+
+export const symptomLabels: Record<Symptom, string> = {
+  refused: msg("Zugriff verweigert"),
+  blank: msg("Schwarzer oder leerer Bildschirm"),
+  timeout: msg("Seite lädt nicht / Zeitüberschreitung"),
+  code: msg("Fehlermeldung mit Code"),
+  pairing: msg("Kopplung läuft ab oder wird abgelehnt"),
+  "usb-not-found": msg("Handy wird am PC nicht erkannt (Kabel)"),
+  "pc-silent": msg("PC antwortet nicht"),
+};
+export const symptomDetails: Partial<Record<Symptom, string>> = {
+  refused: msg("Der Browser zeigt „403“ oder „Zugriff verweigert“."),
+  code: msg("Das Handy nennt einen Code wie E-BOOT-ERROR."),
+};
+
+/** The codes a phone can show: its start codes (bootCodes.ts) and the server's refusal codes (on the refusal page). */
+export const BOOT_CODE_LIST: readonly BootCode[] = Object.values(BOOT_CODES);
+export const REFUSAL_CODE_LIST: readonly RemoteRefusalCode[] = REMOTE_REFUSAL_CODES;
+const isBootCode = (code: string | null | undefined): code is BootCode => !!code && (BOOT_CODE_LIST as readonly string[]).includes(code);
+const isRefusalCode = (code: string | null | undefined): code is RemoteRefusalCode => !!code && (REFUSAL_CODE_LIST as readonly string[]).includes(code);
+
+/** The way the person can act on a step right in the dialog (each an existing command or window event). */
+export type TroubleAction = "firewall" | "network" | "adapter" | "usb-enable" | "pair" | "address" | "usb-open" | "retry" | "settings";
+export const actionLabels: Record<TroubleAction, string> = {
+  firewall: msg("Firewall freigeben"),
+  network: msg("Netzwerk in Windows öffnen"),
+  adapter: msg("Netzwerkadapter wählen"),
+  "usb-enable": msg("USB-Verbindung einschalten"),
+  pair: msg("Kopplung neu starten"),
+  address: msg("Adresse zum Abtippen anzeigen"),
+  "usb-open": msg("Erneut am Handy öffnen"),
+  retry: msg("Erneut prüfen"),
+  settings: msg("Handy & Tablet öffnen"),
+};
+
+export interface TroubleStep {
+  /** Stable name of the step (tests, keys); never shown. */
+  id: string;
+  title: string;
+  detail: string;
+  action?: TroubleAction;
+  /** The PC cannot see it: "bitte prüfen". */
+  verify?: boolean;
+  /** Order: lower first (the PC's own blockers before the network, the network before the phone, guesses last). */
+  rank: number;
+}
+
+export interface TroubleInput {
+  symptom: Symptom;
+  /** The code read off the phone (symptom "code"; a start code or a refusal code). */
+  code?: string | null;
+  device?: TroubleDevice;
+  via: TroubleVia;
+  status: RemoteStatus;
+  /** For "recent" refusals and phone reports (ms since 1970; default: now). */
+  now?: number;
+}
+
+/** A refusal counts as part of this problem for an hour, a phone's start report for a day. */
+export const REFUSAL_RECENT_MS = 60 * 60 * 1000;
+export const REPORT_RECENT_MS = 24 * 60 * 60 * 1000;
+
+/** The checks the dialog shows live, by the connection (USB checks only for the cable, network checks only for Wi-Fi). */
+export const WLAN_CHECKS: readonly RemoteCheckId[] = ["network-profile", "firewall-rule", "firewall-blocking", "adapter-choice", "adapter-virtual", "listener-lan", "port-free", "self-reach-lan", "phone-reached", "phone-boot"];
+export const USB_CHECKS: readonly RemoteCheckId[] = ["usb-adb", "usb-device", "usb-reverse", "phone-reached", "phone-boot"];
+export const checksFor = (via: TroubleVia) => (via === "usb" ? USB_CHECKS : WLAN_CHECKS);
+
+export const checkLabels: Record<RemoteCheckId, string> = {
+  "network-profile": msg("Netzwerkprofil"),
+  "firewall-rule": msg("Firewall-Freigabe"),
+  "firewall-blocking": msg("Blockierende Firewall-Regeln"),
+  "adapter-choice": msg("Netzwerkadapter"),
+  "adapter-virtual": msg("Virtueller Adapter"),
+  "listener-lan": msg("Server im Heimnetz"),
+  "port-free": msg("Port"),
+  "self-reach-lan": msg("Server antwortet"),
+  "usb-adb": msg("Android-Werkzeug (adb)"),
+  "usb-device": msg("Handy am Kabel"),
+  "usb-reverse": msg("USB-Weiterleitung"),
+  "phone-reached": msg("Anfrage vom Handy"),
+  "phone-boot": msg("Start der Handy-Seite"),
+};
+export const stateLabels = {
+  ok: msg("in Ordnung"), warn: msg("Hinweis"), fail: msg("Problem"), unknown: msg("nicht geprüft"), running: msg("prüft …"),
+} as const;
+
+const s = (id: string, rank: number, title: string, detail: string, extra: Partial<TroubleStep> = {}): TroubleStep => ({ id, rank, title, detail, ...extra });
+
+// ---- The steps, one per cause (German, translated where shown) ----
+const STEPS = {
+  turnOn: (r: number) => s("turn-on", r, msg("Handy & Tablet einschalten"),
+    msg("Gerade nimmt EmberDeck keine Geräte an. Unter „Handy & Tablet“ die Nutzungsart „Handy & Tablet“ oder „Beides“ wählen und den Schalter einschalten."), { action: "settings" }),
+  iosWlanOnly: (r: number) => s("ios-wlan-only", r, msg("iPhone und iPad nur per WLAN"),
+    msg("Apple erlaubt keine Verbindung per USB-Kabel zu einer Webseite. iPhone und iPad im selben WLAN wie den PC verbinden.")),
+  profilePublic: (r: number) => s("profile-public", r, msg("Netzwerk in Windows auf „Privat“ stellen"),
+    msg("Windows führt dieses Netzwerk als „Öffentlich“. Dort öffnet EmberDeck keinen Zugang. Ist es dein Heimnetz: in Windows unter „Eigenschaften“ des Netzwerks das Profil auf „Privat“ stellen."), { action: "network" }),
+  profileUnknown: (r: number) => s("profile-unknown", r, msg("Windows nennt kein Netzwerkprofil"),
+    msg("Windows erkennt das Netzwerk vielleicht noch. Kurz warten oder das Profil in Windows unter „Eigenschaften“ des Netzwerks auf „Privat“ stellen."), { action: "network" }),
+  profileDomain: (r: number) => s("profile-domain", r, msg("Firmennetz (Domäne)"),
+    msg("In Firmennetzen öffnet EmberDeck keinen Zugang. Handy und Tablet funktionieren nur im eigenen Heimnetz.")),
+  uacDeclined: (r: number) => s("uac-declined", r, msg("Windows hat die Firewall-Freigabe nicht erlaubt"),
+    msg("Die Windows-Abfrage wurde abgelehnt oder geschlossen. Erneut freigeben und die Abfrage mit „Ja“ bestätigen. Ohne Administratorrechte legt ein Administrator die Freigabe an."), { action: "firewall" }),
+  ruleMissing: (r: number) => s("rule-missing", r, msg("Firewall-Freigabe fehlt"),
+    msg("Ohne sie erreicht kein Gerät den PC. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für private Netzwerke im eigenen Subnetz."), { action: "firewall" }),
+  ruleUnreadable: (r: number) => s("rule-unreadable", r, msg("Firewall-Freigabe prüfen"),
+    msg("EmberDeck konnte die Regel nicht lesen. In Windows unter „Windows-Sicherheit → Firewall- & Netzwerkschutz → Zugriff von App durch Firewall zulassen“ nachsehen, ob „EmberDeck Remote Display“ für private Netzwerke erlaubt ist."), { verify: true }),
+  blockRule: (r: number) => s("block-rule", r, msg("Eine Firewall-Regel blockiert EmberDeck"),
+    msg("In der Windows-Firewall steht eine Regel, die eingehende Verbindungen zu EmberDeck oder seinem Port sperrt. In „Windows Defender Firewall mit erweiterter Sicherheit“ unter „Eingehende Regeln“ die sperrende Regel suchen und deaktivieren. Steht dort „Alle eingehenden Verbindungen blocken“, das für private Netzwerke ausschalten.")),
+  thirdParty: (r: number) => s("third-party-firewall", r, msg("Andere Firewall prüfen"),
+    msg("Ein anderes Sicherheitsprogramm hat eine eigene Firewall. EmberDeck sieht deren Regeln nicht. Dort eingehende Verbindungen für EmberDeck (TCP-Port {port}) im Heimnetz erlauben."), { verify: true }),
+  adapterVirtual: (r: number) => s("adapter-virtual", r, msg("Falscher Netzwerkadapter"),
+    msg("Der Server benutzt einen virtuellen Adapter (zum Beispiel Hyper-V, WSL, Docker oder VPN). Dort erreicht ihn das Handy nicht. Den Adapter des WLANs oder LANs wählen."), { action: "adapter" }),
+  adapterMultiple: (r: number) => s("adapter-multiple", r, msg("Mehrere Netzwerke am PC"),
+    msg("Der PC hängt in mehreren Netzen, und EmberDeck hat selbst eines gewählt. Den Adapter wählen, der im selben Netz wie das Handy ist, dann neu koppeln."), { action: "adapter" }),
+  noAddress: (r: number) => s("no-address", r, msg("Kein WLAN oder LAN gefunden"),
+    msg("EmberDeck findet keine private Adresse eines echten Netzwerkadapters. Den PC mit dem Heimnetz verbinden; eine über einen Hyper-V-Switch geteilte Netzwerkkarte erkennt EmberDeck nicht.")),
+  addressChanged: (r: number) => s("address-changed", r, msg("Adresse des PCs geändert"),
+    msg("Gekoppelte Geräte suchen den PC noch unter der alten Adresse. Neu koppeln oder den neuen QR-Code scannen; dauerhaft hilft eine feste Adresse für den PC im Router."), { action: "pair" }),
+  port: (r: number) => s("port", r, msg("Port belegt oder reserviert"),
+    msg("Ein anderes Programm benutzt den Port, oder Windows hat ihn reserviert. Unter „Handy & Tablet → Erweitert“ einen anderen Port wählen, die Firewall erneut freigeben und neu koppeln."), { action: "settings" }),
+  notListening: (r: number) => s("not-listening", r, msg("Server läuft nicht"),
+    msg("Der Server nimmt im Heimnetz gerade nichts an. Den Grund nennt „Handy & Tablet“."), { action: "settings" }),
+  selfUnreachable: (r: number) => s("self-unreachable", r, msg("Server antwortet nicht über die WLAN-Adresse"),
+    msg("EmberDeck erreicht sich selbst nicht über seine Adresse im Heimnetz. Ein Sicherheitsprogramm kann das verhindern. EmberDeck neu starten und erneut prüfen."), { action: "retry" }),
+  usbAdb: (r: number) => s("usb-adb", r, msg("Android-Werkzeug (adb) nicht bereit"),
+    msg("Ohne adb erreicht das Handy den PC nicht über das Kabel. Unter „Handy & Tablet → Per USB (Android)“ das Werkzeug laden oder den adb-Ordner neu wählen. Läuft ein anderes adb (zum Beispiel Android Studio), dieses beenden."), { action: "settings" }),
+  usbEnable: (r: number) => s("usb-enable", r, msg("USB-Verbindung ist aus"),
+    msg("Erst „USB-Verbindung erlauben“ einschalten. Den Assistenten findest du danach unter „Handy & Tablet → Per USB (Android)“."), { action: "usb-enable" }),
+  usbNoDevice: (r: number) => s("usb-no-device", r, msg("Kein Handy am Kabel erkannt"),
+    msg("Ein Datenkabel benutzen (ein reines Ladekabel reicht nicht), am Handy Entwickleroptionen und „USB-Debugging“ einschalten und einen anderen USB-Anschluss versuchen.")),
+  usbDriver: (r: number) => s("usb-driver", r, msg("USB-Treiber prüfen"),
+    msg("Manche Hersteller brauchen einen eigenen USB-Treiber, zum Beispiel Samsung. Der USB-Assistent verlinkt die Treiberseiten."), { verify: true }),
+  usbUnauthorized: (r: number) => s("usb-unauthorized", r, msg("Am Handy zulassen"),
+    msg("Das Handy fragt, ob es USB-Debugging von diesem PC zulässt. Dort „Zulassen“ tippen (am besten „Immer von diesem Computer zulassen“). Kam keine Frage: das Kabel kurz trennen und wieder einstecken.")),
+  usbOffline: (r: number) => s("usb-offline", r, msg("Handy am Kabel antwortet nicht"),
+    msg("adb meldet das Handy als offline. Das Kabel trennen und wieder einstecken, sonst „USB-Debugging“ am Handy aus- und wieder einschalten.")),
+  usbWireless: (r: number) => s("usb-wireless", r, msg("Nur per USB-Kabel"),
+    msg("Das Handy ist per kabellosem Debugging verbunden. EmberDeck nutzt dafür nur das Kabel: Datenkabel einstecken.")),
+  usbReverse: (r: number) => s("usb-reverse", r, msg("USB-Weiterleitung fehlt"),
+    msg("Die Weiterleitung vom Handy zum PC steht nicht. EmberDeck richtet sie von selbst neu ein; hilft das nicht, das Kabel kurz trennen und wieder einstecken."), { action: "retry" }),
+  usbNoResponse: (r: number) => s("usb-no-response", r, msg("Vom Handy kam nichts an"),
+    msg("Vielleicht blockiert der Browser den Aufruf, oder eine andere App hat den Link geöffnet. Die Seite erneut am Handy öffnen oder die Adresse von Hand eintippen."), { action: "usb-open" }),
+  usbOpenFailed: (r: number) => s("usb-open-failed", r, msg("Das Handy hat die Seite nicht geöffnet"),
+    msg("Die Adresse am Handy von Hand in den Browser eintippen und mit dem kurzen Code koppeln, nicht per QR."), { action: "address" }),
+  refusalFetchSite: (r: number) => s("refusal-fetch-site", r, msg("Adresse von Hand eintippen"),
+    msg("Der Browser hat die Seite als Aufruf aus einer anderen App gemeldet. Das lässt EmberDeck zum Schutz nicht zu. Von Hand in die Adresszeile eingetippt klappt es."), { action: "address" }),
+  refusalHost: (r: number) => s("refusal-host", r, msg("Adresse genau so eintippen"),
+    msg("Die Adresse kam in anderer Form an als erwartet (zum Beispiel ein anderer Name für den PC). Die Adresse genau so eintippen, wie EmberDeck sie zeigt."), { action: "address" }),
+  refusalOrigin: (r: number) => s("refusal-origin", r, msg("Seite direkt öffnen"),
+    msg("Die Anfrage kam von einer anderen Seite. Die Adresse direkt in die Adresszeile eintippen, nicht aus einer anderen Seite heraus öffnen. Browser-Erweiterungen oder ein Proxy am Handy können das ebenfalls auslösen."), { action: "address" }),
+  refusalRevoked: (r: number) => s("refusal-revoked", r, msg("Gerät wurde entfernt"),
+    msg("Dieses Gerät ist am PC nicht mehr gekoppelt. Neu koppeln."), { action: "pair" }),
+  refusalAuth: (r: number) => s("refusal-auth", r, msg("Anmeldung passt nicht"),
+    msg("Der Schlüssel des Handys passt nicht zum PC, etwa nach einer Neuinstallation oder auf einem anderen PC. Neu koppeln."), { action: "pair" }),
+  refusalRate: (r: number) => s("refusal-rate", r, msg("Zu viele Versuche"),
+    msg("Der PC bremst nach vielen Versuchen in kurzer Zeit. Eine Minute warten, dann die Seite am Handy neu laden.")),
+  refusalBusy: (r: number) => s("refusal-busy", r, msg("PC nimmt keine weitere Verbindung an"),
+    msg("Es sind schon sehr viele Verbindungen offen (höchstens 16). Seiten auf anderen Geräten schließen, kurz warten und neu laden.")),
+  bootError: (r: number) => s("boot-error", r, msg("Fehler beim Start der Seite (E-BOOT-ERROR)"),
+    msg("Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. Die Seite neu laden. Hilft das nicht: den Browser aktualisieren, Werbeblocker oder Datensparmodus für die Seite ausschalten oder einen anderen Browser versuchen (unter Android Chrome).")),
+  bootTimeout: (r: number) => s("boot-timeout", r, msg("Seite kam nicht rechtzeitig (E-BOOT-TIMEOUT)"),
+    msg("Die Dateien der Seite kamen nicht vollständig an. Meist ist die Verbindung schwach oder hängt. Näher an den Router gehen, die Seite neu laden.")),
+  browserOld: (r: number) => s("browser-old", r, msg("Browser zu alt (E-BROWSER-OLD)"),
+    msg("Dem Browser fehlt, was die Seite braucht. Den Browser aktualisieren: Android ab Chrome 122, iPhone und iPad ab iOS 17. Unter Android sonst Chrome verwenden.")),
+  loadFailed: (r: number) => s("load-failed", r, msg("Oberfläche lud nicht (E-LOAD-…)"),
+    msg("Die Seite begann, aber ihre Oberfläche kam nicht an. Die Seite neu laden. Bleibt es so, ist die Verbindung unzuverlässig: WLAN prüfen.")),
+  initTimeout: (r: number) => s("init-timeout", r, msg("PC schickt keine Daten (E-INIT-TIMEOUT)"),
+    msg("Die Verbindung steht, aber der PC hat nicht geantwortet. Am Handy „Neu verbinden“ tippen. Hat der PC gerade erst gestartet, kurz warten. Bleibt es so, EmberDeck am PC neu starten.")),
+  notReachedWlan: (r: number) => s("not-reached", r, msg("Vom Handy kommt nichts am PC an"),
+    msg("Die Anfrage des Handys erreicht den PC nicht. Meist liegt es am Netz: Gäste-WLAN, Isolation im Router oder ein anderes Netz.")),
+  networkCheck: (r: number) => s("network-check", r, msg("Netz prüfen"),
+    msg("Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. VPN an PC und Handy ausschalten, am Handy WLAN statt mobiler Daten nutzen."), { verify: true }),
+  switchUsb: (r: number, usbOn: boolean) => s("switch-usb", r, msg("Auf das USB-Kabel wechseln"),
+    msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN."), { action: usbOn ? "settings" : "usb-enable" }),
+  typeAddress: (r: number) => s("type-address", r, msg("Adresse von Hand eintippen"),
+    msg("Die Adresse genau so in die Adresszeile des Browsers eintippen, wie EmberDeck sie zeigt, und mit dem kurzen Code koppeln."), { action: "address" }),
+  reloadPhone: (r: number) => s("reload-phone", r, msg("Seite am Handy neu laden"),
+    msg("Die Seite am Handy neu laden. Erscheint ein Hinweis mit Code, diesen hier als „Fehlermeldung mit Code“ wählen.")),
+  browserUpdate: (r: number) => s("browser-update", r, msg("Browser aktualisieren"),
+    msg("Bleibt die Seite ganz leer, startet sie im Browser gar nicht. Den Browser aktualisieren oder einen anderen versuchen (unter Android Chrome)."), { verify: true }),
+  pairAgain: (r: number) => s("pair-again", r, msg("Neu koppeln"),
+    msg("Der QR-Code gilt 120 Sekunden, der kurze Code 10 Minuten und jeweils nur einmal. Eine neue Kopplung starten und den neuen Code benutzen."), { action: "pair" }),
+  pairConfirm: (r: number) => s("pair-confirm", r, msg("Vergleichscode am PC bestätigen"),
+    msg("Zeigt das Handy einen Vergleichscode, fragt der PC in einem eigenen Windows-Fenster nach. Es liegt manchmal hinter anderen Fenstern. Dort den gleichen Code bestätigen."), { verify: true }),
+  pairIos: (r: number) => s("pair-ios", r, msg("iPhone und iPad: über den Home-Bildschirm"),
+    msg("Auf iPhone und iPad erst „Zum Home-Bildschirm“ wählen, die Seite von dort öffnen und mit dem kurzen Code koppeln, nicht über den QR-Link im Browser.")),
+  pcAwake: (r: number) => s("pc-awake", r, msg("PC wach halten"),
+    msg("Schläft der PC oder ist er im Energiesparmodus, kann das Handy ihn nicht erreichen. Den PC wecken; das Handy verbindet sich dann von selbst."), { verify: true }),
+  codeUnknown: (r: number) => s("code-unknown", r, msg("Code wählen"),
+    msg("Den Code wählen, den das Handy zeigt. Ohne Code helfen die Prüfungen am PC weiter unten.")),
+} as const;
+
+const refusalStep = (code: RemoteRefusalCode, rank: number): TroubleStep => {
+  switch (code) {
+    case "fetch-site": return STEPS.refusalFetchSite(rank);
+    case "host-mismatch": case "host-missing": return STEPS.refusalHost(rank);
+    case "origin": case "ws-origin": case "api-origin": return STEPS.refusalOrigin(rank);
+    case "revoked": return STEPS.refusalRevoked(rank);
+    case "mac": case "auth": return STEPS.refusalAuth(rank);
+    case "rate": return STEPS.refusalRate(rank);
+    case "busy": return STEPS.refusalBusy(rank);
+  }
+};
+const bootStep = (code: BootCode, rank: number): TroubleStep => {
+  switch (code) {
+    case "E-BOOT-ERROR": return STEPS.bootError(rank);
+    case "E-BOOT-TIMEOUT": return STEPS.bootTimeout(rank);
+    case "E-BROWSER-OLD": return STEPS.browserOld(rank);
+    case "E-LOAD-TIMEOUT": case "E-LOAD-FAILED": return STEPS.loadFailed(rank);
+    case "E-INIT-TIMEOUT": return STEPS.initTimeout(rank);
+  }
+};
+
+/** The checks that found something (state warn or fail), by id. */
+export function findings(status: RemoteStatus): Map<RemoteCheckId, RemoteDiagnosticCheck> {
+  return new Map((status.diagnostics?.checks ?? []).filter((c) => c.state === "warn" || c.state === "fail").map((c) => [c.id, c]));
+}
+
+const recent = (at: string | null | undefined, now: number, within: number) => {
+  const time = at ? Date.parse(at) : Number.NaN;
+  return !Number.isNaN(time) && now - time <= within && time - now <= within;
+};
+
+/** The refusal that belongs to this problem: the code read off the phone, the USB opening's, the check's, else the last
+ * recent one on the listener of this connection. */
+export function refusalOf(input: TroubleInput): RemoteRefusalCode | null {
+  const { status, via } = input;
+  if (isRefusalCode(input.code)) return input.code;
+  const opened = status.usb?.opened;
+  if (via === "usb" && opened?.state === "refused" && isRefusalCode(opened.code)) return opened.code;
+  const reached = findings(status).get("phone-reached");
+  if (reached?.code === "page-refused" && isRefusalCode(reached.params?.refusal)) return reached.params!.refusal as RemoteRefusalCode;
+  const last = status.diagnostics?.refusals.last;
+  if (last && last.listener === (via === "usb" ? "loopback" : "lan") && recent(last.at, input.now ?? Date.now(), REFUSAL_RECENT_MS)) return last.code;
+  return null;
+}
+
+/** The start code that belongs to this problem: read off the phone, the check's, else the newest recent phone report. */
+export function bootCodeOf(input: TroubleInput): BootCode | null {
+  if (isBootCode(input.code)) return input.code;
+  const boot = findings(input.status).get("phone-boot");
+  if (isBootCode(boot?.params?.bootCode)) return boot!.params!.bootCode as BootCode;
+  const report = (input.status.diagnostics?.phone ?? []).find((p) => p.code && recent(p.at, input.now ?? Date.now(), REPORT_RECENT_MS));
+  return report?.code ?? null;
+}
+
+/** Whether the phone page went out on this connection's listener (null: the host does not say). */
+function documentServed(input: TroubleInput): boolean | null {
+  const served = input.status.diagnostics?.refusals.documentServed;
+  if (!served) return null;
+  return !!(input.via === "usb" ? served.loopback : served.lan);
+}
+
+/** The steps for a symptom, ordered (most likely and most fixable first), each once. */
+export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
+  const { status, symptom, via, device } = input;
+  const steps = new Map<string, TroubleStep>();
+  const add = (step: TroubleStep) => {
+    const before = steps.get(step.id);
+    if (!before || step.rank < before.rank) steps.set(step.id, step);
+  };
+  const found = findings(status);
+  const is = (id: RemoteCheckId, ...codes: RemoteCheckCode[]) => {
+    const check = found.get(id);
+    return !!check && (codes.length === 0 || codes.includes(check.code));
+  };
+  const ios = device === "iphone" || device === "ipad";
+  const usb = status.usb;
+
+  // ---- EmberDeck itself takes no device ----
+  if (status.usage === "panel" || !status.enabled) add(STEPS.turnOn(0));
+  if (ios && (via === "usb" || symptom === "usb-not-found")) add(STEPS.iosWlanOnly(1));
+
+  let networkBlocked = false;
+  if (via === "wlan") {
+    // ---- The PC's network (2.1 checks; the status's reason where no check says it) ----
+    const reason = status.listening ? null : status.reason;
+    if (is("network-profile", "profile-public") || (reason === "publicProfile" && status.category === "public")) add(STEPS.profilePublic(10));
+    else if (is("network-profile", "profile-domain") || (!status.listening && status.category === "domain")) add(STEPS.profileDomain(10));
+    else if (is("network-profile", "profile-unknown") || reason === "publicProfile") add(STEPS.profileUnknown(10));
+    if (is("firewall-rule", "uac-declined")) add(STEPS.uacDeclined(12));
+    else if (is("firewall-rule", "rule-missing") || reason === "noFirewallRule" || (status.firewall === "missing" && status.usage !== "panel")) add(STEPS.ruleMissing(14));
+    else if (is("firewall-rule", "rule-unreadable")) add(STEPS.ruleUnreadable(40));
+    if (is("firewall-blocking", "block-rule")) add(STEPS.blockRule(16));
+    if (is("firewall-blocking", "third-party-firewall")) add(STEPS.thirdParty(18));
+    if (is("adapter-virtual", "adapter-virtual") || is("adapter-choice", "adapter-virtual")) add(STEPS.adapterVirtual(20));
+    if (is("adapter-choice", "adapter-multiple")) add(STEPS.adapterMultiple(22));
+    if (is("adapter-choice", "adapter-missing", "no-address") || reason === "noAddress") add(STEPS.noAddress(20));
+    if (is("adapter-choice", "address-changed") || reason === "addressChanged" || (status.listening && status.addressChangedAt)) add(STEPS.addressChanged(24));
+    if (is("port-free", "port-in-use", "port-reserved") || reason === "portInUse" || reason === "portReserved") add(STEPS.port(26));
+    else if (is("listener-lan") && status.enabled && status.usage !== "panel") add(STEPS.notListening(27));
+    if (is("self-reach-lan", "self-unreachable")) add(STEPS.selfUnreachable(28));
+    networkBlocked = steps.size > 0;
+  } else {
+    // ---- The cable (USB checks) ----
+    if (usb && !usb.enabled) add(STEPS.usbEnable(5));
+    else if (usb && !usb.listening && (usb.reason === "portInUse" || usb.reason === "portReserved")) add(STEPS.port(8));
+    if (is("usb-adb") || (usb?.enabled && usb.adb !== "ok" && usb.adb !== "unknown")) add(STEPS.usbAdb(10));
+    if (is("usb-device", "device-unauthorized") || usb?.devices.some((d) => d.state === "unauthorized")) add(STEPS.usbUnauthorized(11));
+    if (is("usb-device", "no-device")) { add(STEPS.usbNoDevice(12)); add(STEPS.usbDriver(13)); }
+    if (is("usb-device", "device-offline")) add(STEPS.usbOffline(13));
+    if (is("usb-device", "device-wireless")) add(STEPS.usbWireless(14));
+    if (is("usb-reverse", "reverse-missing")) add(STEPS.usbReverse(15));
+    const opened = usb?.opened?.state;
+    if (opened === "noResponse") add(STEPS.usbNoResponse(31));
+    if (opened === "failed") add(STEPS.usbOpenFailed(31));
+  }
+
+  // ---- What reached the PC from the phone ----
+  const refusal = refusalOf(input);
+  if (refusal) add(refusalStep(refusal, 30));
+  const notReached = is("phone-reached", "no-request", "not-reached");
+  if (notReached && via === "wlan") { add(STEPS.notReachedWlan(32)); add(STEPS.networkCheck(33)); }
+  if (notReached && via === "usb") add(STEPS.usbNoResponse(32));
+  const boot = bootCodeOf(input);
+  if (boot) add(bootStep(boot, 34));
+
+  // ---- The symptom, where the PC's findings do not explain it ----
+  const served = documentServed(input);
+  switch (symptom) {
+    case "refused":
+      if (!refusal) add(via === "usb" ? STEPS.refusalFetchSite(50) : STEPS.typeAddress(50));
+      break;
+    case "blank":
+      if (!boot && !refusal) {
+        if (served === false || notReached) {
+          if (via === "wlan") { add(STEPS.notReachedWlan(50)); add(STEPS.networkCheck(51)); }
+        } else { add(STEPS.reloadPhone(52)); add(STEPS.browserUpdate(53)); }
+      }
+      break;
+    case "timeout":
+      if (via === "wlan") add(STEPS.networkCheck(51));
+      else add(STEPS.usbReverse(51));
+      add(STEPS.typeAddress(55));
+      break;
+    case "code":
+      if (!input.code) add(STEPS.codeUnknown(2));
+      else if (!isBootCode(input.code) && !isRefusalCode(input.code)) add(STEPS.reloadPhone(52));
+      break;
+    case "pairing":
+      if (ios) add(STEPS.pairIos(40));
+      add(STEPS.pairAgain(41));
+      add(STEPS.pairConfirm(42));
+      break;
+    case "usb-not-found":
+      if (!ios && usb?.enabled) { add(STEPS.usbNoDevice(50)); add(STEPS.usbDriver(51)); }
+      break;
+    case "pc-silent":
+      add(STEPS.pcAwake(45));
+      if (via === "wlan") add(STEPS.networkCheck(51));
+      break;
+  }
+
+  // ---- The cable as a way around a Wi-Fi problem (Android only) ----
+  if (via === "wlan" && device === "android" && (networkBlocked || notReached || steps.has("network-check")))
+    add(STEPS.switchUsb(70, !!usb?.enabled));
+
+  return [...steps.values()].sort((a, b) => a.rank - b.rank);
+}
+
+/** Whether the device centre offers the help on its own while the server runs: no device is connected and a phone was
+ * recently refused or reported a failed start (a phone reports that after its next sign-in, so with a device connected
+ * it is over). */
+export function troubleSigns(status: RemoteStatus, now = Date.now()): boolean {
+  if (status.devices.some((d) => d.connected)) return false;
+  const diagnostics = status.diagnostics;
+  if (!diagnostics) return false;
+  return recent(diagnostics.refusals.last?.at, now, REFUSAL_RECENT_MS)
+    || diagnostics.phone.some((p) => p.code && recent(p.at, now, REPORT_RECENT_MS));
+}
+
+/** Whether the PC's checks found nothing at all (shown honestly: the cause is then on the phone or in the network). */
+export const pcClean = (status: RemoteStatus) => (status.diagnostics?.checks.length ?? 0) > 0 && findings(status).size === 0;

@@ -183,6 +183,8 @@ public sealed class RemoteController : IDisposable
         // Until Start: off, no server, or none yet (starting).
         _reason = !UsageMode.ServerWanted(_config.Usage, _config.Enabled) ? RemoteReasons.Off : server == null ? RemoteReasons.NotAvailable : null;
         _network.Changed += OnNetworkChanged;
+        // A signed-in phone's "diag" frames (RemoteSession → hub), the same hub the server adds its sessions to.
+        _hub.PhoneReported += PhoneReported;
         if (_server != null)
         {
             _server.SessionOpened += OnSessionOpened;
@@ -1015,8 +1017,8 @@ public sealed class RemoteController : IDisposable
     /// <summary>The run under way (null: none); tests wait for it.</summary>
     internal Task? DiagnosisRun => _diagnosis.Current;
 
-    /// <summary>A signed-in phone reported its start (RemotePhoneReport.TryRead on its session's "diag" frame; 2.2 wires
-    /// the session to here). Kept among the newest <see cref="RemotePhoneLog.Capacity"/>, shown in the status. Any thread.</summary>
+    /// <summary>A signed-in phone reported its start (RemotePhoneReport.TryRead on its session's "diag" frame, passed on by
+    /// the hub's <see cref="RemoteHub.PhoneReported"/>; a device removed meanwhile is ignored). Kept among the newest <see cref="RemotePhoneLog.Capacity"/>, shown in the status. Any thread.</summary>
     public void PhoneReported(RemotePhoneReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -1132,6 +1134,7 @@ public sealed class RemoteController : IDisposable
     public void Dispose()
     {
         _network.Changed -= OnNetworkChanged;
+        _hub.PhoneReported -= PhoneReported;
         _diagnosis.Changed -= Raise;
         _diagnosis.Dispose();
         if (_server != null)

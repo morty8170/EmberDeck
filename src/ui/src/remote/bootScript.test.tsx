@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOOT_CODES, BOOT_TIMEOUT_MS, bootGerman, markBoot } from "./bootCodes";
+import { BOOT_LOG_KEY, readBootLog } from "./bootLog";
 
 const ui = join(__dirname, "..", "..");
 const source = readFileSync(join(ui, "public", "assets", "boot.js"), "utf8");
@@ -13,14 +14,17 @@ const body = /<body>([\s\S]*?)<script/.exec(page)?.[1] ?? "";
 
 /** Runs boot.js like the page does: after the start screen, before the entry. Listeners it adds are removed afterwards. */
 const added: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] = [];
-function runBoot(without?: string, hostname = "192.0.2.20") {
+let lastLocation: { hash: string } = { hash: "" };
+function runBoot(without?: string, hostname = "192.0.2.20", page: { hash?: string; replace?: (url: string) => void } = {}) {
   const add = window.addEventListener.bind(window);
   const spy = vi.spyOn(window, "addEventListener").mockImplementation((type, listener, options) => { added.push([type, listener, options]); add(type, listener, options); });
   // `without`: a global the script sees missing (an older engine); happy-dom itself keeps it. `hostname`: the address
-  // the page was opened at (the PC's Wi-Fi address, or localhost over the cable).
+  // the page was opened at (the PC's Wi-Fi address, or localhost over the cable). `page.hash`: its fragment.
+  const where = { hostname, hash: page.hash ?? "", pathname: "/", protocol: "http:", host: hostname, reload: () => window.location.reload(), replace: page.replace ?? (() => undefined) };
+  lastLocation = where;
   const seen = new Proxy(window, { get: (target, key) => {
     if (key === without) return undefined;
-    if (key === "location") return { hostname, reload: () => window.location.reload() };
+    if (key === "location") return where;
     const value = Reflect.get(target, key) as unknown;
     return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
   } });
@@ -49,8 +53,11 @@ describe("boot.js", () => {
   it("is plain ES5 that writes only fixed texts and never reads the address", () => {
     expect(source).not.toMatch(/=>|`|\blet\s|\bconst\s|\bclass\s|\basync\b|\?\?|\?\./);
     expect(source).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/);
-    // The fragment carries the pairing secret: never read, shown or logged; no error message shown either.
-    expect(source).not.toMatch(/location\.(hash|href|search)|console\.|\.message\b|\.filename\b/);
+    // The fragment carries the pairing secret: never read, shown or logged; no error message shown either. The only
+    // exceptions, exactly these: comparing it with "#diag" (the diagnosis view) and setting it to "diag" to open it.
+    const allowed = ['var diagWanted = String(window.location.hash || "") === "#diag";', 'window.location.hash = "diag";'];
+    for (const line of allowed) expect(source).toContain(line);
+    expect(allowed.reduce((text, line) => text.split(line).join(""), source)).not.toMatch(/location\.(hash|href|search)|console\.|\.message\b|\.filename\b/);
     expect(source).toContain(`TIMEOUT_MS = ${BOOT_TIMEOUT_MS}`);
     for (const code of [BOOT_CODES.bootError, BOOT_CODES.bootTimeout, BOOT_CODES.browserOld]) expect(source).toContain(`"${code}"`);
   });
@@ -184,6 +191,71 @@ describe("boot.js", () => {
     document.body.append(script);
     script.dispatchEvent(new Event("error"));
     expect(notice()?.textContent).toContain("Code: E-BOOT-ERROR");
+  });
+
+  it("keeps the shown code on the device (code, stage, time only) and offers the next step and the diagnosis view", () => {
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
+    runBoot();
+    vi.advanceTimersByTime(BOOT_TIMEOUT_MS + 100);
+    const kept = JSON.parse(localStorage.getItem(BOOT_LOG_KEY) ?? "[]") as Record<string, unknown>[];
+    expect(kept).toHaveLength(1);
+    expect(Object.keys(kept[0]).sort()).toEqual(["at", "code", "stage"]);
+    expect(kept[0]).toMatchObject({ code: "E-BOOT-TIMEOUT", stage: "boot" });
+    expect(notice()?.textContent).toContain("Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“");
+    const diag = [...notice()!.querySelectorAll("button")].find((b) => b.textContent === "Diagnose anzeigen")!;
+    diag.click();
+    expect(lastLocation.hash).toBe("diag");
+    expect(reload).toHaveBeenCalledTimes(1);
+    // What bootLog.ts reads back (and sends after the next sign-in).
+    expect(readBootLog(Date.now())).toEqual([{ code: "E-BOOT-TIMEOUT", stage: "boot", at: kept[0].at }]);
+  });
+
+  it("keeps nothing in the device centre's preview (the panel's own storage)", () => {
+    runBoot("structuredClone", "emberdeck.local");
+    expect(notice()?.textContent).toContain("Code: E-BROWSER-OLD");
+    expect(localStorage.getItem(BOOT_LOG_KEY)).toBeNull();
+  });
+
+  it("shows the diagnosis view for #diag: no start, no pairing, the socket opened and closed, the kept codes", () => {
+    const sockets: { url: string; closed: number | null; onopen: (() => void) | null }[] = [];
+    vi.stubGlobal("WebSocket", class {
+      url: string; closed: number | null = null; onopen: (() => void) | null = null; onerror = null; onclose = null;
+      constructor(url: string) { this.url = url; sockets.push(this); }
+      close(code: number) { this.closed = code; }
+    });
+    localStorage.setItem(BOOT_LOG_KEY, JSON.stringify([{ code: "E-INIT-TIMEOUT", stage: "init", at: Date.now() }, { code: "<b>x</b>", at: 1 }]));
+    const replace = vi.fn();
+    runBoot(undefined, "192.0.2.20", { hash: "#diag", replace });
+    expect(document.documentElement.getAttribute("data-boot")).toBe("diag");
+    const view = document.querySelector("#root main")!;
+    expect(view.querySelector("h1")?.textContent).toBe("Diagnose");
+    expect(view.textContent).toContain("WLAN");
+    expect(view.textContent).toContain("nein (im WLAN normal)");
+    expect(view.textContent).toContain("E-INIT-TIMEOUT · Erste Daten");
+    expect(view.textContent).not.toContain("<b>");
+    // Never the address of the page.
+    expect(view.textContent).not.toContain("192.0.2.20");
+    expect(view.textContent).toContain("wird geprüft …");
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0].url).toBe("ws://192.0.2.20/ws");
+    sockets[0].onopen?.();
+    expect(sockets[0].closed).toBe(1000);
+    expect(view.textContent).toContain("erreichbar");
+    expect(view.textContent).not.toContain("nicht erreichbar");
+    // A later error or the start's timer changes nothing; the entry starts nothing over it (remoteMain.tsx).
+    window.dispatchEvent(new ErrorEvent("error", { message: "x" }));
+    vi.advanceTimersByTime(BOOT_TIMEOUT_MS + 100);
+    expect(document.querySelector("#root h1")?.textContent).toBe("Diagnose");
+    view.querySelector("button")!.click();
+    expect(replace).toHaveBeenCalledWith("/");
+  });
+
+  it("says when the PC's socket does not answer in the diagnosis view", () => {
+    vi.stubGlobal("WebSocket", class { onopen = null; onerror = null; onclose = null; close() { /* nothing */ } });
+    runBoot(undefined, "localhost", { hash: "#diag" });
+    expect(document.querySelector("#root main")?.textContent).toContain("USB-Kabel");
+    vi.advanceTimersByTime(5100);
+    expect(document.querySelector("#root main")?.textContent).toContain("nicht erreichbar");
   });
 });
 

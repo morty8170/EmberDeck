@@ -193,6 +193,11 @@
 .usage-choices small { color: #c3bac0; font-size: calc(14px * var(--font-scale)); line-height: 1.4; }
 .usage-choices button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .usage-choices button.active svg { color: var(--accent); }
+/* Kind of device and way to connect (DeviceStep.tsx): the same choices; the Wi-Fi is marked as recommended. */
+.connect-icons { display: flex; gap: 6px; }
+.usage-choices strong em { margin-left: 8px; font-style: normal; font-size: calc(11px * var(--font-scale)); font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--accent); color: #21160d; vertical-align: middle; }
+.usb-setup-step { min-height: 0; overflow: auto; }
+.setup-trouble { align-self: flex-start; margin-top: 12px; }
 
 /* Network check and pairing */
 .network-step, .pair-step, .keepawake-step { display: flex; flex-direction: column; gap: 10px; min-height: 0; }

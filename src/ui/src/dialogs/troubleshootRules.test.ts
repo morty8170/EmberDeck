@@ -1,0 +1,194 @@
+// The rules of "Es klappt nicht?" (troubleshootRules.ts): symptom + the diagnosis's checks + refusals + phone reports +
+// the USB opening → ordered steps. Invented status (documentation addresses only, no real names).
+import { describe, expect, it } from "vitest";
+import type { RemoteStatus } from "../commands";
+import { REMOTE_REFUSAL_CODES, type RemoteCheckCode, type RemoteCheckId, type RemoteDiagnosticsView } from "../remote/diagnostics";
+import { BOOT_CODES } from "../remote/bootCodes";
+import { pcClean, troubleSigns, troubleshootSteps, type Symptom, type TroubleDevice, type TroubleInput, type TroubleVia } from "./troubleshootRules";
+
+const NOW = Date.parse("2026-12-15T12:00:00Z");
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+const counts = Object.fromEntries(REMOTE_REFUSAL_CODES.map((c) => [c, 0])) as RemoteDiagnosticsView["refusals"]["counts"];
+function diagnostics(over: Partial<RemoteDiagnosticsView> = {}): RemoteDiagnosticsView {
+  return { checks: [], running: false, lastRun: ago(0), refusals: { counts, total: 0, last: null, documentServed: { loopback: null, lan: null } }, phone: [], ...over };
+}
+function status(over: Partial<RemoteStatus> = {}): RemoteStatus {
+  return {
+    usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok", category: "private",
+    isolated: false, startHidden: false, pairing: null, devices: [], interfaces: [], interfaceId: null, addressChangedAt: null,
+    usb: { enabled: true, listening: true, reason: null, adb: "ok", source: "path", devices: [], reverse: true },
+    diagnostics: diagnostics(), ...over,
+  };
+}
+/** A status whose diagnosis found exactly these checks (state "fail"). */
+const found = (checks: [RemoteCheckId, RemoteCheckCode, Record<string, string>?][], over: Partial<RemoteStatus> = {}) =>
+  status({ ...over, diagnostics: diagnostics({ checks: checks.map(([id, code, params]) => ({ id, state: "fail" as const, code, params: params ?? null })) }) });
+
+const steps = (s: RemoteStatus, symptom: Symptom, via: TroubleVia = "wlan", device?: TroubleDevice, code?: string, extra: Partial<TroubleInput> = {}) =>
+  troubleshootSteps({ symptom, via, device, code, status: s, now: NOW, ...extra });
+const ids = (...args: Parameters<typeof steps>) => steps(...args).map((s) => s.id);
+
+describe("Es klappt nicht?: rules from the PC's checks", () => {
+  it("network profile: public and unknown get their own step with the way to Windows; unknown is never called public", () => {
+    const pub = steps(found([["network-profile", "profile-public"]]), "timeout");
+    expect(pub[0]).toMatchObject({ id: "profile-public", action: "network" });
+    const unknown = steps(found([["network-profile", "profile-unknown"]]), "timeout");
+    expect(unknown[0]).toMatchObject({ id: "profile-unknown", action: "network" });
+    expect(unknown.map((s) => s.id)).not.toContain("profile-public");
+    expect(unknown[0].title).not.toContain("Öffentlich");
+  });
+
+  it("firewall: a missing rule and a declined Windows prompt both offer to allow it, the prompt not twice", () => {
+    expect(steps(found([["firewall-rule", "rule-missing"]]), "timeout")[0]).toMatchObject({ id: "rule-missing", action: "firewall" });
+    const declined = ids(found([["firewall-rule", "uac-declined"]], { firewall: "missing" }), "timeout");
+    expect(declined[0]).toBe("uac-declined");
+    expect(declined).not.toContain("rule-missing");
+    expect(steps(found([["firewall-rule", "uac-declined"]]), "timeout")[0].action).toBe("firewall");
+  });
+
+  it("a blocking Windows rule is named; another program's firewall is only 'bitte prüfen' with the port", () => {
+    expect(steps(found([["firewall-blocking", "block-rule"]]), "timeout")[0]).toMatchObject({ id: "block-rule" });
+    const third = steps(found([["firewall-blocking", "third-party-firewall"]]), "timeout").find((s) => s.id === "third-party-firewall")!;
+    expect(third.verify).toBe(true);
+    expect(third.detail).toContain("{port}");
+  });
+
+  it("adapters: a virtual adapter and an automatic choice between several networks offer to choose one", () => {
+    expect(steps(found([["adapter-virtual", "adapter-virtual"]]), "timeout")[0]).toMatchObject({ id: "adapter-virtual", action: "adapter" });
+    expect(steps(found([["adapter-choice", "adapter-multiple"]]), "blank")[0]).toMatchObject({ id: "adapter-multiple", action: "adapter" });
+  });
+
+  it("the server not answering at its own Wi-Fi address", () => {
+    expect(steps(found([["self-reach-lan", "self-unreachable"]]), "pc-silent")[0]).toMatchObject({ id: "self-unreachable", action: "retry" });
+  });
+
+  it("nothing reached the PC over Wi-Fi: honest network checks, and the cable as a way round for Android only", () => {
+    const android = steps(found([["phone-reached", "not-reached"]]), "timeout", "wlan", "android");
+    expect(android.map((s) => s.id)).toEqual(expect.arrayContaining(["not-reached", "network-check", "switch-usb"]));
+    expect(android.find((s) => s.id === "network-check")!.verify).toBe(true);
+    expect(android.at(-1)!.id).toBe("switch-usb");
+    expect(ids(found([["phone-reached", "no-request"]]), "timeout", "wlan", "iphone")).not.toContain("switch-usb");
+    // With the cable already allowed, the way leads to its assistant instead of switching it on.
+    expect(android.at(-1)!.action).toBe("settings");
+    expect(steps(found([["phone-reached", "not-reached"]], { usb: { ...status().usb, enabled: false } }), "timeout", "wlan", "android").at(-1)!.action).toBe("usb-enable");
+  });
+
+  it("the PC's blockers come before the network, the network before the phone", () => {
+    const order = ids(found([["phone-boot", "phone-error", { bootCode: "E-BOOT-TIMEOUT" }], ["phone-reached", "not-reached"], ["network-profile", "profile-public"]]), "blank");
+    expect(order.indexOf("profile-public")).toBeLessThan(order.indexOf("not-reached"));
+    expect(order.indexOf("not-reached")).toBeLessThan(order.indexOf("boot-timeout"));
+  });
+
+  it("falls back to the status's reason where no check ran", () => {
+    expect(ids(status({ listening: false, reason: "publicProfile", category: "public", diagnostics: null }), "timeout")[0]).toBe("profile-public");
+    expect(ids(status({ listening: false, reason: "publicProfile", category: "unknown", diagnostics: null }), "timeout")[0]).toBe("profile-unknown");
+    expect(ids(status({ listening: false, reason: "noFirewallRule", firewall: "missing", diagnostics: null }), "timeout")[0]).toBe("rule-missing");
+    expect(ids(status({ usage: "panel", listening: false, reason: "off" }), "pc-silent")[0]).toBe("turn-on");
+  });
+});
+
+describe("Es klappt nicht?: the cable", () => {
+  it("the phone asks to allow USB debugging", () => {
+    expect(steps(found([["usb-device", "device-unauthorized"]]), "usb-not-found", "usb", "android")[0]).toMatchObject({ id: "usb-unauthorized" });
+  });
+  it("the forwarding is missing", () => {
+    expect(steps(found([["usb-reverse", "reverse-missing"]]), "timeout", "usb", "android")[0]).toMatchObject({ id: "usb-reverse", action: "retry" });
+  });
+  it("no phone on the cable: cable, debugging and the driver (bitte prüfen)", () => {
+    const list = steps(found([["usb-device", "no-device"]]), "usb-not-found", "usb", "android");
+    expect(list.map((s) => s.id).slice(0, 2)).toEqual(["usb-no-device", "usb-driver"]);
+    expect(list[1].verify).toBe(true);
+  });
+  it("the cable switched off: switch it on first; an iPhone cannot use it at all", () => {
+    expect(steps(status({ usb: { ...status().usb, enabled: false } }), "usb-not-found", "usb", "android")[0]).toMatchObject({ id: "usb-enable", action: "usb-enable" });
+    expect(ids(status(), "usb-not-found", "usb", "iphone")[0]).toBe("ios-wlan-only");
+  });
+  it("the USB opening's outcome: refused by the server with its code, nothing arrived, or Android did not open it", () => {
+    const opened = (state: "refused" | "noResponse" | "failed", code: string | null = null) =>
+      status({ usb: { ...status().usb, opened: { serial: "TEST0001", ok: state !== "failed", state, code } } });
+    expect(steps(opened("refused", "fetch-site"), "refused", "usb", "android")[0]).toMatchObject({ id: "refusal-fetch-site", action: "address" });
+    expect(steps(opened("noResponse"), "timeout", "usb", "android").map((s) => s.id)).toContain("usb-no-response");
+    expect(steps(opened("failed"), "blank", "usb", "android").map((s) => s.id)).toContain("usb-open-failed");
+  });
+});
+
+describe("Es klappt nicht?: refusals and codes", () => {
+  it("fetch-site: type the address by hand (the check's parameter, the code read off the phone, or a recent refusal)", () => {
+    expect(steps(found([["phone-reached", "page-refused", { refusal: "fetch-site", route: "doc", listener: "loopback" }]]), "refused", "usb", "android")[0])
+      .toMatchObject({ id: "refusal-fetch-site", action: "address" });
+    expect(ids(status(), "code", "wlan", "android", "fetch-site")).toContain("refusal-fetch-site");
+    const last = (minutes: number, listener: "lan" | "loopback") => status({ diagnostics: diagnostics({
+      refusals: { counts, total: 1, last: { code: "fetch-site", routeClass: "doc", listener, at: ago(minutes) }, documentServed: { loopback: null, lan: null } } }) });
+    expect(ids(last(5, "loopback"), "refused", "usb", "android")[0]).toBe("refusal-fetch-site");
+    // An old refusal, or one on the other listener, is not this problem's.
+    expect(ids(last(120, "lan"), "blank", "wlan", "android")).not.toContain("refusal-fetch-site");
+    expect(ids(last(5, "loopback"), "blank", "wlan", "android")).not.toContain("refusal-fetch-site");
+  });
+  it("host-mismatch: type the address exactly as shown", () => {
+    expect(steps(found([["phone-reached", "page-refused", { refusal: "host-mismatch" }]]), "refused")[0]).toMatchObject({ id: "refusal-host", action: "address" });
+  });
+  it("revoked and a failed sign-in lead to pairing again", () => {
+    expect(steps(status(), "code", "wlan", "android", "revoked")[0]).toMatchObject({ id: "refusal-revoked", action: "pair" });
+    expect(steps(status(), "code", "wlan", "android", "auth")[0]).toMatchObject({ id: "refusal-auth", action: "pair" });
+  });
+  it("start codes: E-BOOT-ERROR, E-BROWSER-OLD, E-INIT-TIMEOUT and the others each have their step", () => {
+    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.bootError)).toEqual(["boot-error"]);
+    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.browserOld)).toEqual(["browser-old"]);
+    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.initTimeout)).toEqual(["init-timeout"]);
+    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.bootTimeout)).toEqual(["boot-timeout"]);
+    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.loadFailed)).toEqual(["load-failed"]);
+    expect(ids(status(), "code", "wlan", "android", BOOT_CODES.loadTimeout)).toEqual(["load-failed"]);
+    // No code chosen yet: choose it first.
+    expect(ids(status(), "code", "wlan", "android")[0]).toBe("code-unknown");
+  });
+  it("a phone's recent start report explains an empty screen; an old one does not", () => {
+    const report = (minutes: number) => status({ diagnostics: diagnostics({ phone: [{ deviceId: "dev-0001", code: "E-INIT-TIMEOUT", stage: "init", listener: "lan", at: ago(minutes) }] }) });
+    expect(ids(report(30), "blank")).toContain("init-timeout");
+    expect(ids(report(3 * 24 * 60), "blank")).not.toContain("init-timeout");
+  });
+});
+
+describe("Es klappt nicht?: symptoms without a finding", () => {
+  it("an empty screen: the page never went out → the network; it went out → the phone's browser", () => {
+    const served = (lan: string | null) => status({ diagnostics: diagnostics({ refusals: { counts, total: 0, last: null, documentServed: { loopback: null, lan } } }) });
+    expect(ids(served(null), "blank")).toEqual(["not-reached", "network-check"]);
+    expect(ids(served(ago(1)), "blank")).toEqual(["reload-phone", "browser-update"]);
+  });
+  it("pairing: start again and confirm the comparison code; iPhone and iPad through the Home Screen", () => {
+    expect(ids(status(), "pairing", "wlan", "android")).toEqual(["pair-again", "pair-confirm"]);
+    expect(ids(status(), "pairing", "wlan", "iphone")).toEqual(["pair-ios", "pair-again", "pair-confirm"]);
+    expect(steps(status(), "pairing")[0].action).toBe("pair");
+  });
+  it("'Zugriff verweigert' without a known refusal: the cable's likely cause, else typing the address", () => {
+    expect(ids(status(), "refused", "usb", "android")).toEqual(["refusal-fetch-site"]);
+    expect(ids(status(), "refused", "wlan", "android")).toEqual(["type-address"]);
+  });
+  it("the PC does not answer: keep it awake and check the network (both 'bitte prüfen')", () => {
+    const list = steps(status(), "pc-silent", "wlan", "iphone");
+    expect(list.map((s) => s.id)).toEqual(["pc-awake", "network-check"]);
+    expect(list.every((s) => s.verify)).toBe(true);
+  });
+  it("every step once, every action one the dialog knows", () => {
+    const all = steps(found([["phone-reached", "not-reached"], ["firewall-rule", "rule-missing"]]), "timeout", "wlan", "android");
+    expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
+    for (const s of all) expect([undefined, "firewall", "network", "adapter", "usb-enable", "pair", "address", "usb-open", "retry", "settings"]).toContain(s.action);
+  });
+});
+
+describe("Es klappt nicht?: when the device centre offers it, and an honest 'nothing found'", () => {
+  it("offers the help after a recent refusal or failed start while no device is connected", () => {
+    const refusal = status({ diagnostics: diagnostics({ refusals: { counts, total: 1, last: { code: "fetch-site", routeClass: "doc", listener: "lan", at: ago(10) }, documentServed: { loopback: null, lan: null } } }) });
+    expect(troubleSigns(refusal, NOW)).toBe(true);
+    const connected = { ...refusal, devices: [{ id: "dev-0001", name: "Testgerät", form: "phone" as const, tier: "view" as const, scopes: [], haScripts: false, pcActions: false,
+      layoutId: null, viewport: null, connected: true, secure: false, pairedAt: ago(100), lastSeen: ago(0) }] };
+    expect(troubleSigns(connected, NOW)).toBe(false);
+    expect(troubleSigns(status(), NOW)).toBe(false);
+    expect(troubleSigns(status({ diagnostics: null }), NOW)).toBe(false);
+  });
+  it("says when the PC's checks found nothing (and not before a run)", () => {
+    expect(pcClean(status({ diagnostics: diagnostics({ checks: [{ id: "network-profile", state: "ok", code: "ok", params: null }] }) }))).toBe(true);
+    expect(pcClean(status())).toBe(false);
+    expect(pcClean(found([["network-profile", "profile-public"]]))).toBe(false);
+  });
+});

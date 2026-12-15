@@ -14,6 +14,12 @@
  * page over the USB cable (localhost) does not ask about the Wi-Fi. <html lang> follows the language of the texts.
  * Only fixed texts, set with textContent: never the address, its fragment (#pair=, the pairing secret) or an error message
  * (only the host name is read, to tell the cable from the Wi-Fi).
+ * - Every notice keeps its code on the device (local storage "emberdeck.remote.bootlog": code, stage, time; nothing else;
+ *   src/remote/bootLog.ts sends it to the PC after the next sign-in) and offers the diagnosis view.
+ * - The address with #diag shows the diagnosis view instead of the interface (<html data-boot="diag">: the entry starts
+ *   nothing, so nothing pairs or signs in): the browser's short name and version, secure context, cable or Wi-Fi, whether
+ *   the PC's socket answers (opened and closed again at once, before any sign-in: the PC sends only its public challenge)
+ *   and the codes kept on this device. It works on browsers too old for the interface, too.
  */
 (function () {
   "use strict";
@@ -41,9 +47,19 @@
   var de = german();
   html.setAttribute("lang", de ? "de" : "en");
   var ios = apple(), wire = cable();
+  var LOG_KEY = "emberdeck.remote.bootlog", LOG_MAX = 5;
   var texts = de ? {
     loading: "EmberDeck lädt …",
     reload: "Neu laden",
+    help: "Klappt es weiter nicht? Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“ prüft die Verbindung.",
+    diag: "Diagnose anzeigen",
+    diagTitle: "Diagnose",
+    diagIntro: "Was dieses Gerät über die Verbindung zum PC weiß. Es wird nichts gekoppelt und nichts gesendet.",
+    browser: "Browser", modern: "Browser aktuell genug", secure: "Sicherer Kontext", way: "Verbindung", socket: "Verbindung zum PC (WebSocket)",
+    codes: "Gespeicherte Fehler", none: "keine", yes: "ja", no: "nein", secureNo: "nein (im WLAN normal)",
+    cable: "USB-Kabel", wifi: "WLAN", checking: "wird geprüft …", reached: "erreichbar", unreached: "nicht erreichbar",
+    back: "Zurück zu EmberDeck", unknown: "unbekannt",
+    stages: { boot: "Start", load: "Laden", init: "Erste Daten" },
     "E-BOOT-ERROR": ["EmberDeck konnte nicht starten.", "Beim Laden ist ein Fehler aufgetreten. Bitte neu laden. Hilft das nicht, EmberDeck am PC neu starten."],
     "E-BOOT-TIMEOUT": ["EmberDeck lädt nicht.", wire
       ? "Die Seite kam an, ihre Dateien aber nicht. Bitte neu laden. Bleibt es so: Steckt das USB-Kabel noch? Ist „Per USB (Android)“ am PC an? Läuft EmberDeck am PC?"
@@ -54,6 +70,15 @@
   } : {
     loading: "Loading EmberDeck …",
     reload: "Reload",
+    help: "Still not working? On the PC: Settings → Phone & tablet → “Not working?” checks the connection.",
+    diag: "Show diagnostics",
+    diagTitle: "Diagnostics",
+    diagIntro: "What this device knows about its connection to the PC. Nothing is paired and nothing is sent.",
+    browser: "Browser", modern: "Browser recent enough", secure: "Secure context", way: "Connection", socket: "Connection to the PC (WebSocket)",
+    codes: "Saved errors", none: "none", yes: "yes", no: "no", secureNo: "no (normal on Wi-Fi)",
+    cable: "USB cable", wifi: "Wi-Fi", checking: "checking …", reached: "reachable", unreached: "not reachable",
+    back: "Back to EmberDeck", unknown: "unknown",
+    stages: { boot: "start", load: "loading", init: "first data" },
     "E-BOOT-ERROR": ["EmberDeck could not start.", "An error occurred while loading. Please reload. If that does not help, restart EmberDeck on the PC."],
     "E-BOOT-TIMEOUT": ["EmberDeck does not load.", wire
       ? "The page arrived, but its files did not. Please reload. If it stays like this: is the USB cable still plugged in? Is “Per USB (Android)” on at the PC? Is EmberDeck running on the PC?"
@@ -65,7 +90,7 @@
 
   function state() { return html.getAttribute("data-boot"); }
   /* The entry took over (or showed its own notice): errors and the timer are no longer the start's. */
-  function settled() { var s = state(); return s === "mounted" || s === "failed" || s === "idle" || s === "old"; }
+  function settled() { var s = state(); return s === "mounted" || s === "failed" || s === "idle" || s === "old" || s === "diag"; }
 
   function el(tag, css, text) {
     var node = doc.createElement(tag);
@@ -73,24 +98,133 @@
     if (text) node.textContent = text;
     return node;
   }
+  var BOX_CSS = "min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;"
+    + "padding:24px;background:#101114;color:#f1f1f3;font:16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center";
+  var PRIMARY_CSS = "min-height:48px;min-width:48px;padding:12px 24px;border-radius:12px;border:0;background:#ff7a59;color:#160f0c;font:inherit;font-weight:600";
+  var LINK_CSS = "min-height:44px;min-width:44px;margin-top:8px;padding:10px 16px;border:0;background:none;color:#c4c7ce;font:inherit;text-decoration:underline";
+  function button(css, text, onclick) {
+    var node = el("button", css, text);
+    node.type = "button";
+    node.onclick = onclick;
+    return node;
+  }
+  function replaceRoot(root, box) {
+    while (root.firstChild) root.removeChild(root.firstChild);
+    root.appendChild(box);
+  }
+  /* The device centre's preview (the panel's own origin) keeps nothing: its storage is the panel's. */
+  function onPanel() {
+    try { return String(window.location.hostname || "") === "emberdeck.local"; } catch (e) { return true; }
+  }
+  function readLog() {
+    var list = [];
+    try { list = JSON.parse(window.localStorage.getItem(LOG_KEY) || "[]"); } catch (e) { list = []; }
+    return Object.prototype.toString.call(list) === "[object Array]" ? list : [];
+  }
+  /* The code, its stage and the time; the same code again within a minute counts once (bootLog.ts reads it). */
+  function keep(code) {
+    if (onPanel()) return;
+    try {
+      var list = readLog(), now = new Date().getTime(), last = list[list.length - 1];
+      if (last && last.code === code && now - last.at < 60000) return;
+      list.push({ code: code, stage: "boot", at: now });
+      window.localStorage.setItem(LOG_KEY, JSON.stringify(list.slice(-LOG_MAX)));
+    } catch (e) { /* storage blocked or full: not kept */ }
+  }
+  function openDiag() {
+    try { window.location.hash = "diag"; } catch (e) { /* nothing */ }
+    window.location.reload();
+  }
 
   function show(code) {
     var root = doc.getElementById("root");
     if (shown || !root) return;
     shown = true;
-    var box = el("main", "min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;"
-      + "padding:24px;background:#101114;color:#f1f1f3;font:16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center");
+    keep(code);
+    var box = el("main", BOX_CSS);
     box.setAttribute("role", "alert");
     box.setAttribute("lang", de ? "de" : "en");
     box.appendChild(el("p", "margin:0 0 12px;max-width:30em;font-size:18px;font-weight:600", texts[code][0]));
     box.appendChild(el("p", "margin:0 0 12px;max-width:30em;color:#c4c7ce", texts[code][1]));
     box.appendChild(el("p", "margin:0 0 16px;color:#a4a8b2;font-family:ui-monospace,Consolas,monospace", "Code: " + code));
-    var button = el("button", "min-height:48px;min-width:48px;padding:12px 24px;border-radius:12px;border:0;background:#ff7a59;color:#160f0c;font:inherit;font-weight:600", texts.reload);
-    button.type = "button";
-    button.onclick = function () { window.location.reload(); };
-    box.appendChild(button);
-    while (root.firstChild) root.removeChild(root.firstChild);
-    root.appendChild(box);
+    box.appendChild(button(PRIMARY_CSS, texts.reload, function () { window.location.reload(); }));
+    box.appendChild(el("p", "margin:16px 0 0;max-width:30em;color:#c4c7ce", texts.help));
+    box.appendChild(button(LINK_CSS, texts.diag, openDiag));
+    replaceRoot(root, box);
+  }
+
+  /* ---------- diagnosis view (#diag) ---------- */
+
+  /* The browser's short name and major version (iOS: the system's version, it brings the engine); never the full agent. */
+  function browserName() {
+    var a = String(navigator.userAgent || ""), m, os = "";
+    if (ios && (m = a.match(/OS (\d+)_(\d+)/))) os = " · iOS " + m[1] + "." + m[2];
+    if ((m = a.match(/SamsungBrowser\/(\d+)/))) return "Samsung Internet " + m[1] + os;
+    if ((m = a.match(/EdgA?\/(\d+)/)) || (m = a.match(/EdgiOS\/(\d+)/))) return "Edge " + m[1] + os;
+    if ((m = a.match(/Firefox\/(\d+)/)) || (m = a.match(/FxiOS\/(\d+)/))) return "Firefox " + m[1] + os;
+    if ((m = a.match(/CriOS\/(\d+)/)) || (m = a.match(/Chrome\/(\d+)/))) return "Chrome " + m[1] + os;
+    if ((m = a.match(/Version\/(\d+(?:\.\d+)?).*Safari/))) return "Safari " + m[1] + os;
+    return texts.unknown + os;
+  }
+
+  /* Opens the PC's socket on this page's own host and closes it at once: answered (open) or not within 5 s. */
+  function probeSocket(done) {
+    var finished = false, socket = null, timer;
+    function end(ok) {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      try { if (socket) socket.close(1000); } catch (e) { /* closed */ }
+      done(ok);
+    }
+    try {
+      socket = new window.WebSocket((window.location.protocol === "https:" ? "wss://" : "ws://") + window.location.host + "/ws");
+      socket.onopen = function () { end(true); };
+      socket.onerror = function () { end(false); };
+      socket.onclose = function () { end(false); };
+    } catch (e) { end(false); return; }
+    timer = window.setTimeout(function () { end(false); }, 5000);
+  }
+
+  function showDiag(modern) {
+    var root = doc.getElementById("root");
+    if (!root) return;
+    shown = true;
+    var box = el("main", BOX_CSS);
+    box.setAttribute("lang", de ? "de" : "en");
+    box.appendChild(el("h1", "margin:0 0 8px;font-size:22px", texts.diagTitle));
+    box.appendChild(el("p", "margin:0 0 16px;max-width:30em;color:#c4c7ce", texts.diagIntro));
+    var list = el("dl", "margin:0 0 16px;width:100%;max-width:30em;text-align:left");
+    function row(label, value) {
+      list.appendChild(el("dt", "margin:12px 0 2px;color:#a4a8b2", label));
+      var dd = el("dd", "margin:0;font-weight:600", value);
+      list.appendChild(dd);
+      return dd;
+    }
+    var secure = window.isSecureContext === true;
+    row(texts.browser, browserName());
+    row(texts.modern, modern ? texts.yes : texts.no);
+    row(texts.secure, secure ? texts.yes : wire ? texts.no : texts.secureNo);
+    row(texts.way, wire ? texts.cable : texts.wifi);
+    var socketRow = row(texts.socket, texts.checking);
+    socketRow.setAttribute("aria-live", "polite");
+    var log = readLog(), lines = [], i, entry, when;
+    for (i = log.length - 1; i >= 0; i--) {
+      entry = log[i];
+      if (!entry || typeof entry.code !== "string" || !/^E-[A-Z-]{1,24}$/.test(entry.code) || typeof entry.at !== "number") continue;
+      try { when = new Date(entry.at).toLocaleString(de ? "de" : "en"); } catch (e) { when = ""; }
+      lines.push(entry.code + " · " + (texts.stages[entry.stage] || texts.stages.boot) + (when ? " · " + when : ""));
+    }
+    var codes = row(texts.codes, lines.length ? "" : texts.none);
+    for (i = 0; i < lines.length; i++) codes.appendChild(el("span", "display:block;font-family:ui-monospace,Consolas,monospace;font-weight:400", lines[i]));
+    box.appendChild(list);
+    box.appendChild(el("p", "margin:0 0 16px;max-width:30em;color:#c4c7ce", texts.help));
+    box.appendChild(button(PRIMARY_CSS, texts.back, function () {
+      window.location.replace(window.location.pathname);
+    }));
+    replaceRoot(root, box);
+    if (typeof window.WebSocket === "undefined") { socketRow.textContent = texts.unreached; return; }
+    probeSocket(function (ok) { socketRow.textContent = ok ? texts.reached : texts.unreached; });
   }
 
   /* The loading text in the page's language (remote.html carries the German one). */
@@ -100,6 +234,14 @@
   var script = doc.createElement("script");
   var modern = "noModule" in script && typeof Object.hasOwn === "function" && typeof window.structuredClone === "function"
     && typeof Array.prototype.at === "function";
+  /* #diag: only the diagnosis view; the entry sees data-boot="diag" and starts nothing (no pairing, no sign-in). */
+  /* The only look at the fragment: equal to "#diag" or not (it is never kept, shown or sent; #pair= is the entry's). */
+  var diagWanted = String(window.location.hash || "") === "#diag";
+  if (diagWanted && !onPanel()) {
+    html.setAttribute("data-boot", "diag");
+    showDiag(modern);
+    return;
+  }
   if (!modern) {
     html.setAttribute("data-boot", "old");
     show("E-BROWSER-OLD");

@@ -8,7 +8,7 @@ import { maxDeviceLayouts, newDeviceLayout } from "../deviceLayouts";
 import { t } from "../i18n";
 import { notCoarse } from "../layoutEdit";
 import { onRemoteStatus } from "../remote/remoteApi";
-import type { DeviceLayout, Onboarding, Profile } from "../types";
+import type { DeviceLayout, Onboarding, Profile, SetupDeviceKind } from "../types";
 import { applyPreset, presetById, presetPages, type Capability, type DashboardPreset } from "./presets";
 
 /** The PC's status while `active`: read once (quietly: a step shows a failure itself) and after every change. */
@@ -37,9 +37,11 @@ export function setupDevice(status: RemoteStatus | null, pairedId: string | null
 }
 
 export type DevicePlatform = "ios" | "android" | "other";
-/** iOS or Android from the name the device gave itself when pairing (the phone page proposes one from the browser);
- * "other" when the name says neither, for instance after renaming it. */
-export function devicePlatform(device: Pick<RemoteDeviceInfo, "name"> | null): DevicePlatform {
+/** iOS or Android: the kind chosen in the setup ("Welches Gerät?") first; without one, from the name the device gave
+ * itself when pairing (the phone page proposes one from the browser); "other" when the name says neither, for instance
+ * after renaming it. */
+export function devicePlatform(device: Pick<RemoteDeviceInfo, "name"> | null, kind?: SetupDeviceKind): DevicePlatform {
+  if (kind) return kind === "android" ? "android" : "ios";
   const name = device?.name ?? "";
   if (/\b(iphone|ipad|ipod|ios)\b/i.test(name)) return "ios";
   if (/\b(android|pixel|galaxy|samsung|xiaomi|redmi|oneplus|huawei|honor|motorola|moto|nokia|oppo|vivo|xperia|fairphone)\b/i.test(name)) return "android";

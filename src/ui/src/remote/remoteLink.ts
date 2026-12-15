@@ -4,7 +4,10 @@
 // transport the bridge uses; React reads it through `subscribe`/`get`.
 import type { RemoteTierName } from "../commands";
 import type { HostTransport, TransportState } from "../transportTypes";
+import { sendBootLog } from "./bootLog";
 import { clearCredentials, loadCredentials, saveCredentials } from "./credentials";
+import { phoneReportFrame } from "./diagnostics";
+import { CloseCode } from "./protocol";
 import { createDeviceTransport, type FetchLike } from "./httpTransport";
 import { applyPreviewInsets, type InsetsRoot } from "./previewInsets";
 import { createPreviewTransport } from "./previewTransport";
@@ -24,6 +27,10 @@ export interface LinkState {
   compare: string | null;
   /** removed: the PC no longer knows this device; refused: the pairing was refused, expired or not ours. */
   problem: "removed" | "refused" | null;
+  /** Why a pairing was refused, as far as the page can tell (PairScreen's help): closed (the code was no longer open at
+   * the PC: expired, used or closed), declined (the PC said no or did not answer in time after the comparison code),
+   * wrong (the code does not fit), locked (too many wrong tries). Undefined: not known. */
+  pairReason?: PairReason | null;
   /** Data areas of this device (null: not known). */
   scopes: readonly Scope[] | null;
   /** False: the link is unencrypted (WLAN over HTTP); true: USB (localhost). */
@@ -59,6 +66,17 @@ export interface RemoteLink {
   pair(secret: string, name: string): void;
   /** Forgets this PC's key on this device; the pairing screen follows. */
   forget(): void;
+  /** The PC's first data arrived (the dashboard is there): tells the PC "ready" once per page load ("diag", 2.2). */
+  reportReady?(): void;
+}
+
+export type PairReason = "closed" | "declined" | "wrong" | "locked";
+/** The reason of a refused pairing from the close code (socketTransport's onUnpaired) and whether the comparison code
+ * was shown already. */
+export function pairReasonOf(code: number | undefined, compared: boolean): PairReason {
+  if (code === CloseCode.PairingClosed) return compared ? "declined" : "closed";
+  if (code === CloseCode.TooManyTries) return "locked";
+  return "wrong";
 }
 
 /** Reconnecting while the PC sleeps or is off: 5 s, 10 s, 20 s, then every 30 s, each +-20 %. Coming back to the front
@@ -122,6 +140,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   // The transport checks a link that says it is open ("connecting" from "open", socketTransport's probe): a check that
   // fails is no failed attempt of a PC that is away (it fails after every lock screen); the attempts after it count.
   let checking = false;
+  let readySent = false;
   const transport = createDeviceTransport(options.url, credentials, {
     form: options.form,
     WebSocketImpl: options.WebSocketImpl,
@@ -129,13 +148,17 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     backoff: options.backoff ?? ((n) => remoteBackoff(n)),
     pageVersion: options.pageVersion,
     onPairWait: (compare) => s.set({ compare }),
-    onPaired: (c) => { saveCredentials(c); s.set({ paired: true, pairing: false, compare: null, problem: null }); },
-    onUnpaired: () => {
-      const removed = s.get().paired;
+    onPaired: (c) => { saveCredentials(c); s.set({ paired: true, pairing: false, compare: null, problem: null, pairReason: null }); },
+    onUnpaired: (code) => {
+      const { paired: removed, compare } = s.get();
       clearCredentials();
-      s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused" });
+      s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused", pairReason: removed ? null : pairReasonOf(code, !!compare) });
     },
-    onReady: (info) => s.set({ ...rightsOf(info), secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now() }),
+    onReady: (info) => {
+      s.set({ ...rightsOf(info), secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now() });
+      // Signed in: the failed starts kept on this device go to the PC now (bootLog.ts).
+      sendBootLog((frame) => transport.control(frame), now());
+    },
     onControl: (frame) => { if (frame.t === "identify") s.set({ identify: { name: typeof frame.name === "string" ? frame.name : "", at: now() } }); },
   });
   transport.onState((state) => {
@@ -161,8 +184,12 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     },
     forget() {
       clearCredentials();
-      s.set({ paired: false, pairing: false, compare: null, problem: null });
+      s.set({ paired: false, pairing: false, compare: null, problem: null, pairReason: null });
       transport.setCredentials(null);
+    },
+    reportReady() {
+      if (readySent) return;
+      readySent = transport.control(phoneReportFrame("ready", null));
     },
   };
 }

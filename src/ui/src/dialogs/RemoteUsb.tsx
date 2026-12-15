@@ -20,6 +20,7 @@ import { LaunchWarning } from "../devices/UsbSection";
 import { locale, msg, t } from "../i18n";
 import { useOpenLink } from "../InfoWidgets";
 import { Toggle } from "./controls";
+import { TroubleshootButton } from "./TroubleshootButton";
 
 const LICENCE_URL = "https://developer.android.com/studio/terms";
 const DRIVERS = [
@@ -319,6 +320,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
       {usb.devices.map((d) => <li key={d.serial}><code>{d.model ?? d.serial}</code>{" · "}{t(stateTexts[d.state])}</li>)}
     </ul>}
     {running && <p className="muted">{usb.reverse ? t("Weiterleitung aktiv.") : t("Keine Weiterleitung aktiv.")}</p>}
+    {usb.enabled && <TroubleshootButton device="android" via="usb" label={t("Es klappt nicht? Hilfe für das USB-Kabel")} />}
     <p className="info-box" role="note">{t("USB-Debugging nach Gebrauch abschalten.")}{" "}{t("Manche Banking-Apps starten nicht, solange USB-Debugging an ist.")}</p>
     <details className="mode-more">
       <summary>{t("Erweitert: eigenes adb verwenden")}</summary>

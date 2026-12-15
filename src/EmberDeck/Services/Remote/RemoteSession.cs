@@ -161,8 +161,9 @@ public sealed class RemoteSession : IRemoteCaller
     /// <summary>A control frame <c>{"t":…}</c> (ready, identify, bye, pong).</summary>
     public void SendControl(JsonObject frame) => Enqueue(frame.ToJsonString());
 
-    /// <summary>Control frames from the device this session answers itself: "vis" (visibility and size) and "ping" (answered
-    /// with "pong"). False for every other frame (commands go to the command table).</summary>
+    /// <summary>Control frames from the device this session answers itself: "vis" (visibility and size), "ping" (answered
+    /// with "pong") and "diag" (the phone's start report, <see cref="PhoneReported"/>). False for every other frame
+    /// (commands go to the command table).</summary>
     public bool HandleControl(JsonObject frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -170,8 +171,45 @@ public sealed class RemoteSession : IRemoteCaller
         {
             case "vis": ApplyVisibility(frame); return true;
             case "ping": SendControl(new JsonObject { ["t"] = "pong" }); return true;
+            case RemotePhoneReport.FrameType: ApplyReport(frame); return true;
             default: return false;
         }
+    }
+
+    /* ---------------- phone reports ---------------- */
+
+    /// <summary>"diag" frames a session passes on at most (a failed start kept on the phone plus its steps); later ones
+    /// are ignored, so a device (or whoever took over its session id, T29) cannot flood the PC's list or log.</summary>
+    public const int MaxPhoneReports = 8;
+    private int _reports;
+    private bool _reportsCapped;
+
+    /// <summary>This signed-in device reported its start (RemotePhoneReport.TryRead: only fixed codes and stages, always
+    /// this session's device). Raised on the thread that read the frame, at most <see cref="MaxPhoneReports"/> times.</summary>
+    public event Action<RemotePhoneReport>? PhoneReported;
+
+    /// <summary>The clock of the reports (tests).</summary>
+    internal Func<DateTimeOffset> Now { get; set; } = () => DateTimeOffset.UtcNow;
+
+    private void ApplyReport(JsonObject frame)
+    {
+        var report = RemotePhoneReport.TryRead(frame, _device.Id, Secure, Now());
+        if (report == null) return;
+        lock (_gate)
+        {
+            if (_closeCode != null) return;
+            if (_reports >= MaxPhoneReports)
+            {
+                // Logged once per session (fixed words only, no device, no code).
+                if (_reportsCapped) return;
+                _reportsCapped = true;
+                report = null;
+            }
+            else _reports++;
+        }
+        if (report == null) { Log.Info("remote-session", "diag: limit reached, further reports ignored"); return; }
+        try { PhoneReported?.Invoke(report); }
+        catch (Exception ex) { Log.Info("remote-session", "diag: " + ex.GetType().Name); }
     }
 
     private void ApplyVisibility(JsonObject frame)

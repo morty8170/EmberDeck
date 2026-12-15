@@ -33,6 +33,22 @@ describe("pairing screen", () => {
     expect(link.pair).toHaveBeenCalledWith(vector.manualCodeBytes, "Testgerät");
   });
 
+  it("says why a pairing was refused and what to do next, with the way to the help and the diagnosis", async () => {
+    const texts: Record<string, string> = {
+      closed: "Der Code gilt nicht mehr", declined: "am PC abgelehnt oder dort nicht rechtzeitig bestätigt",
+      wrong: "Der Code passt nicht zu diesem PC", locked: "Zu viele falsche Versuche",
+    };
+    for (const [reason, text] of Object.entries(texts)) {
+      await show(fakeLink({ problem: "refused", pairReason: reason as LinkState["pairReason"] }), null);
+      expect(queryByRole("alert")?.textContent).toContain(text);
+      expect(document.body.textContent).toContain("„Es klappt nicht?“");
+      expect(getByRole("button", "Diagnose anzeigen")).toBeTruthy();
+      cleanup();
+    }
+    await show(fakeLink({ problem: "refused" }), null);
+    expect(queryByRole("alert")?.textContent).toContain("Kopplung nicht möglich");
+  });
+
   it("says what is wrong with a short code instead of sending it", async () => {
     const link = fakeLink();
     await show(link, null);

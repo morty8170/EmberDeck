@@ -27,8 +27,9 @@ import { createPreviewLink, createSocketLink, type RemoteLink } from "./remote/r
 
 const role = pageRole(window);
 if (location.origin === PANEL_ORIGIN) blockLocalWrites(window);
-// boot.js found the browser too old and says so: nothing starts over its notice.
-const tooOld = bootState() === "old";
+// boot.js found the browser too old and says so, or shows its diagnosis view (#diag): nothing starts over it (no
+// transport, no pairing, no sign-in).
+const tooOld = bootState() === "old" || bootState() === "diag";
 if (!tooOld) markBoot("module");
 const root = () => document.getElementById("root");
 let storage: Storage | undefined;

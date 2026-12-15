@@ -8,6 +8,7 @@ import { CheckCircle2, RefreshCw, Smartphone, Tablet, Usb } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { Dialog } from "../dialogs";
 import { RemoteUsb } from "../dialogs/RemoteUsb";
+import { TroubleshootButton } from "../dialogs/TroubleshootButton";
 import { locale, t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { PairingQr } from "../remote/PairingQr";
@@ -145,6 +146,7 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
     {body}
     {status && !paired && !cable && <button className="secondary-button device-pair-cable" onClick={() => setCable(true)}>
       <Usb size={16} aria-hidden="true" />{t("Per USB-Kabel (Android)")}</button>}
+    {status && !paired && !cable && <TroubleshootButton className="text-button" />}
   </Dialog>;
 }
 

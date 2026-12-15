@@ -409,11 +409,17 @@ export interface Profile {
 export const interests = ["gaming", "monitor", "media", "smarthome", "ai", "communication", "productivity", "info"] as const;
 export type Interest = (typeof interests)[number];
 /** Every step in the order the setup shows them; a path leaves out what does not apply (onboarding/state.ts). */
-export const setupSteps = ["welcome", "usage", "display", "network", "pair", "devicelayout", "keepawake", "interests", "preset", "design", "integrations", "summary"] as const;
+export const setupSteps = ["welcome", "usage", "display", "device", "connect", "network", "pair", "usb", "devicelayout", "keepawake", "interests", "preset", "design", "integrations", "summary"] as const;
 export type SetupStep = (typeof setupSteps)[number];
 /** How EmberDeck is used: a panel next to the PC, phones and tablets, or both (remote.json on the PC, never the profile). */
 export const usages = ["panel", "devices", "both"] as const;
 export type Usage = (typeof usages)[number];
+/** The kind of device the setup pairs (step "Welches Gerät?") and how an Android device connects (step "Wie verbinden?"):
+ * over the Wi-Fi (QR code), the USB cable (adb) or both. iPhone and iPad connect over the Wi-Fi only. */
+export const setupDeviceKinds = ["android", "iphone", "ipad"] as const;
+export type SetupDeviceKind = (typeof setupDeviceKinds)[number];
+export const setupVias = ["wlan", "usb", "both"] as const;
+export type SetupVia = (typeof setupVias)[number];
 export interface Onboarding {
   /** Finished or skipped: the setup does not open by itself again (it can be restarted from Hilfe & Info). */
   setup?: "done" | "skipped";
@@ -427,6 +433,11 @@ export interface Onboarding {
   /** Template chosen for phone and tablet (a preset id, applied to the Start dashboard at the end); missing = "Wie mein
    *  PC-Dashboard". Removed when the setup ends. */
   devicePreset?: string;
+  /** The kind of device chosen in the setup ("Welches Gerät?"): decides the way (cable only for Android) and, before
+   *  guessing from the name, the device's platform in the later steps. Removed when the setup ends. */
+  remoteDevice?: SetupDeviceKind;
+  /** How the Android device connects ("Wie verbinden?"); missing = over the Wi-Fi. Removed when the setup ends. */
+  remoteVia?: SetupVia;
   /** Opened again from Hilfe & Info: the current profile is saved as a profile slot before anything is replaced. */
   rerun?: boolean;
   /** A re-run: the PC's usage, remote access and hidden start from before it, so "Abbrechen" gives them back – also after

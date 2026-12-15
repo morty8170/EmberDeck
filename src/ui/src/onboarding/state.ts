@@ -59,30 +59,41 @@ export function withInstallerChoice(profile: Profile, updates?: string | null, u
  * (the device layout takes the dashboard's place). Both: the panel's way plus network, pairing, device layout and
  * keeping awake. Always in the order of setupSteps. "remote" (from the update card, onboarding/remoteOffer.ts): only the
  * phone and tablet part, without the welcome: usage, network, pairing, device layout, keeping awake and the summary.
+ * The phone and tablet part starts with the kind of device; an Android device then chooses how it connects: the Wi-Fi
+ * (network and pairing by QR code), the cable (the USB assistant, which pairs by itself) or both (the Wi-Fi's way plus
+ * the cable). iPhone and iPad, and a device not chosen yet, take the Wi-Fi's way.
  */
 export type SetupPath = NonNullable<Onboarding["path"]>;
-export function stepsFor(path: SetupPath, monitors: number, usage: Usage = "panel"): SetupStep[] {
-  if (path === "remote") return setupSteps.filter((s) => s === "usage" || s === "summary" || (usage !== "panel" && ["network", "pair", "devicelayout", "keepawake"].includes(s)));
-  const wanted = new Set<SetupStep>(["welcome", "usage", "summary"]);
+export type DeviceChoice = Pick<Onboarding, "remoteDevice" | "remoteVia">;
+/** How the chosen device connects: only Android has a choice (default: the Wi-Fi). */
+export const setupVia = (choice: DeviceChoice) => choice.remoteDevice === "android" ? choice.remoteVia ?? "wlan" : "wlan";
+function phoneSteps(choice: DeviceChoice): SetupStep[] {
+  const via = setupVia(choice);
+  return ["device", ...(choice.remoteDevice === "android" ? ["connect" as const] : []), ...(via !== "usb" ? ["network", "pair"] as const : []),
+    ...(via !== "wlan" ? ["usb" as const] : []), "devicelayout"];
+}
+export function stepsFor(path: SetupPath, monitors: number, usage: Usage = "panel", choice: DeviceChoice = {}): SetupStep[] {
+  const phone = usage === "panel" ? [] : phoneSteps(choice);
+  if (path === "remote") return setupSteps.filter((s) => s === "usage" || s === "summary" || phone.includes(s) || (usage !== "panel" && s === "keepawake"));
+  const wanted = new Set<SetupStep>(["welcome", "usage", "summary", ...phone]);
   const add = (...steps: SetupStep[]) => { for (const s of steps) wanted.add(s); };
   if (usage !== "devices") {
     if (monitors > 1) add("display");
     if (path === "custom") add("interests", "preset", "design", "integrations");
   }
   if (usage !== "panel") {
-    add("network", "pair", "devicelayout");
     if (usage === "both" || path === "custom") add("keepawake");
     if (path === "custom") add("interests", "design", "integrations");
   }
   return setupSteps.filter((s) => wanted.has(s));
 }
-export function nextStep(path: SetupPath, monitors: number, usage: Usage, step: SetupStep): SetupStep | null {
-  const steps = stepsFor(path, monitors, usage);
+export function nextStep(path: SetupPath, monitors: number, usage: Usage, step: SetupStep, choice: DeviceChoice = {}): SetupStep | null {
+  const steps = stepsFor(path, monitors, usage, choice);
   const index = steps.indexOf(step);
   return index >= 0 && index < steps.length - 1 ? steps[index + 1] : null;
 }
-export function previousStep(path: SetupPath, monitors: number, usage: Usage, step: SetupStep): SetupStep | null {
-  const steps = stepsFor(path, monitors, usage);
+export function previousStep(path: SetupPath, monitors: number, usage: Usage, step: SetupStep, choice: DeviceChoice = {}): SetupStep | null {
+  const steps = stepsFor(path, monitors, usage, choice);
   const index = steps.indexOf(step);
   return index > 0 ? steps[index - 1] : null;
 }

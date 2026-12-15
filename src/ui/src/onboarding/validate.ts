@@ -1,5 +1,5 @@
 // Shape check for settings.onboarding (used by validateProfile; no other imports, so no cycle with profile.ts).
-import { interests, setupSteps, usages, type Onboarding } from "../types";
+import { interests, setupDeviceKinds, setupSteps, setupVias, usages, type Onboarding } from "../types";
 
 const chapterIds = /^[a-z]{2,20}$/;
 const time = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
@@ -27,6 +27,8 @@ export function validOnboarding(value: unknown): value is Onboarding | undefined
     && (o.path === undefined || o.path === "quick" || o.path === "custom" || o.path === "remote")
     && (o.usage === undefined || (usages as readonly unknown[]).includes(o.usage))
     && (o.devicePreset === undefined || (typeof o.devicePreset === "string" && o.devicePreset.length <= 40))
+    && (o.remoteDevice === undefined || (setupDeviceKinds as readonly unknown[]).includes(o.remoteDevice))
+    && (o.remoteVia === undefined || (setupVias as readonly unknown[]).includes(o.remoteVia))
     && (o.rerun === undefined || typeof o.rerun === "boolean")
     && (o.apply === undefined || o.apply === "replace" || o.apply === "add")
     && (o.interests === undefined || (Array.isArray(o.interests) && o.interests.length <= interests.length && o.interests.every((i) => (interests as readonly unknown[]).includes(i))))

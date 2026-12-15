@@ -16,6 +16,7 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { locale, msg, t } from "../i18n";
 import { ChoiceList, Toggle } from "./controls";
 import { RemoteUsb } from "./RemoteUsb";
+import { TroubleshootButton } from "./TroubleshootButton";
 
 type Remote = ReturnType<typeof useRemoteStatus>;
 
@@ -268,6 +269,7 @@ export function RemoteSettings() {
         <QrCode size={18} aria-hidden="true" />{t("Gerät koppeln")}</button>
       {blocked && <small id={blockedId} className="remote-pair-block muted">{blocked}</small>}
       <button className="secondary-button" onClick={openDeviceCenter}><LayoutGrid size={18} aria-hidden="true" />{t("Geräte & Layouts öffnen")}</button>
+      {status.usage !== "panel" && <TroubleshootButton />}
     </div>
 
     <div className="section-divider" />

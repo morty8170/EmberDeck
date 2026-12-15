@@ -126,7 +126,8 @@ describe("usage step", () => {
       if (onboarding()?.step === "summary") break;
       await click(next());
     }
-    expect(seen).toEqual(["usage", "network", "pair", "devicelayout", "summary"]);
+    // No kind chosen: the Wi-Fi's way (onboarding/deviceStep.test.tsx goes through the other ways).
+    expect(seen).toEqual(["usage", "device", "network", "pair", "devicelayout", "summary"]);
   });
 });
 

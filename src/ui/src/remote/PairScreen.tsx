@@ -11,8 +11,20 @@ import { b64u } from "./protocol";
 import { defaultDeviceName, needsHomeScreen, type DeviceInfo } from "./device";
 import { OldBrowserNotice } from "./DeviceSheet";
 import { decodeManualCode, formatManualCode } from "./pairing";
-import type { RemoteLink } from "./remoteLink";
+import { PcHelp } from "./PcHelp";
+import type { PairReason, RemoteLink } from "./remoteLink";
 import { useLinkState } from "./useLink";
+
+/** What went wrong with a refused pairing and what to do next (3.3); without a reason the general sentence. */
+function refusedText(reason: PairReason | null | undefined): string {
+  switch (reason) {
+    case "closed": return t("Der Code gilt nicht mehr: Er ist abgelaufen, wurde schon benutzt oder das Koppeln am PC wurde geschlossen. Am PC unter Einstellungen → Handy & Tablet → Gerät koppeln einen neuen Code öffnen.");
+    case "declined": return t("Die Kopplung wurde am PC abgelehnt oder dort nicht rechtzeitig bestätigt. Neu koppeln und am PC bestätigen, wenn er dieselben Ziffern zeigt.");
+    case "wrong": return t("Der Code passt nicht zu diesem PC. Den Code vom PC noch einmal genau abtippen oder am PC einen neuen öffnen.");
+    case "locked": return t("Zu viele falsche Versuche. Am PC das Koppeln schließen und neu öffnen, dann den neuen Code nehmen.");
+    default: return t("Kopplung nicht möglich: Der Code ist abgelaufen, schon benutzt oder wurde am PC abgelehnt. Am PC einen neuen Code öffnen.");
+  }
+}
 
 const NAME_MAX = 40;
 /** The shape of the short code (four groups of four characters), the same in every language. */
@@ -60,6 +72,7 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
     </> : stuck === "noAnswer" ? <>
       <LoaderCircle size={28} className="spin" aria-hidden="true" />
       <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("Der PC antwortet gerade nicht. Ist er wach, läuft EmberDeck dort und ist das Koppeln noch geöffnet?")}</p>
+      <PcHelp />
     </> : <>
       <LoaderCircle size={28} className="spin" aria-hidden="true" />
       <p>{t("Verbinde mit dem PC …")}</p>
@@ -86,7 +99,8 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
     <OldBrowserNotice />
     {problem === "removed" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("Gerät wurde entfernt – neu koppeln")}</p>}
     {problem === "refused" && <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />
-      {t("Kopplung nicht möglich: Der Code ist abgelaufen, schon benutzt oder wurde am PC abgelehnt. Am PC einen neuen Code öffnen.")}</p>}
+      {refusedText(state?.pairReason)}</p>}
+    {problem === "refused" && <PcHelp />}
     <form onSubmit={submit} noValidate>
       <label>{t("Name dieses Geräts")}
         <input type="text" value={name} maxLength={NAME_MAX} autoComplete="off" onChange={(event) => setName(event.target.value)} />

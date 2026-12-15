@@ -15,8 +15,9 @@ import type { RemoteDeviceInfo } from "../commands";
 import type { Interest, Monitor as MonitorInfo, Profile, SetupStep, Usage } from "../types";
 import { LivePreview, PresetSketch, usePresetPages } from "./PresetPreview";
 import { capabilitiesFrom, capabilityKeys, capabilityLabels, combinedPreset, interestLabels, interests, presetById, presetNeeds, recommend, type DashboardPreset } from "./presets";
-import { nextStep, previousStep, setupSteps, setupUsage, stepsFor, type SetupPath } from "./state";
+import { nextStep, previousStep, setupSteps, setupUsage, setupVia, stepsFor, type SetupPath } from "./state";
 import { DeviceLayoutStep } from "./DeviceLayoutStep";
+import { ConnectStep, deviceKindLabels, DeviceStep, TroubleshootButton, UsbStep, viaSummary } from "./DeviceStep";
 import { KeepAwakeStep } from "./KeepAwakeStep";
 import { NetworkStep, remoteReady } from "./NetworkStep";
 import { PairStep } from "./PairStep";
@@ -35,6 +36,9 @@ const stepTitles: Record<SetupStep, [string, string]> = {
   welcome: [msg("Willkommen bei EmberDeck"), msg("Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home, auf einem eigenen kleinen Bildschirm.")],
   usage: [msg("Wie möchtest du EmberDeck nutzen?"), msg("Auf einem kleinen Bildschirm am PC, auf Handy oder Tablet im selben WLAN, oder beides.")],
   display: [msg("Wo soll EmberDeck laufen?"), msg("Wähle den Bildschirm für das Dashboard. EmberDeck füllt ihn dann ganz aus.")],
+  device: [msg("Welches Gerät?"), msg("Wähle das Gerät, das du verbinden möchtest. Danach zeigt EmberDeck den passenden Weg.")],
+  connect: [msg("Wie verbinden?"), msg("Ein Android-Gerät verbindet sich über das WLAN, das USB-Kabel oder beides.")],
+  usb: [msg("Per USB-Kabel verbinden"), msg("Schalte die USB-Verbindung ein und schließe das Android-Gerät mit einem Datenkabel an. Den Rest erledigt EmberDeck.")],
   network: [msg("Netzwerk prüfen"), msg("Handy und Tablet verbinden sich über dein Heimnetz direkt mit diesem PC, ohne Cloud.")],
   pair: [msg("Gerät koppeln"), msg("Öffne am Handy oder Tablet die Kamera und scanne den Code. Das Gerät muss im selben WLAN sein.")],
   devicelayout: [msg("So sieht es aus"), msg("Die Vorschau zeigt das Dashboard im Format des Geräts, mit deinen echten Daten.")],
@@ -100,7 +104,7 @@ export function Setup({ onFinish, onCancelRerun }: {
   const path = o.path ?? "custom";
   const monitors = snapshot.monitors;
   const usage = setupUsage(o, monitors.length);
-  const steps = stepsFor(path, monitors.length, usage);
+  const steps = stepsFor(path, monitors.length, usage, o);
   // A saved step that does not apply any more (e.g. "display" after the panel was unplugged) moves to the next one.
   const saved: SetupStep = o.step ?? "welcome";
   const step: SetupStep = steps.includes(saved) ? saved : steps.find((s) => setupSteps.indexOf(s) > setupSteps.indexOf(saved)) ?? steps[steps.length - 1];
@@ -145,7 +149,8 @@ export function Setup({ onFinish, onCancelRerun }: {
   };
   const skip = () => {
     if (o.rerun) { onCancelRerun(); return; }
-    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: o.rerun ? "done" : "skipped", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, rerunBefore: undefined, seenVersion: version || undefined }; });
+    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: o.rerun ? "done" : "skipped", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined,
+      remoteDevice: undefined, remoteVia: undefined, rerunBefore: undefined, seenVersion: version || undefined }; });
     if (!o.rerun) toast(t("Einrichtung übersprungen. Du findest sie jederzeit unter Einstellungen → Hilfe & Info."));
     // A phone or tablet chosen in the installer (or in the usage step) still takes effect; pairing waits for the settings.
     const chosenUsage = o.usage;
@@ -166,8 +171,12 @@ export function Setup({ onFinish, onCancelRerun }: {
   const [title, scanLead] = stepTitles[step].map((text) => t(text));
   // "Scan the code" only while there is a code to scan: otherwise the step says what it is for, and its card why not.
   const lead = step === "pair" && (pairedId || !remoteReady(remote)) ? t("Verbinde ein Handy oder Tablet im selben WLAN mit diesem PC.") : scanLead;
-  const back = previousStep(path, monitors.length, usage, step);
-  const forward = nextStep(path, monitors.length, usage, step);
+  const back = previousStep(path, monitors.length, usage, step, o);
+  const forward = nextStep(path, monitors.length, usage, step, o);
+  // "Es klappt nicht?" on a step that does not get on: the network while the PC cannot be reached, the pairing and the
+  // cable while no device came.
+  const usbDone = !!remote?.devices.some((d) => d.connected && d.secure);
+  const stuck = step === "network" ? !!remote && !remoteReady(remote) : step === "pair" ? !pairedId : step === "usb" && !usbDone;
   const next = async () => {
     if (advancing) return;
     setAdvancing(true);
@@ -176,7 +185,7 @@ export function Setup({ onFinish, onCancelRerun }: {
     if (!stay) go(forward);
   };
   // Going on is always possible; the button says when something is left for later.
-  const nextLabel = step === "pair" && !pairedId ? t("Später koppeln")
+  const nextLabel = (step === "pair" || step === "usb") && !pairedId ? t("Später koppeln")
     : step === "network" && remote && !remoteReady(remote) ? t("Trotzdem weiter") : t("Weiter");
   // The Start dashboard: a template chosen for phone and tablet, else the preset. One choice, made in either step (the
   // later one wins), so the design preview, the connections and the summary show what the end applies.
@@ -200,10 +209,14 @@ export function Setup({ onFinish, onCancelRerun }: {
           {step === "welcome" && <WelcomeArt />}
           {step === "usage" && <UsageStep usage={usage} onChange={(choice) => setOnboarding({ usage: choice })} status={remote} onStatus={setRemote} beforeNext={beforeNext} />}
           {step === "display" && <DisplayStep monitors={monitors} beforeNext={beforeNext} />}
+          {step === "device" && <DeviceStep kind={o.remoteDevice} onChange={(kind) => setOnboarding({ remoteDevice: kind })} />}
+          {step === "connect" && <ConnectStep via={setupVia(o)} onChange={(via) => setOnboarding({ remoteVia: via })} />}
           {step === "network" && <NetworkStep status={remote} onStatus={setRemote} beforeNext={beforeNext} />}
           {step === "pair" && <PairStep status={remote} onStatus={setRemote} pairedId={pairedId} onPaired={setPairedId} onNetwork={() => go("network")} beforeNext={beforeNext} />}
+          {step === "usb" && <UsbStep status={remote} onStatus={setRemote} pairedId={pairedId} onPaired={setPairedId} />}
+          {stuck && <TroubleshootButton device={o.remoteDevice} via={step === "usb" ? "usb" : "wlan"} />}
           {step === "devicelayout" && <DeviceLayoutStep device={device} preset={preset} caps={caps} onboarding={o} usage={usage} onChoose={(id) => setOnboarding({ devicePreset: id })} />}
-          {step === "keepawake" && <KeepAwakeStep device={device} />}
+          {step === "keepawake" && <KeepAwakeStep device={device} kind={o.remoteDevice} />}
           {step === "interests" && <InterestStep chosen={chosen} onChange={(list) => setOnboarding({ interests: list, preset: undefined })} />}
           {step === "preset" && <PresetStep options={options} selected={options.includes(dashboard) ? dashboard : preset} onSelect={(id) => setOnboarding({ preset: id, devicePreset: undefined })} rerun={!!o.rerun} apply={o.apply} onApply={(apply) => setOnboarding({ apply })} />}
           {step === "design" && <DesignStep preset={dashboard} orientation={!steps.includes("display")} />}
@@ -545,7 +558,9 @@ function SummaryStep({ preset, chosen, path, usage, device, known, steps, onEdit
   const rows: [SetupStep, string, string][] = ([
     ["usage", t("Nutzung"), t(usageLabels[usage][0])],
     ...(steps.includes("display") ? [["display", t("Bildschirm"), monitor ? `${monitorName(monitor)} · ${monitor.width} × ${monitor.height}${s.fullscreen ? "" : t(" · als Fenster")}` : t("Noch nicht gewählt")] as [SetupStep, string, string]] : []),
-    ...(usage !== "panel" ? [["pair", t("Gerät"), device ? device.name : known ? t("Kein neues Gerät gekoppelt") : t("Noch kein Gerät gekoppelt")] as [SetupStep, string, string]] : []),
+    // The kind chosen in the setup and how it connects ("Gerätetyp"), then the device paired by QR code or by cable.
+    ...(steps.includes("device") ? [["device", t("Gerätetyp"), o?.remoteDevice ? `${t(deviceKindLabels[o.remoteDevice][1])} · ${t(viaSummary[setupVia(o)])}` : t("Nicht gewählt")] as [SetupStep, string, string]] : []),
+    ...(usage !== "panel" ? [[steps.includes("pair") ? "pair" : "usb", t("Gerät"), device ? device.name : known ? t("Kein neues Gerät gekoppelt") : t("Noch kein Gerät gekoppelt")] as [SetupStep, string, string]] : []),
     ["interests", t("Interessen"), chosen.length ? chosen.map((i) => interestLabels[i].name).join(", ") : path === "quick" ? t("Schnelleinrichtung") : t("Keine Auswahl")],
     [usage === "devices" || remoteOnly ? "devicelayout" : "preset", "Dashboard", unchanged ? t("Unverändert") : `${preset.name} · ${preset.pages.length === 1 ? t("1 Seite") : t("{length} Seiten", { length: preset.pages.length })}${o?.apply === "add" && !o.devicePreset ? t(" · als neue Seiten") : ""}`],
     ["design", "Design", `${d.pack.name} · ${d.scheme === "light" ? t("hell") : t("dunkel")}${s.reducedMotion ? t(" · ohne Animationen") : ""}`],

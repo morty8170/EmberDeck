@@ -12,11 +12,14 @@
 // nicht" with the reason, the code E-INIT-TIMEOUT and "Neu verbinden" (a reload, which builds the link anew) instead of
 // the splash for good. Away long enough for "PC schläft", the page asks the PC for one of its small files: when that
 // answers, the PC is awake and only EmberDeck's link hangs, so the card says "PC antwortet nicht" with "Neu verbinden"
-// instead (a PC that sleeps or is off answers nothing at all).
+// instead (a PC that sleeps or is off answers nothing at all). Every card that needs the PC's side names the next step
+// there ("Es klappt nicht?") and the way to the diagnosis view (PcHelp.tsx); E-INIT-TIMEOUT is kept for the PC (bootLog.ts).
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { CloudOff, LoaderCircle, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
 import { locale, t } from "../i18n";
 import { BOOT_CODES, INIT_TIMEOUT_MS } from "./bootCodes";
+import { noteBootFailure } from "./bootLog";
+import { PcHelp } from "./PcHelp";
 import { mayReload } from "./reloadGuard";
 import { useLinkState } from "./useLink";
 
@@ -114,6 +117,8 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   // A card (not the small banner) covers the dashboard: outdated, the PC away, or never connected yet.
   const covers = remote && (link?.state === "outdated" || (!sheetOpen && (asleep || initOverdue || (away && !link?.everOpen))));
   useEffect(() => { onCover?.(covers); }, [covers, onCover]);
+  // Kept on this device and sent to the PC after the next sign-in (bootLog.ts, the PC's check phone-boot).
+  useEffect(() => { if (initOverdue) noteBootFailure(BOOT_CODES.initTimeout, Date.now()); }, [initOverdue]);
   if (!link || !remote) return null;
   const { state, everOpen, lastConnected } = link;
   const label = state === "open" ? t("Mit dem PC verbunden") : state === "outdated" ? t("EmberDeck wurde aktualisiert") : t("Nicht mit dem PC verbunden");
@@ -124,16 +129,19 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
     detail={t("Die Verbindung zum PC steht, aber EmberDeck am PC schickt keine Daten. Läuft EmberDeck am PC noch? Sonst dort neu starten.")}>
     <p className="remote-card-code">{t("Code: {code}", { code: BOOT_CODES.initTimeout })}</p>
     <button className="primary-button" onClick={reload}><RefreshCw size={17} aria-hidden="true" />{t("Neu verbinden")}</button>
+    <PcHelp />
   </Card>;
   else if (stalled) notice = <Card icon={<MonitorOff size={34} strokeWidth={1.4} />} title={t("PC antwortet nicht")}
     detail={t("Der PC ist erreichbar, aber EmberDeck nimmt die Verbindung nicht an. Neu verbinden; hilft das nicht, EmberDeck am PC neu starten.")}>
     <button className="primary-button" onClick={reload}><RefreshCw size={17} aria-hidden="true" />{t("Neu verbinden")}</button>
+    <PcHelp />
   </Card>;
   else if (asleep) notice = <Card icon={<CloudOff size={34} strokeWidth={1.4} />} dim={everOpen}
     title={lastConnected ? t("PC schläft oder ist aus · zuletzt verbunden {time}", { time: timeOf(lastConnected) }) : t("PC schläft oder ist aus")}
     detail={t("EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.")}>
     {newAddress && <p className="remote-card-hint">{t("Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).")}</p>}
     {newAddress && onSheet && <button className="secondary-button" onClick={onSheet}>{t("Dieses Gerät")}</button>}
+    {newAddress && <PcHelp />}
   </Card>;
   else if (away && everOpen) notice = <p className="remote-banner" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />
     {lastConnected ? t("Verbinde … · Daten von {time}", { time: timeOf(lastConnected) }) : t("Verbinde …")}</p>;

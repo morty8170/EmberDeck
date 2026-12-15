@@ -106,6 +106,9 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   const phone = state?.role === "remote";
   const layout = shownDeviceLayout(profile, viewportForm(window.innerWidth, window.innerHeight));
   const standby = useStandbySettings(ready, layout.standby);
+  // The start went through: the PC hears "ready" once (its diagnosis, check phone-boot).
+  const linkOpen = state?.state === "open";
+  useEffect(() => { if (phone && ready && linkOpen) link.reportReady?.(); }, [phone, ready, linkOpen, link]);
   // Over USB (a secure localhost link) the screen stays on by itself.
   const wake = useWakeLock(phone && state?.secure === true);
   const [sheet, setSheet] = useState(false);

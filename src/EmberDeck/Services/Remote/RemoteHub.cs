@@ -53,6 +53,12 @@ public sealed class RemoteHub
     /// <summary>A session came or went, or a device's visibility or size changed. Raised on any thread.</summary>
     public event Action? Changed;
 
+    /// <summary>A signed-in device reported its start ("diag", <see cref="RemoteSession.PhoneReported"/>; the controller
+    /// keeps it). Raised on the thread that read the frame.</summary>
+    public event Action<RemotePhoneReport>? PhoneReported;
+
+    private void OnPhoneReported(RemotePhoneReport report) => PhoneReported?.Invoke(report);
+
     /// <summary>Connected sessions (closing ones do not count).</summary>
     public int Count => Live().Length;
 
@@ -93,6 +99,7 @@ public sealed class RemoteHub
             _sessions.Add(session);
         }
         session.Changed += OnSessionChanged;
+        session.PhoneReported += OnPhoneReported;
         // The Home Assistant entities of its dashboard, worked out on the UI thread (the saved profile lives there); a
         // publish that comes first works them out itself.
         if (_post != null) _post(() => OwnHaEntities(session, _savedProfile()));
@@ -118,6 +125,7 @@ public sealed class RemoteHub
         lock (_gate) removed = _sessions.Remove(session);
         if (!removed) return false;
         session.Changed -= OnSessionChanged;
+        session.PhoneReported -= OnPhoneReported;
         ReleaseLeases(session.SessionId);
         Changed?.Invoke();
         return true;

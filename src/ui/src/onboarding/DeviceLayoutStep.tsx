@@ -32,10 +32,13 @@ export function DeviceLayoutStep({ device, preset, caps, onboarding, usage, onCh
   const options = [auto, ...deviceTemplates] as const;
   const radios = useRadioGroup<string>(options, chosen);
   const result = useMemo(() => setupResult(profile, preset, caps, onboarding, device, true), [profile, preset, caps, onboarding, device]);
-  // Size: as the device reported it, else a typical one of its kind.
-  const size = fromDevice(device?.viewport) ?? (device?.form === "tablet"
-    ? devicePlatform(device) === "android" ? deviceSizes["android-tablet"] : deviceSizes.ipad
-    : devicePlatform(device) === "android" ? deviceSizes.android : deviceSizes.iphone);
+  // Size: as the device reported it, else a typical one of its kind (the kind chosen in the setup before the name; an iPad
+  // chosen without a paired device shows as a tablet).
+  const kind = onboarding.remoteDevice;
+  const android = devicePlatform(device, kind) === "android";
+  const size = fromDevice(device?.viewport) ?? (device?.form === "tablet" || (!device && kind === "ipad")
+    ? android ? deviceSizes["android-tablet"] : deviceSizes.ipad
+    : android ? deviceSizes.android : deviceSizes.iphone);
   const scopes = device?.scopes ?? defaultPreviewScopes;
   return <div className="devicelayout-step">
     <div className="devicelayout-choices">

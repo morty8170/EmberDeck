@@ -2,7 +2,8 @@
 // loop, and otherwise shows a plain notice with "Neu laden" instead of an empty page. The entry (remoteMain.tsx) wires
 // it to its dynamic import.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleLoadFailure } from "./loadFailure";
+import { BOOT_LOG_KEY, readBootLog } from "./bootLog";
+import { handleLoadFailure, showLoadTimeout, startHelp } from "./loadFailure";
 import { RELOAD_KEY } from "./reloadGuard";
 
 vi.mock("./RemoteApp", () => { throw new Error("Failed to fetch dynamically imported module: ./RemoteApp-AbCdEfGh.js"); });
@@ -36,6 +37,21 @@ describe("the phone page's interface does not load", () => {
     // In English, and without a usable storage (it cannot count): the notice at once.
     expect(handleLoadFailure({ root, storage: undefined, reload, language: "en-GB", now: 4_000 })).toBe("notice");
     expect(root!.textContent).toContain("EmberDeck could not be loaded. Please reload the page.");
+  });
+
+  it("keeps the code for the PC and names the next step there and the diagnosis view", () => {
+    localStorage.removeItem(BOOT_LOG_KEY);
+    const root = document.getElementById("root")!;
+    handleLoadFailure({ root, storage: undefined, reload: vi.fn(), language: "de-DE", now: Date.now() });
+    expect(readBootLog(Date.now()).map((e) => [e.code, e.stage])).toEqual([["E-LOAD-FAILED", "load"]]);
+    expect(root.textContent).toContain("Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“");
+    showLoadTimeout(root, false, vi.fn());
+    expect(root.textContent).toContain("Settings → Phone & tablet → “Not working?”");
+    expect([...root.querySelectorAll("button")].some((b) => b.textContent === "Show diagnostics")).toBe(true);
+    expect(readBootLog(Date.now()).map((e) => e.code)).toEqual(["E-LOAD-FAILED", "E-LOAD-TIMEOUT"]);
+    const open = vi.fn();
+    expect(startHelp(true, open).onDiag).toBe(open);
+    localStorage.removeItem(BOOT_LOG_KEY);
   });
 
   it("the entry shows the notice when its interface file is missing (after the reloads it was allowed)", async () => {

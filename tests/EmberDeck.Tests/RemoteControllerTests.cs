@@ -1323,6 +1323,82 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Empty(controller.Status().Diagnostics!.Phone);
     }
 
+    private static JsonObject Diag(string json) => JsonNode.Parse(json)!.AsObject();
+
+    [Fact]
+    public void Diag_frame_of_a_session_reaches_the_diagnosis()
+    {
+        var controller = Controller();
+        var session = Connect(Pair("dev-AAAAAAAAAAAAAAAAAAAA"), new Link());
+        session.Now = () => _clock;
+        Assert.True(session.HandleControl(Diag("""{"t":"diag","stage":"init","code":"E-INIT-TIMEOUT","ago":30}""")));
+        var report = Assert.Single(controller.Status().Diagnostics!.Phone);
+        Assert.Equal("dev-AAAAAAAAAAAAAAAAAAAA", report.DeviceId);
+        Assert.Equal("E-INIT-TIMEOUT", report.Code);
+        Assert.Equal(RemotePhoneStages.Init, report.Stage);
+        Assert.Equal("lan", report.Listener);
+        Assert.Equal(_clock - TimeSpan.FromSeconds(30), report.At);
+        // The check phone-boot reads it.
+        var check = RemoteChecks.PhoneBoot(new RemoteCheckContext(controller.Status(), null, [report], _network, _firewall, Exe, false, _clock));
+        Assert.Equal(RemoteCheckCodes.PhoneError, check.Code);
+        Assert.Equal("E-INIT-TIMEOUT", check.Params![RemoteCheckParams.BootCode]);
+    }
+
+    [Fact]
+    public void Diag_frames_that_are_not_a_report_are_dropped()
+    {
+        var controller = Controller();
+        var session = Connect(Pair("dev-AAAAAAAAAAAAAAAAAAAA"), new Link());
+        foreach (var bad in new[]
+        {
+            """{"t":"diag","stage":"init","code":"E-WHATEVER"}""",
+            """{"t":"diag","stage":"fly","code":null}""",
+            """{"t":"diag","stage":"ready","code":"E-INIT-TIMEOUT"}""",
+            """{"t":"diag","stage":"boot","code":"E-BOOT-ERROR","ago":-1}""",
+            """{"t":"diag","stage":"boot","code":"E-BOOT-ERROR","ago":999999999}""",
+            """{"t":"diag","stage":"boot","code":"E-BOOT-ERROR","ago":"5"}""",
+            """{"t":"diag","stage":"boot","code":42}""",
+        })
+            Assert.True(session.HandleControl(Diag(bad)));
+        Assert.Empty(controller.Status().Diagnostics!.Phone);
+        // Extra fields are never kept; the device is always the session's own, whatever the frame says.
+        session.HandleControl(Diag("""{"t":"diag","stage":"ready","code":null,"deviceId":"dev-BBBBBBBBBBBBBBBBBBBB","url":"http://x"}"""));
+        Assert.Equal("dev-AAAAAAAAAAAAAAAAAAAA", Assert.Single(controller.Status().Diagnostics!.Phone).DeviceId);
+    }
+
+    [Fact]
+    public void Diag_frames_are_capped_per_session()
+    {
+        var controller = Controller();
+        var device = Pair("dev-AAAAAAAAAAAAAAAAAAAA");
+        var session = Connect(device, new Link());
+        for (var i = 0; i < RemoteSession.MaxPhoneReports + 5; i++)
+            session.HandleControl(Diag("""{"t":"diag","stage":"link","code":null}"""));
+        Assert.Equal(RemoteSession.MaxPhoneReports, controller.Status().Diagnostics!.Phone.Length);
+        // A new session of the device starts its own count.
+        var again = Connect(device, new Link());
+        again.HandleControl(Diag("""{"t":"diag","stage":"ready"}"""));
+        Assert.Equal(RemoteSession.MaxPhoneReports + 1, controller.Status().Diagnostics!.Phone.Length);
+    }
+
+    [Fact]
+    public async Task Diag_frame_of_a_removed_device_or_closed_session_is_ignored()
+    {
+        var controller = Controller();
+        var device = Pair("dev-AAAAAAAAAAAAAAAAAAAA");
+        var session = Connect(device, new Link());
+        controller.RemoveDevice(device.Id);
+        // The frame raced the removal: the device is no longer in the list.
+        session.HandleControl(Diag("""{"t":"diag","stage":"boot","code":"E-BOOT-ERROR"}"""));
+        Assert.Empty(controller.Status().Diagnostics!.Phone);
+
+        var other = Connect(Pair("dev-BBBBBBBBBBBBBBBBBBBB"), new Link());
+        other.Close(RemoteSession.Normal);
+        await other.Closed.WaitAsync(StopWithin);
+        other.HandleControl(Diag("""{"t":"diag","stage":"boot","code":"E-BOOT-ERROR"}"""));
+        Assert.Empty(controller.Status().Diagnostics!.Phone);
+    }
+
     /* ---------------- fakes ---------------- */
 
     private sealed class FakeNetwork : INetworkWatch

@@ -19,8 +19,9 @@ export interface SocketOptions {
   /** The six digits to show while the PC asks for confirmation; computed here and equal to the host's. */
   onPairWait?: (compare: string) => void;
   onPaired?: (credentials: Credentials) => void;
-  /** The host ended the pairing, no longer knows this device, or the key/secret on this device is unusable. */
-  onUnpaired?: () => void;
+  /** The host ended the pairing, no longer knows this device, or the key/secret on this device is unusable. `code`: the
+   * close code that said so (none: this device found its key or secret unusable, or the PC was not the one it pairs with). */
+  onUnpaired?: (code?: number) => void;
   onReady?: (info: ReadyInfo) => void;
   /** Control frames the transport does not act on itself: `identify` and `bye`. */
   onControl?: (frame: { t: string; [key: string]: unknown }) => void;
@@ -39,7 +40,11 @@ export interface SocketLike {
   close(code?: number): void;
 }
 
-export type SocketTransport = HostTransport & { close(): void; setCredentials(c: SocketCredentials): void };
+export type SocketTransport = HostTransport & {
+  close(): void; setCredentials(c: SocketCredentials): void;
+  /** Sends a control frame without MAC on the signed-in session ("diag"); false while no session is open. */
+  control(frame: { t: string }): boolean;
+};
 
 const PING_MS = 15_000;
 const PONG_WAIT_MS = 10_000;
@@ -233,10 +238,12 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     open = false; Ks = null; ws = null; outbox = [];
     if (stopped) return;
     if (code === CloseCode.Paired && pairedFrameSeen) { pairedFrameSeen = false; scheduleRetry(true); return; }
-    if (code === CloseCode.BadAuth || code === CloseCode.Revoked || code === CloseCode.PairingClosed) {
+    // A pairing locked after too many wrong tries would only be locked again by trying the same secret.
+    const pairingLocked = code === CloseCode.TooManyTries && !!credentials && !("key" in credentials);
+    if (code === CloseCode.BadAuth || code === CloseCode.Revoked || code === CloseCode.PairingClosed || pairingLocked) {
       stopped = true;
       setState("unpaired");
-      options.onUnpaired?.();
+      options.onUnpaired?.(code);
       return;
     }
     scheduleRetry(immediate);
@@ -264,6 +271,11 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     send(r) {
       if (open) sendCommand(r);
       else if (!stopped && credentials) outbox.push(r); // sent after sign-in; dropped if the link goes down first
+    },
+    control(frame) {
+      if (!open) return false;
+      sendFrame(frame);
+      return true;
     },
     onMessage(handler) { messageHandler = handler; },
     ready: () => credentials !== null,

@@ -1,11 +1,12 @@
 // Setup step "Wach halten": over the home network a web page may not keep the screen on by itself, so the device's own
 // settings do it: auto-lock "Never" (iOS), "Stay awake" while charging or a long screen timeout (Android). Guided Access
 // and app pinning only hold the device on EmberDeck; they are offered as an addition, never instead. The steps fit the
-// device paired in this run (iPhone/iPad or Android, from the name it gave itself); with no device or a name that says
+// device of this run (iPhone/iPad or Android: the kind chosen in the setup, else from the name it gave itself); with neither or a name that says
 // neither, both are shown. Hints on brightness, OLED screens and charging limits follow.
 import { BatteryCharging, Lock, Sun } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";
 import { msg, t } from "../i18n";
+import type { SetupDeviceKind } from "../types";
 import { devicePlatform } from "./setupRemote";
 
 type Guide = { title: string; steps: string[] };
@@ -34,8 +35,9 @@ export const keepAwakeGuides: Record<"ios" | "android", Guide[]> = {
   ],
 };
 
-export function KeepAwakeStep({ device }: { device: RemoteDeviceInfo | null }) {
-  const platform = devicePlatform(device);
+/** `kind`: the kind of device chosen in the setup, which wins over the name. */
+export function KeepAwakeStep({ device, kind }: { device: RemoteDeviceInfo | null; kind?: SetupDeviceKind }) {
+  const platform = devicePlatform(device, kind);
   const shown: ("ios" | "android")[] = platform === "other" ? ["ios", "android"] : [platform];
   const both = shown.length > 1;
   return <div className="keepawake-step">

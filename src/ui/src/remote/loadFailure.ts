@@ -5,6 +5,7 @@
 // the page's languages itself and is built from plain elements (no stylesheet of the interface either). The same plain
 // notice says when the file takes unusually long (E-LOAD-TIMEOUT); public/assets/boot.js draws it alike before the entry.
 import { BOOT_CODES, markBoot, type BootCode } from "./bootCodes";
+import { noteBootFailure, openDiagnosis } from "./bootLog";
 import { mayReload } from "./reloadGuard";
 
 export interface LoadFailureEnv {
@@ -22,7 +23,17 @@ export interface StartNotice {
   code: BootCode;
   button: string;
   onButton: () => void;
+  /** The next step on the PC and the way to the diagnosis view (#diag). */
+  help?: { text: string; diag: string; onDiag: () => void };
 }
+
+/** The next step on the PC, in the notice's language (the same words as boot.js). */
+export const startHelp = (german: boolean, onDiag: () => void = () => openDiagnosis()) => ({
+  text: german ? "Klappt es weiter nicht? Am PC: Einstellungen → Handy & Tablet → „Es klappt nicht?“ prüft die Verbindung."
+    : "Still not working? On the PC: Settings → Phone & tablet → “Not working?” checks the connection.",
+  diag: german ? "Diagnose anzeigen" : "Show diagnostics",
+  onDiag,
+});
 
 /** A plain notice in `root` (role alert): title, detail, the code and one button. Readable without any stylesheet:
  * 16 px text or larger, a button of at least 48 px height. Only fixed texts, never an address or an error message. */
@@ -50,7 +61,20 @@ export function showStartNotice(root: HTMLElement, notice: StartNotice) {
   button.style.cssText = "min-height:48px;min-width:48px;padding:12px 24px;border-radius:12px;border:0;background:#ff7a59;color:#160f0c;font:inherit;font-weight:600";
   button.addEventListener("click", notice.onButton);
   box.append(code, button);
+  if (notice.help) {
+    const help = document.createElement("p");
+    help.style.cssText = "margin:0;max-width:30em;color:#c4c7ce";
+    help.textContent = notice.help.text;
+    const diag = document.createElement("button");
+    diag.type = "button";
+    diag.textContent = notice.help.diag;
+    diag.style.cssText = "min-height:44px;min-width:44px;padding:10px 16px;border:0;background:none;color:#c4c7ce;font:inherit;text-decoration:underline";
+    diag.addEventListener("click", notice.help.onDiag);
+    box.append(help, diag);
+  }
   root.replaceChildren(box);
+  // Kept on this device and sent to the PC after the next sign-in (bootLog.ts).
+  noteBootFailure(notice.code, Date.now());
 }
 
 /** Reloads when allowed, else shows the notice in `root`. Returns what it did. */
@@ -65,6 +89,7 @@ export function handleLoadFailure(env: LoadFailureEnv): "reloaded" | "notice" {
       code: BOOT_CODES.loadFailed,
       button: german ? "Neu laden" : "Reload",
       onButton: () => env.reload(),
+      help: startHelp(german),
     });
   }
   return "notice";
@@ -80,5 +105,6 @@ export function showLoadTimeout(root: HTMLElement, german: boolean, reload: () =
     code: BOOT_CODES.loadTimeout,
     button: german ? "Neu laden" : "Reload",
     onButton: reload,
+    help: startHelp(german),
   });
 }

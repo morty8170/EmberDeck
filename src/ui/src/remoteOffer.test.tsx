@@ -309,7 +309,7 @@ describe("the answers", () => {
       expect(onboarding()).toMatchObject({ step: "usage", path: "remote", rerun: true, usage: "both" });
       expect(card()).toBeNull();
       expect(usageRadio(/^Beides/).getAttribute("aria-checked")).toBe("true");
-      expect(document.querySelector(".setup-step-count")?.textContent).toBe("Schritt 1 von 6");
+      expect(document.querySelector(".setup-step-count")?.textContent).toBe("Schritt 1 von 7");
       expect(getByRole("button", "Abbrechen")).toBeTruthy();
       const seen: string[] = [];
       for (let i = 0; i < 8; i++) {
@@ -317,7 +317,7 @@ describe("the answers", () => {
         if (onboarding()?.step === "summary") break;
         await click(next());
       }
-      expect(seen).toEqual(["usage", "network", "pair", "devicelayout", "keepawake", "summary"]);
+      expect(seen).toEqual(["usage", "device", "network", "pair", "devicelayout", "keepawake", "summary"]);
       // The summary sticks to that part: no interests, design or connections, and no tour afterwards.
       const summary = document.querySelector(".summary-step")!.textContent ?? "";
       expect(summary).toContain("Beides");

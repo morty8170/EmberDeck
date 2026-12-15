@@ -33,7 +33,8 @@ export const LOAD_TIMEOUT_MS = 15_000;
  * `ready`; generous, since a PC that just started may take a while for its first answer). */
 export const INIT_TIMEOUT_MS = 15_000;
 
-export type BootState = "module" | "mounted" | "failed" | "idle" | "old";
+/** "diag": set by boot.js for the address with #diag (its diagnosis view): the entry starts nothing. */
+export type BootState = "module" | "mounted" | "failed" | "idle" | "old" | "diag";
 
 /** Sets the start signal on <html>. */
 export function markBoot(state: BootState, doc: Document = document) {

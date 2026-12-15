@@ -1848,6 +1848,13 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(202, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "vis", ["visible"] = true, ["w"] = 400, ["h"] = 800 }, signedIn.Session)).Status);
         await Eventually(() => session.Visible && session.Viewport == new Viewport(400, 800, 3), "visibility");
 
+        // A start report (2.2) over the HTTP fallback: a control frame without MAC, for this session's own device.
+        var reports = new List<RemotePhoneReport>();
+        _hub.PhoneReported += r => { lock (reports) reports.Add(r); };
+        Assert.Equal(202, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "diag", ["stage"] = "init", ["code"] = "E-INIT-TIMEOUT", ["ago"] = 12 }, signedIn.Session)).Status);
+        await Eventually(() => { lock (reports) return reports.Count == 1; }, "phone report");
+        Assert.Equal((DeviceId, "E-INIT-TIMEOUT", "init", "lan"), (reports[0].DeviceId, reports[0].Code, reports[0].Stage, reports[0].Listener));
+
         // Pictures with the capability of the ready answer, commands checked and answered on the stream.
         var cap = ready["cap"]!.GetValue<string>();
         Assert.Equal(200, (await Get(server, $"/m/{cap}/cover/{CoverKey}")).Status);

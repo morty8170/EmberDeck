@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { detectLanguage, labels, language, localize, setLanguage, t } from "./i18n";
 import { en } from "./locales/en";
 import { enHost } from "./locales/en-host";
+// Catalogs that load with their part, not with the start (they add themselves to `en` when imported).
+import "./locales/en-troubleshoot";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.

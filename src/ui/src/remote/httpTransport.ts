@@ -57,7 +57,11 @@ export interface HttpOptions {
   watchVisibility?: boolean;
 }
 
-export type HttpTransport = HostTransport & { close(): void; visibilityChanged(): void };
+export type HttpTransport = HostTransport & {
+  close(): void; visibilityChanged(): void;
+  /** A control frame without MAC over /api/cmd ("diag"); false while no session is open. */
+  control(frame: { t: string }): boolean;
+};
 
 type Env = {
   document?: { visibilityState?: string; addEventListener?: (n: string, h: () => void) => void; removeEventListener?: (n: string, h: () => void) => void };
@@ -395,6 +399,11 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
       if (open) enqueue({ cmd: r });
       else if (!stopped && credentials) outbox.push(r); // sent once the stream is open; dropped if the link goes down first
     },
+    control(frame) {
+      if (!open) return false;
+      enqueue({ frame: { ...frame } });
+      return true;
+    },
     onMessage(handler) { messageHandler = handler; },
     ready: () => credentials !== null,
     onState(fn) {
@@ -433,7 +442,7 @@ export const MAX_QUEUED = 64;
 const DRAIN_MS = 20_000;
 const LINK_LOST = msg("Verbindung zum PC getrennt.");
 
-type Inner = HostTransport & { close(): void };
+type Inner = HostTransport & { close(): void; control(frame: { t: string }): boolean };
 /** One inner transport: what it carries (ids of calls sent over it and not answered yet, each until the bridge gives up
  * on it) and how to stop listening. */
 interface Slot { kind: "socket" | "http"; t: Inner; http: HttpTransport | null; inflight: Map<string, number>; stop: () => void; drainTimer?: ReturnType<typeof setTimeout> }
@@ -536,7 +545,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
         onPaired: (c) => { credentials = c; failures = 0; connecting = false; options.onPaired?.(c); },
         onReady: (info) => { if (mine()) { options.onReady?.(info); sessionReady(); } },
         onControl: (frame) => { if (mine()) options.onControl?.(frame); },
-        onUnpaired: () => { if (mine()) options.onUnpaired?.(); },
+        onUnpaired: (code) => { if (mine()) options.onUnpaired?.(code); },
       });
     } else {
       const h = httpTransport(httpBase(url), credentials as Credentials, {
@@ -755,6 +764,9 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
         if (queue.length >= MAX_QUEUED) queue.shift();
         queue.push({ r, until: givesUpAt(r) });
       }
+    },
+    control(frame) {
+      return state === "open" && !!primary && primary.t.control(frame);
     },
     onMessage(handler) { messageHandler = handler; },
     ready: () => credentials !== null,
