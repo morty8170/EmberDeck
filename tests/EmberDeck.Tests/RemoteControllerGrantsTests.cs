@@ -289,26 +289,50 @@ public sealed partial class RemoteControllerTests
     [Fact]
     public async Task NewInstallSkipsMigration()
     {
-        // A new install: the installer's choice is taken over before the window builds the controller (lane L5b).
+        // A fresh install with the installer's choice (lane L5b takes it over before the window builds the controller):
+        // no raise, no notice, and the defaults are the installer's choice.
         var choice = RemoteDefaults.FromSetupTokens("control,launch,haScripts,pcActions,pcControl,discord,data")!;
         RemoteController.TakeInstallerDefaults(choice, ConfigPath);
-        var saved = RemoteConfig.Load(ConfigPath);
-        Assert.Equal((choice, RemoteConfig.CurrentGrantsVersion), (saved.DeviceDefaults, saved.GrantsVersion));
+        Assert.Equal(choice, RemoteConfig.Load(ConfigPath).DeviceDefaults);
 
         var controller = Boot();
         var notices = Notices(controller);
         await controller.Start();
         Assert.Equal(choice, controller.Config.DeviceDefaults);
         Assert.False(controller.Config.DeviceDefaults.AgentApprovals);
+        Assert.Equal(RemoteConfig.CurrentGrantsVersion, RemoteConfig.Load(ConfigPath).GrantsVersion);
         Assert.Null(controller.Status().GrantsRaised);
         Assert.Empty(notices);
+        Assert.Empty(new RemoteDeviceStore(DevicesPath).All);
+        // The next start leaves it so.
+        Assert.Equal(choice, Boot().Config.DeviceDefaults);
+    }
+
+    [Fact]
+    public async Task Fresh_install_marked_by_the_takeover_itself_keeps_its_choice_and_gets_the_mark()
+    {
+        // Lane L5b's takeover may write remote.json itself on a fresh install (no remote-devices.bin): its defaults with
+        // the version marked. Done means done (no raise), and the controller writes the downgrade-safe mark beside it.
+        var choice = RemoteDefaults.FromSetupTokens("control,pcControl")!;
+        File.WriteAllText(ConfigPath, $$"""{"usage":"devices","enabled":true,"deviceDefaults":{{choice.ToJson().ToJsonString()}},"grantsVersion":{{RemoteConfig.CurrentGrantsVersion}}}""");
+        Assert.False(File.Exists(Path.Combine(_folder, RemoteConfig.GrantsFileName)));
+        var controller = Boot();
+        var notices = Notices(controller);
+        await controller.Start();
+        Assert.Equal(choice, controller.Config.DeviceDefaults);
+        Assert.Empty(notices);
+        Assert.True(File.Exists(Path.Combine(_folder, RemoteConfig.GrantsFileName)));
+        // A downgrade that drops both fields from remote.json raises nothing later.
+        OldVersionSavesSettings();
+        Assert.Equal((choice, RemoteConfig.CurrentGrantsVersion), (Boot().Config.DeviceDefaults, RemoteConfig.Load(ConfigPath).GrantsVersion));
     }
 
     [Fact]
     public async Task InstallerChoiceNotOverriddenByMigration()
     {
-        // Everything unticked in the installer ("view"), over a data folder that still holds a device (an install for
-        // all users after one for this user, which shares the data folder): the choice stays, the device is not raised.
+        // Everything unticked in the installer ("view"), over a data folder that still holds a paired device (a reinstall
+        // that kept the data folder): the defaults stay the installer's choice, and the device still gets the one-time
+        // raise of this update (agreed with lane L5b).
         WriteOldConfig();
         PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
         var choice = RemoteDefaults.FromSetupTokens("view")!;
@@ -318,10 +342,11 @@ public sealed partial class RemoteControllerTests
             var controller = Boot();
             await controller.Start();
             Assert.Equal(RemoteDefaults.Conservative, controller.Config.DeviceDefaults);
-            Assert.Equal(RemoteTier.View, Assert.Single(new RemoteDeviceStore(DevicesPath).All).Tier);
-            Assert.Null(controller.Status().GrantsRaised);
+            Assert.True(HasEverything(Assert.Single(new RemoteDeviceStore(DevicesPath).All)));
+            Assert.Equal(1, controller.Status().GrantsRaised);
             await controller.StopAsync("stopped");
         }
+        Assert.False(RemoteConfig.Load(ConfigPath).DefaultsChosen);
 
         // The setup's choice after the first start (the raise ran already): it stays through the next starts as well.
         File.Delete(ConfigPath);

@@ -34,6 +34,11 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
     /// that ended in between still tells about them.</summary>
     public int? GrantsNotice { get; init; }
 
+    /// <summary>"defaultsChosen": <see cref="DeviceDefaults"/> are a choice the person made before the one-time raise ran
+    /// (the installer's choice taken over on the first start, <see cref="RemoteController.TakeInstallerDefaults"/>, lane
+    /// L5b): the raise lifts the paired devices but keeps these defaults. Cleared when the raise is marked.</summary>
+    public bool DefaultsChosen { get; init; }
+
     /// <summary>"remote-grants.json" beside remote.json: <see cref="GrantsVersion"/> and <see cref="DeviceDefaults"/> once
     /// more, in a file no older EmberDeck knows (versions before 0.31 rebuild remote.json from the fields they know and so
     /// drop "grantsVersion" and "deviceDefaults" with any settings change). Written with every save from version
@@ -77,6 +82,7 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             DeviceDefaults = json.ContainsKey("deviceDefaults") ? RemoteDefaults.FromJson(json["deviceDefaults"]) : Default.DeviceDefaults,
             GrantsVersion = Version(json) ?? Default.GrantsVersion,
             GrantsNotice = Number(json, "grantsNotice") is int notice and > 0 and <= RemoteDeviceStore.MaxDevices ? notice : null,
+            DefaultsChosen = Flag(json, "defaultsChosen") == true,
             AppAutoUpdate = Flag(json, "appAutoUpdate") ?? Default.AppAutoUpdate,
         };
         // The rights' own file: its version when it is higher, its defaults when remote.json lost them (an older
@@ -120,9 +126,24 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             ["grantsNotice"] = GrantsNotice is int notice and > 0 ? notice : null,
             ["appAutoUpdate"] = AppAutoUpdate,
         };
+        if (DefaultsChosen) json["defaultsChosen"] = true;
         AtomicFile.WriteAllText(path, json.ToJsonString(JsonOptions.Pretty));
         // A version before the raise writes no mark (and so never lowers one).
+        if (GrantsVersion >= CurrentGrantsVersion) WriteGrantsMark(path);
+    }
+
+    /// <summary>Writes <see cref="GrantsFileName"/> when this configuration marks the current rights but the file beside
+    /// <paramref name="path"/> is missing or older – remote.json was written by other means (the installer's takeover,
+    /// lane L5b). Without it a downgrade that rewrites remote.json would make the raise run again.</summary>
+    internal void KeepGrantsMark(string path)
+    {
         if (GrantsVersion < CurrentGrantsVersion) return;
+        if (AtomicFile.TryReadJson(GrantsPath(path), "remote-grants") is { } kept && Version(kept) >= GrantsVersion) return;
+        WriteGrantsMark(path);
+    }
+
+    private void WriteGrantsMark(string path)
+    {
         var kept = new JsonObject { ["grantsVersion"] = GrantsVersion, ["deviceDefaults"] = DeviceDefaults.ToJson() };
         AtomicFile.WriteAllText(GrantsPath(path), kept.ToJsonString(JsonOptions.Pretty));
     }

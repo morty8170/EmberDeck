@@ -29,8 +29,9 @@ public sealed partial class RemoteController
     /// write, then remote-grants.json. A start that ends before (3) does it all again next time; raising twice gives the
     /// same, and the notice of (1) is kept, so a start that ended after (2) still tells. Once marked it never runs again:
     /// later restrictions stay through restarts, further updates and a downgrade (an older EmberDeck rewrites remote.json
-    /// without the mark; remote-grants.json keeps it). A new install's choice marks the version first
-    /// (<see cref="TakeInstallerDefaults"/>), so it is never overridden.</para>
+    /// without the mark; remote-grants.json keeps it). Done is done: a version marked by other means (the installer's
+    /// takeover writing remote.json itself) only gets the mark beside it. Defaults the person chose before the raise
+    /// (the installer's choice, <see cref="TakeInstallerDefaults"/>) are kept; only the devices are lifted.</para>
     /// <para>A device list or remote.json that cannot be used right now leaves everything as it was and the raise
     /// pending (<see cref="Start"/> and <see cref="SetDefaults"/> try again). Logs only the count.</para>
     /// </summary>
@@ -40,6 +41,9 @@ public sealed partial class RemoteController
         if (config.GrantsVersion >= RemoteConfig.CurrentGrantsVersion)
         {
             _raisePending = false;
+            // Marked by other means (the installer's takeover wrote remote.json itself): the downgrade-safe mark beside it.
+            try { config.KeepGrantsMark(_configPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("remote-rights-mark", ex); }
             return;
         }
         var everything = RemoteDefaults.Everything;
@@ -53,7 +57,9 @@ public sealed partial class RemoteController
                 config = Config;
             }
             _devices.ChangeAll(everything.ApplyTo);
-            Save(config with { DeviceDefaults = everything, GrantsVersion = RemoteConfig.CurrentGrantsVersion, GrantsNotice = notice > 0 ? notice : null });
+            // Defaults the person chose before (the installer's choice taken over on this start) stay; else everything.
+            var defaults = config.DefaultsChosen ? config.DeviceDefaults : everything;
+            Save(config with { DeviceDefaults = defaults, GrantsVersion = RemoteConfig.CurrentGrantsVersion, GrantsNotice = notice > 0 ? notice : null, DefaultsChosen = false });
             _raisePending = false;
             Volatile.Write(ref _raisedNow, notice);
             Log.Info("remote", "rights raised: " + notice);
@@ -116,11 +122,13 @@ public sealed partial class RemoteController
 
     /// <summary>
     /// A new install's choice from the installer (lane L5b: registry value "DeviceRights" through
-    /// <see cref="RemoteDefaults.FromSetupTokens"/>, taken over once on the first start): saved as "deviceDefaults" with
-    /// <see cref="RemoteConfig.GrantsVersion"/> marked, so the one-time raise never overrides it – an unticked right stays
-    /// unticked, and devices that may already be paired in this data folder keep their rights. Call it before the
-    /// controller is built (MainWindow, before InitRemote): the controller reads remote.json once and writes its whole
-    /// state back with every change. Once the controller runs, <see cref="SetDefaults"/> is the way.
+    /// <see cref="RemoteDefaults.FromSetupTokens"/>, taken over once on the first start): saved as "deviceDefaults" and,
+    /// while the one-time raise is still due, marked as chosen (<see cref="RemoteConfig.DefaultsChosen"/>), so the raise
+    /// never overrides it – an unticked right stays unticked. The raise itself still runs: on a fresh install it finds no
+    /// device and only marks the version; a reinstall over a kept data folder lifts its paired devices once (agreed with
+    /// lane L5b). Call it before the controller is built (MainWindow, before InitRemote): the controller reads remote.json
+    /// once and writes its whole state back with every change. Once the controller runs, <see cref="SetDefaults"/> is the
+    /// way. A takeover that writes remote.json itself must set "defaultsChosen" (or the version) the same way.
     /// </summary>
     /// <param name="configPath">remote.json (default: in the data folder).</param>
     public static void TakeInstallerDefaults(RemoteDefaults choice, string? configPath = null)
@@ -131,7 +139,7 @@ public sealed partial class RemoteController
         (config with
         {
             DeviceDefaults = choice.Normalized(),
-            GrantsVersion = Math.Max(config.GrantsVersion, RemoteConfig.CurrentGrantsVersion),
+            DefaultsChosen = config.GrantsVersion < RemoteConfig.CurrentGrantsVersion,
         }).Save(path);
     }
 }
