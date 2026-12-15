@@ -132,10 +132,16 @@ public sealed class RemoteDeviceStore
         }
     }
 
-    /// <summary>A device signed in: last seen now, the size it reported (for "size like the device") and what it said it
-    /// runs as in its hello (<paramref name="client"/>, cleaned by <see cref="CleanClient"/>; null: a browser or not
-    /// said). The client is for display and diagnosis only.</summary>
-    public void Touch(string id, DateTimeOffset now, Viewport? viewport = null, string? client = null)
+    /// <summary>A device signed in: last seen now and the size it reported (for "size like the device"). What it last
+    /// said it runs as (<see cref="RemoteDevice.LastClient"/>) stays as it is.</summary>
+    public void Touch(string id, DateTimeOffset now, Viewport? viewport = null) => Touch(id, now, viewport, keepClient: true, client: null);
+
+    /// <summary>As <see cref="Touch(string, DateTimeOffset, Viewport?)"/>, and what the device said it runs as in its hello
+    /// (<paramref name="client"/>, cleaned by <see cref="CleanClient"/>; null: a browser, which said nothing). For display
+    /// and diagnosis only, never for a decision about rights.</summary>
+    public void Touch(string id, DateTimeOffset now, Viewport? viewport, string? client) => Touch(id, now, viewport, keepClient: false, client);
+
+    private void Touch(string id, DateTimeOffset now, Viewport? viewport, bool keepClient, string? client)
     {
         lock (_gate)
         {
@@ -143,7 +149,12 @@ public sealed class RemoteDeviceStore
             var index = _devices.FindIndex(d => d.Id == id);
             if (index < 0) return;
             var next = _devices.ToList();
-            next[index] = next[index] with { LastSeen = now, LastViewport = ValidViewport(viewport) ?? next[index].LastViewport, LastClient = CleanClient(client) };
+            next[index] = next[index] with
+            {
+                LastSeen = now,
+                LastViewport = ValidViewport(viewport) ?? next[index].LastViewport,
+                LastClient = keepClient ? next[index].LastClient : CleanClient(client),
+            };
             Commit(next);
         }
     }
