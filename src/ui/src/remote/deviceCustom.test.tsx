@@ -22,7 +22,7 @@ import { MediaWidget } from "../widgets/Media";
 import { clearRefused, DeviceLaunchContext, RefusalTextContext, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { commandWay, refusedText } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
-import { remoteLaunch, remoteSupport, supportOf, type LiveKind } from "./remoteSupport";
+import { remoteDiscordControl, remoteLaunch, remoteSupport, supportOf, type LiveKind } from "./remoteSupport";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
 
@@ -137,8 +137,13 @@ describe("music apps on a device", () => {
     expect(launch.config).toEqual(expect.arrayContaining([...base.config]));
     expect(launch.scopes).toEqual(base.scopes);
     expect(supportOf(widget("media"), { launch: true })).toBe(launch);
-    // Every right's entry of the lane repeats the base entry it replaces (shortcuts and built widgets have none).
+    // Every right's entry of the lane repeats the base entry it replaces (shortcuts and built widgets have none): the
+    // Discord card keeps its lease with "Discord bedienen".
     expect(supportOf(widget("media"), { launch: false })).toBe(base);
+    const discordBase = remoteSupport.discord as LiveKind, discordRight = remoteDiscordControl.discord!;
+    expect(discordRight.commands).toEqual(expect.arrayContaining([...discordBase.commands, "discord.action"]));
+    expect(discordRight.scopes).toEqual(discordBase.scopes);
+    expect(supportOf(widget("discord"), { discordControl: true })).toBe(discordRight);
   });
 
   it("keeps the music row whole on a small idle card: the note gives way, the row never shrinks", () => {
