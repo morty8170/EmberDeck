@@ -94,7 +94,8 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   limits: pending(live(["agents"], [], [])),
   // EmberDeck's notifications, read-only: titles and texts with the data area (lane L8c, remote/deviceInbox.ts).
   notifications: live(["notifications"], ["notifications.list"], []),
-  friends: pending(live(["friends"], [], [])),
+  // Who is online and what they play, to look at; the favourites come along, a device never changes them (lane L8c).
+  friends: live(["friends"], ["steam.friends"], ["friendsFilter", "friendFavorites"]),
 };
 
 /** Kinds whose support depends on their configuration. */
@@ -112,9 +113,9 @@ export const remoteLaunch: Partial<Record<WidgetKind, LiveKind>> = {
   custom: pending(live([], [], [])),
   // Lane L8b completes it: the media widget's music apps ("media.launch", "media.resume").
   media: pending(live(["media"], [], [])),
-  // Lane L8c completes it: a friend's profile or chat in Steam ("steam.open"; its host entry also needs the data area
-  // games).
-  friends: pending(live(["friends"], [], [])),
+  // A friend's profile or chat in Steam ("steam.open"; its host entry also needs the data area games). It replaces the
+  // base entry, so it repeats everything of it (lane L8c).
+  friends: live(["friends", "games"], ["steam.friends", "steam.open"], ["friendsFilter", "friendFavorites"]),
 };
 
 /** With the device's own grant "PC-Aktionen" (ruling R42; the tier "Bedienen" at least): the PC actions widget runs

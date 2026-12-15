@@ -371,6 +371,8 @@ public static partial class RemoteProjection
         }),
         "photoSource" => Pick(value, "id", "name", "kind"),
         "marketSymbols" => Each(value, m => Pick(m, "id", "kind", "symbol", "name", "above", "below")),
+        // Data area "Steam-Freunde" (RemoteFieldPolicy.Data.cs): SteamID64s only (RemoteProjection.Data.cs).
+        "friendFavorites" => FriendIds(value),
         _ => Plain(value),
     };
 

@@ -20,5 +20,12 @@ public sealed partial class RemoteCommandTable
             t.WidgetOf(c, "notifications");
             return RemoteProjection.Notifications(await t.Host("notifications.list", []), c.Caller.Handles);
         });
+        // "Steam-Freunde": who is online and what they play (RemoteProjection.Friends). Opening a friend's profile or chat
+        // in Steam is the core's "steam.open" (tier "Programme starten", data area Games, not while Windows is locked).
+        entries["steam.friends"] = View(RemoteScopes.Friends, async (t, c) =>
+        {
+            t.WidgetOf(c, "friends");
+            return RemoteProjection.Friends(await t.Host("steam.friends", []));
+        });
     }
 }

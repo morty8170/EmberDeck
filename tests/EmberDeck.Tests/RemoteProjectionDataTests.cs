@@ -111,6 +111,7 @@ public sealed class RemoteProjectionDataTests
         var expected = new Dictionary<string, (RemoteTier Tier, RemoteScopes Scopes, Grant Grant)>(StringComparer.Ordinal)
         {
             ["notifications.list"] = (RemoteTier.View, RemoteScopes.Notifications, Grant.None),
+            ["steam.friends"] = (RemoteTier.View, RemoteScopes.Friends, Grant.None),
         };
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.DataNames.Order(StringComparer.Ordinal));
         Assert.All(expected, entry => Assert.Equal(entry.Value,
@@ -196,6 +197,88 @@ public sealed class RemoteProjectionDataTests
         // Garbage gives no entry, never an error.
         Assert.Empty(RemoteProjection.Notifications(new JsonObject(), new RemoteHandles()));
         Assert.Empty(RemoteProjection.Notifications(null, new RemoteHandles()));
+    }
+
+    /* ---------------- Steam friends ("Steam-Freunde") ---------------- */
+
+    private const string Avatar = "data:image/png;base64,iVBORw0KGgo=";
+
+    private static object DemoFriends() => new JsonObject
+    {
+        ["ready"] = true, ["error"] = null, ["at"] = 1_765_791_000_000, ["partial"] = true, ["stale"] = "Steam ist gerade nicht erreichbar.",
+        ["friends"] = new JsonArray(
+            new JsonObject { ["id"] = "76561190000000001", ["name"] = "Nachtfalke", ["state"] = "online", ["game"] = "Lantern Woods", ["gameId"] = "1234560",
+                ["lastOnline"] = 1_765_700_000_000, ["visible"] = true, ["avatar"] = Avatar, ["realName"] = "Vorname Nachname", ["countryCode"] = "DE" },
+            new JsonObject { ["id"] = "76561190000000002", ["name"] = "Leise", ["state"] = "invisible", ["game"] = null, ["visible"] = false,
+                ["avatar"] = "https://avatars.steamstatic.com/abc_medium.jpg" },
+            // Not a SteamID64: never sent (the device would hand it to Steam).
+            new JsonObject { ["id"] = @"C:\x", ["name"] = "Kaputt", ["state"] = "online" },
+            new JsonObject { ["id"] = "76561190000000003", ["state"] = "online" }),
+    };
+
+    [Fact]
+    public async Task FriendsOnlyWithScope()
+    {
+        var host = new Host();
+        host.Answer("steam.friends", DemoFriends());
+        var table = host.Table();
+        // The default areas do not hold "Steam-Freunde": refused, Steam is not asked.
+        Assert.Equal(NotGranted, (await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(new Caller(RemoteTier.Launch, RemoteScopes.Default), "steam.friends", A("""{"widget":"w-friends"}""")))).Message);
+        var caller = new Caller(RemoteTier.View, RemoteScopes.Friends);
+        // Only for a friends widget on the device's dashboard.
+        await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(caller, "steam.friends", A("""{"widget":"w-notify"}""")));
+        await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(new Caller(RemoteTier.View, RemoteScopes.All, "bare"), "steam.friends", A("""{"widget":"w-friends"}""")));
+        Assert.Empty(host.Calls);
+
+        var result = (await table.RunAsync(caller, "steam.friends", A("""{"widget":"w-friends","key":"x"}""")))!.AsObject();
+        Assert.Equal("{}", Assert.Single(host.Calls).Args.ToJsonString());
+        Assert.Equal(["at", "error", "friends", "partial", "ready", "stale"], result.Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.True(result["ready"]!.GetValue<bool>());
+        Assert.True(result["partial"]!.GetValue<bool>());
+        Assert.Equal("Steam ist gerade nicht erreichbar.", result["stale"]!.GetValue<string>());
+        var friends = result["friends"]!.AsArray();
+        Assert.Equal(2, friends.Count);
+        var first = friends[0]!.AsObject();
+        // The SteamID64 stays as it is (the device opens Steam's profile or chat with it, "steam.open"); the rest are the
+        // card's own fields, nothing more of the Steam profile.
+        Assert.Equal(["avatar", "game", "gameId", "id", "lastOnline", "name", "state", "visible"], first.Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.Equal("76561190000000001", first["id"]!.GetValue<string>());
+        Assert.Equal("Nachtfalke", first["name"]!.GetValue<string>());
+        Assert.Equal("Lantern Woods", first["game"]!.GetValue<string>());
+        Assert.Equal(Avatar, first["avatar"]!.GetValue<string>());
+        // A state outside Steam's own list is "offline"; a picture address is never sent (only the host's small copy).
+        var second = friends[1]!.AsObject();
+        Assert.Equal("offline", second["state"]!.GetValue<string>());
+        Assert.Null(second["avatar"]);
+        Assert.DoesNotContain("Vorname", result.ToJsonString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("steamstatic", result.ToJsonString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Friends_say_why_they_are_missing_without_any_address()
+    {
+        var missing = RemoteProjection.Friends(JsonNode.Parse("""{"ready":false,"error":"Steam-Web-API-Schlüssel fehlt.","friends":[]}"""));
+        Assert.False(missing["ready"]!.GetValue<bool>());
+        Assert.Equal("Steam-Web-API-Schlüssel fehlt.", missing["error"]!.GetValue<string>());
+        // A host text with an address stays on the PC; garbage is "not ready", never an error.
+        Assert.Null(RemoteProjection.Friends(JsonNode.Parse("""{"ready":false,"error":"siehe https://example.com/key","friends":[]}"""))["error"]);
+        Assert.False(RemoteProjection.Friends(new JsonArray())["ready"]!.GetValue<bool>());
+        Assert.Empty(RemoteProjection.Friends(null)["friends"]!.AsArray());
+    }
+
+    [Fact]
+    public void Favourite_friends_go_only_with_the_friends_data_area()
+    {
+        // The core keeps "friendFavorites" on its never-list; this part sends it with "Steam-Freunde" (named in NowSent).
+        Assert.Equal(RemoteScopes.Friends, RemoteFieldPolicy.WidgetConfigKeys["friendFavorites"]);
+        Assert.DoesNotContain("friendFavorites", (IEnumerable<string>)RemoteFieldPolicy.NeverWidgetConfigKeys);
+        var profile = JsonNode.Parse(ProfileJson)!;
+        JsonObject Config(RemoteScopes scopes) => RemoteProjection.Profile(profile, scopes, new RemoteHandles(), Base, null)["layouts"]!["standard"]![0]!["widgets"]!
+            .AsArray().Single(w => w!["id"]!.GetValue<string>() == "w-friends")!["config"]!.AsObject();
+        Assert.False(Config(RemoteScopes.Default).ContainsKey("friendFavorites"));
+        // Only SteamID64s; anything else in the list stays on the PC.
+        Assert.Equal(["76561190000000001"], Config(RemoteScopes.Friends)["friendFavorites"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal("all", Config(RemoteScopes.Default)["friendsFilter"]!.GetValue<string>());
     }
 
     [Fact]

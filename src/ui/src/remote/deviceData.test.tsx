@@ -86,3 +86,59 @@ describe("notifications on a device (data area “Mitteilungen”)", () => {
     expect(document.body.textContent).toContain("Alles entspannt");
   });
 });
+
+const friends = {
+  ready: true, error: null, at: 1_765_791_000_000, partial: false, stale: null,
+  friends: [
+    { id: "76561190000000001", name: "Nachtfalke", state: "online", game: "Lantern Woods", gameId: "1234560", lastOnline: null, visible: true, avatar: null },
+    { id: "76561190000000002", name: "Leise", state: "away", game: null, gameId: null, lastOnline: null, visible: true, avatar: null },
+  ],
+};
+const friendsCard = (config: Widget["config"] = { friendsFilter: "all", friendFavorites: ["76561190000000002"] }) => widget("friends", config);
+
+describe("Steam friends on a device (data area “Steam-Freunde”)", () => {
+  beforeEach(() => fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "steam.friends" ? friends : undefined)));
+  const names = () => [...document.querySelectorAll(".friend-row strong")].map((n) => n.textContent);
+  const rowButtons = () => [...document.querySelectorAll(".friend-row button")].map((b) => b.getAttribute("aria-label"));
+
+  it("shows who is online read-only without “Programme starten”, favourites first, and asks with the widget's id", async () => {
+    await onPhone(friendsCard(), ["friends", "games"], { tier: "control" });
+    await settle();
+    expect(placeholder()).toBeNull();
+    expect(calls("steam.friends")[0]).toEqual(["steam.friends", { widget: "w-friends" }, { quiet: true }]);
+    expect(names()).toEqual(["Leise", "Nachtfalke"]);
+    expect(document.body.textContent).toContain("Spielt Lantern Woods");
+    // Neither Steam's windows (they need the tier "Programme starten") nor the favourite star (it would edit the PC's
+    // profile): the rows are only there to look at.
+    expect(rowButtons()).toEqual([]);
+    expect(document.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("opens a friend's chat or profile in Steam on the PC with “Programme starten”, by the friend's id only", async () => {
+    await onPhone(friendsCard(), ["friends", "games"], { tier: "launch" });
+    await settle();
+    expect(rowButtons()).toEqual([
+      "Chat mit Leise in Steam öffnen", "Steam-Profil von Leise öffnen",
+      "Chat mit Nachtfalke in Steam öffnen", "Steam-Profil von Nachtfalke öffnen",
+    ]);
+    (document.querySelector<HTMLButtonElement>('[aria-label="Chat mit Nachtfalke in Steam öffnen"]'))!.click();
+    expect(calls("steam.open")).toEqual([["steam.open", { action: "chat", id: "76561190000000001" }]]);
+    // Still no star: a device never edits the PC's favourites.
+    expect(document.querySelectorAll("[aria-pressed]")).toHaveLength(0);
+  });
+
+  it("names the data area when it is off, and the way to set Steam up only on the PC", async () => {
+    await onPhone(friendsCard(), ["games"]);
+    expect(placeholder()?.dataset.kind).toBe("not-shared");
+    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Demo-Pixel“ → Datenbereiche → Steam-Freunde freigeben.");
+    expect(calls("steam.friends")).toHaveLength(0);
+    cleanup();
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "steam.friends" ? { ready: false, error: "Steam-Web-API-Schlüssel fehlt.", friends: [] } : undefined));
+    await onPhone(friendsCard(), ["friends"]);
+    await settle();
+    expect(document.body.textContent).toContain("Steam-Freunde nicht verfügbar");
+    expect(document.body.textContent).toContain("Steam-Web-API-Schlüssel fehlt.");
+    // Setting Steam up is a PC thing: no button that would lead into settings the device does not have.
+    expect(document.querySelectorAll("button")).toHaveLength(0);
+  });
+});

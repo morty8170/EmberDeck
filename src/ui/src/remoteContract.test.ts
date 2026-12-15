@@ -203,9 +203,10 @@ describe("the live widgets' own sources", () => {
     "extraWidgets.tsx": ["homecontrols", "calendar"],
     "PhotoFrame.tsx": ["photos"],
     "widgets/Weather.tsx": ["weather"],
-    // Lane L8c: notifications (their list comes through remote/deviceInbox.ts).
+    // Lane L8c: notifications (their list comes through remote/deviceInbox.ts) and Steam friends.
     "widgets/Notifications.tsx": ["notifications"],
     "remote/deviceInbox.ts": ["notifications"],
+    "SteamFriends.tsx": ["friends"],
   };
   const pcOnly: Record<string, readonly string[]> = {
     "InfoWidgets.tsx": ["shortcut.run" /* useOpenLink: the PC's browser; a phone opens its own */, "notification.add" /* price alerts: hostRole() === "panel" */],

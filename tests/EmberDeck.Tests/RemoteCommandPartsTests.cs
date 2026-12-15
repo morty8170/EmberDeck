@@ -89,7 +89,9 @@ public sealed class RemoteCommandPartsTests
         Assert.DoesNotContain(RemoteFieldPolicy.NeverWidgetConfigKeys, RemoteFieldPolicy.WidgetConfigKeys.ContainsKey);
         Assert.Equal(RemoteScopes.Media, RemoteFieldPolicy.SnapshotKeys["media"]);
         Assert.Equal(RemoteScopes.HomeAssistant, RemoteFieldPolicy.WidgetConfigKeys["haEntities"]);
-        Assert.True(RemoteFieldPolicy.NeverWidgetConfigKeys.Contains("friendFavorites"));
+        // Lane L8c sends "friendFavorites" with the data area "Steam-Freunde" (RemoteProjectionDataTests); agent sessions
+        // by id stay on the PC.
+        Assert.True(RemoteFieldPolicy.NeverWidgetConfigKeys.Contains("pinnedSession"));
     }
 
     [Theory]
