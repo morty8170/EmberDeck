@@ -12,7 +12,7 @@ import { act } from "react";
 import type { RemoteTierName } from "../commands";
 import { defaultProfile } from "../profile";
 import { cssRules } from "../test/cssRules";
-import { cleanup, click, getByRole, render } from "../test/dom";
+import { cleanup, click, getByRole, render, settle } from "../test/dom";
 import { setTransport, webviewTransport } from "../transport";
 import type { HostRequest } from "../transportTypes";
 import type { Widget, WidgetKind } from "../types";
@@ -45,7 +45,7 @@ const onPhone = (kind: WidgetKind, secure: boolean | null, tier: RemoteTierName 
 };
 const placeholder = () => document.querySelector<HTMLElement>(".remote-placeholder");
 /** The host answers the last request (an error text like RemoteRefused, or a result). */
-const answer = (message: { error?: string; result?: unknown }) => act(async () => { reply({ id: sent.at(-1)!.id, ...message }); });
+const answer = async (message: { error?: string; result?: unknown }) => { await act(async () => { reply({ id: sent.at(-1)!.id, ...message }); }); await settle(); };
 
 beforeEach(() => {
   sent.length = 0;

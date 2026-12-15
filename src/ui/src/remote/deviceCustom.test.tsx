@@ -2,6 +2,8 @@
 // its blocks show what they show on the PC, a tap sends the widget's and the block's id only ("custom.run"), a hold its
 // other action, and an action the PC marked asks on the device first. Without the tier the way to it. The media widget
 // keeps every control and, with the tier, starts music apps. The host is a stand-in socket; invented widgets.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
@@ -10,7 +12,8 @@ import type { RemoteTierName } from "../commands";
 import type { CustomWidget } from "../custom";
 import { defaultProfile } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
-import { cleanup, click, getByRole, key, render } from "../test/dom";
+import { cssRules } from "../test/cssRules";
+import { cleanup, click, getByRole, key, render, settle } from "../test/dom";
 import { setTransport } from "../transport";
 import type { HostRequest } from "../transportTypes";
 import type { Snapshot, Widget, WidgetKind } from "../types";
@@ -49,7 +52,8 @@ const onPhone = (kind: WidgetKind, tier: RemoteTierName) => {
     <WidgetGateContext.Provider value={RemoteGate}><WidgetFrame widget={widget(kind)}><WidgetContent widget={widget(kind)} /></WidgetFrame></WidgetGateContext.Provider>
   </RefusalTextContext.Provider></RemoteLinkContext.Provider>);
 };
-const answer = (message: { error?: string; result?: unknown }) => act(async () => { reply({ id: sent.at(-1)!.id, ...message }); });
+/** The host answers the last request; a question's dialog is a part loaded when first needed (deviceParts.ts). */
+const answer = async (message: { error?: string; result?: unknown }) => { await act(async () => { reply({ id: sent.at(-1)!.id, ...message }); }); await settle(); };
 const placeholder = () => document.querySelector<HTMLElement>(".remote-placeholder");
 const asked = () => sent.map(({ method, args }) => ({ method, args })).filter((m) => m.method === "custom.run");
 
@@ -135,6 +139,16 @@ describe("music apps on a device", () => {
     expect(supportOf(widget("media"), { launch: true })).toBe(launch);
     // Every right's entry of the lane repeats the base entry it replaces (shortcuts and built widgets have none).
     expect(supportOf(widget("media"), { launch: false })).toBe(base);
+  });
+
+  it("keeps the music row whole on a small idle card: the note gives way, the row never shrinks", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "..", "widgets", "deviceMusic.css"), "utf8"));
+    // Selectors as cssRules writes them (combinators with a space on each side).
+    const rule = (selector: string) => rules.find((r) => r.selector === selector.replace(/\s*([>+~])\s*/g, " $1 ").trim())?.declarations ?? [];
+    expect(rule(".media-rest:has(> .device-music) > .media-rest-art")).toContainEqual({ prop: "display", value: "none", important: false });
+    expect(rule(".device-music")).toEqual(expect.arrayContaining([{ prop: "flex-shrink", value: "0", important: false }, { prop: "flex-wrap", value: "nowrap", important: false }]));
+    expect(rule(".media-rest .device-music > button")).toEqual(expect.arrayContaining([{ prop: "min-height", value: "44px", important: false }, { prop: "height", value: "44px", important: false }]));
+    expect(rules.flatMap((r) => r.declarations.map((d) => d.prop)).filter((p) => p.startsWith("-webkit-") || p.startsWith("-ms-"))).toEqual([]);
   });
 
   it("offers to resume and the music apps on an idle card with the tier, by id only", async () => {
