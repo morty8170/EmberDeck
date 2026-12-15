@@ -294,10 +294,12 @@ describe("device center", () => {
 
   it("says in the list of widgets why one stays on the PC (review M6)", async () => {
     const profile = profileWith();
-    profile.layouts.standard[0].widgets.push({ ...newWidget("oled", 8, 0), id: "w-oled" });
+    profile.layouts.standard[0].widgets.push({ ...newWidget("oled", 8, 0), id: "w-oled" }, { ...newWidget("custom", 0, 4), id: "w-custom" });
     const shown = await renderCenter(statusOf([device()]), profile);
     const list = shown.querySelector<HTMLElement>(".device-hidden-list")!;
-    expect(list.textContent).toContain("Auf dem PC verfügbar. Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
+    expect(list.textContent).toContain("Auf dem PC verfügbar. Eigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.");
+    // OLED protection works on a device with the right "PC-Steuerung" (lane L8a), which this one does not hold.
+    expect(list.textContent).toContain("OLED-SchutzFür dieses Gerät nicht freigegeben");
   });
 
   it("keeps the chosen device when another one connects, and the remove question stays with its device", async () => {

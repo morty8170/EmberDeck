@@ -10,10 +10,12 @@ import { allPages } from "../deviceLayouts";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import { PowerPlanTile } from "../SystemWidgets";
 import { FitLabel } from "../FitLabel";
+import { lazyPart } from "../lazyPart";
 import { hostRole } from "../transport";
 import type { ControlTile, Widget } from "../types";
 import { defaultControlTiles } from "../types";
 import { t } from "../i18n";
+import { useWidgetArgs } from "../widgetContext";
 import { DeviceMixerSheet } from "./Audio";
 import { VolumeSlider } from "./VolumeSlider";
 
@@ -125,12 +127,30 @@ export function MicTile({ solo = false }: { solo?: boolean }) {
         .then((results) => { if (results.some((result) => result === undefined)) setOptimistic(null); });
     }} />;
 }
+/** A phone's wish for "Nicht stören" shows until the PC's profile confirms it, at most this long. */
+const DND_ASK_MS = 8000;
+/** "Nicht stören" of the PC (its notifications). On the panel it switches the profile; a phone or tablet with the right
+ * "PC-Steuerung" asks the PC for it (dnd.set: the panel switches it, and the profile brings it back to every device). */
 export function DndTile({ solo = false }: { solo?: boolean }) {
-  const { update } = useDeckActions();
+  const { update, run } = useDeckActions();
   const profile = useProfile();
-  const on = profile.settings.dnd;
+  const args = useWidgetArgs();
+  const [device] = useState(() => hostRole() !== "panel");
+  const saved = profile.settings.dnd;
+  const [asked, setAsked] = useState<boolean | null>(null);
+  useEffect(() => { setAsked(null); }, [saved]);
+  useEffect(() => {
+    if (asked === null) return;
+    const timer = window.setTimeout(() => setAsked(null), DND_ASK_MS);
+    return () => window.clearTimeout(timer);
+  }, [asked]);
+  const on = asked ?? saved;
   return <DeckTile icon={on ? BellOff : Bell} title={t("Nicht stören")} state={on ? t("Ein") : t("Aus")} solo={solo} pressed={on}
-    onClick={() => update((p) => { p.settings.dnd = !p.settings.dnd; })} />;
+    onClick={() => {
+      if (!device) { update((p) => { p.settings.dnd = !p.settings.dnd; }); return; }
+      setAsked(!on);
+      void Promise.resolve(run("dnd.set", args({ on: !on }, ["on"]))).then((done) => { if (done !== true) setAsked(null); });
+    }} />;
 }
 /** PC controls: the chosen tiles in one card, arranged to fill it (settings icon → "Kacheln"). */
 export function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
@@ -143,12 +163,23 @@ export function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: ()
       case "mic": return <MicTile key={id} />;
       case "dnd": return <DndTile key={id} />;
       case "powerplan": return <PowerPlanTile key={id} />;
+      case "brightness": return <BrightnessTile key={id} />;
       default: return tile(id);
     }
   };
   return <><TileGrid count={tiles.length}>{tiles.map(render)}</TileGrid>{dialog}</>;
 }
+/** OLED protection: on the panel with its own monitors; on a phone or tablet (right "PC-Steuerung") the PC decides the
+ * monitor and its key (DeviceOled.tsx, loaded only there). */
 export function OledWidget({ widget, compact = false }: { widget: Widget; compact?: boolean }) {
+  const [device] = useState(() => hostRole() !== "panel");
+  return device ? <DeviceOled compact={compact} /> : <PanelOled widget={widget} compact={compact} />;
+}
+// Parts most panels never show load when first needed (lazyPart.tsx, bundleBudget.ts): the brightness tile and the
+// device's OLED tile.
+const DeviceOled = lazyPart(() => import("./DeviceOled").then((m) => m.DeviceOled));
+const BrightnessTile = lazyPart(() => import("./Brightness").then((m) => m.BrightnessTile));
+function PanelOled({ widget, compact }: { widget: Widget; compact: boolean }) {
   const { run } = useDeckActions();
   const snapshot = useSnapshotOf("dashboardDeviceName", "monitors", "oledActive");
   const eligible = snapshot.monitors.filter(m => m.deviceName !== snapshot.dashboardDeviceName);

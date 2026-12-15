@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { previewAlwaysKeys, previewReads, previewScopeKeys, readScopes } from "./preview/previewHost";
 import { controlCommands, launchCommands } from "./remote/grants";
 import { remoteHaDomains } from "./remote/haDomains";
-import { commonConfig, remoteKinds, remoteLaunch, remoteSupport, remoteVariants } from "./remote/remoteSupport";
+import { commonConfig, remoteKinds, remoteLaunch, remotePcActions, remotePcControl, remoteSupport, remoteVariants } from "./remote/remoteSupport";
 
 const remoteDir = join(__dirname, "../../EmberDeck/Services/Remote");
 /** The allowlist and the field policy are a core and three parts (lanes L8a–c of the Android app plan), read as one. */
@@ -146,9 +146,24 @@ describe("phone page and the host's device rules", () => {
     const offered = [...block.matchAll(/^\s*([a-z]+):\s*\{/gm)].map((m) => m[1]).sort();
     expect(offered.length).toBe(7);
     expect(actions).toEqual(offered);
-    // Only the PC actions widget sends it, and only with the grant (remotePcActions); no other live kind does.
+    // Only the PC actions widget sends it with the grant (remotePcActions), and the PC controls' power tiles (with the
+    // right "PC-Steuerung", lane L8a) – the host runs it there only with the grant "PC-Aktionen" too (the handler above).
     const senders = live.filter(({ commands }) => (commands as readonly string[]).includes("power.action")).map(({ name }) => name);
-    expect(senders).toEqual(["power:pcActions"]);
+    expect(senders).toEqual(["power:pcActions", "controls:pcControl"]);
+  });
+
+  it("changes the PC's controls only with the right “PC-Steuerung”, reads them as the data areas allow (lane L8a)", () => {
+    const commands = [...new Set(Object.values(remotePcControl).flatMap((entry) => entry!.commands as readonly string[]))];
+    expect(commands.filter((command) => host.get(command)?.grant === "PcControl").sort()).toEqual([
+      "display.brightness", "dnd.set", "oled.toggle", "power.setPlan", "timer.extend", "timer.pause", "timer.reset", "timer.set", "timer.start", "windows.focus",
+    ]);
+    for (const read of ["timer.read", "display.list", "windows.list"]) expect([read, host.get(read)?.tier]).toEqual([read, "View"]);
+    // Window titles need the data area "Fenster"; moving a window stays on the PC.
+    expect(host.get("windows.list")!.scopes).toEqual(["windows"]);
+    expect(host.get("windows.focus")).toEqual({ tier: "Control", scopes: ["windows"], grant: "PcControl" });
+    expect(host.has("windows.move")).toBe(false);
+    // Every other command of these widgets is one of the core's (volume, microphone, demand, the PC actions).
+    expect(commands.filter((command) => !host.get(command)?.grant && host.get(command)?.tier !== "View").sort()).toEqual(["audio.set", "power.action"]);
   });
 
   it("names the right of a refused command from the host's own tiers (R43)", () => {
@@ -200,20 +215,25 @@ describe("the live widgets' own sources", () => {
     "GitHubWidget.tsx": ["github"],
     "widgets/Media.tsx": ["media"],
     "Spotify.tsx": ["media"],
-    "extraWidgets.tsx": ["homecontrols", "calendar"],
+    "extraWidgets.tsx": ["homecontrols", "calendar", "timer", "windows"],
     "PhotoFrame.tsx": ["photos"],
     "widgets/Weather.tsx": ["weather"],
+    // "PC-Steuerung" (lane L8a): the PC controls with their tiles, the power plans, the brightness tile.
+    "widgets/Controls.tsx": ["controls", "oled", "dnd", "volume", "micmute"],
+    "widgets/Brightness.tsx": ["controls"],
+    "SystemWidgets.tsx": ["powerplan", "storage", "batteries"],
   };
   const pcOnly: Record<string, readonly string[]> = {
     "InfoWidgets.tsx": ["shortcut.run" /* useOpenLink: the PC's browser; a phone opens its own */, "notification.add" /* price alerts: hostRole() === "panel" */],
     "GitHubWidget.tsx": ["github.createIssue", "github.issueUrl" /* "Neu melden": the tab only at the PC */],
     "Spotify.tsx": ["integrations.status" /* hostRole() === "panel" */],
-    "extraWidgets.tsx": ["windows.focus", "windows.list", "windows.move" /* the window switcher, a PC-only kind */],
+    "extraWidgets.tsx": ["windows.move" /* moving a window to another monitor: the button only on the panel */],
     "PhotoFrame.tsx": ["photos.info" /* date and name: hostRole() !== "panel" returns */],
   };
   const commandsOf = (kind: string) => {
     const entries = [remoteSupport[kind as keyof typeof remoteSupport], ...Object.entries(remoteVariants).filter(([name]) => name.startsWith(kind + ":")).map(([, entry]) => entry),
-      remoteLaunch[kind as keyof typeof remoteLaunch]].filter((entry) => entry?.support === "live");
+      remoteLaunch[kind as keyof typeof remoteLaunch], remotePcControl[kind as keyof typeof remotePcControl], remotePcActions[kind as keyof typeof remotePcActions]]
+      .filter((entry) => entry?.support === "live");
     return entries.flatMap((entry) => (entry as { commands: readonly string[] }).commands);
   };
   it("send only device commands of their kinds, or named PC-only ones", () => {

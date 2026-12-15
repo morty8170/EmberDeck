@@ -170,7 +170,7 @@ public sealed class RemoteCommandsTests
         foreach (var caller in new[] { new Caller(RemoteTier.View), new Caller(RemoteTier.Control), new Caller(RemoteTier.Launch, secure: true) })
         {
             Assert.Equal(PcOnly, (await Refused(table, caller, "profile.save", ProfileJson)).Message);
-            foreach (var never in new[] { "profiles.switch", "profile.import", "settings.read", "ha.configure", "integrations.set", "codex.start", "claude.launch", "request.answer", "update.install", "app.uninstall", "file.pick", "windows.focus", "remote.pair.start", "unknown.command" })
+            foreach (var never in new[] { "profiles.switch", "profile.import", "settings.read", "ha.configure", "integrations.set", "codex.start", "claude.launch", "request.answer", "update.install", "app.uninstall", "file.pick", "windows.move", "remote.pair.start", "unknown.command" })
                 Assert.Equal(PcOnly, (await Refused(table, caller, never)).Message);
         }
         Assert.Empty(host.Calls);

@@ -1,0 +1,12 @@
+/* "PC-Steuerung" (lane L8a of the Android app plan): the brightness sheet of the PC controls and the kitchen timer's
+   alarm on a phone or tablet. Calm surfaces as everywhere: the alarm pulses only the timer's ring, and not at all with
+   reduced motion. */
+.brightness-list { display: grid; gap: 14px; }
+.brightness-row { display: grid; gap: 6px; }
+.brightness-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.brightness-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brightness-name small { margin-left: auto; color: var(--muted, #b9aeb3); white-space: nowrap; }
+.timer-widget[data-ringing] .timer-face { animation: timer-ring 1s ease-in-out infinite; box-shadow: 0 0 0 3px var(--accent); border-radius: 50%; }
+.timer-widget[data-ringing] .timer-face small { color: var(--accent); font-weight: 600; }
+@keyframes timer-ring { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .timer-widget[data-ringing] .timer-face { animation: none; } }

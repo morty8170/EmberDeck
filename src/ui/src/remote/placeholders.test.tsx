@@ -35,17 +35,19 @@ afterEach(() => cleanup());
 
 describe("widgets on a device", () => {
   it("pc-only widget shows calm placeholder with its reason", async () => {
+    // OLED protection needs the right "PC-Steuerung" (lane L8a): without it the widget is named and not shared, and
+    // nothing of the widget itself is there (the words of the way come from grants.ts, lane L5a).
     await onPhone(widget("oled"), ["system", "media"]);
-    // It names the widget that is missing here, says briefly why, and its accessible name says all of it.
     expect(placeholder()?.querySelector("strong")?.textContent).toBe("OLED-Schutz");
-    expect(placeholder()?.querySelector("span")?.textContent).toBe("Auf dem PC verfügbar");
-    expect(way()).toBe("Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
-    expect(placeholder()?.getAttribute("aria-label")).toBe("OLED-Schutz – Auf dem PC verfügbar. Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
-    expect(placeholder()?.dataset.kind).toBe("pc-only");
-    // Nothing of the widget itself.
+    expect(placeholder()?.querySelector("span")?.textContent).toBe("Für dieses Gerät nicht freigegeben");
+    expect(placeholder()?.dataset.kind).toBe("not-shared");
     expect(document.querySelectorAll("button")).toHaveLength(0);
     cleanup();
+    // It names the widget that is missing here, says briefly why, and its accessible name says all of it.
     await onPhone(widget("custom", {}), null);
+    expect(placeholder()?.querySelector("strong")?.textContent).toBe("Eigenes Widget");
+    expect(placeholder()?.getAttribute("aria-label")).toBe("Eigenes Widget – Auf dem PC verfügbar. Eigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.");
+    expect(placeholder()?.dataset.kind).toBe("pc-only");
     expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarEigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.");
     cleanup();
     // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed.
@@ -54,8 +56,9 @@ describe("widgets on a device", () => {
   });
 
   it("every PC-only kind says why it stays on the PC", () => {
+    // Fewer with every lane of the Android app plan that makes kinds live behind a right (E10); the list was read at all.
+    expect(remoteKinds().length).toBeGreaterThan(20);
     const pcOnly = remoteKinds().filter(([name, entry]) => entry.support === "pc-only" && !rightFor(widget(name as WidgetKind))).map(([name]) => name);
-    expect(pcOnly.length).toBeGreaterThan(5);
     expect(pcOnly.filter((kind) => !pcOnlyReasons[kind as WidgetKind])).toEqual([]);
     // A kind a right makes live names the way instead.
     expect(Object.keys(pcOnlyReasons)).not.toContain("power");

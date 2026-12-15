@@ -383,8 +383,8 @@ describe("preview frame between panel and phone page", () => {
   });
 
   it("knows the read allowlist and cuts the state and profile like a device's", () => {
-    expect([...previewReads].sort()).toEqual(["audio.spectrum", "demand.set", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
-      "github.stars", "ha.events", "ha.watch", "markets.quotes", "media.apps", "network.ping", "photos.list", "spotify.read", "weather.read"]);
+    expect([...previewReads].sort()).toEqual(["audio.spectrum", "demand.set", "display.list", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
+      "github.stars", "ha.events", "ha.watch", "markets.quotes", "media.apps", "network.ping", "photos.list", "spotify.read", "timer.read", "weather.read", "windows.list"]);
     expect(Object.keys(previewSnapshot(snapshot(), [])).sort()).toEqual(["time"]);
     const profile = defaultProfile();
     profile.deviceLayouts = [phone, tablet];
@@ -438,7 +438,7 @@ describe("local storage in the preview", () => {
     vi.resetModules();
     const { localWritesAllowed } = await import("../localWrites");
     const { createPreviewTransport } = await import("../remote/previewTransport");
-    const { finishTimers, loadTimer, saveTimer, timerKey } = await import("../timerAlarm");
+    const { loadTimer, saveTimer, timerKey } = await import("../timerAlarm");
     const { chooseFullGlass, measureGlassQuality } = await import("../glass");
     const { pruneWidgetStorage } = await import("../widgetStorage");
     const { claimMarketAlert } = await import("../featureConfig");
@@ -458,9 +458,8 @@ describe("local storage in the preview", () => {
     expect(localWritesAllowed()).toBe(false);
     const before = storage.dump();
 
-    // Timers: shown as the panel keeps them, never reported or reset by the preview (the panel reports them).
+    // Timers: the panel's copy is read as it is and never written by the preview (the host keeps and rings them).
     expect(loadTimer("t1").end).toBe(1000);
-    expect(finishTimers(["t1"], Date.now())).toEqual([]);
     saveTimer("t1", { duration: 60, end: null, remaining: 60, dndSet: false });
     // Glass: no automatic choice from the preview's frame rate, no stored choice.
     const frames = vi.fn();

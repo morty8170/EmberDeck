@@ -125,7 +125,6 @@ export const en: Record<string, string> = {
   "{v} tiefer": "{v} lower",
   "{v} Stunden": "{v} hours",
   "{value} Minuten": "{value} minutes",
-  "{value} Minuten sind um.": "{value} minutes are up.",
   "% Verlust": "% loss",
   "= Datenwert)": "= data value)",
   "1 %-Low": "1 % low",

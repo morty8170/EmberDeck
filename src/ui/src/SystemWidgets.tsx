@@ -13,6 +13,7 @@ import { batteryBand, bytes, usedPercent, type BatteryDevice, type Drive, type P
 import { useDemand, useElementSize } from "./featureHooks";
 import { language, t } from "./i18n";
 import { num } from "./numberFormat";
+import { useWidgetArgs } from "./widgetContext";
 
 /* ===================================== Drives ===================================== */
 const mediaLabel = (media: string) => ({ nvme: "NVMe", ssd: "SSD", hdd: "HDD", usb: "USB", network: t("Netzwerk") } as Record<string, string>)[media] ?? t("Laufwerk");
@@ -198,15 +199,18 @@ const planIcon = (plan: PowerPlan): ComponentType<{ size?: number; strokeWidth?:
   if (id === "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c") return Gauge;
   return Settings2;
 };
+/** The power plans of the state and the switch between them. A phone or tablet (right "PC-Steuerung", data area System)
+ * names its widget and the plan's handle; the answer comes with handles as well. */
 function usePowerPlans() {
   const { run, patchSnapshot } = useDeckActions();
+  const args = useWidgetArgs();
   useDemand("power");
   const [busy, setBusy] = useState("");
   const state = useSnapshot((s) => s.powerPlan);
   const choose = async (id: string) => {
     setBusy(id);
     try {
-      const next = await run("power.setPlan", { id });
+      const next = await run("power.setPlan", args({ id }, ["id"]));
       if (next) patchSnapshot({ powerPlan: next });
     } finally { setBusy(""); }
   };

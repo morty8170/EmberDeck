@@ -121,7 +121,7 @@ export const settingIndex: SettingEntry[] = [
   { widget: "card", label: msg("Kartenstil"), words: "Karte Widget Glas flach Stil eigene Akzentfarbe" },
   { widget: "card", label: msg("Lang drücken auf die Karte"), words: "lange drücken Geste Aktion Karte Widget" },
   { widget: "card", label: msg("Position und Größe"), words: "verschieben Größe Spalte Zeile Breite Höhe Karte Widget" },
-  { widget: "controls", label: msg("Kacheln"), words: "PC-Steuerung Kachel Lautstärke OLED Mikro Sperren Energieplan Schnellschalter" },
+  { widget: "controls", label: msg("Kacheln"), words: "PC-Steuerung Kachel Lautstärke OLED Mikro Sperren Energieplan Helligkeit Schnellschalter" },
   { widget: "mixer", label: msg("Apps im Mixer"), words: "Mixer Apps alle wichtig ausblenden Lautstärke" },
   { widget: "power", label: msg("Aktion"), words: "Herunterfahren Neustart Sperren Energiesparen Knopf Power" },
   { widget: "sensors", label: msg("Modellnamen zeigen"), words: "CPU GPU RAM Prozessor Grafikkarte Namen Hardware" },

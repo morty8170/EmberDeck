@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, LayoutGrid, Lightbulb, LoaderCircle, MonitorUp,
   Pause, Play, Plus, RotateCcw, Router, Speaker, Thermometer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
@@ -14,7 +14,8 @@ import { useCardSize, useDemand } from "./featureHooks";
 import { eventTime } from "./calendarTime";
 import { startPolling } from "./polling";
 import { HaFineControlSheet, useHold } from "./HaFineControl";
-import { loadTimer, saveTimer, subscribeTimers, type TimerState } from "./timerAlarm";
+import { hostNow, prepareAlarmSound, secondsLeft, soundAlarm, takeTimers, useKitchenTimer } from "./kitchenTimer";
+import "./widgets/pcControl.css";
 import { fineControls, opensOnTap, type HaControl } from "./haControls";
 import { Dialog } from "./dialogs";
 import { overflowSplit, useGridCapacity } from "./gridCapacity";
@@ -174,50 +175,86 @@ export function NetworkWidget() {
   </div>;
 }
 
-/* ---------- Timer (countdown with presets) ---------- */
+/* ---------- Kitchen timer (countdown with presets) ---------- */
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-/** Shows and sets the timer; the alarm when it runs out comes from useTimerAlarms (timerAlarm.ts), shown or not. */
+/** How often a phone, a tablet or the preview reads the timers while one is shown (the panel gets every change). */
+const DEVICE_TIMER_READ_MS = 3000;
+/** A device's alarm stays this long unless touched. */
+const RINGING_MS = 60_000;
+/**
+ * Shows and sets the kitchen timer the host keeps (TimerService, kitchenTimer.ts): the same timer on the panel and on
+ * every phone or tablet, running on while a page reloads. It rings on the PC (the host's notice "Timer abgelaufen", as
+ * before); a phone or tablet that shows it rings as well – the timer's ring pulses, a message says so and, where the
+ * browser allows it after a touch, a short tone plays (never only a tone: Safari may refuse it). A device names the widget
+ * only; the PC takes the timer and its "Nicht stören" from its own profile (RemoteCommands.PcControl.cs).
+ */
 export function TimerWidget({ widget }: { widget: Widget }) {
-  const { update } = useDeckActions();
-  const profile = useProfile();
-  const [state, setState] = useState<TimerState>(() => loadTimer(widget.id));
-  // The alarm resets a timer that ran out: show that at once.
-  useEffect(() => subscribeTimers((id) => { if (id === widget.id) setState(loadTimer(id)); }), [widget.id]);
-  const [now, setNow] = useState(Date.now());
-  const save = (next: TimerState) => { setState(next); saveTimer(widget.id, next); };
+  const { run, toast } = useDeckActions();
+  const args = useWidgetArgs();
+  const [role] = useState(hostRole);
+  const state = useKitchenTimer(widget.id);
+  const [now, setNow] = useState(hostNow);
   const running = state.end !== null;
-  const left = running ? Math.max(0, Math.ceil((state.end! - now) / 1000)) : state.remaining;
+  const left = secondsLeft(state, now);
+  // A phone, a tablet and the preview read the timers of their dashboard while one is shown.
   useEffect(() => {
-    if (state.end === null) return;
+    if (role === "panel") return;
+    let live = true;
+    const load = () => void Promise.resolve(run("timer.read", {}, { quiet: true })).then((answer) => { if (live && answer) takeTimers(answer, true); });
+    const stop = startPolling(load, DEVICE_TIMER_READ_MS);
+    return () => { live = false; stop(); };
+  }, [role, run]);
+  useEffect(() => {
     // Wakes when the shown second changes (until 0.26 four times a second).
+    setNow(hostNow());
+    if (state.end === null) return;
     const end = state.end;
     let timer = 0;
     const plan = () => {
-      const rest = end - Date.now();
-      if (rest > 0) timer = window.setTimeout(() => { setNow(Date.now()); plan(); }, (rest % 1000 || 1000) + 5);
+      const rest = end - hostNow();
+      if (rest > 0) timer = window.setTimeout(() => { setNow(hostNow()); plan(); }, (rest % 1000 || 1000) + 5);
     };
     plan();
     return () => window.clearTimeout(timer);
   }, [state.end]);
-  const start = () => {
-    const dnd = (widget.config.timerDnd ?? false) && !profile.settings.dnd;
-    if (dnd) update((p) => { p.settings.dnd = true; });
-    setNow(Date.now());
-    save({ ...state, end: Date.now() + left * 1000, dndSet: dnd || state.dndSet });
-  };
-  const pause = () => save({ ...state, end: null, remaining: left });
-  const reset = () => { if (state.dndSet) update((p) => { p.settings.dnd = false; }); save({ ...state, end: null, remaining: state.duration, dndSet: false }); };
-  const preset = (minutes: number) => { if (state.dndSet) update((p) => { p.settings.dnd = false; }); save({ duration: minutes * 60, end: null, remaining: minutes * 60, dndSet: false }); };
+  // ---- the device's own alarm (a real phone or tablet only; the PC and the preview do not ring here) ----
+  const [ringing, setRinging] = useState(false);
+  const rung = useRef<number | null>(null);
+  const shownSince = useRef(hostNow());
+  const ring = useEffectEvent((at: number) => {
+    if (role !== "remote" || (rung.current !== null && Math.abs(at - rung.current) < 5000)) return;
+    rung.current = at;
+    setRinging(true);
+    toast(t("Timer abgelaufen"));
+    soundAlarm();
+  });
+  useEffect(() => { if (running && left === 0 && state.end !== null) ring(state.end); }, [running, left, state.end]);
+  // It rang on the PC while this page showed it (the next read brings it): once, also when the countdown here missed it.
+  useEffect(() => { if (state.rang && state.rang >= shownSince.current - 2000) ring(state.rang); }, [state.rang]);
+  useEffect(() => {
+    if (!ringing) return;
+    const timer = window.setTimeout(() => setRinging(false), RINGING_MS);
+    return () => window.clearTimeout(timer);
+  }, [ringing]);
+  const take = (answer: unknown) => { if (answer) { takeTimers(answer); setNow(hostNow()); } };
+  /** A touch on the timer: it ends a device's alarm and lets a tone play later (browsers allow sound after a touch). */
+  const touch = () => { setRinging(false); if (role === "remote") prepareAlarmSound(); };
+  const send = (answer: Promise<unknown> | unknown) => void Promise.resolve(answer).then(take);
+  const start = () => { touch(); send(run("timer.start", args({ id: widget.id, dnd: widget.config.timerDnd ?? false }))); };
+  const pause = () => { touch(); send(run("timer.pause", args({ id: widget.id }))); };
+  const more = () => { touch(); send(run("timer.extend", args({ id: widget.id, minutes: 1 }, ["minutes"]))); };
+  const reset = () => { touch(); send(run("timer.reset", args({ id: widget.id }))); };
+  const preset = (minutes: number) => { touch(); send(run("timer.set", args({ id: widget.id, minutes }, ["minutes"]))); };
   const progress = 1 - left / Math.max(1, state.duration);
-  return <div className="timer-widget">
+  return <div className="timer-widget" data-ringing={ringing || undefined} onPointerDown={ringing ? () => setRinging(false) : undefined}>
     <div className="timer-face" style={{ ["--progress" as string]: `${Math.round(progress * 360)}deg` }}>
       <strong aria-live="off">{clock(left)}</strong>
-      <small>{running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : t("{value} Minuten", { value: Math.round(state.duration / 60) })}</small>
+      <small role={ringing ? "alert" : undefined}>{ringing ? t("Timer abgelaufen") : running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : t("{value} Minuten", { value: Math.round(state.duration / 60) })}</small>
     </div>
     <div className="timer-actions">
       {running ? <button className="play-button" aria-label={t("Pause")} onClick={pause}><Pause size={26} /></button>
         : <button className="play-button" aria-label={t("Start")} onClick={start}><Play size={26} /></button>}
-      <button className="icon-button timer-plus" aria-label={t("Eine Minute mehr")} onClick={() => running ? save({ ...state, end: state.end! + 60_000, duration: state.duration + 60 }) : save({ ...state, remaining: left + 60, duration: state.duration + 60 })}><Plus size={22} /></button>
+      <button className="icon-button timer-plus" aria-label={t("Eine Minute mehr")} onClick={more}><Plus size={22} /></button>
       <button className="icon-button" aria-label={t("Zurücksetzen")} onClick={reset}><RotateCcw size={22} /></button>
       {state.dndSet && <BellOff size={18} className="timer-dnd" aria-label={t("Nicht stören aktiv")} />}
     </div>
@@ -301,8 +338,13 @@ export function CalendarWidget() {
 
 /* ---------- Window switcher ---------- */
 export type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
+/** The open windows of the PC; a touch brings one to the front. On a phone or tablet (right "PC-Steuerung", data area
+ * "Fenster") the windows come as handles of its session and the PC shows who brought one forward; moving a window to
+ * another monitor stays on the PC. */
 export function WindowsWidget() {
   const { run, toast } = useDeckActions();
+  const args = useWidgetArgs();
+  const [panel] = useState(() => hostRole() === "panel");
   const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
   const [windows, setWindows] = useState<WindowEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -318,20 +360,38 @@ export function WindowsWidget() {
     const stop = startPolling(load, 4000);
     return () => { live = false; stop(); };
   }, [run]);
-  const other = snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
+  const monitors = panel ? snapshot.monitors ?? [] : [];
+  const other = monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
+  const focus = (w: WindowEntry) => void Promise.resolve(run("windows.focus", args({ id: w.id }, ["id"]))).then((done) => {
+    if (done === true && !panel) toast(t("„{title}“ am PC nach vorne geholt.", { title: w.title }));
+  });
+  // A phone or tablet shows the windows that fit and the rest behind "+N" (its cards never scroll inside); the panel's
+  // list scrolls as before.
+  const [list, setList] = useState<HTMLDivElement | null>(null);
+  const capacity = useGridCapacity(panel ? null : list, 58);
+  const [all, setAll] = useState(false);
   if (windows === null) return failed
     ? <Empty icon={AppWindow} title={t("Fensterliste nicht verfügbar")} detail={t("Windows hat die offenen Fenster nicht geliefert. Neuer Versuch läuft.")} />
     : <Empty icon={LoaderCircle} title={t("Fenster werden gesucht …")} />;
   if (!windows.length) return <Empty icon={AppWindow} title={failed ? t("Fensterliste nicht verfügbar") : t("Keine offenen Fenster")} />;
-  return <div className="windows-widget">
-    {windows.map((w) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
-      <button className="window-focus" onClick={() => void run("windows.focus", { id: w.id })} aria-label={t("{title} nach vorne holen", { title: w.title })}>
-        <span className="window-icon">{w.icon ? <img src={w.icon} alt="" /> : <AppWindow size={22} />}</span>
-        <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
-      </button>
-      {other && <button className="icon-button window-move" aria-label={other.primary ? t("{title} auf Hauptmonitor maximieren", { title: w.title }) : t("{title} auf anderem Monitor maximieren", { title: w.title })}
-        onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(other.primary ? t("{process} auf Hauptmonitor verschoben.", { process: w.process }) : t("{process} auf anderen Monitor verschoben.", { process: w.process })); }}><MonitorUp size={20} /></button>}
-    </div>)}
+  const tile = (w: WindowEntry) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
+    <button className="window-focus" onClick={() => { setAll(false); focus(w); }} aria-label={t("{title} nach vorne holen", { title: w.title })}>
+      <span className="window-icon">{w.icon ? <img src={w.icon} alt="" /> : <AppWindow size={22} />}</span>
+      <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
+    </button>
+    {panel && other && <button className="icon-button window-move" aria-label={other.primary ? t("{title} auf Hauptmonitor maximieren", { title: w.title }) : t("{title} auf anderem Monitor maximieren", { title: w.title })}
+      onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(other.primary ? t("{process} auf Hauptmonitor verschoben.", { process: w.process }) : t("{process} auf anderen Monitor verschoben.", { process: w.process })); }}><MonitorUp size={20} /></button>}
+  </div>;
+  const { shown, more } = panel ? { shown: windows, more: 0 } : overflowSplit(windows, capacity);
+  return <div ref={setList} className="windows-widget" data-paged={more > 0 || undefined}>
+    {shown.map(tile)}
+    {more > 0 && <div className="window-tile"><button className="window-focus window-more" onClick={() => setAll(true)} aria-haspopup="dialog"
+      aria-label={t("Alle {count} Fenster zeigen, {more} weitere", { count: windows.length, more })}>
+      <span className="window-icon"><LayoutGrid size={22} /></span><span className="window-text"><strong>{t("+{n} weitere", { n: more })}</strong></span>
+    </button></div>}
     {failed && <small className="widget-stale-note" role="status">{t("Liste nicht aktualisiert")}</small>}
+    {all && <Dialog icon={<AppWindow size={24} />} title={t("Fenster")} onClose={() => setAll(false)}>
+      <div className="windows-widget windows-all">{windows.map(tile)}</div>
+    </Dialog>}
   </div>;
 }

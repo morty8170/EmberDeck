@@ -614,7 +614,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["mixerMode", (c) => c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)],
   ["mixerPinned", (c) => !validMixerList(c.mixerPinned)],
   ["mixerHidden", (c) => !validMixerList(c.mixerHidden)],
-  ["controlTiles", (c) => c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > 9 || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x)))],
+  ["controlTiles", (c) => c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > controlTiles.length || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x)))],
 ];
 /** The first invalid setting of a widget, or undefined when all are valid. */
 function invalidConfig(w: Widget): string | undefined {

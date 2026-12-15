@@ -1,11 +1,15 @@
-// The timer widgets' state and their alarm. The alarm is watched app-wide (useTimerAlarms in App.tsx, mounted for the
-// whole session), so a timer reports when it runs out even while its widget is not shown: another view, another page,
-// a widget left out in portrait (until 0.26 the check lived in the widget, and the alarm came only on return). The
-// widget only shows the state. Kept in localStorage per widget (pruned with deleted widgets, widgetStorage.ts).
+// The kitchen timers on the panel (watched app-wide: useTimerAlarms in App.tsx, mounted for the whole session). Since the
+// Android app plan (lane L8a) the host keeps and rings them (TimerService: the notice "Timer abgelaufen" on the PC, as the
+// panel gave it until 0.30), so the panel and every phone or tablet show and change the same timer. The panel takes every
+// change from the host ("timers"), keeps a copy in local storage per widget (pruned with deleted widgets,
+// widgetStorage.ts) and hands it over once after EmberDeck starts ("timer.adopt"; until 0.30 the timers lived only there),
+// so a timer survives a restart as before. "Nicht stören" belongs to the profile, which only the panel saves: a timer or a
+// phone asks for it with the host event "dnd", and the panel switches it as an automatic change (no undo step).
 import { useEffect } from "react";
+import { subscribe } from "./bridge";
 import { useDeckActions, useProfile } from "./DeckContext";
 import { allPages } from "./deviceLayouts";
-import { t } from "./i18n";
+import { knownTimers, takeTimers, type KitchenTimers } from "./kitchenTimer";
 import { localWritesAllowed } from "./localWrites";
 import { hostRole } from "./transport";
 import type { Profile } from "./types";
@@ -14,76 +18,63 @@ export type TimerState = { duration: number; end: number | null; remaining: numb
 export const timerKey = (id: string) => `emberdeck-timer-${id}`;
 const fresh = (): TimerState => ({ duration: 25 * 60, end: null, remaining: 25 * 60, dndSet: false });
 
-export function loadTimer(id: string): TimerState {
-  try { const v = JSON.parse(localStorage.getItem(timerKey(id)) ?? "null"); if (v && typeof v.duration === "number") return v; } catch { /* storage unavailable */ }
-  return fresh();
+/** The copy kept on the panel, or null when there is none. */
+export function storedTimer(id: string): TimerState | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(timerKey(id)) ?? "null") as Partial<TimerState> | null;
+    const number = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+    if (v && number(v.duration) && number(v.remaining) && (v.end === null || number(v.end)) && typeof v.dndSet === "boolean")
+      return { duration: v.duration, end: v.end, remaining: v.remaining, dndSet: v.dndSet };
+  } catch { /* storage unavailable */ }
+  return null;
 }
+export const loadTimer = (id: string): TimerState => storedTimer(id) ?? fresh();
 
-const listeners = new Set<(id: string) => void>();
-/** Saves a timer and tells the widget and the alarm about it. The device center's preview shows the panel's timers and
- * never saves them (it shares the panel's storage). */
+/** Keeps the copy of a timer. The device centre's preview never writes (it shares the panel's storage). */
 export function saveTimer(id: string, state: TimerState) {
-  if (localWritesAllowed()) try { localStorage.setItem(timerKey(id), JSON.stringify(state)); } catch { /* storage unavailable: this session only */ }
-  listeners.forEach((listener) => listener(id));
-}
-export function subscribeTimers(listener: (id: string) => void) {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  if (localWritesAllowed()) try { localStorage.setItem(timerKey(id), JSON.stringify(state)); } catch { /* storage unavailable */ }
 }
 
-/** Ids of the timer widgets on every page of every view. */
+/** Ids of the kitchen timers on every page of every view and device layout (sleep timers run elsewhere). */
 export const timerIds = (profile: Profile): string[] =>
-  allPages(profile).flatMap((page) => page.widgets.filter((w) => w.kind === "timer").map((w) => w.id));
+  allPages(profile).flatMap((page) => page.widgets.filter((w) => w.kind === "timer" && w.config.timerMode !== "sleep").map((w) => w.id));
 
-export type FinishedTimer = { id: string; duration: number; dndSet: boolean };
-/** Timers that ran out by `now`. Each is stopped and reset in storage at once, which is the mark that it has
- * reported: it can never report twice. In the device center's preview none: the panel reports its timers. */
-export function finishTimers(ids: string[], now: number): FinishedTimer[] {
-  const finished: FinishedTimer[] = [];
-  if (!localWritesAllowed()) return finished;
-  for (const id of ids) {
-    const state = loadTimer(id);
-    if (state.end === null || state.end > now) continue;
-    finished.push({ id, duration: state.duration, dndSet: state.dndSet });
-    saveTimer(id, { ...state, end: null, remaining: state.duration, dndSet: false });
-  }
-  return finished;
-}
-
-/** Milliseconds until the next running timer runs out; null while none runs. */
-export function nextTimerEnd(ids: string[], now: number): number | null {
-  const ends = ids.map((id) => loadTimer(id).end).filter((end): end is number => end !== null);
-  return ends.length ? Math.max(0, Math.min(...ends) - now) : null;
-}
-
-/** Watches the timers of the profile while the app runs: the notification and the end of "Nicht stören" come once,
- * on time, whatever is on screen. No timer running: no wake-ups at all. */
+/** The panel's part of the kitchen timers: the host's changes, the copy, the hand-over after a start and "Nicht stören". */
 export function useTimerAlarms() {
   const profile = useProfile();
   const { update, run } = useDeckActions();
   const ids = timerIds(profile).join("\n");
   useEffect(() => {
+    if (hostRole() !== "panel") return;
+    return subscribe("dnd", (asked) => {
+      const on = asked?.on === true;
+      update((p) => { p.settings.dnd = on; }, { history: false });
+    });
+  }, [update]);
+  useEffect(() => {
+    if (hostRole() !== "panel") return;
     const list = ids ? ids.split("\n") : [];
-    // The kitchen timer rings on the PC (a phone shows it as pc-only, remote/remoteSupport.ts).
-    if (!list.length || hostRole() !== "panel") return;
-    let timer = 0, checking = false;
-    const check = () => {
-      if (checking) return;
-      checking = true;
-      window.clearTimeout(timer);
-      try {
-        const now = Date.now();
-        for (const done of finishTimers(list, now)) {
-          if (done.dndSet) update((p) => { p.settings.dnd = false; }, { history: false });
-          void run("notification.add", { id: `timer-${done.id}-${now}`, source: "Timer", title: t("Timer abgelaufen"), message: t("{value} Minuten sind um.", { value: Math.round(done.duration / 60) }) });
-        }
-        // Planned for the next end, but at least once a minute while one runs (a hidden window may delay a long wait).
-        const next = nextTimerEnd(list, Date.now());
-        if (next !== null) timer = window.setTimeout(check, Math.min(next + 20, 60_000));
-      } finally { checking = false; }
+    let live = true;
+    const keep = (answer: unknown) => {
+      takeTimers(answer, true);
+      const known = knownTimers();
+      for (const id of list) {
+        const timer = known[id];
+        if (timer) saveTimer(id, { duration: timer.duration, end: timer.end, remaining: timer.remaining, dndSet: timer.dndSet });
+      }
     };
-    check();
-    const unsubscribe = subscribeTimers((id) => { if (list.includes(id)) check(); });
-    return () => { window.clearTimeout(timer); unsubscribe(); };
-  }, [ids, update, run]);
+    const off = subscribe("timers", keep);
+    void Promise.resolve(run("timer.read", {}, { quiet: true })).then(async (answer) => {
+      if (!live || !answer) return;
+      keep(answer);
+      // A timer the panel kept before this start that the host does not have yet: handed over once (the host's own
+      // state wins, and it rings a timer whose end passed while EmberDeck was closed).
+      const host = (answer as KitchenTimers).timers ?? {};
+      for (const id of list) {
+        const kept = host[id] ? null : storedTimer(id);
+        if (kept && live) await run("timer.adopt", { id, ...kept }, { quiet: true });
+      }
+    });
+    return () => { live = false; off(); };
+  }, [ids, run]);
 }
