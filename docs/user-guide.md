@@ -527,6 +527,11 @@ OLED **Emergency hotkey**) are found too: the hit names the card, opens the sett
 and says that the option applies to that card only. Without such a card, it says how to add one. The quick actions (**Customise layout**, **Sensor status**, **Minimise**, **Quit
 EmberDeck**) sit above the list of sections, on small panels on the overview.
 
+Closed and opened again, the settings come back to the section you left, scrolled to the same place (on small panels
+also the overview). A touch or a key while it scrolls back stops it there. This lasts until EmberDeck is closed; after a
+restart the settings start at the beginning. The tour, help links and **Report a problem** (**Problem melden**) still
+open their own section at the top.
+
 The sections are grouped under five headings:
 
 | Group | Section | Contents |

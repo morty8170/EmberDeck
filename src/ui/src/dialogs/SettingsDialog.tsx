@@ -42,6 +42,7 @@ import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { keepOwnRasters } from "../devices/customLayout";
 import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
+import { rememberedSettingsPlace, settingsStart, useSettingsPlace } from "./settingsPlace";
 
 // "Handy & Tablet" and its switch at the top of "Anzeige & Geräte" load with the settings window, not with the start
 // (lazyPart.tsx); the window starts loading them as it opens. The PC's only: they refuse on a phone (notOnPhone.ts).
@@ -83,7 +84,8 @@ export function SettingsDialog({
   actions: React.ReactNode;
   onClose: () => void;
   mode: Mode;
-  /** Open on this section (e.g. "themes" or "help" from the tour). */
+  /** Open on this section (e.g. "themes" or "help" from the tour), at the beginning with `settingsStart`; empty: where
+   *  the window was left (settingsPlace.ts). */
   initialTab?: string;
   /** Content of the "Hilfe & Info" section (setup, tour, what's new, connection check, resets). */
   help?: React.ReactNode;
@@ -91,7 +93,10 @@ export function SettingsDialog({
   const { update, replace, run, toast } = useDeckActions();
   const profile = useProfile();
   const snapshot = useSnapshotOf("dashboardDeviceName", "haCheck", "haStatus", "monitors", "security");
-  const [tab, setTab] = useState(initialTab);
+  // A target opens its section at the top; without one the window comes back where it was left, scrolled as it was.
+  const [opened] = useState(() => initialTab === settingsStart ? { tab: "", top: 0 }
+    : initialTab ? { tab: initialTab, top: 0 } : rememberedSettingsPlace());
+  const [tab, setTab] = useState(opened.tab);
   const [displayId, setDisplayId] = useState(profile.settings.displayId);
   const [fullscreen, setFullscreen] = useState(profile.settings.fullscreen);
   const [autostart, setAutostart] = useState<boolean | null>(null);
@@ -176,6 +181,8 @@ export function SettingsDialog({
   // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
   const compact = useCompactScreen();
   const current = compact ? tab : tab || "themes";
+  const place = useRef<HTMLDivElement>(null);
+  useSettingsPlace(place, current, compact, opened.top);
   // "Anzeige & Geräte": where EmberDeck shows (panel, phone and tablet, or both) decides what the panel options mean.
   const remote = useRemoteStatus(current === "display");
   useEffect(() => { RemoteSettings.preload(); RemoteUsageSettings.preload(); ProblemReportPanel.preload(); SecurityPanel.preload(); }, []);
@@ -260,7 +267,7 @@ export function SettingsDialog({
       headerExtra={search}
     >
       {compact && !current ? (
-        <div className="settings-overview" data-tour="settings-groups">
+        <div className="settings-overview" ref={place} data-tour="settings-groups">
           {quick}
           {groups.map(([name, sections]) => <section key={name} className="settings-group">
             <h3 className="settings-group-title">{name}</h3>
@@ -297,7 +304,7 @@ export function SettingsDialog({
             </Fragment>)}
           </nav>
         </div>}
-        <div className="settings-pane">
+        <div className="settings-pane" ref={place}>
           {compact && <nav className="settings-strip" aria-label={t("Einstellungsbereiche")}>
             {tabs.map(([id, label]) => <button key={id} className={current === id ? "active" : ""} aria-current={current === id ? "page" : undefined} data-tour={`settings-tab-${id}`}
               ref={current === id ? (el) => el?.scrollIntoView({ inline: "center", block: "nearest" }) : undefined} onClick={() => setTab(id)}>{label}</button>)}

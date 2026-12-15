@@ -6,6 +6,13 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings reopen where you left them:** closing and opening the settings again shows the last section (on small
+  panels also the overview of tiles) at the same scroll position, instead of starting at the top each time. A touch or
+  key while it scrolls back stops it, so nothing moves under your finger. It lasts until EmberDeck is closed. The tour,
+  help links and **Report a problem** (*Problem melden*) still open their own section at the top.
+
 ## [0.30.0] - 2026-12-15
 
 ### Added

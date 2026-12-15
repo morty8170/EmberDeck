@@ -21,6 +21,7 @@ vi.mock("./DeckContext", () => {
 
 import { defaultProfile } from "./profile";
 import { SettingsDialog } from "./dialogs";
+import { forgetSettingsPlace } from "./dialogs/settingsPlace";
 
 const snapshot = (): Snapshot => ({
   sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet",
@@ -35,6 +36,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
+  forgetSettingsPlace();
   deck.value = { profile: defaultProfile(), snapshot: snapshot(), run: vi.fn(async () => undefined), update: vi.fn(), toast: vi.fn(), replace: vi.fn(), undo: vi.fn() };
 });
 afterEach(() => {

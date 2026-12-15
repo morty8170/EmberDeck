@@ -43,6 +43,7 @@ import { GuidePage } from "./GuidePage";
 import { QuitDialog } from "./QuitDialog";
 import { type Panel } from "./shell/panels";
 import { PanelDialogs } from "./shell/PanelDialogs";
+import { settingsStart } from "./dialogs/settingsPlace";
 import { ToastHost } from "./shell/ToastHost";
 import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
@@ -306,7 +307,8 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
     if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); }
     if (action === "edit") { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }
     if (action === "leave-edit") setEditing(false);
-    if (action === "settings") openSettings("");
+    // The tour shows the section list or the overview: at the beginning, not where the settings were left.
+    if (action === "settings") openSettings(settingsStart);
     if (action === "settings-themes") openSettings("themes");
     if (action === "settings-help") { setEditing(false); openSettings("help"); }
     if (action === "settings-integrations") { setEditing(false); openSettings("integrations"); }

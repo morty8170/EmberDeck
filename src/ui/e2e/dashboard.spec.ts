@@ -304,6 +304,44 @@ test("touch dragging uses native touch events and settings remain reachable", as
   await expect(page.getByText("Dein Profil mitnehmen")).toBeVisible();
   await page.getByRole("button", { name: "Schließen", exact: true }).click();
 });
+// Settings come back where they were left (dialogs/settingsPlace.ts): the same section, scrolled as before, on the PC
+// layout (wheel) and on a small panel (touch swipe); for this app session only, so a reload starts at the beginning.
+test("settings reopen on the last section at its scroll position", async () => {
+  const gear = () => page.getByRole("button", { name: "Einstellungen", exact: true });
+  const close = () => page.getByRole("button", { name: "Schließen", exact: true }).click();
+  const scroller = (selector: string) => page.locator(selector);
+  await page.reload();
+  await page.waitForSelector(".widget");
+  await metrics(1280, 720);
+  await gear().click();
+  await page.getByRole("button", { name: "Darstellung", exact: true }).click();
+  const pane = scroller(".settings-layout:not(.compact) > .settings-pane");
+  await pane.hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBeGreaterThan(200);
+  const top = await pane.evaluate((e) => e.scrollTop);
+  await close();
+  await gear().click();
+  await expect(page.locator('nav.settings-tabs [aria-current="page"]')).toHaveText("Darstellung");
+  await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBe(top);
+  await close();
+  // Small panel: the whole window scrolls; a finger swipe is remembered the same way.
+  await metrics(800, 480);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await gear().click();
+  const content = scroller(".dialog-content:has(.settings-layout.compact)");
+  await expect(page.locator('.settings-strip [aria-current="page"]')).toHaveText("Darstellung");
+  await cdp.send("Input.synthesizeScrollGesture", { x: 400, y: 360, yDistance: -250, gestureSourceType: "touch", speed: 1200 });
+  await expect.poll(() => content.evaluate((e) => e.scrollTop)).toBeGreaterThan(100);
+  const swiped = await content.evaluate((e) => e.scrollTop);
+  await close();
+  await gear().click();
+  await expect.poll(() => content.evaluate((e) => e.scrollTop)).toBe(swiped);
+  await close();
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await page.reload();
+  await page.waitForSelector(".widget");
+});
 test("adding a page, adding a widget and removing it can be undone", async () => {
   await page.getByRole("button", {name:"Einstellungen",exact:true}).click();
   await page.getByRole("button", {name:"Layout anpassen",exact:true}).click();

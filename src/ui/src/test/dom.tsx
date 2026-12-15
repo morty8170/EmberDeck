@@ -4,6 +4,7 @@
 import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { partsLoading } from "../lazyPart";
+import { forgetSettingsPlace } from "../dialogs/settingsPlace";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -29,6 +30,8 @@ export function cleanup() {
   root = null;
   host = null;
   document.body.replaceChildren();
+  // The settings window remembers where it was left for the app session; each test starts without that.
+  forgetSettingsPlace();
 }
 /** Lets parts that load when first needed arrive (lazyPart.tsx), then resolved promises (host answers) reach React. */
 export async function settle() {
