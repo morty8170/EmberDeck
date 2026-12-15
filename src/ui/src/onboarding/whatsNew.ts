@@ -12,6 +12,48 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.30.0", [
+    "Feineres Raster (Wunsch aus der Community): Unter Seiten & Profile › Raster gibt es „24 Spalten · sehr fein“ mit 24 × 12 Zellen. Uhr, Hardware und Netzwerk lassen sich niedriger setzen. Bestehende Dashboards bleiben, wie sie sind, bis du umschaltest.",
+    "Hardware-Widget: „Min/Max-Temperatur zeigen“ nennt Tiefst- und Höchstwert jeder Temperatur seit dem Start. Media-Widget: ein eigener Visualizer hinter Titel und Tasten, als Säulen, Linie, Blöcke oder Welle, auch mit „Bewegung reduzieren“.",
+    "Discord: Lehnt Discord den gespeicherten Zugang ab, holt EmberDeck selbst einen neuen statt bis zum Neustart zu hängen. Automatische Updates warten nach einem Release nur noch 3 statt 24 Stunden.",
+  ], [
+    "Finer grid (a community wish): under Pages & profiles › Grid there is “24 columns · extra fine” with 24 × 12 cells. Clock, hardware and network can be lower. Existing dashboards stay as they are until you switch.",
+    "Hardware widget: “Show min/max temperature” names the lowest and highest value of each temperature since start. Media widget: its own visualizer behind title and buttons, as bars, line, blocks or wave, also with “Reduce motion”.",
+    "Discord: when Discord refuses the saved access, EmberDeck fetches a new one by itself instead of hanging until a restart. Automatic updates now wait only 3 instead of 24 hours after a release.",
+  ], {
+    de: {
+      added: [
+        "Raster „24 Spalten · sehr fein“ (Einstellungen › Seiten & Profile › Raster): 24 × 12 Zellen, im Hochformat 12 × 24, jede halb so breit und halb so hoch. Widgets lassen sich in halben Schritten setzen; Uhr, Hardware, Netzwerk, Lautstärke, Mikro stumm und Nicht stören auch niedriger. Das Umschalten rechnet die Start-Seiten exakt um, sie sehen gleich aus; zurück werden die Plätze halbiert, Widgets auf halben Zellen werden genannt und lassen sich automatisch einpassen. Das Update selbst ändert kein bestehendes Dashboard.",
+        "Hardware-Widget: „Min/Max-Temperatur zeigen“ (standardmäßig aus) zeigt etwa „↓ 38 · ↑ 81“ unter der CPU- und GPU-Temperatur und unter selbst gewählten Temperaturen, seit dem Start von EmberDeck. „Min/Max zurücksetzen“ in den Einstellungen des Widgets beginnt neu. Handy und Tablet zeigen dieselben Werte.",
+        "Media-Widget: „Visualizer“ (standardmäßig aus) zeigt das Live-Spektrum hinter Titel und Tasten in den Farben des Covers. Widget und Medien-Seite können Säulen, Linie, Blöcke oder Welle; die Medien-Seite stellst du unter Feste Seiten ein.",
+      ],
+      changed: [
+        "Automatische Updates installieren schon 3 statt 24 Stunden nach einem Release (weiter nach 60 Sekunden Hinweis und nie während eines Spiels); „Jetzt aktualisieren“ geht sofort.",
+        "Das Live-Spektrum (Medien-Seite, Media-Widget, Audio-Insel) läuft jetzt auch mit „Bewegung reduzieren“.",
+      ],
+      fixed: [
+        "Discord-Widget: „Discord lehnt den gespeicherten Zugang ab“ blieb bis zum Neustart stehen, weil jeder neue Versuch denselben abgelehnten Zugang schickte. Jetzt holt EmberDeck einen neuen und verbindet sich von selbst; der Hinweis auf ein anderes Konto kommt nur, wenn auch der neue abgelehnt wird.",
+        "Hardware-Widget auf niedrigen Karten: CPU, GPU und RAM als Liste verloren die erste Zeile, jetzt scrollen sie in der Karte; als Kacheln drückt der Verlauf die Temperatur nicht mehr aus Karten bis 150 Pixel Höhe.",
+        "Die Auswahl unter „Raster“ war auch in der englischen Oberfläche deutsch.",
+      ],
+    },
+    en: {
+      added: [
+        "Grid “24 columns · extra fine” (Settings › Pages & profiles › Grid): 24 × 12 cells, 12 × 24 in portrait, each half as wide and half as high. Widgets can be placed in half steps; clock, hardware, network, volume, mute mic and do not disturb can also be lower. Switching converts the Start pages exactly, they look the same; going back halves the places, widgets on half cells are named and can be fitted automatically. The update itself changes no existing dashboard.",
+        "Hardware widget: “Show min/max temperature” (off by default) shows for example “↓ 38 · ↑ 81” under the CPU and GPU temperature and under temperatures you picked, since EmberDeck started. “Reset min/max” in the widget's settings starts over. Phones and tablets show the same values.",
+        "Media widget: “Visualizer” (off by default) shows the live spectrum behind title and buttons in the colours of the cover. Widget and media page offer bars, line, blocks or wave; the media page's style is under Fixed pages.",
+      ],
+      changed: [
+        "Automatic updates install 3 instead of 24 hours after a release (still after the 60-second notice and never during a game); “Update now” works at once.",
+        "The live spectrum (media page, media widget, audio island) now also runs with “Reduce motion”.",
+      ],
+      fixed: [
+        "Discord widget: “Discord refuses the saved access” stayed until a restart, because every retry sent the same refused access. EmberDeck now fetches a new one and connects by itself; the hint about another account only comes when the new one is refused too.",
+        "Hardware widget on low cards: CPU, GPU and RAM as a list lost their first row, now they scroll inside the card; as tiles, the graph no longer pushes the temperature out of cards up to 150 pixels high.",
+        "The choices under “Grid” were German in the English interface too.",
+      ],
+    },
+  }),
   release("0.29.0", [
     "Handy & Tablet: Android koppelt wieder per USB-Kabel (kein „403“ mehr), und die Handy-Seite bleibt nie mehr schwarz – klappt der Start nicht, zeigt sie einen Hinweis mit Code.",
     "Neue Einrichtung nach Gerät (Android, iPhone, iPad; bei Android WLAN, Kabel oder beides) und „Es klappt nicht?“: EmberDeck prüft am PC Netzwerk, Firewall, Adapter und Kabel und nennt den nächsten Schritt.",

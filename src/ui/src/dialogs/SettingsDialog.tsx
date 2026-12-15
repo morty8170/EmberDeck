@@ -555,6 +555,7 @@ export function SettingsDialog({
               >
                 <Plus size={16} />
                 {t("Seite hinzufügen")}</button>
+              <div data-tour="raster">
               <ChoiceChips label={t("Raster")} value={profile.settings.columns} columns={3}
                 options={[[24, t("24 Spalten · sehr fein")], [12, t("12 Spalten · fein")], [6, t("6 Spalten · grob")]] as const}
                 onChange={(columns) => {
@@ -587,6 +588,7 @@ export function SettingsDialog({
                   });
                 }} />
               {profile.settings.columns === 24 && <p className="muted">{t("24 Spalten und 12 Zeilen: Widgets lassen sich halb so breit und halb so hoch setzen, Uhr, Hardware und Netzwerk auch niedriger als bisher. Zurück auf 12 oder 6 Spalten werden die Positionen wieder umgerechnet.")}</p>}
+              </div>
               <ChoiceChips label={t("Ausrichtung")} value={profile.settings.orientation ?? "auto"} columns={3}
                 options={[["auto", t("Automatisch")], ["landscape", t("Querformat")], ["portrait", t("Hochformat")]] as const}
                 onChange={(orientation) => update((p) => { if (orientation === "auto") delete p.settings.orientation; else p.settings.orientation = orientation; })} />

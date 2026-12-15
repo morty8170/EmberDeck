@@ -58,6 +58,14 @@ const tours: Record<string, TourStep[]> = {
     { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("Handy & Tablet: Hilfe, wenn es nicht klappt"), text: msg("Kommt ein Handy oder Tablet nicht durch, hilft hier „Es klappt nicht?“: Du wählst, was das Gerät zeigt, EmberDeck prüft Netzwerk, Firewall, Adapter und Kabel und nennt den nächsten Schritt. Die Einrichtung fragt jetzt zuerst nach dem Gerät; ein Android-Gerät verbindet sich auch per USB-Kabel.") },
     later,
   ],
+  // 0.30: three community wishes – the finer grid, min/max temperature and the media widget's visualizer. The widgets may
+  // not be on the first page: then their card is centred.
+  "0.30.0": [
+    { enter: "settings-layouts", target: '[data-tour="raster"]', title: msg("Feineres Raster"), text: msg("Mit „24 Spalten · sehr fein“ hat jede Start-Seite 24 × 12 Zellen: Widgets lassen sich in halben Schritten setzen, Uhr, Hardware und Netzwerk auch niedriger. Deine Seiten sehen nach dem Umschalten genauso aus wie vorher.") },
+    { enter: "start", target: '[data-widget-kind="sensors"]', title: msg("Min/Max-Temperatur"), text: msg("In den Einstellungen des Hardware-Widgets zeigt „Min/Max-Temperatur zeigen“ den Tiefst- und Höchstwert jeder Temperatur seit dem Start von EmberDeck.") },
+    { enter: "start", target: '[data-widget-kind="media"]', title: msg("Visualizer im Media-Widget"), text: msg("Das Media-Widget kann das Live-Spektrum hinter Titel und Tasten zeigen: als Säulen, Linie, Blöcke oder Welle. Die Medien-Seite stellst du unter Feste Seiten ein.") },
+    later,
+  ],
 };
 // Once per step object: the closing step is shared, and a second call would wrap an already translated text.
 for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text"]);
