@@ -1,0 +1,2 @@
+/* The buttons of the USB assistant's app step (RemoteUsbApp.tsx): side by side with a clear gap, wrapping on a narrow panel. */
+.usb-app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; }

@@ -1,6 +1,9 @@
 // The phone page in the Android app: the screen stays on by itself (also over Wi-Fi), the device's orientation is turned
 // by the app, and an app older than the page needs says so calmly. In a browser none of this exists.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { cssRules } from "../test/cssRules";
 import { cleanup, click, getByRole, render } from "../test/dom";
 import { AppUpdateNotice, forgetAppNoticeDismissal } from "./AppUpdateNotice";
 import { KeepAwakeHelp, useWakeLock } from "./KeepAwakeHelp";
@@ -84,7 +87,7 @@ describe("the phone page in the Android app", () => {
     expect(host.textContent).toContain(NOTICE);
     expect(host.querySelector("[role=status]")).not.toBeNull();
     vi.stubGlobal("EmberDeckApp", { info: () => info(0, 5) });
-    expect((await render(<AppUpdateNotice />)).textContent).toContain(NOTICE);
+    expect((await render(<AppUpdateNotice shipped={1} />)).textContent).toContain(NOTICE);
   });
 
   it("appUpdateNoticeShowsWhenOlder: it goes by itself once the app reports the new code", async () => {
@@ -105,6 +108,37 @@ describe("the phone page in the Android app", () => {
     vi.unstubAllGlobals();
     // No bridge: even a PC with a newer app says nothing to a browser, and a "too old" bridge level cannot exist there.
     expect((await render(<AppUpdateNotice shipped={9} />)).textContent).toBe("");
+  });
+
+  it("appUpdateNoticeHidden: without the PC saying its version there is no notice, not even for an old bridge", async () => {
+    vi.stubGlobal("EmberDeckApp", { info: () => info(0, 1) });
+    expect((await render(<AppUpdateNotice />)).textContent).toBe("");
+  });
+
+  it("sits in the strip above the cards and takes the strip along, with the strip rules of the connection dot", async () => {
+    vi.stubGlobal("EmberDeckApp", { info: () => info(1, 1) });
+    const host = await render(<AppUpdateNotice shipped={2} />);
+    const note = host.querySelector<HTMLElement>(".remote-app-notice")!;
+    expect(note.dataset.place).toBe("strip");
+    // Its measured height goes to CSS, so the strip grows with it (the cards start below); gone with the note.
+    expect(document.documentElement.style.getPropertyValue("--app-notice-h")).toMatch(/^\d+px$/);
+    const css = cssRules(readFileSync(join(__dirname, "appNotice.css"), "utf8"), "appNotice.css");
+    const decl = (selector: string, prop: string) => css.find((r) => r.selector === selector && r.context.length === 0)?.declarations.find((d) => d.prop === prop)?.value;
+    // In the strip, below the island row: never at the bottom, never over a card.
+    expect(decl(".remote-app-notice", "position")).toBe("fixed");
+    expect(decl(".remote-app-notice", "top")).toContain("--device-bar-top");
+    expect(decl(".remote-app-notice", "bottom")).toBeUndefined();
+    // Burn-in shift, text size, z-index under the dialogs, a 44 px close target.
+    expect(decl(".remote-app-notice", "translate")).toBe("var(--device-shift-x, 0px) var(--device-shift-y, 0px)");
+    expect(decl(".remote-app-notice", "font-size")).toContain("--font-scale");
+    expect(decl(".remote-app-notice", "z-index")).toBe("var(--z-banner)");
+    expect(decl(".remote-app-notice button", "width")).toBe("44px");
+    expect(decl(".remote-app-notice button", "height")).toBe("44px");
+    expect(css.some((r) => r.selector.startsWith(":root:has(.remote-app-notice)") && r.declarations.some((d) => d.prop === "--device-bar"))).toBe(true);
+    // Steps aside while the island, a sheet or a dialog is open (the connection dot's rule).
+    expect(css.some((r) => r.selector.includes("role=") && r.selector.endsWith(".remote-app-notice") && r.declarations.some((d) => d.prop === "opacity" && d.value === "0"))).toBe(true);
+    cleanup();
+    expect(document.documentElement.style.getPropertyValue("--app-notice-h")).toBe("");
   });
 
   it("can be dismissed for this session without hiding anything else", async () => {

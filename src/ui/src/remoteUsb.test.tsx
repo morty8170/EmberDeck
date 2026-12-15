@@ -526,7 +526,9 @@ describe("USB assistant", () => {
     expect(calls("remote.usb.open")).toEqual([]);
     expect(steps().map((s) => s.querySelector("strong")?.textContent)).toEqual([
       "Android-Werkzeug (adb)", "Handy per USB-Kabel verbinden", "Am Handy zulassen", "EmberDeck-App", "Fertig"]);
-    expect(appStep().textContent).toContain("Installiert (Version 1.0.0).");
+    // The host names no version yet: no version text at all (never a version code dressed up as a version).
+    expect(appStep().textContent).toContain("Die App ist installiert.");
+    expect(appStep().textContent).not.toContain("Version");
     await click(getByRole("button", "Öffnen und koppeln", appStep()));
     expect(calls("remote.app.open")).toEqual([{ serial: "TESTSERIAL01" }]);
     expect(appStep().textContent).toContain("Vergleichscode");
@@ -535,6 +537,84 @@ describe("USB assistant", () => {
     expect(states().at(-1)).toBe("done");
     expect(step("Fertig").textContent).toContain("ist per USB verbunden.");
     expect(step("Fertig").textContent).not.toContain("Startbildschirm");
+  });
+
+  it("says the version only where the host names it", async () => {
+    current = withApp({ state: "current", installed: 1, shipped: 1, installedName: "1.0.0", shippedName: "1.0.0" } as never);
+    await open();
+    expect(appStep().textContent).toContain("Installiert (Version 1.0.0).");
+  });
+
+  it("usbStepOutdated: an older app is shown as installed with the newer one ready, and can be opened or updated; “Wird aktualisiert” is only for installing", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.install") return { ok: true };
+      return undefined;
+    });
+    current = withApp({ state: "outdated", installed: 1, shipped: 2 });
+    await open();
+    expect(appStep().textContent).toContain("Eine neuere Version liegt bereit.");
+    expect(appStep().textContent).not.toContain("Wird aktualisiert");
+    expect(getByRole("button", "Öffnen und koppeln", appStep())).toBeTruthy();
+    await click(getByRole("button", "App aktualisieren", appStep()));
+    expect(calls("remote.app.install")).toEqual([{ serial: "TESTSERIAL01" }]);
+    // The host is installing: that is when it says so (an update, as an app is there).
+    await hostSends(withApp({ state: "installing", installed: 1, shipped: 2 }));
+    expect(appStep().textContent).toContain("Wird aktualisiert …");
+    await hostSends(withApp({ state: "installing", installed: null, shipped: 2 }));
+    expect(appStep().textContent).toContain("Wird installiert …");
+  });
+
+  it("closing the assistant after “Öffnen und koppeln” ends the pairing window it opened", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.open") return { ok: true };
+      return undefined;
+    });
+    current = withApp({ state: "current", installed: 1, shipped: 1 });
+    await open();
+    await click(getByRole("button", "Öffnen und koppeln", appStep()));
+    expect(calls("remote.pair.cancel")).toEqual([]);
+    cleanup();
+    await settle();
+    expect(calls("remote.pair.cancel")).toEqual([{}]);
+  });
+
+  it("a failed open says so and does not claim the app is open; a failed removal installs nothing", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.open") return { ok: false };
+      if (method === "remote.app.remove") return { ok: false };
+      return undefined;
+    });
+    current = withApp({ state: "current", installed: 1, shipped: 1 });
+    await open();
+    await click(getByRole("button", "Öffnen und koppeln", appStep()));
+    expect(appStep().textContent).toContain("Die App ließ sich nicht öffnen.");
+    expect(appStep().textContent).not.toContain("Die App ist am Handy geöffnet.");
+    await hostSends(withApp({ state: "failed", installed: null, shipped: 1, code: "E-APP-INSTALL-SIGNATURE" }));
+    await click(getByRole("button", "Andere App entfernen und neu installieren", appStep()));
+    await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
+    await click(getByRole("button", "Entfernen und neu installieren"));
+    expect(calls("remote.app.remove")).toEqual([{ serial: "TESTSERIAL01" }]);
+    expect(calls("remote.app.install")).toEqual([]);
+    expect(appStep().textContent).toContain("E-APP-INSTALL-FAILED");
+  });
+
+  it("a phone paired in the browser: no installed text for an app it has not, and the home-screen tip stays", async () => {
+    current = withApp({ state: "missing", installed: null, shipped: 1 }, { devices: [phone({ lastClient: null })] });
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.install") return { ok: false, code: "E-APP-INSTALL-RESTRICTED" };
+      return undefined;
+    });
+    await open();
+    expect(appStep().textContent).not.toContain("Installiert");
+    expect(step("Fertig").textContent).toContain("Tipp: die Seite am Handy auf den Startbildschirm legen.");
   });
 
   it("usbStepShowsCodeAndRetry: a failed installation says its code in one sentence and offers the retry", async () => {

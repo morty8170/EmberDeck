@@ -52,16 +52,19 @@ describe("what the page needs of the app", () => {
     expect(bridge.saveKey("{}")).toBe(false);
   });
 
-  it("names the bridge level it needs and says when the app is older", () => {
+  it("names the bridge level it needs and says when the app is older, only where the PC says its version", () => {
     expect(requiredBridgeApi).toBe(1);
-    expect(appNeedsUpdate()).toBe(false); // a browser: no app, nothing to update
-    install({ info: () => JSON.stringify({ ...info, api: 1 }) });
-    expect(appNeedsUpdate()).toBe(false);
-    install({ info: () => JSON.stringify({ ...info, api: 0 }) });
-    expect(appNeedsUpdate()).toBe(true);
+    expect(appNeedsUpdate(3)).toBe(false); // a browser: no app, nothing to update
+    install({ info: () => JSON.stringify({ ...info, api: 1, code: 3 }) });
+    expect(appNeedsUpdate(3)).toBe(false);
+    expect(appNeedsUpdate(4)).toBe(true);
+    install({ info: () => JSON.stringify({ ...info, api: 0, code: 9 }) });
+    expect(appNeedsUpdate(1)).toBe(true);
+    // Without the PC's version (an older PC, or it says nothing) there is no notice, whatever the app is.
+    for (const shipped of [undefined, null, 0, 1.5, Number.NaN]) expect(appNeedsUpdate(shipped as number | null | undefined)).toBe(false);
     // An answer that is not info is no reason for a notice.
     install({ info: () => "rubbish" });
-    expect(appNeedsUpdate()).toBe(false);
+    expect(appNeedsUpdate(5)).toBe(false);
   });
 
   it("helloCarriesClientInfo: the client of the hello is the bridge level, the app's version and the WebView", () => {

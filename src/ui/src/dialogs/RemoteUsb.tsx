@@ -358,7 +358,8 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
         {asking && !ready && <p className="usb-allow" role="note">{t("Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).")}</p>}
       </Step>
       {viaApp && ready && app ? <Step state={openStep} number={4} title={t("EmberDeck-App")}>
-        <RemoteUsbAppStep status={status} take={take} serial={ready.serial} app={app} done={!!done} onBrowser={() => setBrowserWay(true)} />
+        <RemoteUsbAppStep take={take} serial={ready.serial} app={app} done={!!done} onBrowser={() => setBrowserWay(true)}
+          onOpened={() => { windowState.current.opened = true; }} />
       </Step> : <Step state={openStep} number={4}title={t("Seite am Handy öffnen und koppeln")}>
         {app && openStep === "active" && <button className="text-button" onClick={() => setBrowserWay(false)}>{t("Stattdessen die EmberDeck-App verwenden")}</button>}
         {openStep === "active" && <OpenResult sending={opening} opened={opened} status={status} several={several} gone={gone && !!forwarded}
@@ -370,7 +371,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
       <Step state={done ? "done" : "todo"} number={5}title={t("Fertig")}>
         {done && <>
           {/* The app needs no home-screen shortcut: that tip is for the page in the browser. */}
-          <p className="muted">{viaApp || isAppClient(done.lastClient) ? t("„{name}“ ist per USB verbunden.", { name: done.name })
+          <p className="muted">{isAppClient(done.lastClient) ? t("„{name}“ ist per USB verbunden.", { name: done.name })
             : t("„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.", { name: done.name })}</p>
           <Toggle label={t("Programme starten")} checked={done.tier === "launch"}
             detail={t("Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.")}

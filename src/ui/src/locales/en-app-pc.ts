@@ -29,6 +29,14 @@ export const enAppPc: Record<string, string> = {
   "Hängt das Handy am Kabel und ist die App älter als die mitgelieferte, spielt EmberDeck die neue Version auf. Ohne Kabel ändert sich nichts.":
     "When the phone is on the cable and the app is older than the one that comes with EmberDeck, EmberDeck installs the new version. Without the cable nothing changes.",
 
+  "Die App ist installiert.": "The app is installed.",
+  "Eine neuere Version liegt bereit.": "A newer version is ready.",
+  "Die App ließ sich nicht öffnen. Am Handy die App von Hand starten oder es erneut versuchen.": "The app could not be opened. Start the app by hand on the phone, or try again.",
+  "Handy {n}": "Phone {n}",
+  "Handy für die App wählen": "Choose the phone for the app",
+  "Mehrere Handys hängen am Kabel. Welches Handy ist gemeint?": "Several phones are on the cable. Which phone is meant?",
+  "Andere EmberDeck-App von „{name}“ entfernen?": "Remove the other EmberDeck app from “{name}”?",
+  "Die App ließ sich nicht entfernen.": "The app could not be removed.",
   // ---- Device bar and device line (devices/DeviceBar.tsx, UsbSection.tsx) ----
   "per USB (App)": "over USB (app)",
   "WLAN (App, unverschlüsselt)": "Wi-Fi (app, unencrypted)",
@@ -57,8 +65,8 @@ export const enAppPc: Record<string, string> = {
   "Xiaomi, Redmi und Poco: Entwickleroptionen → „Über USB installieren“ einschalten. Samsung: Einstellungen → Sicherheit und Datenschutz → „Auto Blocker“ ausschalten. Dann erneut installieren.":
     "Xiaomi, Redmi and Poco: turn on Developer options → “Install via USB”. Samsung: turn off Settings → Security and privacy → “Auto Blocker”. Then install again.",
   "Google Play Protect hat die Installation abgelehnt": "Google Play Protect refused the installation",
-  "Am Handy bei der Abfrage „Trotzdem installieren“ wählen, oder im Play Store unter Play Protect „Apps über USB prüfen“ ausschalten. Dann erneut installieren.":
-    "On the phone choose “Install anyway” when asked, or turn off “Scan apps with Play Protect over USB” in the Play Store under Play Protect. Then install again.",
+  "Am Handy bei der Abfrage „Trotzdem installieren“ wählen, oder in den Entwickleroptionen „Über USB installierte Apps überprüfen“ ausschalten. Dann erneut installieren.":
+    "On the phone choose “Install anyway” when asked, or turn off “Verify apps over USB” in the developer options. Then install again.",
   "Eine andere EmberDeck-App ist installiert": "A different EmberDeck app is installed",
   "Auf dem Handy ist schon eine EmberDeck-App mit anderer Signatur. Sie lässt sich nicht überschreiben; sie muss erst entfernt werden. Die Kopplung auf dem Handy geht dabei verloren.":
     "The phone already has an EmberDeck app with another signature. It cannot be overwritten; it has to be removed first. The pairing on the phone is lost with it.",

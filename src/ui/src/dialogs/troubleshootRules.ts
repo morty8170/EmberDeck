@@ -77,6 +77,8 @@ export interface TroubleStep {
   action?: TroubleAction;
   /** The PC cannot see it: "bitte prüfen". */
   verify?: boolean;
+  /** The phone on the cable a step is about (the app's steps); missing: the dialog asks, when several are on the cable. */
+  serial?: string;
   /** Order: lower first (the PC's own blockers before the network, the network before the phone, guesses last). */
   rank: number;
 }
@@ -244,25 +246,30 @@ const refusalStep = (code: RemoteRefusalCode, rank: number): TroubleStep => {
   }
 };
 /** The step for an E-APP-* code: its sentence (devices/appCodes.ts) and the one way EmberDeck can do itself (removing a
- * foreign app first, installing again, or the browser). */
-const appStep = (code: AppCode, rank: number): TroubleStep => {
+ * foreign app first, installing again, or the browser). `serial`: the phone it is about (null: a code read off the phone
+ * while several are on the cable, the dialog asks which one). */
+const appStep = (code: AppCode, rank: number, serial: string | null): TroubleStep => {
   const info = appCodeInfo[code];
   const action: TroubleAction = info.fixes.includes("remove") ? "app-remove" : info.fixes.includes("install") ? "app-install" : "app-browser";
-  return s(`app-${code}`, rank, info.title, info.detail, { action });
+  return { ...s(`app-${code}`, rank, info.title, info.detail, { action }), ...(serial ? { serial } : {}) };
 };
-/** The app's code that belongs to this problem: read off the phone (symptom "code" or "app"), else the one the host
- * reported for a phone on the cable ("failed"). */
-export function appCodeOf(input: TroubleInput): AppCode | null {
-  if (isAppCode(input.code)) return input.code;
-  for (const d of input.status.usb?.devices ?? []) {
-    const app = appOf(d.app);
-    if (app?.state === "failed" && isAppCode(app.code)) return app.code;
+/** The phones on the cable that adb lists as ready. */
+export const cablePhones = (status: RemoteStatus) => (status.usb?.devices ?? []).filter((d) => d.state === "device");
+/** The app's code that belongs to this problem and the phone it is about: the code read off the phone (that phone, when
+ * only one is on the cable), else the one the host reported for a phone ("failed", or "unavailable" with E-APP-MISSING:
+ * no APK in this build). */
+export function appFindingOf(input: TroubleInput): { code: AppCode; serial: string | null } | null {
+  const phones = cablePhones(input.status);
+  if (isAppCode(input.code)) return { code: input.code, serial: phones.length === 1 ? phones[0].serial : null };
+  for (const d of phones) {
+    const app = d.app;
+    if (!app || !isAppCode(app.code)) continue;
+    if (app.state === "failed" || (app.state === "unavailable" && app.code === "E-APP-MISSING")) return { code: app.code, serial: d.serial };
   }
   return null;
 }
 /** A phone on the cable that has no app yet. */
-const appMissing = (status: RemoteStatus) => (status.usb?.devices ?? []).some((d) => d.state === "device" && appOf(d.app)?.state === "missing");
-
+const appMissing = (status: RemoteStatus) => cablePhones(status).find((d) => appOf(d.app)?.state === "missing");
 const bootStep = (code: BootCode, rank: number): TroubleStep => {
   switch (code) {
     case "E-BOOT-ERROR": return STEPS.bootError(rank);
@@ -384,9 +391,11 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
   const boot = bootCodeOf(input);
   if (boot) add(bootStep(boot, 34));
   // ---- The Android app (a code read off the phone, or the one the host reported for the phone on the cable) ----
-  const appCode = appCodeOf(input);
-  if (appCode) add(appStep(appCode, 29));
-  else if (symptom === "app" && appMissing(status)) add(STEPS.appNotInstalled(29));
+  // (Not for an iPhone or iPad: there is no app.)
+  const appFinding = ios ? null : appFindingOf(input);
+  const missingPhone = ios ? undefined : appMissing(status);
+  if (appFinding) add(appStep(appFinding.code, 29, appFinding.serial));
+  else if (symptom === "app" && missingPhone) add({ ...STEPS.appNotInstalled(29), serial: missingPhone.serial });
 
   // ---- The symptom, where the PC's findings do not explain it ----
   const served = documentServed(input);
@@ -411,7 +420,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
       else if (!isBootCode(input.code) && !isRefusalCode(input.code) && !isAppCode(input.code)) add(STEPS.reloadPhone(52));
       break;
     case "app":
-      if (!appCode && !appMissing(status)) add(STEPS.appNoCode(50));
+      if (!appFinding && !missingPhone) add(STEPS.appNoCode(50));
       break;
     case "pairing":
       if (ios) add(STEPS.pairIos(40));

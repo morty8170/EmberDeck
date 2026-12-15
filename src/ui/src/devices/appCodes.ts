@@ -25,7 +25,7 @@ export const appCodeInfo: Record<AppCode, AppCodeInfo> = {
   "E-APP-INSTALL-RESTRICTED": { title: msg("Das Handy erlaubt keine Installation per USB"), fixes: ["install", "browser"],
     detail: msg("Xiaomi, Redmi und Poco: Entwickleroptionen → „Über USB installieren“ einschalten. Samsung: Einstellungen → Sicherheit und Datenschutz → „Auto Blocker“ ausschalten. Dann erneut installieren.") },
   "E-APP-INSTALL-VERIFY": { title: msg("Google Play Protect hat die Installation abgelehnt"), fixes: ["install", "browser"],
-    detail: msg("Am Handy bei der Abfrage „Trotzdem installieren“ wählen, oder im Play Store unter Play Protect „Apps über USB prüfen“ ausschalten. Dann erneut installieren.") },
+    detail: msg("Am Handy bei der Abfrage „Trotzdem installieren“ wählen, oder in den Entwickleroptionen „Über USB installierte Apps überprüfen“ ausschalten. Dann erneut installieren.") },
   "E-APP-INSTALL-SIGNATURE": { title: msg("Eine andere EmberDeck-App ist installiert"), fixes: ["remove", "browser"],
     detail: msg("Auf dem Handy ist schon eine EmberDeck-App mit anderer Signatur. Sie lässt sich nicht überschreiben; sie muss erst entfernt werden. Die Kopplung auf dem Handy geht dabei verloren.") },
   "E-APP-INSTALL-ANDROID": { title: msg("Das Handy hat ein zu altes Android"), fixes: browser,
@@ -46,8 +46,12 @@ export const appCodeInfo: Record<AppCode, AppCodeInfo> = {
     detail: msg("Der App fehlt die Adresse des PCs. Die App über „Öffnen und koppeln“ im USB-Assistenten starten.") },
 };
 
-/** The app's version as people read it. The host sends version codes; EmberDeck's own app counts 1 → 1.0.0 (android/version.properties). */
-export const appVersionLabel = (code: number | null | undefined) => (typeof code === "number" && code > 0 ? `${code}.0.0` : "");
+/** The version names the host may add (RemoteAppState.installedName / shippedName, versionName of the APK). Until it does,
+ * no version text is shown at all: a version code is not a version. */
+type NamedApp = RemoteAppState & { installedName?: string | null; shippedName?: string | null };
+const named = (value: string | null | undefined) => (typeof value === "string" && /^[A-Za-z0-9 .+-]{1,20}$/.test(value.trim()) ? value.trim() : "");
+export const installedVersion = (app: RemoteAppState) => named((app as NamedApp).installedName);
+export const shippedVersion = (app: RemoteAppState) => named((app as NamedApp).shippedName);
 
 /** The app of this cable device: absent where the host does not say or has no app in this build ("unavailable"). */
 export const appOf = (app: RemoteAppState | null | undefined): RemoteAppState | null => (app && app.state !== "unavailable" ? app : null);

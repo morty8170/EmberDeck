@@ -29,7 +29,7 @@ import { ChoiceChips, ChoiceList } from "./controls";
 import { Dialog } from "./Dialog";
 import {
   actionLabels, BOOT_CODE_LIST, checkLabels, checksFor, pcClean, REFUSAL_CODE_LIST, settingsHereLabel, stateLabels, symptomDetails, symptomLabels, SYMPTOMS,
-  troubleshootSteps, type Symptom, type TroubleAction, type TroubleDevice, type TroublePlace, type TroubleStep, type TroubleVia,
+  cablePhones, troubleshootSteps, type Symptom, type TroubleAction, type TroubleDevice, type TroublePlace, type TroubleStep, type TroubleVia,
 } from "./troubleshootRules";
 import "./troubleshoot.css";
 
@@ -179,7 +179,9 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
   const [phase, setPhase] = useState<Phase>(() => symptom && symptom !== "code" && viaFrom(givenDevice, symptom, givenVia) ? "check" : "ask");
   const [open, setOpen] = useState<TroubleAction | null>(null);
   const [failed, setFailed] = useState(false);
-  const [askRemove, setAskRemove] = useState(false);
+  const [askRemove, setAskRemove] = useState<string | null>(null);
+  // The action waiting for the choice of the phone (a code read off the phone while several are on the cable).
+  const [which, setWhich] = useState<"app-install" | "app-remove" | null>(null);
   const runId = useRef(0);
   const [runCount, setRunCount] = useState(0);
   const [answers, setAnswers] = useState(0);
@@ -273,33 +275,42 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
         return;
       }
       case "usb-open": case "app-browser": {
-        const serial = status.usb.devices.find((d) => d.state === "device" && d.reversed)?.serial;
+        const forwarded = status.usb.devices.filter((d) => d.state === "device" && d.reversed);
+        const serial = (step.serial && forwarded.find((d) => d.serial === step.serial)?.serial) ?? forwarded[0]?.serial;
         if (!serial) { toast(t("Kein Handy mit Weiterleitung am Kabel. Erst das Handy per Kabel verbinden und zulassen.")); return; }
         remote.take(await run("remote.usb.open", { serial }));
         return;
       }
-      case "app-install": {
-        const serial = status.usb.devices.find((d) => d.state === "device")?.serial;
-        if (!serial) { toast(t("Kein Handy am Kabel. Erst das Handy per Kabel verbinden und zulassen.")); return; }
-        const result = await run("remote.app.install", { serial });
-        toast(result?.ok ? t("App installiert.") : t("Die App ließ sich nicht installieren."));
-        start();
+      case "app-install": case "app-remove": {
+        // The phone the step is about; a code read off the phone with several on the cable asks which one.
+        const phones = cablePhones(status);
+        const serial = step.serial ?? (phones.length === 1 ? phones[0].serial : undefined);
+        if (!phones.length) { toast(t("Kein Handy am Kabel. Erst das Handy per Kabel verbinden und zulassen.")); return; }
+        if (!serial) { setWhich(action); return; }
+        if (action === "app-install") await installApp(serial); else setAskRemove(serial);
         return;
       }
-      case "app-remove": setAskRemove(true); return;
     }
   };
-  // A foreign app with another signature is removed only after the question: the pairing on the phone goes with it.
-  const removeAndInstall = async () => {
-    setAskRemove(false);
-    const serial = status?.usb.devices.find((d) => d.state === "device")?.serial;
-    if (!serial) { toast(t("Kein Handy am Kabel. Erst das Handy per Kabel verbinden und zulassen.")); return; }
-    const gone = await run("remote.app.remove", { serial });
-    const result = gone?.ok ? await run("remote.app.install", { serial }) : undefined;
-    toast(result?.ok ? t("App installiert.") : t("Die App ließ sich nicht installieren."));
+  // The cable phones as the person knows them: the model adb reports, else "Handy 1", "Handy 2" (never a serial number).
+  const phoneName = (serial: string) => {
+    const phones = status ? cablePhones(status) : [];
+    const index = phones.findIndex((d) => d.serial === serial);
+    return phones[index]?.model ?? t("Handy {n}", { n: index + 1 });
+  };
+  // Success is said here; a failed call that threw has its own message from the host call, so only an answer "not ok" adds one.
+  const installApp = async (serial: string) => {
+    const result = await run("remote.app.install", { serial });
+    if (result) toast(result.ok ? t("App installiert.") : t("Die App ließ sich nicht installieren."));
     start();
   };
-  const chooseAdapter = async (interfaceId: string | null) => {
+  // A foreign app with another signature is removed only after the question: the pairing on the phone goes with it.
+  const removeAndInstall = async (serial: string) => {
+    setAskRemove(null);
+    const gone = await run("remote.app.remove", { serial });
+    if (!gone?.ok) { if (gone) toast(t("Die App ließ sich nicht entfernen.")); start(); return; }
+    await installApp(serial);
+  };  const chooseAdapter = async (interfaceId: string | null) => {
     if (remote.take(await run("remote.configure", { interfaceId }))) { toast(t("Netzwerkadapter übernommen.")); setOpen(null); start(); }
   };
   const report = () => { openSettingsTab("report"); onClose(); };
@@ -327,7 +338,7 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
       <div className="trouble-symptoms">
         <ChoiceList label={t("Was siehst du am Handy?")} value={symptom as Symptom}
           options={SYMPTOMS.filter((s) => !(ios && (s === "usb-not-found" || s === "app"))).map((s) => ({ value: s, label: t(symptomLabels[s]), detail: symptomDetails[s] && t(symptomDetails[s]!) }))}
-          onChange={setSymptom} />
+          onChange={(next) => { setSymptom(next); setCode(""); setWhich(null); }} />
       </div>
       {symptom === "code" && <label className="field trouble-code" htmlFor={codeId}>
         <span className="field-label">{t("Code am Handy")}</span>
@@ -386,8 +397,15 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
   return <Dialog wide className="trouble-dialog" icon={<LifeBuoy size={24} />} title={t("Es klappt nicht?")} backdropClassName={backdropClassName}
     subtitle={t("Hilfe, wenn sich ein Handy oder Tablet nicht verbindet.")} onClose={onClose}>
     {body}
-    {askRemove && <ConfirmDialog title={t("Andere EmberDeck-App vom Handy entfernen?")} detail={t("Die Kopplung auf dem Handy geht dabei verloren.")}
-      label={t("Entfernen und neu installieren")} onCancel={() => setAskRemove(false)} onConfirm={() => void removeAndInstall()} />}
+    {which && status && <div className="trouble-which" role="group" aria-label={t("Handy für die App wählen")}>
+      <p>{t("Mehrere Handys hängen am Kabel. Welches Handy ist gemeint?")}</p>
+      {cablePhones(status).map((d) => <button key={d.serial} className="secondary-button" onClick={() => {
+        const action = which; setWhich(null);
+        if (action === "app-install") void installApp(d.serial); else setAskRemove(d.serial);
+      }}>{phoneName(d.serial)}</button>)}
+    </div>}
+    {askRemove && <ConfirmDialog title={t("Andere EmberDeck-App von „{name}“ entfernen?", { name: phoneName(askRemove) })} detail={t("Die Kopplung auf dem Handy geht dabei verloren.")}
+      label={t("Entfernen und neu installieren")} onCancel={() => setAskRemove(null)} onConfirm={() => void removeAndInstall(askRemove)} />}
     <p id={reportId} className="muted trouble-report-note">{t("Hilft nichts davon? EmberDeck erstellt einen Bericht ohne persönliche Daten.")}</p>
     <div className="trouble-footer">
       {actions && <div className="trouble-actions">{actions}</div>}

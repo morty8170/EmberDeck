@@ -10,8 +10,9 @@ import { LoaderCircle, RefreshCw, Smartphone } from "lucide-react";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useDeckActions } from "../DeckContext";
 import type { RemoteAppState, RemoteStatus } from "../commands";
-import { appCodeInfo, appVersionLabel, isAppCode, type AppCode } from "../devices/appCodes";
+import { appCodeInfo, installedVersion, isAppCode, shippedVersion, type AppCode } from "../devices/appCodes";
 import { t } from "../i18n";
+import "./usbApp.css";
 
 /** The sentence and the ways on for an E-APP code (a code this build does not know: the generic failure). */
 export function AppProblem({ code, onInstall, onRemove, onBrowser, busy = false }: {
@@ -21,10 +22,10 @@ export function AppProblem({ code, onInstall, onRemove, onBrowser, busy = false 
   const info = appCodeInfo[known];
   return <div className="info-box usb-open-problem usb-app-problem" role="alert">
     <div className="usb-open-why">
-      <p className="usb-open-title">{t(info.title)} <code>{isAppCode(code) ? code : known}</code></p>
+      <p className="usb-open-title">{t(info.title)} <code>{known}</code></p>
       <p>{t(info.detail)}</p>
     </div>
-    <div className="help-actions">
+    <div className="usb-app-actions">
       {info.fixes.includes("install") && onInstall && <button className="secondary-button" disabled={busy} onClick={onInstall}>
         <RefreshCw size={15} aria-hidden="true" />{t("App installieren")}</button>}
       {info.fixes.includes("remove") && onRemove && <button className="secondary-button" disabled={busy} onClick={onRemove}>{t("Andere App entfernen und neu installieren")}</button>}
@@ -33,14 +34,28 @@ export function AppProblem({ code, onInstall, onRemove, onBrowser, busy = false 
   </div>;
 }
 
-export function RemoteUsbAppStep({ status, take, serial, app, done, onBrowser }: {
-  status: RemoteStatus; take: (status: RemoteStatus | undefined) => unknown; serial: string; app: RemoteAppState; done: boolean; onBrowser: () => void;
+/** "Installiert (Version 1.0.0)." – the version only where the host says its name; else just "Installiert.". */
+function installedLine(app: RemoteAppState): string {
+  const version = installedVersion(app);
+  let text = version ? t("Installiert (Version {version}).", { version }) : t("Die App ist installiert.");
+  if (app.state === "outdated") {
+    const shipped = shippedVersion(app);
+    text += ` ${shipped ? t("Eine neuere Version ({shipped}) liegt bereit.", { shipped }) : t("Eine neuere Version liegt bereit.")}`;
+  }
+  if (app.state === "newer") text += ` ${t("Sie ist neuer als die mitgelieferte.")}`;
+  return text;
+}
+
+export function RemoteUsbAppStep({ take, serial, app, done, onBrowser, onOpened }: {
+  take: (status: RemoteStatus | undefined) => unknown; serial: string; app: RemoteAppState; done: boolean; onBrowser: () => void;
+  /** The app was started with a pairing window (remote.app.open): the assistant ends that window when it closes unpaired. */
+  onOpened?: () => void;
 }) {
   const { run } = useDeckActions();
-  const autoUpdate = status.appAutoUpdate !== false;
   const [busy, setBusy] = useState<"install" | "open" | null>(null);
   // What the last call answered, before the host's status says it too.
   const [failure, setFailure] = useState<{ serial: string; code: string | null } | null>(null);
+  const [openFailed, setOpenFailed] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
   const [askRemove, setAskRemove] = useState(false);
   const tried = useRef(new Set<string>());
@@ -65,51 +80,57 @@ export function RemoteUsbAppStep({ status, take, serial, app, done, onBrowser }:
     setAskRemove(false); setBusy("install"); setFailure(null);
     try {
       const gone = await run("remote.app.remove", { serial });
-      if (gone && !gone.ok) { setFailure({ serial, code: "E-APP-INSTALL-FAILED" }); return; }
+      // Not removed: nothing is installed over it, the person sees why.
+      if (!gone?.ok) { setFailure({ serial, code: "E-APP-INSTALL-FAILED" }); return; }
       const result = await run("remote.app.install", { serial });
       if (result && !result.ok) setFailure({ serial, code: result.code ?? null });
       await refresh();
     } finally { setBusy(null); }
   };
   const openAndPair = async () => {
-    setBusy("open"); setFailure(null); setOpened(null);
+    setBusy("open"); setFailure(null); setOpened(null); setOpenFailed(false);
     try {
       const result = await run("remote.app.open", { serial });
-      if (result && !result.ok) setFailure({ serial, code: result.code ?? null }); else setOpened(serial);
+      if (result?.ok) { setOpened(serial); onOpened?.(); }
+      else if (result?.code && isAppCode(result.code)) setFailure({ serial, code: result.code });
+      else setOpenFailed(true);
       await refresh();
     } finally { setBusy(null); }
   };
 
   const local = failure?.serial === serial ? failure.code : undefined;
   const code = local ?? (app.state === "failed" ? app.code : null);
-  const version = appVersionLabel(app.installed);
-  const working = busy === "install" || app.state === "installing" || (app.state === "outdated" && autoUpdate && !code);
+  // "Wird installiert/aktualisiert" only while the host says "installing" or this step is installing itself.
+  const working = busy === "install" || app.state === "installing";
+  const here = app.state === "current" || app.state === "newer" || app.state === "outdated";
 
   let body;
-  if (done) body = <p className="muted">{t("Installiert (Version {version}).", { version })}</p>;
-  else if (code !== null && code !== undefined || (app.state === "failed" && !working)) {
+  if (code || (app.state === "failed" && !working)) {
     body = <AppProblem code={code} busy={busy !== null} onInstall={() => void install()} onRemove={() => setAskRemove(true)} onBrowser={onBrowser} />;
   } else if (working) {
     body = <p className="muted" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />
       {app.installed ? t("Wird aktualisiert …") : t("Wird installiert …")}</p>;
-  } else if (app.state === "missing") {
+  } else if (here) {
     body = <>
-      <p className="muted">{t("Die EmberDeck-App ist noch nicht auf dem Handy.")}</p>
-      <button className="primary-button" onClick={() => void install()}><Smartphone size={16} aria-hidden="true" />{t("App installieren")}</button>
+      <p className="muted" role="status">{installedLine(app)}</p>
+      <div className="usb-app-actions">
+        {!done && <button className="primary-button usb-app-open" disabled={busy !== null} onClick={() => void openAndPair()}>
+          {busy === "open" ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : <Smartphone size={16} aria-hidden="true" />}{t("Öffnen und koppeln")}</button>}
+        {app.state === "outdated" && <button className="secondary-button" disabled={busy !== null} onClick={() => void install()}>
+          <RefreshCw size={15} aria-hidden="true" />{t("App aktualisieren")}</button>}
+        {!done && <button className="text-button" onClick={onBrowser}>{t("Stattdessen im Browser öffnen")}</button>}
+      </div>
+      {openFailed && <p className="muted" role="alert">{t("Die App ließ sich nicht öffnen. Am Handy die App von Hand starten oder es erneut versuchen.")}</p>}
+      {opened === serial && !openFailed && !done && <p className="muted" role="status">{t("Die App ist am Handy geöffnet. Koppelt sie sich, fragt der PC gleich nach dem Vergleichscode: erst bestätigen, wenn er auf beiden Bildschirmen gleich ist.")}</p>}
     </>;
   } else {
+    // Missing (the installation by itself did not start or was cancelled): the button.
     body = <>
-      <p className="muted" role="status">{t("Installiert (Version {version}).", { version })}
-        {app.state === "outdated" && ` ${t("Eine neuere Version ({shipped}) liegt bereit.", { shipped: appVersionLabel(app.shipped) })}`}
-        {app.state === "newer" && ` ${t("Sie ist neuer als die mitgelieferte.")}`}</p>
-      {app.state === "outdated" && !autoUpdate && <button className="secondary-button" disabled={busy !== null} onClick={() => void install()}>
-        <RefreshCw size={15} aria-hidden="true" />{t("App aktualisieren")}</button>}
-      <div className="help-actions">
-      <button className="primary-button usb-app-open" disabled={busy !== null} onClick={() => void openAndPair()}>
-        {busy === "open" ? <LoaderCircle size={15} className="spin" aria-hidden="true" /> : <Smartphone size={16} aria-hidden="true" />}{t("Öffnen und koppeln")}</button>
-      <button className="text-button" onClick={onBrowser}>{t("Stattdessen im Browser öffnen")}</button>
+      <p className="muted">{t("Die EmberDeck-App ist noch nicht auf dem Handy.")}</p>
+      <div className="usb-app-actions">
+        <button className="primary-button" onClick={() => void install()}><Smartphone size={16} aria-hidden="true" />{t("App installieren")}</button>
+        <button className="text-button" onClick={onBrowser}>{t("Stattdessen im Browser öffnen")}</button>
       </div>
-      {opened === serial && <p className="muted" role="status">{t("Die App ist am Handy geöffnet. Koppelt sie sich, fragt der PC gleich nach dem Vergleichscode: erst bestätigen, wenn er auf beiden Bildschirmen gleich ist.")}</p>}
     </>;
   }
   return <>
