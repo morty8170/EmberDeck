@@ -482,7 +482,7 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Equal((true, true, null, "ok", "chosen", true), (usb.Enabled, usb.Listening, usb.Reason, usb.Adb, usb.Source, usb.Reverse));
         Assert.Equal(["TEST0001 device", "TEST0002 unauthorized"], usb.Devices.Select(d => d.Serial + " " + d.State));
         var json = System.Text.Json.JsonSerializer.Serialize(controller.Status(), JsonOptions.Default);
-        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\",\"model\":null,\"reversed\":false}", json, StringComparison.Ordinal);
+        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\",\"model\":null,\"reversed\":false,\"app\":null}", json, StringComparison.Ordinal);
         Assert.Contains("\"download\":null,\"opened\":null", json, StringComparison.Ordinal);
 
         // What adb reports reaches the interface.

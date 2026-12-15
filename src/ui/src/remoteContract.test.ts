@@ -12,35 +12,51 @@ import { remoteHaDomains } from "./remote/haDomains";
 import { commonConfig, remoteKinds, remoteLaunch, remoteSupport, remoteVariants } from "./remote/remoteSupport";
 
 const remoteDir = join(__dirname, "../../EmberDeck/Services/Remote");
+/** The allowlist and the field policy are a core and three parts (lanes L8a–c of the Android app plan), read as one. */
+const partNames = ["PcControl", "Launch", "Data"];
 const commandsFile = join(remoteDir, "RemoteCommands.cs");
 const policyFile = join(remoteDir, "RemoteFieldPolicy.cs");
+const commandParts = partNames.map((part) => join(remoteDir, `RemoteCommands.${part}.cs`));
+const policyParts = partNames.map((part) => join(remoteDir, `RemoteFieldPolicy.${part}.cs`));
+const readAll = (files: string[]) => files.map((file) => readFileSync(file, "utf8")).join("\n");
 const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"\\])\/\/.*$/gm, "$1");
 
 type Tier = "View" | "Control" | "Launch";
-/** The allowlist of RemoteCommands.cs: only its entries `["name"] = View|Control|Launch(RemoteScopes.X | …, …)`, with
- * their tier and data areas (camelCase, without None) – never a name the file passes to the host for itself
+/** A right of the device's own an entry needs besides its tier (RemoteCommandTable.Grant). */
+type HostGrant = "PcControl" | "DiscordControl" | "AgentApprovals";
+type HostEntry = { tier: Tier; scopes: string[]; grant?: HostGrant };
+/** The allowlist of RemoteCommands.cs and its parts: only its entries `["name"] = View|Control|Launch(RemoteScopes.X | …,
+ * …)` (in a part `entries["name"] = …`, with a right `Control(RemoteScopes.X, Grant.Y, …)`), with their tier, data
+ * areas (camelCase, without None) and right – never a name the file passes to the host for itself
  * (`Host("shortcut.run")`) or any other string in it. */
-function hostEntries(source: string): Map<string, { tier: Tier; scopes: string[] }> {
-  const entries = new Map<string, { tier: Tier; scopes: string[] }>();
-  for (const m of stripComments(source).matchAll(/\["([a-z][A-Za-z]*(?:\.[A-Za-z]+)*)"\]\s*=\s*(View|Control|Launch)\(\s*((?:RemoteScopes\.[A-Za-z]+\s*\|?\s*)+),/g)) {
+function hostEntries(source: string): Map<string, HostEntry> {
+  const entries = new Map<string, HostEntry>();
+  for (const m of stripComments(source).matchAll(/\["([a-z][A-Za-z]*(?:\.[A-Za-z]+)*)"\]\s*=\s*(View|Control|Launch)\(\s*((?:RemoteScopes\.[A-Za-z]+\s*\|?\s*)+),\s*(?:Grant\.([A-Za-z]+)\s*,)?/g)) {
     const scopes = [...m[3].matchAll(/RemoteScopes\.([A-Za-z]+)/g)].map((s) => s[1]).filter((s) => s !== "None").map((s) => s[0].toLowerCase() + s.slice(1));
-    entries.set(m[1], { tier: m[2] as Tier, scopes });
+    entries.set(m[1], { tier: m[2] as Tier, scopes, ...(m[4] ? { grant: m[4] as HostGrant } : {}) });
   }
   return entries;
 }
 
+const scopeName = (name: string) => (name === "None" ? null : name[0].toLowerCase() + name.slice(1));
 /** WidgetConfigKeys (or another `name = new Dictionary<string, RemoteScopes>` table) of RemoteFieldPolicy.cs: field →
- * data area in camelCase (null for RemoteScopes.None). */
+ * data area in camelCase (null for RemoteScopes.None). The core's table is CoreWidgetConfigKeys / CoreSnapshotKeys. */
 function policyConfigKeys(source: string, name = "WidgetConfigKeys"): Map<string, string | null> {
   const start = source.indexOf(`${name} = new Dictionary`);
   const end = source.indexOf("}.ToFrozenDictionary", start);
   const block = start < 0 || end < 0 ? "" : source.slice(start, end);
-  const scope = (name: string) => (name === "None" ? null : name[0].toLowerCase() + name.slice(1));
-  return new Map([...block.matchAll(/\["([A-Za-z]+)"\]\s*=\s*RemoteScopes\.([A-Za-z]+)/g)].map((m) => [m[1], scope(m[2])]));
+  return new Map([...block.matchAll(/\["([A-Za-z]+)"\]\s*=\s*RemoteScopes\.([A-Za-z]+)/g)].map((m) => [m[1], scopeName(m[2])]));
 }
+/** What the parts add: `part.WidgetConfigKeys["name"] = RemoteScopes.X;` (or SnapshotKeys). */
+function partConfigKeys(source: string, name = "WidgetConfigKeys"): Map<string, string | null> {
+  return new Map([...stripComments(source).matchAll(new RegExp(`\\b${name}\\["([A-Za-z]+)"\\]\\s*=\\s*RemoteScopes\\.([A-Za-z]+)`, "g"))].map((m) => [m[1], scopeName(m[2])]));
+}
+/** The merged table as RemoteFieldPolicy's static constructor builds it: the core's and the parts'. */
+const policyKeys = (name: "WidgetConfigKeys" | "SnapshotKeys") =>
+  new Map([...policyConfigKeys(readFileSync(policyFile, "utf8"), `Core${name}`), ...partConfigKeys(readAll(policyParts), name)]);
 
 const live = remoteKinds(true).flatMap(([name, entry]) => (entry.support === "live" ? [{ name, ...entry }] : []));
-const host = hostEntries(readFileSync(commandsFile, "utf8"));
+const host = hostEntries(readAll([commandsFile, ...commandParts]));
 const launchNames = new Set(Object.keys(remoteLaunch).map((kind) => `${kind}:launch`));
 
 describe("phone page and the host's device rules", () => {
@@ -58,7 +74,7 @@ describe("phone page and the host's device rules", () => {
   });
 
   it("every live widget kind reads only fields RemoteFieldPolicy.cs sends, in its data area", () => {
-    const keys = policyConfigKeys(readFileSync(policyFile, "utf8"));
+    const keys = policyKeys("WidgetConfigKeys");
     expect(keys.size).toBeGreaterThan(20);
     const missing = live.flatMap(({ name, config }) => [...commonConfig, ...config].filter((key) => !keys.has(key)).map((key) => `${name}: ${key}`));
     expect(missing).toEqual([]);
@@ -92,7 +108,7 @@ describe("phone page and the host's device rules", () => {
   it("the preview cuts the live data to exactly the host's state keys, per data area", () => {
     // Finding of the first test on an iPhone: the preview showed more than the device got. The preview's cut and the
     // host's allowlist (SnapshotKeys) name the same keys for every data area, and the always-sent ones alike.
-    const host = policyConfigKeys(readFileSync(policyFile, "utf8"), "SnapshotKeys");
+    const host = policyKeys("SnapshotKeys");
     expect(host.size).toBeGreaterThan(20);
     const hostKeys = (scope: string | null) => [...host].filter(([, area]) => area === scope).map(([key]) => key).sort();
     expect([...previewAlwaysKeys].sort()).toEqual(hostKeys(null));
@@ -136,8 +152,9 @@ describe("phone page and the host's device rules", () => {
   });
 
   it("names the right of a refused command from the host's own tiers (R43)", () => {
-    // grants.ts says "Rechte → Bedienen" or "→ Programme starten" for a refused command: its lists are the host's.
-    const tierOf = (tier: Tier) => [...host].filter(([, entry]) => entry.tier === tier).map(([name]) => name).sort();
+    // grants.ts says "Rechte → Bedienen" or "→ Programme starten" for a refused command: its lists are the host's (the
+    // entries that need a right of their own name that right instead; lane L5a).
+    const tierOf = (tier: Tier) => [...host].filter(([, entry]) => entry.tier === tier && !entry.grant).map(([name]) => name).sort();
     expect([...controlCommands].sort()).toEqual(tierOf("Control"));
     expect([...launchCommands].sort()).toEqual(tierOf("Launch"));
   });
@@ -156,6 +173,21 @@ describe("phone page and the host's device rules", () => {
     expect(host.has("shortcut.run")).toBe(false);
     const policy = policyConfigKeys('SnapshotKeys = new Dictionary<string, RemoteScopes>\n{\n ["time"] = RemoteScopes.None,\n}.ToFrozenDictionary();\nWidgetConfigKeys = new Dictionary<string, RemoteScopes>\n{\n ["title"] = RemoteScopes.None,\n ["haEntities"] = RemoteScopes.HomeAssistant,\n}.ToFrozenDictionary(StringComparer.Ordinal);');
     expect([...policy]).toEqual([["title", null], ["haEntities", "homeAssistant"]]);
+    // The parts (Android app plan): entries with a right, and the policy's additions; comments never count.
+    const parts = hostEntries(`// entries["oled.toggle"] = Control(RemoteScopes.None, Grant.PcControl, …) is only an example
+      entries["windows.list"] = View(RemoteScopes.Windows, async (t, c) => await t.Host("windows.list", [])),
+      entries["windows.focus"] = Control(RemoteScopes.Windows, Grant.PcControl, (t, c) => t.FocusWindow(c));`);
+    expect([...parts]).toEqual([["windows.list", { tier: "View", scopes: ["windows"] }], ["windows.focus", { tier: "Control", scopes: ["windows"], grant: "PcControl" }]]);
+    const added = partConfigKeys('// part.WidgetConfigKeys["example"] = RemoteScopes.None;\n part.WidgetConfigKeys["friendFavorites"] = RemoteScopes.Friends;\n part.SnapshotKeys["kitchenTimer"] = RemoteScopes.None;');
+    expect([...added]).toEqual([["friendFavorites", "friends"]]);
+    expect([...partConfigKeys(' part.SnapshotKeys["kitchenTimer"] = RemoteScopes.None;', "SnapshotKeys")]).toEqual([["kitchenTimer", null]]);
+  });
+
+  it("reads the core and every part of the allowlist and the field policy", () => {
+    // Each part file exists (the core calls its registration; RemoteCommandPartsTests.cs) and is read here.
+    for (const file of [...commandParts, ...policyParts]) expect(readFileSync(file, "utf8")).toMatch(/static partial void Register(PcControl|Launch|Data)\(/);
+    expect(policyKeys("WidgetConfigKeys").get("haEntities")).toBe("homeAssistant");
+    expect(policyKeys("SnapshotKeys").get("media")).toBe("media");
   });
 });
 

@@ -12,8 +12,9 @@ public sealed record AdbRun(int ExitCode, string Output, string Error);
 /// like the cable. <paramref name="Model"/>: the device's model as adb names it ("model:Pixel_7" → "Pixel 7"), cleaned
 /// to letters, digits, spaces and . + - (at most 40), or null – the name the assistant suggests for the pairing.
 /// <paramref name="Reversed"/>: EmberDeck's adb reverse rule stands for exactly this device (only then does the assistant
-/// open the pairing page on it).</summary>
-public sealed record UsbDevice(string Serial, string State, string? Model = null, bool Reversed = false);
+/// open the pairing page on it). <paramref name="App"/>: the EmberDeck app on this device (cable devices only; null: not
+/// looked at, e.g. a wireless or unauthorized device).</summary>
+public sealed record UsbDevice(string Serial, string State, string? Model = null, bool Reversed = false, AndroidAppState? App = null);
 
 /// <summary>The adb side of the USB mode as the status shows it (commands.ts: RemoteUsbStatus). <paramref name="Adb"/>:
 /// "ok", "missing", "hashChanged" (the chosen folder's files changed: choose it again), "versionMismatch" (another adb

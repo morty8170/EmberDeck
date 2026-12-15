@@ -4,6 +4,10 @@
 // that load with those parts and add themselves here when imported (en-remote-pc.ts, en-usb.ts, en-setup-device.ts,
 // en-troubleshoot.ts; bundleBudget.ts); the module that shows such a text imports its catalog (src/i18n.test.ts).
 import { enAgents } from "./en-agents";
+import { enApp } from "./en-app";
+import { enData } from "./en-data";
+import { enLaunch } from "./en-launch";
+import { enPcControl } from "./en-pccontrol";
 import { enFeatures } from "./en-features";
 import { enRemote } from "./en-remote";
 import { enReport } from "./en-report";
@@ -2069,6 +2073,11 @@ export const en: Record<string, string> = {
   ...enRemote,
   // A phone's rights: the way to a refused right, PC actions, launching over Wi-Fi (R42–R44).
   ...enRights,
+  // The Android app (lane L3) and every widget on the phone (lanes L8a–c): own files per lane.
+  ...enApp,
+  ...enPcControl,
+  ...enLaunch,
+  ...enData,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

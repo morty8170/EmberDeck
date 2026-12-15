@@ -1,0 +1,88 @@
+// The EmberDeck app on Android (android/, Java addJavascriptInterface): a thin native shell around a WebView that loads
+// this phone page from the PC. It gives the page a small bridge, `window.EmberDeckApp` – keep the screen on, orientation,
+// brightness, a key store shared by cable and Wi-Fi, and what the app is. Methods answer strings and booleans like
+// addJavascriptInterface does. In a browser there is none; in an older app a method may be missing, and a method may
+// throw from Java: the wrapper makes both a no-op, so an old app with a new page (and the other way round) breaks
+// nothing (review focus 2). The interface, rights and projection stay on the PC.
+
+/** What `info()` answers, as JSON. `api`: the bridge's level (android/version.properties `bridgeApi`); `version`/`code`:
+ * the app's versionName/versionCode; `webview`: the WebView's major version; `via`: whether the page came over the cable
+ * (adb reverse to localhost) or Wi-Fi. */
+export interface AppBridgeInfo { api: number; version: string; code: number; webview: string; via: "cable" | "wifi" }
+
+/** The orientations `setOrientation` takes. */
+export type AppOrientation = "auto" | "portrait" | "landscape";
+
+/** The object the app puts on `window` (every method may be missing in an older app). */
+export interface RawAppBridge {
+  info?(): string;
+  setKeepAwake?(on: boolean): void;
+  setOrientation?(mode: AppOrientation): void;
+  /** 0…1, or -1 for the system's brightness. */
+  setBrightness?(level: number): void;
+  /** JSON `{device,key}` (credentials.ts) or "" when none is stored. */
+  loadKey?(): string;
+  saveKey?(json: string): boolean;
+  clearKey?(): void;
+}
+
+/** The bridge as the page uses it: every method there, a missing or failing one does nothing (`loadKey` then answers
+ * "", `saveKey` false). */
+export interface AppBridge {
+  info(): string;
+  setKeepAwake(on: boolean): void;
+  setOrientation(mode: AppOrientation): void;
+  setBrightness(level: number): void;
+  loadKey(): string;
+  saveKey(json: string): boolean;
+  clearKey(): void;
+}
+
+/** The phone page's hello carries this in the app (`client`; host: RemoteDevice.LastClient after filtering, display and
+ * diagnosis only, never a security decision). `app`: the bridge's level (`info().api`); `version`: the app's
+ * versionName; `webview`: the WebView's major version. */
+export interface HelloClient { app: number; version: string; webview: string }
+
+declare global {
+  interface Window { EmberDeckApp?: RawAppBridge }
+}
+
+function attempt<T>(call: (() => T) | undefined, fallback: T): T {
+  if (typeof call !== "function") return fallback;
+  try { return call(); } catch { return fallback; }
+}
+
+/** The app's bridge, or null in a browser (no `window.EmberDeckApp` with an `info()` method; `window` is the page's
+ * globalThis). */
+export function appBridge(): AppBridge | null {
+  const raw = (globalThis as { EmberDeckApp?: RawAppBridge }).EmberDeckApp;
+  if (typeof raw?.info !== "function") return null;
+  const bind = <K extends keyof RawAppBridge>(name: K) => (typeof raw[name] === "function" ? (raw[name] as (...args: never[]) => unknown).bind(raw) : undefined);
+  const info = bind("info") as (() => string) | undefined;
+  const setKeepAwake = bind("setKeepAwake") as ((on: boolean) => void) | undefined;
+  const setOrientation = bind("setOrientation") as ((mode: AppOrientation) => void) | undefined;
+  const setBrightness = bind("setBrightness") as ((level: number) => void) | undefined;
+  const loadKey = bind("loadKey") as (() => string) | undefined;
+  const saveKey = bind("saveKey") as ((json: string) => boolean) | undefined;
+  const clearKey = bind("clearKey") as (() => void) | undefined;
+  return {
+    info: () => { const text = attempt(info, ""); return typeof text === "string" ? text : ""; },
+    setKeepAwake: (on) => attempt(setKeepAwake && (() => setKeepAwake(on)), undefined),
+    setOrientation: (mode) => attempt(setOrientation && (() => setOrientation(mode)), undefined),
+    setBrightness: (level) => attempt(setBrightness && (() => setBrightness(level)), undefined),
+    loadKey: () => { const text = attempt(loadKey, ""); return typeof text === "string" ? text : ""; },
+    saveKey: (json) => attempt(saveKey && (() => saveKey(json)), false) === true,
+    clearKey: () => attempt(clearKey, undefined),
+  };
+}
+
+/** `info()` read and checked field by field; null when it is not that shape. */
+export function readAppInfo(bridge: AppBridge): AppBridgeInfo | null {
+  let value: unknown;
+  try { value = JSON.parse(bridge.info()); } catch { return null; }
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const whole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
+  if (!whole(v.api) || typeof v.version !== "string" || !whole(v.code) || typeof v.webview !== "string" || (v.via !== "cable" && v.via !== "wifi")) return null;
+  return { api: v.api, version: v.version, code: v.code, webview: v.webview, via: v.via };
+}

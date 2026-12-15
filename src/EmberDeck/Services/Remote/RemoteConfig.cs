@@ -16,6 +16,22 @@ namespace EmberDeck.Services.Remote;
 /// moment (AdbLocator.Choose); null: adb from PATH or the Android SDK.</param>
 public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, string? InterfaceId, bool StartHidden, bool UsbEnabled, AdbChoice? Adb = null)
 {
+    /// <summary>The rights a newly paired device gets ("deviceDefaults", E7); missing or damaged:
+    /// <see cref="RemoteDefaults.Conservative"/>.</summary>
+    public RemoteDefaults DeviceDefaults { get; init; } = RemoteDefaults.Conservative;
+
+    /// <summary>Which state of the device rights this file has seen ("grantsVersion"): missing = 1, from before device
+    /// defaults; <see cref="CurrentGrantsVersion"/> once the one-time raise of existing devices (F2) or a new install's
+    /// choice is in place.</summary>
+    public int GrantsVersion { get; init; } = 1;
+
+    /// <summary>The version of the device rights this EmberDeck brings (the one-time raise sets it).</summary>
+    public const int CurrentGrantsVersion = 2;
+
+    /// <summary>"App automatisch aktualisieren" ("appAutoUpdate"): EmberDeck updates its Android app on a phone on the
+    /// cable by itself (E4). On unless switched off.</summary>
+    public bool AppAutoUpdate { get; init; } = true;
+
     public const string FileName = "remote.json";
     /// <summary>Not assigned in the IANA registry and outside the dynamic range 49152–65535 (E5).</summary>
     public const int DefaultPort = 47823;
@@ -45,7 +61,12 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             Text(json, "interfaceId") is { } id && ValidInterfaceId(id) ? id : null,
             Flag(json, "startHidden") ?? Default.StartHidden,
             Flag(json, "usbEnabled") ?? Default.UsbEnabled,
-            ReadAdb(json["adb"]));
+            ReadAdb(json["adb"]))
+        {
+            DeviceDefaults = json.ContainsKey("deviceDefaults") ? RemoteDefaults.FromJson(json["deviceDefaults"]) : Default.DeviceDefaults,
+            GrantsVersion = Number(json, "grantsVersion") is int version and >= 1 ? version : Default.GrantsVersion,
+            AppAutoUpdate = Flag(json, "appAutoUpdate") ?? Default.AppAutoUpdate,
+        };
     }
 
     /// <summary>Writes remote.json completely or not at all. A port outside 1024–65535 is refused.</summary>
@@ -70,6 +91,9 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
                     ["sha256"] = new JsonObject(adb.Sha256.OrderBy(h => h.Key, StringComparer.OrdinalIgnoreCase).Select(h => KeyValuePair.Create(h.Key, (JsonNode?)h.Value))),
                 }
                 : null,
+            ["deviceDefaults"] = DeviceDefaults.ToJson(),
+            ["grantsVersion"] = GrantsVersion,
+            ["appAutoUpdate"] = AppAutoUpdate,
         };
         AtomicFile.WriteAllText(path, json.ToJsonString(JsonOptions.Pretty));
     }

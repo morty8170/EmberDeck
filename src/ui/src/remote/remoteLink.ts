@@ -42,6 +42,11 @@ export interface LinkState {
   /** Its own grants as the PC said in `ready`: Home Assistant scripts and "PC-Aktionen" (R42); null: not known. */
   haScripts: boolean | null;
   pcActions: boolean | null;
+  /** The rights of its own of E10 as the PC says them in `ready` (and the preview's `{t:"scopes"}` frame): "PC-Steuerung",
+   * "Discord bedienen", "KI-Freigaben"; null or missing: not known. */
+  pcControl?: boolean | null;
+  discordControl?: boolean | null;
+  agentApprovals?: boolean | null;
   /** The last time the link was there (ms since 1970), also from an earlier visit. */
   lastConnected: number | null;
   /** The link was open at least once since the page loaded. */

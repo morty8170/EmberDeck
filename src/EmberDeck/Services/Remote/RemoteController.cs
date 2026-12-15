@@ -67,9 +67,10 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
 /// that listener holds the port, the adb side (<see cref="IUsbBridge"/>: adb reverse for each Android device on the
 /// cable). It stops with the switch, the usage, an update or the end of EmberDeck – the devices get bye over the cable
 /// first, then the rule goes – and restarts with a new port or adb folder. A network change never touches it.</para>
-/// No WPF.
+/// No WPF. Split by topic: the Android app over the cable (RemoteController.App.cs) and the rights of new devices
+/// (RemoteController.Defaults.cs) are parts of their own.
 /// </summary>
-public sealed class RemoteController : IDisposable
+public sealed partial class RemoteController : IDisposable
 {
     /// <summary>The same device connecting again within this time brings no new Windows notification.</summary>
     public static readonly TimeSpan NoticeQuiet = TimeSpan.FromMinutes(10);
@@ -1110,7 +1111,10 @@ public sealed class RemoteController : IDisposable
         return new RemoteStatus(RemoteConfig.UsageText(config.Usage), config.Enabled, binding != null, binding?.Address.ToString(), config.Port,
             config.InterfaceId, binding != null ? null : reason, RemoteStatusView.FirewallText(rule), RemoteStatusView.CategoryText(category), _isolated,
             config.StartHidden, pairing, devices, interfaces, addressChangedAt,
-            RemoteUsbInfo.Of(config.UsbEnabled, loopback != null, loopback != null ? null : usbReason, usb?.Status ?? UsbStatus.Unknown, download, opened));
+            RemoteUsbInfo.Of(config.UsbEnabled, loopback != null, loopback != null ? null : usbReason, usb?.Status ?? UsbStatus.Unknown, download, opened))
+        {
+            AppAutoUpdate = config.AppAutoUpdate,
+        };
     }
 
     /// <summary>"port": a whole number within 1024–65535, checked before it is cast (null when not given).</summary>

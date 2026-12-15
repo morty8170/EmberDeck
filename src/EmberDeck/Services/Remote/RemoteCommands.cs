@@ -91,11 +91,31 @@ public sealed partial class RemoteCommandTable
         public string? LayoutId => Caller.Device.LayoutId;
     }
 
-    private sealed record Entry(RemoteTier Tier, RemoteScopes Scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> Run);
+    /// <summary>A right of the device's own that an entry needs besides its tier (rights model of the Android app plan,
+    /// E10). Each needs at least <see cref="RemoteTier.Control"/>, so only Control and Launch entries carry one.
+    /// "PC-Aktionen" stays checked in its handler (<c>RunPcAction</c>, R42).</summary>
+    internal enum Grant
+    {
+        /// <summary>The tier and the data area decide.</summary>
+        None,
+        /// <summary>"PC-Steuerung" (<see cref="RemoteDevice.PcControl"/>).</summary>
+        PcControl,
+        /// <summary>"Discord bedienen" (<see cref="RemoteDevice.DiscordControl"/>).</summary>
+        DiscordControl,
+        /// <summary>"KI-Freigaben" (<see cref="RemoteDevice.AgentApprovals"/>).</summary>
+        AgentApprovals,
+    }
+
+    private sealed record Entry(RemoteTier Tier, RemoteScopes Scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> Run, Grant Grant = Grant.None);
 
     private static Entry View(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.View, scopes, run);
     private static Entry Control(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Control, scopes, run);
     private static Entry Launch(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run);
+    /// <summary>A "Bedienen" entry that also needs <paramref name="grant"/> (the parts write
+    /// <c>entries["name"] = Control(RemoteScopes.X, Grant.Y, …)</c>; remoteContract.test.ts reads that form).</summary>
+    private static Entry Control(RemoteScopes scopes, Grant grant, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Control, scopes, run, grant);
+    /// <summary>A "Programme starten" entry that also needs <paramref name="grant"/>.</summary>
+    private static Entry Launch(RemoteScopes scopes, Grant grant, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run, grant);
 
     /// <summary>Data area per demand topic (DemandService.Topics; a test keeps both lists equal).</summary>
     private static readonly FrozenDictionary<string, RemoteScopes> DemandScopes = new Dictionary<string, RemoteScopes>
@@ -144,8 +164,9 @@ public sealed partial class RemoteCommandTable
     /// exactly what a device with the grant "PC-Aktionen" may run (R42). Anything else is an invalid request.</summary>
     private static readonly FrozenSet<string> PcActions = new[] { "lock", "sleep", "displayoff", "hibernate", "logoff", "restart", "shutdown" }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>The allowlist.</summary>
-    private static readonly FrozenDictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.Ordinal)
+    /// <summary>The core of the allowlist. The parts add theirs in <see cref="RegisterPcControl"/>,
+    /// <see cref="RegisterLaunch"/> and <see cref="RegisterData"/> (RemoteCommands.PcControl.cs, .Launch.cs, .Data.cs).</summary>
+    private static readonly FrozenDictionary<string, Entry> CoreEntries = new Dictionary<string, Entry>(StringComparer.Ordinal)
     {
         // ---- View ("Nur ansehen"): what the dashboard shows ----
         ["init"] = View(RemoteScopes.None, (t, c) => Done(t.Init(c.Caller))),
@@ -195,6 +216,45 @@ public sealed partial class RemoteCommandTable
         ["steam.open"] = Launch(RemoteScopes.Games, async (t, c) => t.Started(c, "steam.open", "Steam", await t.Host("steam.open", SteamOpen(c.Args)))),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    /// <summary>The allowlist: the core and the three parts, each name once.</summary>
+    private static readonly FrozenDictionary<string, Entry> Entries;
+    /// <summary>The names of the core and of each part (the pinned tests of each part check their own).</summary>
+    internal static readonly FrozenSet<string> CoreNames, PcControlNames, LaunchNames, DataNames;
+
+    /// <summary>Adds the entries of "PC-Steuerung" on the phone (RemoteCommands.PcControl.cs, lane L8a).</summary>
+    static partial void RegisterPcControl(Dictionary<string, Entry> entries);
+    /// <summary>Adds the entries of every shortcut kind, custom widgets and the Discord buttons (RemoteCommands.Launch.cs,
+    /// lane L8b).</summary>
+    static partial void RegisterLaunch(Dictionary<string, Entry> entries);
+    /// <summary>Adds the entries of notifications, Steam friends, AI limits and AI approvals (RemoteCommands.Data.cs, lane
+    /// L8c).</summary>
+    static partial void RegisterData(Dictionary<string, Entry> entries);
+
+    // A static constructor, not a field initializer: it runs after every static field of every part file is set (the
+    // order of field initializers across the files of a partial class is not defined).
+    static RemoteCommandTable()
+    {
+        var pcControl = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        RegisterPcControl(pcControl);
+        var launch = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        RegisterLaunch(launch);
+        var data = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        RegisterData(data);
+        // Add, never overwrite: a part cannot change an entry of the core or of another part.
+        var all = new Dictionary<string, Entry>(CoreEntries, StringComparer.Ordinal);
+        foreach (var (name, entry) in pcControl.Concat(launch).Concat(data))
+        {
+            // A right of its own needs "Bedienen" at least: an entry below that would never run.
+            if (entry.Grant != Grant.None && entry.Tier < RemoteTier.Control) throw new InvalidOperationException("Fernbefehl mit Recht unter „Bedienen“: " + name);
+            all.Add(name, entry);
+        }
+        Entries = all.ToFrozenDictionary(StringComparer.Ordinal);
+        CoreNames = CoreEntries.Keys.ToFrozenSet(StringComparer.Ordinal);
+        PcControlNames = pcControl.Keys.ToFrozenSet(StringComparer.Ordinal);
+        LaunchNames = launch.Keys.ToFrozenSet(StringComparer.Ordinal);
+        DataNames = data.Keys.ToFrozenSet(StringComparer.Ordinal);
+    }
+
     private readonly BridgeCommands _host;
     private readonly Func<JsonNode?> _savedProfile;
     private readonly RemoteHostHooks _hooks;
@@ -219,6 +279,7 @@ public sealed partial class RemoteCommandTable
     public static IEnumerable<string> Names => Entries.Keys;
     internal static RemoteTier TierOf(string name) => Entries[name].Tier;
     internal static RemoteScopes ScopesOf(string name) => Entries[name].Scopes;
+    internal static Grant GrantOf(string name) => Entries[name].Grant;
     internal static IEnumerable<string> DemandTopics => DemandScopes.Keys;
     internal static IReadOnlyDictionary<string, FrozenSet<string>> HaActions => HaCallActions;
     internal static IReadOnlySet<string> PcActionNames => PcActions;
@@ -230,7 +291,7 @@ public sealed partial class RemoteCommandTable
     {
         ArgumentNullException.ThrowIfNull(caller);
         if (method is null || !Entries.TryGetValue(method, out var entry)) throw RemoteRefused.PcOnly();
-        if (!Enum.IsDefined(caller.Tier) || caller.Tier < entry.Tier || !RemoteFieldPolicy.Granted(caller.Scopes, entry.Scopes)) throw RemoteRefused.NotGranted();
+        if (!Permits(caller, entry.Tier, entry.Scopes, entry.Grant)) throw RemoteRefused.NotGranted();
         // Ruling R44: the level "Programme starten" takes effect over Wi-Fi as over USB (until then SR-25 asked for the
         // USB mode's loopback). The person turns it on per device, warned on the PC that Wi-Fi is unencrypted (threat
         // model T31); everything else below and in each start stays as it was.
@@ -240,6 +301,21 @@ public sealed partial class RemoteCommandTable
         var answer = await entry.Run(this, new Call(caller, fields));
         return RemoteProjection.Answer(answer, caller.Scopes, caller.Handles, _hooks.ImageBase(caller));
     }
+
+    /// <summary>Whether <paramref name="caller"/> may run an entry of <paramref name="tier"/> in <paramref name="scopes"/>
+    /// that needs <paramref name="grant"/>: a tier that is one and reaches it, every data area, and the device's own right
+    /// (an entry with a right is "Bedienen" at least, so "Nur ansehen" never passes with a right it kept).</summary>
+    internal static bool Permits(IRemoteCaller caller, RemoteTier tier, RemoteScopes scopes, Grant grant) =>
+        Enum.IsDefined(caller.Tier) && caller.Tier >= tier && RemoteFieldPolicy.Granted(caller.Scopes, scopes)
+        && (grant == Grant.None || caller.Tier >= RemoteTier.Control && HasGrant(caller.Device, grant));
+
+    private static bool HasGrant(RemoteDevice device, Grant grant) => grant switch
+    {
+        Grant.PcControl => device.PcControl,
+        Grant.DiscordControl => device.DiscordControl,
+        Grant.AgentApprovals => device.AgentApprovals,
+        _ => false,
+    };
 
     /// <summary>A host command with arguments built here (never the device's object).</summary>
     private async Task<JsonNode?> Host(string name, JsonObject args)

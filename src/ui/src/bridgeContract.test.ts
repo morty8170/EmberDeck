@@ -78,6 +78,11 @@ const hostOnly: Record<string, string> = {
   // goes when the host drops the command.
   "diagnostics.copy": "replaced in the interface by report.copySummary (Problem melden); still in the host's table",
 };
+/** DEVELOPMENT MARKER (Android app plan, Task 0; the integration removes it): commands typed in commands.ts ahead of
+ * their host side. Lane L2 registers "remote.app.*", lane L5a "remote.defaults"; until then they are not on the host,
+ * and a lane that already calls one is not failed for it. Once a name is on the host it is checked like any other. */
+const pendingOnHost = new Set(["remote.app.install", "remote.app.open", "remote.app.remove", "remote.app.autoUpdate", "remote.defaults"]);
+const pending = (name: string) => pendingOnHost.has(name) && !host.has(name);
 /** Host events nothing in the interface listens to, each with its reason. */
 const eventsWithoutListener: Record<string, string> = {
   monitors: "the next regular update carries the displays as well (commands.ts: Events)",
@@ -95,7 +100,7 @@ describe("bridge commands between interface and host", () => {
   });
 
   it("has a host case for every command the interface sends", () => {
-    const missing = sent.filter(({ name }) => !host.has(name)).map(({ file, name }) => `${file}: ${name}`);
+    const missing = sent.filter(({ name }) => !host.has(name) && !pending(name)).map(({ file, name }) => `${file}: ${name}`);
     expect([...new Set(missing)]).toEqual([]);
   });
 
@@ -111,7 +116,9 @@ describe("bridge commands between interface and host", () => {
     const map = mapEntries(commandsFile, "Commands");
     expect(map.strays).toEqual([]);
     expect(map.names.length).toBeGreaterThan(100);
-    expect(compareLists(hostEntries, map.names)).toEqual({ missingInMap: [], notOnHost: [], duplicates: [] });
+    expect(compareLists(hostEntries, map.names.filter((name) => !pending(name)))).toEqual({ missingInMap: [], notOnHost: [], duplicates: [] });
+    // The pending ones are typed, each once (the marker hides no other name).
+    expect([...pendingOnHost].filter((name) => map.names.filter((typed) => typed === name).length !== 1)).toEqual([]);
   });
 
   it("types exactly the events the host sends, each once (commands.ts: Events)", () => {

@@ -27,8 +27,69 @@ public enum RemoteSetting
 public static partial class RemoteFieldPolicy
 {
     /// <summary>Top-level state keys (MainWindow.Poll and the pushes) a device may get, with the data area each needs
-    /// (<see cref="RemoteScopes.None"/>: always). Never here: <see cref="NeverSnapshotKeys"/>.</summary>
-    public static readonly FrozenDictionary<string, RemoteScopes> SnapshotKeys = new Dictionary<string, RemoteScopes>
+    /// (<see cref="RemoteScopes.None"/>: always): the core's below and the parts'. Never here:
+    /// <see cref="NeverSnapshotKeys"/>.</summary>
+    public static readonly FrozenDictionary<string, RemoteScopes> SnapshotKeys;
+    /// <summary>State keys that never go to a device (the core's list without the keys a part sends now).</summary>
+    public static readonly FrozenSet<string> NeverSnapshotKeys;
+    /// <summary>Widget configuration fields a device may get (the core's and the parts'). Never here:
+    /// <see cref="NeverWidgetConfigKeys"/>.</summary>
+    public static readonly FrozenDictionary<string, RemoteScopes> WidgetConfigKeys;
+    /// <summary>Widget fields that never go to a device (the core's list without the fields a part sends now).</summary>
+    public static readonly FrozenSet<string> NeverWidgetConfigKeys;
+
+    /// <summary>What one part of the policy adds (RemoteFieldPolicy.PcControl.cs, .Launch.cs, .Data.cs): state keys and
+    /// widget fields with the data area each needs, written as <c>part.SnapshotKeys["name"] = RemoteScopes.X;</c> and
+    /// <c>part.WidgetConfigKeys["name"] = RemoteScopes.X;</c> (remoteContract.test.ts reads that form), and in
+    /// <see cref="NowSent"/> the keys of the core's never-lists it sends from now on – each one of its own keys, named
+    /// on purpose. A key the core or another part already sends fails at start: no part changes another's decision.</summary>
+    private sealed class PolicyPart
+    {
+        public Dictionary<string, RemoteScopes> SnapshotKeys { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, RemoteScopes> WidgetConfigKeys { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> NowSent { get; } = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>The state keys, widget fields and data areas of "PC-Steuerung" on the phone (lane L8a).</summary>
+    static partial void RegisterPcControl(PolicyPart part);
+    /// <summary>Those of every shortcut kind, custom widgets and the Discord buttons (lane L8b).</summary>
+    static partial void RegisterLaunch(PolicyPart part);
+    /// <summary>Those of notifications, Steam friends, AI limits and AI approvals (lane L8c).</summary>
+    static partial void RegisterData(PolicyPart part);
+
+    // A static constructor, not a field initializer: it runs after every static field of every part file is set.
+    static RemoteFieldPolicy()
+    {
+        var pcControl = new PolicyPart();
+        RegisterPcControl(pcControl);
+        var launch = new PolicyPart();
+        RegisterLaunch(launch);
+        var data = new PolicyPart();
+        RegisterData(data);
+        var snapshot = new Dictionary<string, RemoteScopes>(CoreSnapshotKeys, StringComparer.Ordinal);
+        var widget = new Dictionary<string, RemoteScopes>(CoreWidgetConfigKeys, StringComparer.Ordinal);
+        var neverSnapshot = new HashSet<string>(CoreNeverSnapshotKeys, StringComparer.Ordinal);
+        var neverWidget = new HashSet<string>(CoreNeverWidgetConfigKeys, StringComparer.Ordinal);
+        foreach (var part in new[] { pcControl, launch, data })
+        {
+            foreach (var (key, scopes) in part.SnapshotKeys) snapshot.Add(key, scopes);
+            foreach (var (key, scopes) in part.WidgetConfigKeys) widget.Add(key, scopes);
+            foreach (var key in part.NowSent)
+            {
+                if (!part.SnapshotKeys.ContainsKey(key) && !part.WidgetConfigKeys.ContainsKey(key))
+                    throw new InvalidOperationException("Feld ohne eigene Freigabe von der Sperrliste genommen: " + key);
+                if (!neverSnapshot.Remove(key) && !neverWidget.Remove(key))
+                    throw new InvalidOperationException("Feld steht auf keiner Sperrliste: " + key);
+            }
+        }
+        SnapshotKeys = snapshot.ToFrozenDictionary(StringComparer.Ordinal);
+        WidgetConfigKeys = widget.ToFrozenDictionary(StringComparer.Ordinal);
+        NeverSnapshotKeys = neverSnapshot.ToFrozenSet(StringComparer.Ordinal);
+        NeverWidgetConfigKeys = neverWidget.ToFrozenSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>The core's state keys (<see cref="SnapshotKeys"/>).</summary>
+    private static readonly FrozenDictionary<string, RemoteScopes> CoreSnapshotKeys = new Dictionary<string, RemoteScopes>
     {
         ["time"] = RemoteScopes.None,
         ["sensors"] = RemoteScopes.System,
@@ -63,7 +124,7 @@ public static partial class RemoteFieldPolicy
     /// protection, monitors and the panel's device name, OLED protection, Home Assistant's raw check lines, updates,
     /// EmberDeck's own resources and the PC window's frame. Listed for the classification test only; the allowlist above
     /// is what counts.</summary>
-    public static readonly FrozenSet<string> NeverSnapshotKeys = new[]
+    private static readonly FrozenSet<string> CoreNeverSnapshotKeys = new[]
     {
         "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "oledActive", "haCheck",
         "update", "resources", "titleBar",
@@ -151,8 +212,8 @@ public static partial class RemoteFieldPolicy
     /// <summary>Widget configuration fields (WidgetConfig in types.ts) a device may get, with the data area each needs.
     /// Battery and power plan ids become handles, sensor ids keep their structure with handles for the parts that name a
     /// device (as in the state); news feeds lose their addresses (feeds.read takes them from the saved profile). Never
-    /// here: <see cref="NeverWidgetConfigKeys"/>.</summary>
-    public static readonly FrozenDictionary<string, RemoteScopes> WidgetConfigKeys = new Dictionary<string, RemoteScopes>
+    /// here: <see cref="NeverWidgetConfigKeys"/>. The core's fields (<see cref="WidgetConfigKeys"/>).</summary>
+    private static readonly FrozenDictionary<string, RemoteScopes> CoreWidgetConfigKeys = new Dictionary<string, RemoteScopes>
     {
         ["title"] = RemoteScopes.None,
         ["cardStyle"] = RemoteScopes.None,
@@ -222,7 +283,7 @@ public static partial class RemoteFieldPolicy
     /// <summary>Widget fields that never go to a device: agent sessions and monitors by id, OLED and hotkey behaviour,
     /// "Nicht stören" of the PC, built widgets and hold actions (addresses, shortcuts, programs), the PC's battery
     /// notification and Steam friends' ids.</summary>
-    public static readonly FrozenSet<string> NeverWidgetConfigKeys = new[]
+    private static readonly FrozenSet<string> CoreNeverWidgetConfigKeys = new[]
     {
         "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "custom", "longPress", "batteryNotify", "friendFavorites",
     }.ToFrozenSet(StringComparer.Ordinal);

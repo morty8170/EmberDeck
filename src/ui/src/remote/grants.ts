@@ -21,7 +21,7 @@ export const tierLabels: Record<RemoteTierName, string> = { view: msg("Nur anseh
 export const scopeLabels: Record<Scope, string> = {
   system: msg("System"), media: msg("Medien"), weather: msg("Wetter"), games: msg("Spiele"), homeAssistant: msg("Smart Home"),
   agents: msg("KI-Agenten"), calendar: msg("Kalender"), notes: msg("Notizen"), photos: msg("Fotos"), notifications: msg("Mitteilungen"),
-  discordVoice: msg("Discord-Sprachkanal"),
+  discordVoice: msg("Discord-Sprachkanal"), friends: msg("Steam-Freunde"), windows: msg("Fenster"),
 };
 
 /** The grants of their own in the device centre's "Rechte" (both need the tier "Bedienen"). */

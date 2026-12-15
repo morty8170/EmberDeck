@@ -4,7 +4,17 @@ namespace EmberDeck.Services.Remote;
 /// <paramref name="PcActions"/>: the grant "PC-Aktionen" (R42).</summary>
 public sealed record RemoteDeviceInfo(
     string Id, string Name, string Form, string Tier, string[] Scopes, bool HaScripts, bool PcActions, string? LayoutId,
-    Viewport? Viewport, bool Connected, bool Secure, DateTimeOffset PairedAt, DateTimeOffset LastSeen);
+    Viewport? Viewport, bool Connected, bool Secure, DateTimeOffset PairedAt, DateTimeOffset LastSeen)
+{
+    /// <summary>"PC-Steuerung" (<see cref="RemoteDevice.PcControl"/>).</summary>
+    public bool PcControl { get; init; }
+    /// <summary>"Discord bedienen" (<see cref="RemoteDevice.DiscordControl"/>).</summary>
+    public bool DiscordControl { get; init; }
+    /// <summary>"KI-Freigaben" (<see cref="RemoteDevice.AgentApprovals"/>).</summary>
+    public bool AgentApprovals { get; init; }
+    /// <summary>What the device last said it runs as (<see cref="RemoteDevice.LastClient"/>; display only).</summary>
+    public string? LastClient { get; init; }
+}
 
 /// <summary>A running pairing offer: the address to open, the code, and when each expires.</summary>
 public sealed record RemotePairingInfo(string Url, string Code, DateTimeOffset Expires, DateTimeOffset ManualExpires);
@@ -68,7 +78,11 @@ public static class RemoteUsbOpenStates
 public sealed record RemoteStatus(
     string Usage, bool Enabled, bool Listening, string? Address, int Port, string? InterfaceId, string? Reason, string Firewall, string Category,
     bool Isolated, bool StartHidden, RemotePairingInfo? Pairing, RemoteDeviceInfo[] Devices, RemoteInterfaceInfo[] Interfaces,
-    DateTimeOffset? AddressChangedAt = null, RemoteUsbInfo? Usb = null, RemoteDiagnosticsView? Diagnostics = null);
+    DateTimeOffset? AddressChangedAt = null, RemoteUsbInfo? Usb = null, RemoteDiagnosticsView? Diagnostics = null)
+{
+    /// <summary>"App automatisch aktualisieren" (<see cref="RemoteConfig.AppAutoUpdate"/>).</summary>
+    public bool AppAutoUpdate { get; init; } = true;
+}
 
 /// <summary>Builds the status for the interface from the configuration and the paired devices.</summary>
 public static class RemoteStatusView
@@ -79,6 +93,7 @@ public static class RemoteStatusView
         (RemoteScopes.Games, "games"), (RemoteScopes.HomeAssistant, "homeAssistant"), (RemoteScopes.Agents, "agents"),
         (RemoteScopes.Calendar, "calendar"), (RemoteScopes.Notes, "notes"), (RemoteScopes.Photos, "photos"),
         (RemoteScopes.Notifications, "notifications"), (RemoteScopes.DiscordVoice, "discordVoice"),
+        (RemoteScopes.Friends, "friends"), (RemoteScopes.Windows, "windows"),
     ];
 
     public static string TierText(RemoteTier tier) => tier switch
@@ -114,12 +129,18 @@ public static class RemoteStatusView
 
     public static RemoteDeviceInfo Info(RemoteDevice device, bool connected = false, bool secure = false) => new(
         device.Id, device.Name, device.Form, TierText(device.Tier), ScopeTexts(device.Scopes), device.HaScripts, device.PcActions, device.LayoutId,
-        device.LastViewport, connected, secure, device.PairedAt, device.LastSeen);
+        device.LastViewport, connected, secure, device.PairedAt, device.LastSeen)
+    {
+        PcControl = device.PcControl, DiscordControl = device.DiscordControl, AgentApprovals = device.AgentApprovals, LastClient = device.LastClient,
+    };
 
     /// <summary>The status while no server runs: not listening, reason "notAvailable".</summary>
     public static RemoteStatus Unavailable(RemoteConfig config, IEnumerable<RemoteDevice> devices, bool isolated) => new(
         RemoteConfig.UsageText(config.Usage), false, false, null, config.Port, config.InterfaceId, "notAvailable", "unknown", "unknown",
-        isolated, config.StartHidden, null, [.. devices.Select(d => Info(d))], [], null, RemoteUsbInfo.Of(config.UsbEnabled, false, null, UsbStatus.Unknown));
+        isolated, config.StartHidden, null, [.. devices.Select(d => Info(d))], [], null, RemoteUsbInfo.Of(config.UsbEnabled, false, null, UsbStatus.Unknown))
+    {
+        AppAutoUpdate = config.AppAutoUpdate,
+    };
 
     /// <summary>"private", "public", "domain" or "unknown".</summary>
     public static string CategoryText(NetworkCategory category) => category switch

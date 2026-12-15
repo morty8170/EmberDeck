@@ -674,7 +674,8 @@ public sealed class RemoteCommandsTests
             ["media.resume"] = (RemoteTier.Launch, RemoteScopes.Media),
             ["steam.open"] = (RemoteTier.Launch, RemoteScopes.Games),
         };
-        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.Names.Order(StringComparer.Ordinal));
+        // The core's entries; each part (RemoteCommands.PcControl.cs, .Launch.cs, .Data.cs) pins its own in its tests.
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.CoreNames.Order(StringComparer.Ordinal));
         Assert.All(expected, entry => Assert.Equal(entry.Value, (RemoteCommandTable.TierOf(entry.Key), RemoteCommandTable.ScopesOf(entry.Key))));
     }
 

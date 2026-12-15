@@ -1,0 +1,189 @@
+using System.Text.Json.Nodes;
+using EmberDeck.Services.Remote;
+
+namespace EmberDeck.Tests;
+
+/// <summary>The rights a newly paired phone or tablet gets (remote.json "deviceDefaults", E7): set by the installer and
+/// the setup (all ticked unless the person unticks something), read back from remote.json, and never more than the tier
+/// allows ("Nur ansehen" turns every right of its own off).</summary>
+public sealed class RemoteDefaultsTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "emberdeck-remote-defaults-" + Guid.NewGuid().ToString("N"));
+    private string File_ => Path.Combine(_dir, "remote.json");
+
+    public RemoteDefaultsTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    [Fact]
+    public void FromSetupTokens_AllTokens_GivesEverything()
+    {
+        Assert.Equal(RemoteDefaults.Everything, RemoteDefaults.FromSetupTokens("control,launch,haScripts,pcActions,pcControl,discord,approvals,data"));
+        // Order and spaces do not matter.
+        Assert.Equal(RemoteDefaults.Everything, RemoteDefaults.FromSetupTokens(" data, approvals ,discord,pcControl,pcActions,haScripts,launch,control "));
+        Assert.Equal(RemoteTier.Launch, RemoteDefaults.Everything.Tier);
+        Assert.Equal(RemoteScopes.All, RemoteDefaults.Everything.Scopes);
+    }
+
+    [Fact]
+    public void FromSetupTokens_LaunchImpliesControl()
+    {
+        var defaults = RemoteDefaults.FromSetupTokens("launch");
+        Assert.NotNull(defaults);
+        Assert.Equal(RemoteTier.Launch, defaults.Tier);
+        Assert.False(defaults.HaScripts || defaults.PcActions || defaults.PcControl || defaults.DiscordControl || defaults.AgentApprovals);
+    }
+
+    [Theory]
+    [InlineData("approvals")]
+    [InlineData("haScripts")]
+    [InlineData("pcActions")]
+    [InlineData("pcControl")]
+    [InlineData("discord")]
+    public void FromSetupTokens_ApprovalsImpliesControl(string token)
+    {
+        // Every right of its own needs "Bedienen": ticking it alone gives the tier with it.
+        var defaults = RemoteDefaults.FromSetupTokens(token);
+        Assert.NotNull(defaults);
+        Assert.Equal(RemoteTier.Control, defaults.Tier);
+        Assert.Equal(token == "approvals", defaults.AgentApprovals);
+        Assert.Equal(token == "haScripts", defaults.HaScripts);
+        Assert.Equal(token == "pcActions", defaults.PcActions);
+        Assert.Equal(token == "pcControl", defaults.PcControl);
+        Assert.Equal(token == "discord", defaults.DiscordControl);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("foo")]
+    [InlineData("   ")]
+    [InlineData("control,foo")]
+    [InlineData(",,")]
+    public void FromSetupTokens_EmptyOrUnknown_GivesNull(string? text) => Assert.Null(RemoteDefaults.FromSetupTokens(text));
+
+    [Fact]
+    public void FromSetupTokens_WithoutData_UsesDefaultScopes()
+    {
+        Assert.Equal(RemoteScopes.Default, RemoteDefaults.FromSetupTokens("control")!.Scopes);
+        Assert.Equal(RemoteScopes.Default, RemoteDefaults.FromSetupTokens("control,launch,haScripts,pcActions,pcControl,discord,approvals")!.Scopes);
+        // "data" alone shares every data area, without any right to change something.
+        var data = RemoteDefaults.FromSetupTokens("data")!;
+        Assert.Equal(RemoteScopes.All, data.Scopes);
+        Assert.Equal(RemoteTier.View, data.Tier);
+    }
+
+    [Fact]
+    public void Normalized_ViewOnly_TurnsGrantsOff()
+    {
+        var viewOnly = RemoteDefaults.Everything with { Tier = RemoteTier.View };
+        var normalized = viewOnly.Normalized();
+        Assert.Equal(RemoteDefaults.Conservative with { Scopes = RemoteScopes.All }, normalized);
+        // From "Bedienen" on the rights stay as they are.
+        Assert.Equal(RemoteDefaults.Everything, RemoteDefaults.Everything.Normalized());
+        Assert.Equal(RemoteDefaults.Everything with { Tier = RemoteTier.Control }, (RemoteDefaults.Everything with { Tier = RemoteTier.Control }).Normalized());
+        // A tier that is none counts as "Nur ansehen"; data areas the host does not know are dropped.
+        Assert.Equal(RemoteTier.View, (RemoteDefaults.Everything with { Tier = (RemoteTier)7 }).Normalized().Tier);
+        Assert.Equal(RemoteScopes.All, (RemoteDefaults.Everything with { Scopes = (RemoteScopes)(-1) }).Normalized().Scopes);
+        // Conservative is "Nur ansehen" with the areas a new device always saw.
+        Assert.Equal(new RemoteDefaults(RemoteTier.View, RemoteScopes.Default, false, false, false, false, false), RemoteDefaults.Conservative);
+    }
+
+    [Fact]
+    public void Json_RoundTrip_KeepsEverything()
+    {
+        foreach (var defaults in new[]
+                 {
+                     RemoteDefaults.Everything, RemoteDefaults.Conservative,
+                     new RemoteDefaults(RemoteTier.Control, RemoteScopes.System | RemoteScopes.Friends | RemoteScopes.Windows, false, true, true, false, true),
+                 })
+            Assert.Equal(defaults, RemoteDefaults.FromJson(JsonNode.Parse(defaults.ToJson().ToJsonString())));
+        // The words of commands.ts (DeviceDefaults): tier and data areas by name, each right as a flag.
+        var json = RemoteDefaults.Everything.ToJson();
+        Assert.Equal("launch", json["tier"]!.GetValue<string>());
+        Assert.Equal(13, json["scopes"]!.AsArray().Count);
+        Assert.Contains("friends", json["scopes"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Contains("windows", json["scopes"]!.AsArray().Select(n => n!.GetValue<string>()));
+        foreach (var key in new[] { "haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals" }) Assert.True(json[key]!.GetValue<bool>(), key);
+        // Read back normalized: "Nur ansehen" with rights in the file gives no rights.
+        var viewWithRights = JsonNode.Parse("""{"tier":"view","scopes":["system"],"haScripts":true,"pcActions":true,"pcControl":true,"discordControl":true,"agentApprovals":true}""");
+        Assert.Equal(new RemoteDefaults(RemoteTier.View, RemoteScopes.System, false, false, false, false, false), RemoteDefaults.FromJson(viewWithRights));
+        // A right that is missing (a file from before it existed) is off.
+        Assert.Equal(new RemoteDefaults(RemoteTier.Control, RemoteScopes.Media, true, false, false, false, false),
+            RemoteDefaults.FromJson(JsonNode.Parse("""{"tier":"control","scopes":["media"],"haScripts":true}""")));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("42")]
+    [InlineData("\"everything\"")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{"tier":"admin","scopes":["system"]}""")]
+    [InlineData("""{"tier":"launch"}""")]
+    [InlineData("""{"tier":"launch","scopes":"system"}""")]
+    [InlineData("""{"tier":"launch","scopes":["system","everything"]}""")]
+    [InlineData("""{"tier":"launch","scopes":[1,2]}""")]
+    public void FromJson_Garbage_GivesConservative(string? text) =>
+        Assert.Equal(RemoteDefaults.Conservative, RemoteDefaults.FromJson(text is null ? null : JsonNode.Parse(text)));
+
+    [Fact]
+    public void ApplyTo_SetsTierScopesAndEveryRight()
+    {
+        var device = new RemoteDevice("dev-AAAAAAAAAAAAAAAAAAAA", "Demo-Pixel", "phone", RemoteTier.View, RemoteScopes.Default, false, "layout-1", null,
+            Enumerable.Repeat((byte)0x42, 32).ToArray(), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) { LastClient = "app 1.0.0 · WebView 124" };
+        var raised = RemoteDefaults.Everything.ApplyTo(device);
+        Assert.Equal((RemoteTier.Launch, RemoteScopes.All, true, true, true, true, true),
+            (raised.Tier, raised.Scopes, raised.HaScripts, raised.PcActions, raised.PcControl, raised.DiscordControl, raised.AgentApprovals));
+        // Everything else of the device stays as it was.
+        Assert.Equal((device.Id, device.Name, device.LayoutId, device.Key, device.LastClient), (raised.Id, raised.Name, raised.LayoutId, raised.Key, raised.LastClient));
+        // Applied normalized: "Nur ansehen" never carries a right.
+        var lowered = (RemoteDefaults.Everything with { Tier = RemoteTier.View }).ApplyTo(raised);
+        Assert.Equal((RemoteTier.View, false, false, false, false, false),
+            (lowered.Tier, lowered.HaScripts, lowered.PcActions, lowered.PcControl, lowered.DiscordControl, lowered.AgentApprovals));
+    }
+
+    [Fact]
+    public void Scopes_All_HasThirteenAreas_AndDefaultStaysTheOldSix()
+    {
+        Assert.Equal(2048, (int)RemoteScopes.Friends);
+        Assert.Equal(4096, (int)RemoteScopes.Windows);
+        Assert.Equal(8191, (int)RemoteScopes.All);
+        Assert.Equal(RemoteScopes.System | RemoteScopes.Media | RemoteScopes.Weather | RemoteScopes.Games | RemoteScopes.HomeAssistant | RemoteScopes.Agents, RemoteScopes.Default);
+        // The interface names both new areas (commands.ts: RemoteScopeName).
+        Assert.Equal(["friends", "windows"], RemoteStatusView.ScopeTexts(RemoteScopes.Friends | RemoteScopes.Windows));
+        Assert.Equal(RemoteScopes.Friends | RemoteScopes.Windows, RemoteStatusView.ParseScopes(["friends", "windows"]));
+    }
+
+    [Fact]
+    public void Config_KeepsGrantsVersionDefaultsAndAutoUpdate()
+    {
+        // Missing (a remote.json from before): version 1 (the one-time raise is still due), conservative defaults, the
+        // app's automatic update on.
+        var fresh = RemoteConfig.Load(File_);
+        Assert.Equal((1, RemoteDefaults.Conservative, true), (fresh.GrantsVersion, fresh.DeviceDefaults, fresh.AppAutoUpdate));
+        File.WriteAllText(File_, """{"usage":"devices","enabled":true}""");
+        var old = RemoteConfig.Load(File_);
+        Assert.Equal((1, RemoteDefaults.Conservative, true), (old.GrantsVersion, old.DeviceDefaults, old.AppAutoUpdate));
+        // Saved and read back.
+        var config = RemoteConfig.Default with { GrantsVersion = 2, DeviceDefaults = RemoteDefaults.Everything, AppAutoUpdate = false };
+        config.Save(File_);
+        Assert.Equal(config, RemoteConfig.Load(File_));
+        var text = File.ReadAllText(File_);
+        Assert.Contains("\"grantsVersion\": 2", text);
+        Assert.Contains("\"appAutoUpdate\": false", text);
+        Assert.Contains("\"deviceDefaults\"", text);
+        // A damaged value falls back on its own.
+        File.WriteAllText(File_, """{"grantsVersion":"two","deviceDefaults":{"tier":"root"},"appAutoUpdate":"no"}""");
+        var damaged = RemoteConfig.Load(File_);
+        Assert.Equal((1, RemoteDefaults.Conservative, true), (damaged.GrantsVersion, damaged.DeviceDefaults, damaged.AppAutoUpdate));
+    }
+
+    [Fact]
+    public void Device_NewRightsAreOffUnlessSet()
+    {
+        var device = new RemoteDevice("dev-AAAAAAAAAAAAAAAAAAAA", "Demo-Pixel", "phone", RemoteTier.Launch, RemoteScopes.All, true, null, null,
+            Enumerable.Repeat((byte)0x42, 32).ToArray(), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+        Assert.False(device.PcActions || device.PcControl || device.DiscordControl || device.AgentApprovals);
+        Assert.Null(device.LastClient);
+    }
+}

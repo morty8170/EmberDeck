@@ -62,7 +62,7 @@ describe("device sheet", () => {
       "PC-Aktionen: an",
       "Home-Assistant-Skripte: aus",
       "Datenbereiche: System, Medien, Discord-Sprachkanal",
-      "Nicht freigegeben: Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen",
+      "Nicht freigegeben: Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Steam-Freunde, Fenster",
     ]);
     expect(rights.querySelector("p")?.textContent).toBe("Ändern lässt sich das am PC unter Geräte & Layouts → „Testgerät“ → Rechte bzw. Datenbereiche.");
     // Read only: nothing to switch here.

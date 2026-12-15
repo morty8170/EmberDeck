@@ -119,8 +119,9 @@ export type Commands = {
   /** The answer carries `pairing`. */
   "remote.pair.start": { args: None; result: RemoteStatus };
   "remote.pair.cancel": { args: None; result: RemoteStatus };
-  /** `pcActions`: the grant "PC-Aktionen" (R42, off by default; the tier "control" at least makes it take effect). */
-  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; layoutId?: string | null }; result: RemoteStatus };
+  /** `pcActions`: the grant "PC-Aktionen" (R42); `pcControl` "PC-Steuerung", `discordControl` "Discord bedienen",
+   * `agentApprovals` "KI-Freigaben" (E10). Each takes effect from the tier "control" on. */
+  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean; layoutId?: string | null }; result: RemoteStatus };
   "remote.device.identify": { args: { id: string }; result: true };
   "remote.device.remove": { args: { id: string }; result: RemoteStatus };
   "remote.device.removeAll": { args: None; result: RemoteStatus };
@@ -139,6 +140,19 @@ export type Commands = {
   /** The automatic diagnosis: `run: true` starts the checks (the answer shows them "running"; each finished check comes
    * as the "remote" event); without it the status with the last result (`diagnostics`). */
   "remote.diagnose": { args: { run?: boolean } | undefined; result: RemoteStatus };
+  // The EmberDeck app on Android over the cable (host: RemoteController.App.cs). Typed ahead of the host
+  // (bridgeContract.test.ts: pendingOnHost) until lane L2 registers them.
+  /** Installs or updates the app on the cable device with this serial (`code`: the E-APP-… code when it failed). */
+  "remote.app.install": { args: { serial: string }; result: { ok: boolean; code?: string } };
+  /** Starts the app on that device with a one-time cable pairing (via "app"). */
+  "remote.app.open": { args: { serial: string }; result: { ok: boolean; code?: string } };
+  /** Removes the app from that device (after the person confirmed, for a signature conflict). */
+  "remote.app.remove": { args: { serial: string }; result: { ok: boolean } };
+  /** "App automatisch aktualisieren" (`RemoteStatus.appAutoUpdate`). */
+  "remote.app.autoUpdate": { args: { on: boolean }; result: true };
+  /** The rights of newly paired devices: reads them, or with `set` saves them first (host: RemoteController.Defaults.cs,
+   * lane L5a). Never from a device. */
+  "remote.defaults": { args: { set?: DeviceDefaults }; result: DeviceDefaults };
   "settings.read": { args: None; result: SettingsRead };
   "project.pick": { args: None; result: string | null };
   /** A picture as data URL, scaled to `size` px (default 256). */
@@ -365,13 +379,30 @@ export type OptionalArgsCommand = { [K in Command]: Record<never, never> extends
 // ---- "Handy & Tablet": phones and tablets as an EmberDeck screen (host: MainWindow.Remote.cs) ----
 export type RemoteUsageName = "panel" | "devices" | "both";
 export type RemoteTierName = "view" | "control" | "launch";
-export type RemoteScopeName = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice";
+/** The data areas (host: RemoteScopes; the same list as remote/scopes.ts `Scope`). */
+export type RemoteScopeName = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice" | "friends" | "windows";
 export interface RemoteDeviceInfo {
   id: string; name: string; form: "phone" | "tablet"; tier: RemoteTierName; scopes: RemoteScopeName[];
   /** Grants of their own: Home Assistant scripts and scenes, and "PC-Aktionen" (R42); both need the tier "control". */
   haScripts: boolean; pcActions: boolean; layoutId: string | null; viewport: { w: number; h: number; dpr: number } | null;
   connected: boolean; secure: boolean; pairedAt: string; lastSeen: string;
+  /** "PC-Steuerung", "Discord bedienen", "KI-Freigaben" (E10; need the tier "control"). The host always sends them;
+   * optional only for data written before they existed. */
+  pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean;
+  /** What the device last said it runs as ("app 1.0.0 · WebView 124"; null: a browser or not known). Display only. */
+  lastClient?: string | null;
 }
+/** The rights a newly paired device gets ("remote.defaults"; host: RemoteDefaults.ToJson, remote.json "deviceDefaults").
+ * Every right of its own needs the tier "control"; the host turns them off for "view". */
+export interface DeviceDefaults {
+  tier: RemoteTierName; scopes: RemoteScopeName[]; haScripts: boolean; pcActions: boolean; pcControl: boolean; discordControl: boolean; agentApprovals: boolean;
+}
+/** The EmberDeck app on one Android device on the cable (host: AndroidAppStates). "unavailable": this EmberDeck build has
+ * no APK. */
+export type RemoteAppStateName = "missing" | "current" | "outdated" | "newer" | "installing" | "failed" | "unavailable";
+/** Host: AndroidAppState. `installed`/`shipped`: version codes (`installed` null: none or not known); `code`: the last
+ * E-APP-… code or null. */
+export interface RemoteAppState { state: RemoteAppStateName; installed?: number | null; shipped: number; code?: string | null }
 export interface RemoteStatus {
   usage: RemoteUsageName; enabled: boolean; listening: boolean;
   address: string | null; port: number;
@@ -392,6 +423,9 @@ export interface RemoteStatus {
   /** The automatic diagnosis (remote/diagnostics.ts; "remote.diagnose"): checks of the last run, the server's refusals
    * and the phones' start reports. Absent from a host without it. */
   diagnostics?: RemoteDiagnosticsView | null;
+  /** "App automatisch aktualisieren" (remote.json "appAutoUpdate", on by default; "remote.app.autoUpdate"). The host
+   * always sends it; optional only for data written before it existed. */
+  appAutoUpdate?: boolean;
 }
 /** The USB mode (Android over the cable): a second listener on 127.0.0.1 and adb reverse (host: AdbBridge). */
 export interface RemoteUsbStatus {
@@ -410,7 +444,9 @@ export interface RemoteUsbStatus {
    * the network (Wi-Fi debugging, an mDNS service) – listed, never forwarded, so it can never open a secure session
    * ("Nur per USB-Kabel."). `model`: adb's model name, cleaned (the name suggested for the pairing). `reversed`:
    * EmberDeck's adb reverse rule stands for exactly this device (only then is the pairing page opened on it). */
-  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless"; model?: string | null; reversed?: boolean }[];
+  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless"; model?: string | null; reversed?: boolean;
+    /** The EmberDeck app on this device (cable devices only; null: not looked at). */
+    app?: RemoteAppState | null }[];
   /** At least one device reaches EmberDeck (adb reverse holds). */
   reverse: boolean;
   /** The download of Google's platform-tools: running (bytes so far / in all), failed with its reason ("offline",

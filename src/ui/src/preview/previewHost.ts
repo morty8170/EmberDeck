@@ -26,7 +26,7 @@ export const PREVIEW_ORIGIN = "https://emberdeck.local";
 export const PREVIEW_SRC = `${PREVIEW_ORIGIN}/remote.html#preview`;
 
 /** Data areas of a device (RemoteScopes in the host, in camelCase). */
-export type PreviewScope = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice";
+export type PreviewScope = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice" | "friends" | "windows";
 /** What a newly paired device sees (RemoteScopes.Default). */
 export const defaultPreviewScopes: readonly PreviewScope[] = ["system", "media", "weather", "games", "homeAssistant", "agents"];
 
@@ -44,7 +44,7 @@ export const previewScopeKeys: Readonly<Record<PreviewScope, readonly (keyof Sna
   homeAssistant: ["haStatus", "haControls"],
   agents: ["codex", "claude"],
   discordVoice: ["discord", "discordSpeaking"],
-  weather: [], calendar: [], notes: [], photos: [], notifications: [],
+  weather: [], calendar: [], notes: [], photos: [], notifications: [], friends: [], windows: [],
 };
 export const previewAlwaysKeys: readonly (keyof Snapshot)[] = ["time"];
 
