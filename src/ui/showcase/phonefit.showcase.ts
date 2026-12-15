@@ -282,7 +282,7 @@ function installBench(init: BenchInit) {
 }
 
 // ---- Measuring (runs in the frame; self-contained) ----
-interface Finding { target: string; page: number; screen: string; text: number; kind: string; id?: string; problem: string; detail: string }
+interface Finding { target: string; page: number; screen: string; text: number; kind: string; id?: string; problem: string; detail: string; axis?: "x" | "y" }
 type Measured = Omit<Finding, "target" | "page" | "screen" | "text">;
 function measure(): Measured[] {
   const vw = innerWidth, vh = innerHeight;
@@ -315,13 +315,13 @@ function measure(): Measured[] {
     const card = item.querySelector<HTMLElement>(".grid-stack-item-content") ?? item;
     const cb = card.getBoundingClientRect();
     const size = `${Math.round(cb.width)}x${Math.round(cb.height)}`;
-    const add = (problem: string, detail: string) => found.push({ kind, id: item.getAttribute("gs-id") ?? "", problem, detail: `card ${size}: ${detail}` });
+    const add = (problem: string, detail: string, axis?: "x" | "y") => found.push({ kind, id: item.getAttribute("gs-id") ?? "", problem, detail: `card ${size}: ${detail}`, ...(axis ? { axis } : {}) });
     if (cb.left < -1 || cb.top < -1 || cb.right > vw + 1 || cb.bottom > vh + 1) add("card outside screen", `[${Math.round(cb.left)},${Math.round(cb.top)} → ${Math.round(cb.right)},${Math.round(cb.bottom)}]`);
     const body = card.querySelector<HTMLElement>(".widget-body");
     for (const box of [card, body]) {
       if (!box) continue;
       if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)
-        add("content larger than card", `${name(box)} ${box.scrollWidth}x${box.scrollHeight} > ${box.clientWidth}x${box.clientHeight}`);
+        add("content larger than card", `${name(box)} ${box.scrollWidth}x${box.scrollHeight} > ${box.clientWidth}x${box.clientHeight}`, box.scrollWidth - box.clientWidth > box.scrollHeight - box.clientHeight ? "x" : "y");
     }
     const scrollers: Element[] = [];
     for (const el of card.querySelectorAll("*")) {
@@ -367,7 +367,8 @@ function measure(): Measured[] {
       if (outside) {
         cut.add(parent);
         const missing = Math.round(Math.max(clip.top - outside.top, outside.bottom - clip.bottom, clip.left - outside.left, outside.right - clip.right));
-        add("text cut", `${name(parent)} "${node.textContent.trim().slice(0, 40)}" ${missing} px outside`);
+        const across = Math.max(clip.left - outside.left, outside.right - clip.right) > Math.max(clip.top - outside.top, outside.bottom - clip.bottom);
+        add("text cut", `${name(parent)} "${node.textContent.trim().slice(0, 40)}" ${missing} px outside`, across ? "x" : "y");
       }
     }
     // The card's main text, shown once the card is large enough (the media title from 200 × 100 px, the channel of a
@@ -548,8 +549,9 @@ targets.forEach((target, index) => {
 
 /** The smallest sizes on a device (EMBERDECK_PHONEFIT_SEARCH=1; Test-Fit.ps1 -Target phone -MinSizes): every kind starts
  * at the catalogue's minimum on the browser sizes of each form, turned and upright (the flattest and narrowest cases),
- * at text sizes 1.0 and 1.4; a kind with any finding grows by a row (from four rows on, by a column first) until none is
- * left. Result: min-sizes.json, the values of deviceLayouts.ts phoneMinimums. */
+ * at text sizes 1.0 and 1.4; a kind with any finding grows by a column when text runs out sideways, else by a row, until
+ * none is left.
+ * Result: min-sizes.json, the values of deviceLayouts.ts phoneMinimums. */
 test("smallest sizes", async () => {
   test.skip(!search);
   test.setTimeout(4 * 60 * 60_000);
@@ -566,8 +568,10 @@ test("smallest sizes", async () => {
     const sizes = new Map(entries.map((e) => [e.label, { w: Math.min(cols, widgetCatalog[e.kind].minW), h: Math.min(rows, widgetCatalog[e.kind].minH) }]));
     let open = [...entries];
     for (let round = 0; round < 16 && open.length && pool.length; round++) {
-      const pages = packPages(`s${round}`, (e) => ({ land: sizes.get(e.label)!, port: sizes.get(e.label)! }), open);
-      const failing = new Set<string>();
+      // The size searched in its own raster; the other orientation's place only has to be valid there.
+      const fit = (s: { w: number; h: number }, c: number, r: number) => ({ w: Math.min(c, s.w), h: Math.min(r, s.h) });
+      const pages = packPages(`s${round}`, (e) => ({ land: fit(sizes.get(e.label)!, 12, 6), port: fit(sizes.get(e.label)!, 6, 12) }), open);
+      const failing = new Set<string>(), across = new Set<string>();
       for (const text of [1, 1.4]) {
         const profile = baseProfile();
         profile.deviceLayouts = [{ ...layoutHead(form, text), mode: "custom", columns: 12, seenPanelWidgets: [], pages }];
@@ -577,13 +581,19 @@ test("smallest sizes", async () => {
           for (let index = 0; index < pages.length; index++) {
             if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
             await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
-            for (const f of await frame.evaluate(measure)) if (f.id) failing.add(entries[Number(f.id.split("-").pop())].label);
+            for (const f of await frame.evaluate(measure)) {
+              if (!f.id) continue;
+              const label = entries[Number(f.id.split("-").pop())].label;
+              failing.add(label);
+              if (f.axis === "x") across.add(label);
+            }
           }
         }
       }
       const grown = open.filter((e) => failing.has(e.label)).filter((e) => {
         const s = sizes.get(e.label)!;
-        if (s.h < rows && (s.h < 4 || s.w >= cols)) s.h++; else if (s.w < cols) s.w++; else return false;
+        // A column where text runs out sideways, else a row; at the edge of the raster the other way.
+        if (across.has(e.label) && s.w < cols) s.w++; else if (s.h < rows) s.h++; else if (s.w < cols) s.w++; else return false;
         return true;
       });
       console.log(`search ${form} ${portrait ? "upright" : "turned"} round ${round + 1}: ${failing.size} with findings (${[...failing].join(", ")})`);
@@ -605,16 +615,21 @@ test("debug one case", async () => {
   const profile = target.profile(screen.form, Number(text));
   await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights[target.rights] });
   await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
-  await settle(frame, screen.width, screen.height, resolveDeviceLayout(profile, profile.deviceLayouts![0])[0].widgets.map((w) => w.id));
-  await page.waitForTimeout(1500);
-  const cards = await frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
-    const body = item.querySelector<HTMLElement>(".widget-body");
-    const lists = [...(body?.querySelectorAll<HTMLElement>("[data-device-list]") ?? [])].map((l) => ({ cls: l.className, client: l.clientHeight, scroll: l.scrollHeight, top: l.scrollTop, translate: l.style.translate,
-      hidden: l.querySelectorAll("[data-device-hidden]").length }));
-    return { kind: item.dataset.widgetKind, fit: body?.dataset.fit, body: body && `${body.clientWidth}x${body.clientHeight} scroll ${body.scrollWidth}x${body.scrollHeight}`, lists };
-  }));
-  await fs.writeFile(path.join(out, "debug.json"), JSON.stringify(cards, null, 1));
-  await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, "debug.png") });
+  const devicePages = resolveDeviceLayout(profile, profile.deviceLayouts![0]);
+  const all: unknown[] = [];
+  for (let index = 0; index < devicePages.length; index++) {
+    if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
+    await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+    await page.waitForTimeout(1000);
+    all.push(...await frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
+      const body = item.querySelector<HTMLElement>(".widget-body");
+      const lists = [...(body?.querySelectorAll<HTMLElement>("[data-device-list]") ?? [])].map((l) => ({ cls: l.className, client: l.clientHeight, scroll: l.scrollHeight, top: l.scrollTop, translate: l.style.translate,
+        hidden: l.querySelectorAll("[data-device-hidden]").length }));
+      return { kind: item.dataset.widgetKind, fit: body?.dataset.fit, body: body && `${body.clientWidth}x${body.clientHeight} scroll ${body.scrollWidth}x${body.scrollHeight}`, lists };
+    })), ...(await frame.evaluate(measure)).map((f) => ({ finding: f })));
+    await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `debug-p${index + 1}.png`) });
+  }
+  await fs.writeFile(path.join(out, "debug.json"), JSON.stringify(all, null, 1));
 });
 
 test("every widget fits its card", async () => {

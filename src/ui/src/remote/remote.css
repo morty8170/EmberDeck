@@ -66,11 +66,19 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-placeholder-name { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .remote-agent { height: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 4px 6px; }
 .remote-agent > span { color: var(--muted); }
-.remote-agent dl { display: flex; gap: 18px; margin: 6px 0 0; }
+.remote-agent dl { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0 0; }
 .remote-agent dl div { display: flex; flex-direction: column-reverse; }
 .remote-agent dt { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .remote-agent dd { margin: 0; font-size: calc(22px * var(--font-scale)); font-weight: 600; }
 .remote-agent[data-waiting] dl div:last-child dd { color: var(--accent); }
+/* Lower cards: the symbol goes first, then the status line; the name and the counts stay. */
+@container deck-widget (max-height: 170px) {
+  .remote-agent > svg { display: none; }
+  .remote-agent dl { margin-top: 0; }
+}
+@container deck-widget (max-height: 120px) {
+  .remote-agent > span { display: none; }
+}
 .remote-discord { height: 100%; min-height: 0; overflow: hidden; }
 /* Discord in a call on a device (RemoteWidgets.tsx DiscordCall): one head line (symbol, channel, how many), an optional
    row of the device's Discord buttons, the people in the room left below – whole avatars only, "+N" for the rest
@@ -148,6 +156,18 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   .app[data-role="device"] .media-player-small .media-buttons { grid-column: 2; }
 }
 
+/* The game library on a device: smaller covers, so a row of whole tiles fits a phone's flat card; on low cards the tile
+   keeps its cover and one line of its name (the whole name is its tooltip), the "last played" line goes. */
+.app[data-role="device"] .widget .game-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(72px, 18cqw, 140px), 1fr)); gap: 10px; }
+@container deck-widget (max-height: 280px) {
+  .app[data-role="device"] .widget .game-tile > small { display: none; }
+  .app[data-role="device"] .widget .game-tile-title { -webkit-line-clamp: 1; }
+}
+/* Flat cards: covers only; the name stays the tile's name for screen readers. */
+@container deck-widget (max-height: 200px) {
+  .app[data-role="device"] .widget .game-tile-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
 /* The mixer card on a device: compact strips, centred beside "+N" (which opens the mixer sheet). On an iPhone a single
    strip filled half the card with an empty border around a wide fader (first test on an iPhone). The PC keeps its look. */
 /* Centred with auto margins, not justify-content: those become 0 when the row is too narrow (a half-width card in
@@ -192,7 +212,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* Its touch target is 44 px high, reaching into the gap above it. */
 .remote-more::after { content: ""; position: absolute; inset: -14px -4px 0; }
 .remote-more.dots { translate: -50% 0; height: 14px; padding: 0 10px; background: none; border: 0; }
-.remote-more.dots::after { inset: -10px -6px -12px; }
+.remote-more.dots::after { inset: -22px -6px 0; }
 .remote-more.dots i { width: 7px; height: 7px; border-radius: 50%; background: #ffffff40; }
 .remote-more.dots i[data-on] { background: var(--accent); }
 

@@ -37,6 +37,32 @@ describe("pages of whole lines", () => {
   });
 });
 
+describe("kinds from the phone fit test's findings (task 4.3)", () => {
+  const rules = () => cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+  const inQuery = (query: string, selector: string) => rules().find((r) => r.context.some((c) => c.includes(query)) && r.selector.includes(selector))?.declarations ?? [];
+
+  it("gameTilesKeepCoversOnFlatCards", () => {
+    // Low cards: no "last played" line, one line of the name; flat cards: covers only, the name still the tile's name.
+    expect(inQuery("max-height: 280px", ".game-tile > small")).toContainEqual({ prop: "display", value: "none", important: false });
+    expect(inQuery("max-height: 280px", ".game-tile-title")).toContainEqual({ prop: "-webkit-line-clamp", value: "1", important: false });
+    expect(inQuery("max-height: 200px", ".game-tile-title")).toEqual(expect.arrayContaining([
+      { prop: "clip-path", value: "inset(50%)", important: false }, { prop: "position", value: "absolute", important: false }]));
+  });
+
+  it("agentStatusDropsSymbolThenStatusOnLowCards", () => {
+    expect(inQuery("max-height: 170px", ".remote-agent > svg")).toContainEqual({ prop: "display", value: "none", important: false });
+    expect(inQuery("max-height: 120px", ".remote-agent > span")).toContainEqual({ prop: "display", value: "none", important: false });
+    // The counts wrap instead of running out sideways ("Warten auf dich" on a narrow card).
+    expect(rules().find((r) => r.selector === ".remote-agent dl")?.declarations).toContainEqual({ prop: "flex-wrap", value: "wrap", important: false });
+  });
+
+  it("shortcutDotsNeverReachBelowTheCard", () => {
+    // The dots' touch target grows upwards only: below the card it made the card's content larger than the card.
+    const after = rules().find((r) => r.selector === ".remote-more.dots::after")?.declarations.find((d) => d.prop === "inset")?.value ?? "";
+    expect(after.split(/\s+/)[2] ?? after.split(/\s+/)[0]).toBe("0");
+  });
+});
+
 describe("a widget whose own small variants are not enough", () => {
   // The card's body is 100 px high; its content is as high as the level lets it be.
   const tall: Record<string, number> = { full: 160, z90: 140, z80: 100, z70: 90 };

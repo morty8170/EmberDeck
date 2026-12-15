@@ -83,11 +83,12 @@ function DeviceLists() {
     const run = (step?: HTMLElement) => {
       // Whole entries first; when the body still cuts text off, it steps down a level and its lists are fitted again.
       let found: ListFit | null = null;
+      const card = body.closest<HTMLElement>(".grid-stack-item-content") ?? body;
       for (const [i, level] of bodyLevels.entries()) {
         if (i > 0 && document.documentElement.hasAttribute("data-fit-strict")) break;
         body.dataset.fit = level;
         found = fitLists(body, el, i === 0 ? step : undefined);
-        if (contentFits(body) && !textCut(body)) break;
+        if (contentFits(body) && contentFits(card) && !textCut(body)) break;
       }
       titleClamped(body);
       if (!found) { setFit(null); return; }
