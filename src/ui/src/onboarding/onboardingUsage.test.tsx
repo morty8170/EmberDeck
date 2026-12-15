@@ -121,13 +121,13 @@ describe("usage step", () => {
     answers["remote.pair.start"] = status({ pairing: pairing() });
     await render(setup());
     const seen: string[] = [];
-    for (let i = 0; i < 6 && next(); i++) {
+    for (let i = 0; i < 7 && next(); i++) {
       seen.push(onboarding()!.step!);
       if (onboarding()?.step === "summary") break;
       await click(next());
     }
     // No kind chosen: the Wi-Fi's way (onboarding/deviceStep.test.tsx goes through the other ways).
-    expect(seen).toEqual(["usage", "device", "network", "pair", "devicelayout", "summary"]);
+    expect(seen).toEqual(["usage", "device", "rights", "network", "pair", "devicelayout", "summary"]);
   });
 });
 

@@ -9,6 +9,7 @@ import "./locales/en-troubleshoot";
 import "./locales/en-remote-pc";
 import "./locales/en-usb";
 import "./locales/en-setup-device";
+import "./locales/en-setup-rights";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.

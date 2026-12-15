@@ -43,6 +43,8 @@ public partial class MainWindow
             Log.Info("remote", "loopback test");
         }
 #endif
+        // The installer's choice of what phones and tablets may do goes into remote.json before the controller reads it.
+        AppInfo.TakeInstallerDeviceRights();
         _remoteServer = CreateRemoteServer();
         _remote = new RemoteController(_remoteServer, _remoteHub, _remoteDevices, network, new FirewallRule(),
             Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download);

@@ -61,7 +61,8 @@ export function withInstallerChoice(profile: Profile, updates?: string | null, u
  * phone and tablet part, without the welcome: usage, network, pairing, device layout, keeping awake and the summary.
  * The phone and tablet part starts with the kind of device; an Android device then chooses how it connects: the Wi-Fi
  * (network and pairing by QR code), the cable (the USB assistant, which pairs by itself) or both (the Wi-Fi's way plus
- * the cable). iPhone and iPad, and a device not chosen yet, take the Wi-Fi's way.
+ * the cable). iPhone and iPad, and a device not chosen yet, take the Wi-Fi's way. Right after the kind of device comes
+ * "Was darf das Gerät?" (RightsStep): the rights a device gets when it pairs, so it comes before the connect and pair steps.
  */
 export type SetupPath = NonNullable<Onboarding["path"]>;
 export type DeviceChoice = Pick<Onboarding, "remoteDevice" | "remoteVia">;
@@ -69,7 +70,7 @@ export type DeviceChoice = Pick<Onboarding, "remoteDevice" | "remoteVia">;
 export const setupVia = (choice: DeviceChoice) => choice.remoteDevice === "android" ? choice.remoteVia ?? "wlan" : "wlan";
 function phoneSteps(choice: DeviceChoice): SetupStep[] {
   const via = setupVia(choice);
-  return ["device", ...(choice.remoteDevice === "android" ? ["connect" as const] : []), ...(via !== "usb" ? ["network", "pair"] as const : []),
+  return ["device", "rights", ...(choice.remoteDevice === "android" ? ["connect" as const] : []), ...(via !== "usb" ? ["network", "pair"] as const : []),
     ...(via !== "wlan" ? ["usb" as const] : []), "devicelayout"];
 }
 export function stepsFor(path: SetupPath, monitors: number, usage: Usage = "panel", choice: DeviceChoice = {}): SetupStep[] {

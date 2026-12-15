@@ -184,6 +184,113 @@ public sealed class RemoteConfigTests : IDisposable
         Assert.Contains("installerUsage: AppInfo.TakeInstallerUsage() is { } usage ? RemoteConfig.UsageText(usage) : null", init);
     }
 
+    private string DevicesFile => Path.Combine(_dir, "remote-devices.bin");
+    private bool TakeRights(ref int taken, bool isolated = false) => AppInfo.TakeInstallerDeviceRights(isolated, Registry.CurrentUser, _key, File_, DevicesFile, ref taken);
+
+    [Fact]
+    public void FirstStartTakesInstallerRights()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.DeviceRightsValue, "control,launch,pcControl,data");
+        // An older remote.json: its other values stay, the rights of new devices become the installer's choice and the
+        // grants marker says that no one-time raise is due (a fresh installation has no devices).
+        (RemoteConfig.Default with { Usage = RemoteUsage.Devices, Enabled = true, Port = 50000 }).Save(File_);
+        var taken = 0;
+        Assert.True(TakeRights(ref taken));
+        var config = RemoteConfig.Load(File_);
+        var expected = RemoteDefaults.FromSetupTokens("control,launch,pcControl,data")!;
+        Assert.Equal(expected, config.DeviceDefaults);
+        Assert.Equal(RemoteTier.Launch, config.DeviceDefaults.Tier);
+        Assert.True(config.DeviceDefaults.PcControl);
+        Assert.False(config.DeviceDefaults.PcActions);
+        Assert.Equal(RemoteConfig.CurrentGrantsVersion, config.GrantsVersion);
+        Assert.Equal((RemoteUsage.Devices, true, 50000), (config.Usage, config.Enabled, config.Port));
+        // Without any remote.json at all the same happens (the file is created).
+        File.Delete(File_);
+        using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.DeviceRightsValue, "view");
+        var again = 0;
+        Assert.True(TakeRights(ref again));
+        Assert.Equal(RemoteDefaults.FromSetupTokens("view"), RemoteConfig.Load(File_).DeviceDefaults);
+        Assert.Equal(RemoteTier.View, RemoteConfig.Load(File_).DeviceDefaults.Tier);
+        Assert.Equal(RemoteConfig.CurrentGrantsVersion, RemoteConfig.Load(File_).GrantsVersion);
+    }
+
+    [Fact]
+    public void RegistryValueRemovedAfterTakeover()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile))
+        {
+            key.SetValue(AppInfo.DeviceRightsValue, "control,data");
+            key.SetValue(AppInfo.UpdateModeValue, "manual");
+        }
+        var taken = 0;
+        Assert.True(TakeRights(ref taken));
+        using (var key = Registry.CurrentUser.OpenSubKey(_key))
+        {
+            Assert.NotNull(key);
+            Assert.Null(key.GetValue(AppInfo.DeviceRightsValue));
+            // The values next to it stay for their own handover, and the key goes only with the last one.
+            Assert.Equal("manual", key.GetValue(AppInfo.UpdateModeValue));
+        }
+        // Once: neither a second call of this run nor the next start finds anything to take.
+        Assert.False(TakeRights(ref taken));
+        var nextStart = 0;
+        Assert.False(TakeRights(ref nextStart));
+        Assert.Equal("manual", AppInfo.TakeValue(Registry.CurrentUser, _key, AppInfo.UpdateModeValue));
+        Assert.Null(Registry.CurrentUser.OpenSubKey(_key));
+    }
+
+    [Fact]
+    public void Rights_the_installer_left_unreadable_are_removed_and_change_nothing()
+    {
+        (RemoteConfig.Default with { Port = 50001 }).Save(File_);
+        var before = File.ReadAllText(File_);
+        foreach (var text in new[] { "control,evil", "", "  " })
+        {
+            using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.DeviceRightsValue, text);
+            var taken = 0;
+            Assert.False(TakeRights(ref taken));
+            Assert.Null(Registry.CurrentUser.OpenSubKey(_key));
+            Assert.Equal(before, File.ReadAllText(File_));
+        }
+        // A value of another type is no choice either.
+        using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.DeviceRightsValue, 7, RegistryValueKind.DWord);
+        var other = 0;
+        Assert.False(TakeRights(ref other));
+        Assert.Null(Registry.CurrentUser.OpenSubKey(_key));
+        Assert.Equal(before, File.ReadAllText(File_));
+    }
+
+    [Fact]
+    public void A_kept_data_folder_with_devices_still_gets_the_one_time_raise()
+    {
+        // A new installation over the data of an older one: the devices paired before are raised once (F2) by the
+        // migration; only the rights of new devices follow the installer.
+        File.WriteAllBytes(DevicesFile, [1]);
+        using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.DeviceRightsValue, "control");
+        var taken = 0;
+        Assert.True(TakeRights(ref taken));
+        var config = RemoteConfig.Load(File_);
+        Assert.Equal(RemoteDefaults.FromSetupTokens("control"), config.DeviceDefaults);
+        Assert.Equal(1, config.GrantsVersion);
+    }
+
+    [Fact]
+    public void Isolated_copy_leaves_the_installer_rights_alone()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.DeviceRightsValue, "control");
+        var taken = 0;
+        Assert.False(TakeRights(ref taken, isolated: true));
+        using (var key = Registry.CurrentUser.OpenSubKey(_key)) Assert.Equal("control", key!.GetValue(AppInfo.DeviceRightsValue));
+        Assert.False(File.Exists(File_));
+        // This test run is an isolated copy itself: the real handover never reads the registry.
+        Assert.True(AppPaths.Isolated);
+        Assert.False(AppInfo.TakeInstallerDeviceRights());
+        // The handover runs before the controller loads remote.json, so the migration sees the marker.
+        var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
+        Assert.True(remote.IndexOf("AppInfo.TakeInstallerDeviceRights();", StringComparison.Ordinal) is var at && at > 0
+            && at < remote.IndexOf("new RemoteController(", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Isolated_copy_ignores_installer_usage()
     {
