@@ -60,7 +60,7 @@ describe("device sheet", () => {
     expect([...rights.querySelectorAll("dl > div")].map((row) => `${row.querySelector("dt")?.textContent}: ${row.querySelector("dd")?.textContent}`)).toEqual([
       "Rechte: Bedienen",
       "PC-Aktionen: an",
-      "Home-Assistant-Skripte: aus",
+      "Home-Assistant-Skripte und Szenen: aus",
       "Datenbereiche: System, Medien, Discord-Sprachkanal",
       "Nicht freigegeben: Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Steam-Freunde, Fenster",
     ]);

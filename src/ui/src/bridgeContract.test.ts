@@ -77,8 +77,6 @@ const hostOnly: Record<string, string> = {
   // 0.27: "Bericht kopieren" left Hilfe & Info; Problem melden copies its own summary (report.copySummary). The entry
   // goes when the host drops the command.
   "diagnostics.copy": "replaced in the interface by report.copySummary (Problem melden); still in the host's table",
-  // Lane L5a: the host side of Task 5.1 comes before its callers in the settings and the device centre (Task 5.3).
-  "remote.defaults": "lane L5a Task 5.3 adds its callers (settings, device centre)",
 };
 /** DEVELOPMENT MARKER (Android app plan, Task 0; the integration removes it): commands typed in commands.ts ahead of
  * their host side. Lane L2 registers "remote.app.*", lane L5a "remote.defaults"; until then they are not on the host,

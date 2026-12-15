@@ -1,37 +1,32 @@
 // The device centre's side panel (decision A5): everything about the chosen device, stored on the PC. The layout part
 // (hidden widgets, text size, orientation, automatic views, start page, standby) goes into the profile, the device's own
 // part (name, layout used, rights, data areas) into the device list (remote.device.set); see deviceLayoutEdit.ts. With
-// a preview size instead of a device it says what the preview shows and offers the pairing. "Rechte" and "Datenbereiche"
-// are sections of their own that a jump bar at the top reaches directly: a phone names them as the way to a refused
-// widget ("Geräte & Layouts → <Gerät> → Rechte", R43).
+// a preview size instead of a device it says what the preview shows and offers the pairing. "Rechte" ("Was darf dieses
+// Gerät?" as one list of switches, RightsPart.tsx) and "Datenbereiche" are sections of their own that a jump bar at the
+// top reaches directly: a phone names them as the way to a refused widget ("Geräte & Layouts → <Gerät> → Rechte",
+// R43). After the update that lifted every paired device once (F2), a card says so until it is closed.
 import "../locales/en-remote-pc";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { QrCode, Smartphone, Tablet, Trash2 } from "lucide-react";
-import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName } from "../commands";
+import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { deviceFontScale, maxDeviceLayouts, maxFontScale, minFontScale, resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
-import { ChoiceChips, ChoiceList, Stepper, Toggle } from "../dialogs/controls";
+import { ChoiceChips, Stepper, Toggle } from "../dialogs/controls";
 import { msg, t } from "../i18n";
 import { deviceSizeLabel, type DeviceSize, type DeviceSizeId } from "../preview/deviceSizes";
 import { useRadioGroup } from "../radioGroup";
-import { grantLabels, scopeLabels, tierLabels } from "../remote/grants";
 import { defaultStandby } from "../remote/Standby";
-import { scopeNames } from "../remote/scopes";
 import type { DeviceLayout, Orientation } from "../types";
 import { CustomLayoutPart } from "./CustomLayoutPart";
 import { devicesUsing, withHidden, type DeviceEdit } from "./deviceLayoutEdit";
 import { formLabel } from "./labels";
 import { HiddenWidgets } from "./HiddenWidgets";
 import { openPairing } from "./openDeviceCenter";
-import { connectionLabel, LaunchWarning, WifiWarning } from "./UsbSection";
+import { rightOn, RightsList, rightsSummary, ScopesList } from "./RightsPart";
+import { connectionLabel } from "./UsbSection";
 import type { DeviceEditor } from "./useDeviceLayoutEditor";
 
-const tierDetails: Record<RemoteTierName, string> = {
-  view: msg("Zeigt das Dashboard und bedient nichts."),
-  control: msg("Musik, Lautstärke und Smart Home lassen sich auch vom Gerät aus bedienen."),
-  launch: msg("Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung."),
-};
 /** Data areas the host does not send anything for yet: the switch is kept (for later), its note says so. */
 const scopeNotes: Partial<Record<RemoteDeviceInfo["scopes"][number], string>> = {
   notifications: msg("Noch ohne Wirkung: Mitteilungen bleiben in dieser Version am PC."),
@@ -48,15 +43,34 @@ function Section({ title, tour, children, anchor }: { title: string; tour?: stri
   </section>;
 }
 
+/** Scrolls to a section and moves the focus to its heading. */
+const go = (target: RefObject<HTMLHeadingElement | null>) => {
+  target.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  target.current?.focus({ preventScroll: true });
+};
+
 /** The sections of the panel, one tap away: the way a phone names ("→ Rechte", "→ Datenbereiche") is found at once. */
 function JumpBar({ targets }: { targets: readonly [string, RefObject<HTMLHeadingElement | null>][] }) {
-  const go = (target: RefObject<HTMLHeadingElement | null>) => {
-    target.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
-    target.current?.focus({ preventScroll: true });
-  };
   return <nav className="device-jump" aria-label={t("Abschnitte")}>
     {targets.map(([label, target]) => <button key={label} className="device-size" onClick={() => go(target)}>{label}</button>)}
   </nav>;
+}
+
+/** The one-time raise of the update (F2): every paired device may now do everything. Shown until it is closed
+ * (remote.defaults noticeSeen: the host keeps that), with the way to this device's rights. */
+function RaisedNotice({ count, onRights }: { count: number; onRights: () => void }) {
+  const { run } = useDeckActions();
+  const [closed, setClosed] = useState(false);
+  if (closed) return null;
+  return <div className="info-box remote-hint device-raised" role="note">
+    <strong>{t("Handys und Tablets dürfen jetzt alles")}</strong>
+    <p>{count === 1 ? t("Mit diesem Update darf 1 gekoppeltes Gerät alles.") : t("Mit diesem Update dürfen {n} gekoppelte Geräte alles.", { n: count })}{" "}
+      {t("Einschränken: unter „Rechte“ des Geräts. Standard für neue Geräte: Einstellungen → Handy & Tablet.")}</p>
+    <div className="help-actions">
+      <button className="secondary-button" onClick={onRights}>{t("Zu den Rechten")}</button>
+      <button className="text-button" onClick={() => { setClosed(true); void run("remote.defaults", { noticeSeen: true }); }}>{t("Schließen")}</button>
+    </div>
+  </div>;
 }
 
 /** The name, saved when the field is left or Enter is pressed (the host keeps at most 40 characters). */
@@ -174,9 +188,9 @@ export function DevicePanel({ device, status, take, edit, editor }: {
   const state = paused ? t("pausiert") : device.connected ? t("verbunden") : t("getrennt");
   const standby = shown.standby ?? defaultStandby;
   const setStandby = (change: Partial<typeof standby>) => changeLayout((l) => { l.standby = { ...(l.standby ?? defaultStandby), ...change }; });
-  const tiers: RemoteTierName[] = ["view", "control", "launch"];
   const minutes = saverMinutes.includes(standby.saverMinutes) ? saverMinutes : [...saverMinutes, standby.saverMinutes].sort((a, b) => a - b);
-  const control = device.tier !== "view";
+  const grants = { launch: rightOn(device, "launch"), pcActions: rightOn(device, "pcActions"), pcControl: rightOn(device, "pcControl"),
+    discordControl: rightOn(device, "discordControl"), agentApprovals: rightOn(device, "agentApprovals") };
   const anchors = { layout: useRef<HTMLHeadingElement>(null), display: useRef<HTMLHeadingElement>(null), standby: useRef<HTMLHeadingElement>(null),
     rights: useRef<HTMLHeadingElement>(null), scopes: useRef<HTMLHeadingElement>(null) };
   return <div className="device-panel">
@@ -184,17 +198,17 @@ export function DevicePanel({ device, status, take, edit, editor }: {
       <span className={`device-chip-icon dot${device.connected && !paused ? " connected" : ""}`} aria-hidden="true"><Icon size={22} /></span>
       <div>
         <h2>{device.name}</h2>
-        <p>{[formLabel(device.form), state, connectionLabel(device), t(tierLabels[device.tier] ?? tierLabels.view)].filter(Boolean).join(" · ")}</p>
+        <p>{[formLabel(device.form), state, connectionLabel(device), rightsSummary(device)].filter(Boolean).join(" · ")}</p>
       </div>
     </header>
+    {!!status.grantsRaised && <RaisedNotice count={status.grantsRaised} onRights={() => go(anchors.rights)} />}
     <JumpBar targets={[[t("Rechte"), anchors.rights], [t("Datenbereiche"), anchors.scopes], [t("Layout"), anchors.layout],
       [t("Anzeige"), anchors.display], [t("Standby"), anchors.standby]]} />
     <NameField name={device.name} onSave={(name) => void setDevice({ name })} />
 
     <LayoutPart device={device} devices={status.devices} layout={layout} edit={edit} editor={editor} anchor={anchors.layout} />
     {shown.mode === "auto"
-      ? <HiddenWidgets pages={profile.layouts.standard} hidden={shown.hidden} scopes={device.scopes}
-        launch={device.tier === "launch"} pcActions={control && device.pcActions}
+      ? <HiddenWidgets pages={profile.layouts.standard} hidden={shown.hidden} scopes={device.scopes} grants={grants}
         onToggle={(id, hide) => changeLayout((l) => { l.hidden = withHidden(l.hidden, id, hide); })} />
       : <p className="muted">{t("Dieses Layout hat eigene Seiten. Ausblenden gilt nur für automatische Layouts.")}</p>}
 
@@ -222,30 +236,14 @@ export function DevicePanel({ device, status, take, edit, editor }: {
     </Section>
 
     <Section title={t("Rechte")} tour="device-rights" anchor={anchors.rights}>
-      {/* Rights change only on a deliberate choice: arrows move without choosing and never go round. */}
-      <ChoiceList<RemoteTierName> label={t("Was das Gerät darf")} value={device.tier} careful
-        options={tiers.map((tier) => ({ value: tier, label: t(tierLabels[tier]), detail: t(tierDetails[tier]) }))}
-        onChange={(tier) => { if (tier !== device.tier) void setDevice({ tier }); }} />
-      <LaunchWarning tier={device.tier} />
-      {control && <Toggle label={t(grantLabels.haScripts)} detail={t("Erlaubt Skripte und Szenen aus den Smart-Home-Kacheln.")}
-        checked={device.haScripts} onChange={(haScripts) => void setDevice({ haScripts })} />}
-      {/* Always there, so the way a phone names ("Rechte → PC-Aktionen") leads here; it acts from "Bedienen" on (R42). */}
-      <Toggle label={t(grantLabels.pcActions)} checked={control && device.pcActions} disabled={!control}
-        detail={control
-          ? t("Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren vom Gerät aus – jeweils mit Rückfrage am Gerät (außer „Bildschirme aus“). Am PC erscheint eine Mitteilung.")
-          : t("Braucht mindestens „Bedienen“.")}
-        onChange={(pcActions) => void setDevice({ pcActions })} />
-      {/* The same Wi-Fi note as for "Programme starten" (shown above already with that level). */}
-      {control && device.pcActions && device.tier !== "launch" && <WifiWarning />}
+      {/* Every switch is always there, so the way a phone names ("Rechte → PC-Aktionen") leads here (R43); a right of its
+          own brings "Bedienen" with it, so none is greyed out. The Wi-Fi note comes with every right that acts on the PC. */}
+      <RightsList rights={device} title={t("Was darf dieses Gerät?")} onChange={(change) => void setDevice(change)} />
     </Section>
 
     <Section title={t("Datenbereiche")} anchor={anchors.scopes}>
       <p className="muted">{t("Was ausgeschaltet ist, verlässt den PC nicht. Das Gerät zeigt dort eine ruhige Fläche.")}</p>
-      {scopeNames.map((scope) => {
-        const note = scopeNotes[scope];
-        return <Toggle key={scope} label={t(scopeLabels[scope])} checked={device.scopes.includes(scope)} detail={note ? t(note) : undefined}
-          onChange={(on) => void setDevice({ scopes: scopeNames.filter((s) => s === scope ? on : device.scopes.includes(s)) })} />;
-      })}
+      <ScopesList scopes={device.scopes} notes={scopeNotes} onChange={(scopes) => void setDevice({ scopes })} />
     </Section>
 
     <button className="secondary-button device-remove" onClick={() => setRemoving(true)}><Trash2 size={18} aria-hidden="true" />{t("Gerät entfernen")}</button>

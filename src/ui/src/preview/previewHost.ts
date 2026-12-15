@@ -102,9 +102,12 @@ export function previewProfile(profile: Profile, layoutId: string | null): Profi
 export type { PreviewEditState };
 
 /** The rights of the paired device the preview shows, as its own ready frame names them: its tier (launch tiles live with
- * "Programme starten", over Wi-Fi too since R44), its stored name and its grants (the PC actions widget live with
- * "PC-Aktionen", R42) – so the preview shows the same tiles and the same way to a refused right (R43) as the device. */
-export interface PreviewRights { name: string; tier: RemoteTierName; haScripts: boolean; pcActions: boolean }
+ * "Programme und Shortcuts starten", over Wi-Fi too since R44), its stored name and its rights of their own ("PC-Aktionen",
+ * R42; "PC-Steuerung", "Discord bedienen", "KI-Freigaben", E10, ruling R15) – so the preview shows the same widgets and the
+ * same way to a refused right (R43) as the device. */
+export interface PreviewRights {
+  name: string; tier: RemoteTierName; haScripts: boolean; pcActions: boolean; pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean;
+}
 
 export interface PreviewConfig {
   profile: Profile;
@@ -154,7 +157,8 @@ const isRequest = (data: unknown): data is Request =>
   !!data && typeof data === "object" && typeof (data as Request).id === "string" && typeof (data as Request).method === "string";
 const sameScopes = (a: readonly PreviewScope[], b: readonly PreviewScope[]) => a.length === b.length && a.every((scope) => b.includes(scope));
 const sameRights = (a?: PreviewRights, b?: PreviewRights) =>
-  a === b || (!!a && !!b && a.name === b.name && a.tier === b.tier && a.haScripts === b.haScripts && a.pcActions === b.pcActions);
+  a === b || (!!a && !!b && a.name === b.name && a.tier === b.tier && a.haScripts === b.haScripts && a.pcActions === b.pcActions
+    && a.pcControl === b.pcControl && a.discordControl === b.discordControl && a.agentApprovals === b.agentApprovals);
 const noInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 const sameInsets = (a: Insets = noInsets, b: Insets = noInsets) => a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left;
 
@@ -172,7 +176,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
   const scopesFrame = () => {
     const rights = config.rights;
     return rights
-      ? { t: "scopes", scopes: config.scopes, name: rights.name, tier: rights.tier, haScripts: rights.haScripts, pcActions: rights.pcActions }
+      ? { t: "scopes", scopes: config.scopes, name: rights.name, tier: rights.tier, haScripts: rights.haScripts, pcActions: rights.pcActions,
+        pcControl: rights.pcControl === true, discordControl: rights.discordControl === true, agentApprovals: rights.agentApprovals === true }
       : { t: "scopes", scopes: config.scopes };
   };
 

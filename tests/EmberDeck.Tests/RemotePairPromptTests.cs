@@ -41,12 +41,18 @@ public sealed class RemotePairPromptTests
                 Assert.Equal(Order, Ticked(all));
                 // The words of the rights model, in its order; each box is named for screen readers, its line is the help text.
                 Assert.Equal([L("Bedienen", "Control"), L("Home-Assistant-Skripte und Szenen", "Home Assistant scripts and scenes"),
-                    L("Programme und Shortcuts starten", "Start programs and shortcuts"), L("PC-Aktionen", "PC actions"), L("PC-Steuerung", "PC control"),
+                    L("Programme und Shortcuts starten", "Start programs and shortcuts"), L("PC-Aktionen", "PC actions"), L("PC-Steuerung", "PC controls"),
                     L("Discord bedienen", "Control Discord"), L("KI-Freigaben", "AI approvals"), L("Alle Datenbereiche", "All data areas")],
                     all.Rights.Select(AutomationProperties.GetName));
                 Assert.Equal(L("Auch Kalender, Notizen, Fotos, Mitteilungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows"),
                     AutomationProperties.GetHelpText(all.Right("data")));
                 Assert.All(all.Rights, box => Assert.False(string.IsNullOrEmpty(AutomationProperties.GetHelpText(box)), (string)box.Tag));
+                // "KI-Freigaben" carries its short note about Wi-Fi, on the card and in its help text.
+                var wifi = L("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.",
+                    "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only in your own home network, safest over the USB cable with the EmberDeck app.");
+                Assert.Contains(Logical(all.Right("approvals")).OfType<TextBlock>(), t => t.Text == wifi && t.FontSize >= 12);
+                Assert.EndsWith(wifi, AutomationProperties.GetHelpText(all.Right("approvals")), StringComparison.Ordinal);
+                Assert.DoesNotContain(Logical(all.Right("pcControl")).OfType<TextBlock>(), t => t.Text == wifi);
                 // Allowed unchanged: exactly the defaults.
                 Assert.Equal<(RemoteDefaults, string?)?>((RemoteDefaults.Everything, null), all.Answer(true));
             }

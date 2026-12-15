@@ -187,7 +187,8 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
             then goes beside it, not over the tools below) and the side. */}
         <div ref={stage} className="device-preview-stage" data-tour="device-preview">
           <PreviewFrame layoutId={previewLayoutId} size={size} orientation={current.orientation} scopes={device?.scopes ?? defaultPreviewScopes}
-            rights={device ? { name: device.name, tier: device.tier, haScripts: device.haScripts, pcActions: device.pcActions } : undefined}
+            rights={device ? { name: device.name, tier: device.tier, haScripts: device.haScripts, pcActions: device.pcActions, pcControl: device.pcControl === true,
+              discordControl: device.discordControl === true, agentApprovals: device.agentApprovals === true } : undefined}
             editable={editor.editing} editPage={editor.pageRequest} onEdit={editor.onFrame} />
           {pickable && <div className="device-preview-pick" aria-hidden="true" title={t("Widget antippen, um es auf diesem Gerät auszublenden")} onClick={onPick} />}
           {picked && pickedWidget && <PickMenu name={widgetName(pickedWidget)} at={picked} onHide={() => hide(picked.id)} onClose={() => setPicked(null)} />}

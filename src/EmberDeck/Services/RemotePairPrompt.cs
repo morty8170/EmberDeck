@@ -39,8 +39,8 @@ public static class RemotePairPrompt
     public sealed record Line(string Label, string Value);
 
     /// <summary>One box of "Was darf dieses Gerät?": its token (<see cref="RemoteDefaults.SetupTokens"/>, the installer's
-    /// words), its name and what it covers.</summary>
-    public sealed record Right(string Token, string Label, string Detail);
+    /// words), its name, what it covers and, for "KI-Freigaben", a short note about Wi-Fi.</summary>
+    public sealed record Right(string Token, string Label, string Detail, string? Hint = null);
 
     private const int TextLimit = 80;
 
@@ -58,10 +58,12 @@ public static class RemotePairPrompt
             Loc.T("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam", "Every kind of shortcut, custom widgets, games, music apps, Steam")),
         new("pcActions", Loc.T("PC-Aktionen", "PC actions"),
             Loc.T("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren", "Lock, displays off, sleep, hibernate, sign out, restart, shut down")),
-        new("pcControl", Loc.T("PC-Steuerung", "PC control"),
+        new("pcControl", Loc.T("PC-Steuerung", "PC controls"),
             Loc.T("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler", "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher")),
         new("discord", Loc.T("Discord bedienen", "Control Discord"), Loc.T("Mikrofon, Ton, Kanal beitreten oder verlassen", "Microphone, sound, join or leave a channel")),
-        new("approvals", Loc.T("KI-Freigaben", "AI approvals"), Loc.T("Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex")),
+        new("approvals", Loc.T("KI-Freigaben", "AI approvals"), Loc.T("Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex"),
+            Loc.T("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.",
+                "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only in your own home network, safest over the USB cable with the EmberDeck app.")),
         new("data", Loc.T("Alle Datenbereiche", "All data areas"),
             Loc.T("Auch Kalender, Notizen, Fotos, Mitteilungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows")),
     ];
@@ -215,7 +217,7 @@ public static class RemotePairPrompt
     {
         ArgumentNullException.ThrowIfNull(defaults);
         colors ??= NativeDialog.Current;
-        var window = NativeDialog.Create(Loc.T("Gerät koppeln?", "Pair this device?"), 680, owner, showInTaskbar: owner == null, colors);
+        var window = NativeDialog.Create(Loc.T("Gerät koppeln?", "Pair this device?"), 760, owner, showInTaskbar: owner == null, colors);
         var list = new StackPanel { Margin = new Thickness(24, 20, 24, 22) };
         list.Children.Add(NativeDialog.Words(Loc.T("Ein Gerät möchte EmberDeck anzeigen", "A device wants to show EmberDeck"), 20, colors.Body, FontWeights.SemiBold));
         var intro = NativeDialog.Words(Loc.T("Lass es nur zu, wenn es dein Gerät ist und dort derselbe Vergleichscode steht.",
@@ -323,14 +325,21 @@ public static class RemotePairPrompt
         var below = NativeDialog.Words(right.Detail, 13, colors.Muted);
         below.Margin = new Thickness(0, 3, 0, 0);
         text.Children.Add(below);
+        if (right.Hint is { } hint)
+        {
+            var note = NativeDialog.Words(hint, 12, colors.Muted);
+            note.Margin = new Thickness(0, 6, 0, 0);
+            note.FontStyle = FontStyles.Italic;
+            text.Children.Add(note);
+        }
         var box = new CheckBox
         {
             Content = text, Tag = right.Token, Template = CheckTemplate(colors), FocusVisualStyle = FocusRing(colors), Cursor = Cursors.Hand,
             MinHeight = 48, Padding = new Thickness(14, 11, 14, 11),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top,
         };
         AutomationProperties.SetName(box, right.Label);
-        AutomationProperties.SetHelpText(box, right.Detail);
+        AutomationProperties.SetHelpText(box, right.Hint is { } said ? right.Detail + ". " + said : right.Detail);
         return box;
     }
 
@@ -360,8 +369,9 @@ public static class RemotePairPrompt
         mark.SetValue(Shape.StrokeEndLineCapProperty, System.Windows.Media.PenLineCap.Round);
         mark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
         square.AppendChild(mark);
+        // Top-aligned, so the box stays beside the name when the other card of the row is taller.
         var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Top);
         row.AppendChild(square);
         row.AppendChild(content);
         card.AppendChild(row);

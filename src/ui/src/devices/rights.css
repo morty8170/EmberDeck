@@ -1,0 +1,15 @@
+/* "Was darf dieses Gerät?" (RightsPart.tsx): one list of switches with "Alles erlauben" / "Nur ansehen" on top, in the
+   device centre and in Einstellungen → Handy & Tablet. Calm content surfaces (no glass, DESIGN_SYSTEM.md). */
+.rights-list, .rights-scopes { display: grid; gap: 10px; }
+.rights-title { margin: 0; font-size: calc(14px * var(--font-scale, 1)); font-weight: 600; color: var(--muted); }
+.rights-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.rights-quick > button { min-height: 44px; }
+/* A short note beside a switch ("KI-Freigaben"): secondary text, no box. */
+.rights-hint { margin: -4px 0 0; color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale, 1))); }
+.remote-defaults { display: grid; gap: 10px; }
+.remote-defaults .rights-scopes { margin-top: 4px; }
+
+/* The card after the update that let every paired device do everything (once, until it is closed). */
+.device-raised { display: grid; gap: 6px; }
+.device-raised p { margin: 0; }
+.device-raised .help-actions { margin: 4px 0 0; }

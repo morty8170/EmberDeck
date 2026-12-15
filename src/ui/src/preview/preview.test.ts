@@ -262,13 +262,15 @@ describe("preview frame between panel and phone page", () => {
     const rights = { name: "Testgerät", tier: "view", haScripts: false, pcActions: false } as const;
     const { ask, replies, host, config, frame } = setUp({ scopes: ["system"], rights });
     await ask("init");
-    expect(replies()[1]).toEqual({ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "view", haScripts: false, pcActions: false });
+    // The rights of their own of E10 go with it (ruling R15), off unless the device holds them.
+    const none = { pcControl: false, discordControl: false, agentApprovals: false };
+    expect(replies()[1]).toEqual({ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "view", haScripts: false, pcActions: false, ...none });
     frame.posted.length = 0;
     host.configure({ ...config, rights: { ...rights, tier: "control" } });
-    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "control", haScripts: false, pcActions: false }]);
+    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "control", haScripts: false, pcActions: false, ...none }]);
     frame.posted.length = 0;
     host.configure({ ...config, rights: { ...rights, tier: "launch" } });
-    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "launch", haScripts: false, pcActions: false }]);
+    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "launch", haScripts: false, pcActions: false, ...none }]);
     // Without a paired device (the setup's preview): no tier, the page acts and the preview refuses commands itself.
     frame.posted.length = 0;
     host.configure({ ...config, rights: undefined });
