@@ -1,6 +1,6 @@
 // Media: the player card (small, or large with a timeline on tall cards); its other side shows the weather while
 // nothing plays.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CloudSun, Music2, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
@@ -12,6 +12,8 @@ import type { Media, Widget } from "../types";
 import type { MediaAction } from "../commands";
 import { t } from "../i18n";
 import { hostRole } from "../transport";
+import { Visualizer } from "../NowPlaying";
+import { useImageColor } from "../Wallpaper";
 import { Slider } from "./Basics";
 import { WeatherWidget } from "./Weather";
 
@@ -50,6 +52,8 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
   const [side, setSide] = useState<"auto" | "media" | "weather">("auto");
   useEffect(() => { if (playing) setLastPlayed(Date.now()); setSide("auto"); }, [playing, media?.title]);
   const recentlyPlayed = Date.now() - lastPlayed < MEDIA_IDLE_MS;
+  // The visualizer's colour comes from the cover; read only when the card has a visualizer.
+  const tint = useImageColor(widget?.config.visualizer ? media?.cover : null);
   useEffect(() => {
     if (playing || !recentlyPlayed) return;
     const timer = window.setTimeout(() => setTick((n) => n + 1), MEDIA_IDLE_MS - (Date.now() - lastPlayed) + 50);
@@ -79,7 +83,11 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
   };
   const spotify = /spotify/i.test(media.source ?? "");
   const extras = spotifyExtras(size, expanded);
-  return <div className={expanded ? "media-player media-player-large" : "media-player media-player-small"}>
+  // The card's own visualizer: only while music plays and motion is allowed, in the colours of the cover.
+  const visualizer = widget?.config.visualizer && media.playing && !profile.settings.reducedMotion ? widget.config.visualizer : null;
+  return <div className={`media-player ${expanded ? "media-player-large" : "media-player-small"}${visualizer ? " with-visualizer" : ""}`}
+    style={visualizer && tint ? { "--np-tint": tint } as CSSProperties : undefined}>
+    {visualizer && <Visualizer live style={visualizer} count={size && size.width < 300 ? 12 : 24} className="media-visualizer" />}
     <div className="media-record">
       <div className="media-art">{media.cover ? <img src={media.cover} alt={t("Albumcover")}/> : <Music2 size={52}/>}</div>
       <div className="media-title"><strong title={media.title}>{media.title || t("Unbekannter Titel")}</strong>

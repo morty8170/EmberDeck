@@ -31,6 +31,7 @@ import { usePanelTarget } from "./raster";
 import { highlightLabel } from "./searchHit";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { hostRole } from "../transport";
+import { visualizerLabels, visualizerStyles } from "../bars";
 
 /** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
  * each card keeps for itself). Detail: { id, focus }. */
@@ -272,6 +273,12 @@ export function WidgetSettings({
       {widget.kind === "timer" && draft.timerMode !== "sleep" && <Toggle label={t("Nicht stören während der Timer läuft")} checked={draft.timerDnd ?? false} onChange={(timerDnd) => setDraft({ ...draft, timerDnd })} />}
       {widget.kind === "media" && <Toggle label={t("Wetter zeigen, solange nichts läuft")} detail={profile.settings.weather.enabled ? t("Pausierte Wiedergabe bleibt zwei Minuten stehen.") : t("Dafür in den Einstellungen unter Wetter einen Standort wählen.")}
         checked={draft.idleWeather ?? false} onChange={(idleWeather) => setDraft({ ...draft, idleWeather: idleWeather || undefined })} />}
+      {widget.kind === "media" && <>
+        <ChoiceChips label={t("Visualizer")} value={draft.visualizer ?? "off"} columns={5}
+          options={[["off", t("Aus")], ...visualizerStyles.map((style) => [style, visualizerLabels[style]] as const)] as const}
+          onChange={(visualizer) => setDraft({ ...draft, visualizer: visualizer === "off" ? undefined : visualizer })} />
+        <p className="muted">{t("Bewegt sich hinter Titel und Tasten, solange Musik läuft, in den Farben des Covers. Mit „Bewegung reduzieren“ bleibt er aus.")}</p>
+      </>}
       {widget.kind === "homecontrols" && <HomeEntityPicker value={draft.haEntities ?? []} onChange={(haEntities) => setDraft({ ...draft, haEntities })} />}
       {widget.kind === "agents" && (
         <>

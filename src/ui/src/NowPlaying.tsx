@@ -7,7 +7,7 @@ import { SleepTimerButton } from "./SleepTimer";
 import { SpotifyConnectHint, SpotifyHeart, SpotifyLibrary, useSpotifyConnected } from "./Spotify";
 import { call, nativeAvailable, onLinkReady, subscribe } from "./bridge";
 import { hostRole } from "./transport";
-import { barLevels } from "./bars";
+import { barLevels, curveBox, spectrumPath, type VisualizerStyle } from "./bars";
 import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { GlassSurface } from "./GlassSurface";
 import { AudioDevices } from "./widgets";
@@ -43,18 +43,11 @@ function release() {
   // A failed stop is harmless: without renewals the host stops by itself after 10 s.
   void call("audio.spectrum", { enabled: false }).catch(() => undefined);
 }
-/** Live frequency bars while `live`; `count` groups the 24 bands. React renders the bars once: the bands (about 20 a
- *  second) are written straight to the bars, at most once per frame and only where a height changed, instead of
- *  re-rendering the whole media page for every set. Flat while silent or not live. */
-export function Bars({ live, count, className = "" }: { live: boolean; count: number; className?: string }) {
-  const root = useRef<HTMLSpanElement>(null);
+/** Paints the live bands while `live`: at most once per frame (the host sends about 20 sets a second), and flat at the
+ *  start, while silent and when it ends. The visualizers write straight to their elements instead of re-rendering the
+ *  page for every set. */
+function useBands(live: boolean, paint: (bands: number[]) => void, deps: unknown[]) {
   useEffect(() => {
-    const bars = Array.from(root.current?.children ?? []) as HTMLElement[];
-    const shown: string[] = [];
-    const paint = (bands: number[]) => barLevels(bands, count).forEach((level, i) => {
-      if (shown[i] === level || !bars[i]) return;
-      shown[i] = level; bars[i].style.setProperty("--v", level);
-    });
     paint([]);
     if (!live) return;
     let frame = 0, latest: number[] = [];
@@ -64,12 +57,54 @@ export function Bars({ live, count, className = "" }: { live: boolean; count: nu
     };
     acquire(); listeners.add(listener);
     return () => { listeners.delete(listener); release(); window.cancelAnimationFrame(frame); paint([]); };
-  }, [live, count]);
+    // `paint` belongs to the same render as `deps`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, ...deps]);
+}
+
+/** Live frequency bars while `live`; `count` groups the 24 bands, `steps` lights whole LED segments ("blocks"). React
+ *  renders the bars once; only a height that changed is written. Flat while silent or not live. */
+export function Bars({ live, count, steps, className = "" }: { live: boolean; count: number; steps?: number; className?: string }) {
+  const root = useRef<HTMLSpanElement>(null);
+  const shown = useRef<string[]>([]);
+  useBands(live, (bands) => {
+    const bars = root.current?.children;
+    barLevels(bands, count, steps).forEach((level, i) => {
+      const bar = bars?.[i] as HTMLElement | undefined;
+      // A flat paint (start, silence, end) always writes: the bars may be new elements after a change of count or style.
+      if ((bands.length && shown.current[i] === level) || !bar) return;
+      shown.current[i] = level; bar.style.setProperty("--v", level);
+    });
+  }, [count, steps]);
   return <span ref={root} className={`eq-bars ${className}`} aria-hidden="true">
     {Array.from({ length: count }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}
   </span>;
 }
 
+// Chromium (the panel) animates a path's shape between two sets; elsewhere the shape simply follows the bands.
+const cssPath = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("d", "path('M0 0')");
+
+/** The line or the mirrored wave through the live bands, drawn in one SVG path. */
+function Curve({ live, kind, count, className }: { live: boolean; kind: "line" | "wave"; count: number; className: string }) {
+  const path = useRef<SVGPathElement>(null);
+  const shown = useRef("");
+  useBands(live, (bands) => {
+    const d = spectrumPath(bands, kind, count);
+    if ((bands.length && d === shown.current) || !path.current) return;
+    shown.current = d;
+    path.current.setAttribute("d", d);
+    if (cssPath) path.current.style.setProperty("d", `path("${d}")`);
+  }, [kind, count]);
+  return <span className={`eq-curve eq-${kind} ${className}`} aria-hidden="true">
+    <svg viewBox={`0 0 ${curveBox.width} ${curveBox.height}`} preserveAspectRatio="none" focusable="false"><path ref={path} /></svg>
+  </span>;
+}
+
+/** A music visualizer in one of the styles (setting "Visualizer" of the media page and the media widget). */
+export function Visualizer({ live, style, count = 24, className = "" }: { live: boolean; style: VisualizerStyle; count?: number; className?: string }) {
+  if (style === "line" || style === "wave") return <Curve live={live} kind={style} count={count} className={className} />;
+  return <Bars live={live} count={count} steps={style === "blocks" ? 10 : undefined} className={`${style === "blocks" ? "eq-blocks " : ""}${className}`} />;
+}
 /* ---------------- shared player state ---------------- */
 /** Name of the playing app: the host's catalogue name first (Apple Music, Amazon Music …), else from the app id. */
 export const appLabel = (source?: string, appName?: string | null) => appName ? t(appName) : !source ? "" : /spotify/i.test(source) ? "Spotify" : /zunemusic|microsoft\.media\.player/i.test(source) ? t("Medienwiedergabe")
@@ -184,7 +219,7 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
             {resuming ? t("{app} startet …", { app: last?.appName ?? apps?.[0]?.name ?? t("App") }) : last ? t("Weiterhören") : t("{app} abspielen", { app: apps![0].name })}</button>}
         </div>}
       </div>
-      {media?.playing && <Bars live={live} count={24} className="np-spectrum" />}
+      {media?.playing && <Visualizer live={live} style={profile.settings.visualizer ?? "bars"} className="np-spectrum" />}
       <div className="np-corner">
         <SleepTimerButton className="np-sleep" />
         {(spotify || /spotify/i.test(media?.source ?? last?.appName ?? "")) && <button className="sleep-button np-spotify" aria-label={spotify ? t("Spotify-Bibliothek öffnen") : t("Spotify verbinden")}

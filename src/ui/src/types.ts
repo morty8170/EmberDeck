@@ -79,6 +79,8 @@ export interface WidgetConfig {
   pollSeconds?: number;
   /** System widget: lowest and highest temperature since EmberDeck started or the range was reset (missing = off). */
   showRange?: boolean;
+  /** Media widget: live music visualizer behind the controls while something plays (missing = none). */
+  visualizer?: import("./bars").VisualizerStyle;
   agent?: "codex" | "claude";
   pinnedSession?: string;
   monitorId?: string;
@@ -316,6 +318,8 @@ export interface Profile {
     splash?: boolean;
     /** Audio island at the top centre while music plays (missing = on). */
     audioIsland?: boolean;
+    /** Music visualizer of the media page (missing = bars). Media widgets choose their own (WidgetConfig.visualizer). */
+    visualizer?: import("./bars").VisualizerStyle;
     displayId: string;
     fullscreen: boolean;
     weather: {

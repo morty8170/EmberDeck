@@ -72,11 +72,12 @@ export const sensorBase = [
   { id: "windows/cpu/load", name: "CPU gesamt", group: "CPU", kind: "Load", unit: "%", value: 23, wobble: 9 },
   { id: "/gpu-demo/0/load/0", name: "GPU Core", group: "NVIDIA GeForce RTX 4070", kind: "Load", unit: "%", value: 38, wobble: 12 },
   { id: "/gpu-demo/0/load/3", name: "GPU Memory", group: "NVIDIA GeForce RTX 4070", kind: "Load", unit: "%", value: 46, wobble: 2 },
-  { id: "/gpu-demo/0/temperature/0", name: "GPU Core", group: "NVIDIA GeForce RTX 4070", kind: "Temperature", unit: "°C", value: 54, wobble: 3 },
+  // Temperatures carry the host's lowest and highest value since start ("Min/Max-Temperatur zeigen").
+  { id: "/gpu-demo/0/temperature/0", name: "GPU Core", group: "NVIDIA GeForce RTX 4070", kind: "Temperature", unit: "°C", value: 54, wobble: 3, min: 41, max: 72 },
   { id: "windows/ram/load", name: "RAM belegt", group: "RAM", kind: "Load", unit: "%", value: 47, wobble: 2 },
   { id: "windows/ram/used", name: "RAM belegt", group: "RAM", kind: "Data", unit: "GB", value: 15.1, wobble: .3 },
   { id: "windows/ram/total", name: "RAM gesamt", group: "RAM", kind: "Data", unit: "GB", value: 32, wobble: 0 },
-  { id: "/intelcpu/0/temperature/16", name: "CPU Package", group: "Intel Core i7-14700K", kind: "Temperature", unit: "°C", value: 51, wobble: 4 },
+  { id: "/intelcpu/0/temperature/16", name: "CPU Package", group: "Intel Core i7-14700K", kind: "Temperature", unit: "°C", value: 51, wobble: 4, min: 34, max: 83 },
 ];
 /** Values while the demo game runs (Gaming view). */
 export const sensorGaming: Record<string, number> = {

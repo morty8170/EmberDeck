@@ -31,6 +31,7 @@ import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, validDeviceLayout
 import {validGameSettings} from "./gameLibrary";
 import {compareVersions} from "./onboarding/newsTour";
 import {newId} from "./ids";
+import {visualizerStyles} from "./bars";
 
 export const widgetCatalog: Record<
   WidgetKind,
@@ -512,6 +513,7 @@ const settingRules: SettingRule[] = [
   ["decor", (s) => validDecor(s.decor)],
   ["splash", (s) => s.splash === undefined || typeof s.splash === "boolean"],
   ["audioIsland", (s) => s.audioIsland === undefined || typeof s.audioIsland === "boolean"],
+  ["visualizer", (s) => s.visualizer === undefined || (visualizerStyles as readonly string[]).includes(s.visualizer)],
   ["discordText", (s) => s.discordText === undefined || typeof s.discordText === "boolean"],
   ["claudeLimitsAuto", (s) => s.claudeLimitsAuto === undefined || typeof s.claudeLimitsAuto === "boolean"],
   ["claudeTurnNotices", (s) => s.claudeTurnNotices === undefined || typeof s.claudeTurnNotices === "boolean"],
@@ -569,6 +571,8 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["sensorIds", (c) => c.sensorIds !== undefined && (!Array.isArray(c.sensorIds) || c.sensorIds.length > 300 || c.sensorIds.some((x) => typeof x !== "string"))],
   ["display", (c) => c.display !== undefined && !["numbers", "bars", "graph"].includes(c.display)],
   ["hardwareNames", (c) => c.hardwareNames !== undefined && typeof c.hardwareNames !== "boolean"],
+  ["showRange", (c) => c.showRange !== undefined && typeof c.showRange !== "boolean"],
+  ["visualizer", (c) => c.visualizer !== undefined && !(visualizerStyles as readonly string[]).includes(c.visualizer)],
   ["agent", (c) => c.agent !== undefined && !["codex", "claude"].includes(c.agent)],
   ["pollSeconds", (c) => c.pollSeconds !== undefined && !finite(c.pollSeconds, 2, 60)],
   ["warning", (c) => c.warning !== undefined && !finite(c.warning, -1e12, 1e12)],

@@ -12,6 +12,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   default) shows the lowest and highest value of each temperature since EmberDeck started, for example “↓ 38 · ↑ 81”,
   under the CPU and GPU temperature and under temperatures you picked yourself. **Reset min/max** (*Min/Max
   zurücksetzen*) in the widget's settings starts over. Phones and tablets show the same values.
+- **Visualizer in the media widget and four styles:** the media widget can show the live spectrum behind its title and
+  buttons while music plays (**Visualizer**, off by default), in the colours of the cover. Widget and media page offer
+  **Bars** (*Säulen*), **Line** (*Linie*), **Blocks** (*Blöcke*) and **Wave** (*Welle*); the media page's style is set
+  under **Settings → Fixed pages** and stays bars unless you change it. With **Reduce motion** the widget shows none.
 
 ### Fixed
 

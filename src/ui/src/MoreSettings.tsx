@@ -9,6 +9,7 @@ import { loadRepairedProfile, profileErrorText, validPingTarget } from "./profil
 import { displaySlotName } from "./slotNames";
 import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
 import { defaultGamingStats } from "./ModePages";
+import { visualizerLabels, visualizerStyles } from "./bars";
 import { labels, locale, msg, t } from "./i18n";
 import type { ProfileSlotList } from "./commands";
 const statLabels: Record<GamingStat, string> = labels({ fps: msg("FPS"), frametime: msg("Frametime"), cpu: msg("CPU-Last"), gpu: msg("GPU-Last"), ram: msg("RAM"), ping: msg("Ping"), cputemp: msg("CPU-Temperatur"), gputemp: msg("GPU-Temperatur"), vram: msg("VRAM") });
@@ -237,6 +238,9 @@ export function PageSettings() {
     <div className="section-divider" />
     <h3>{t("Medien und Discord")}</h3>
     <Toggle label={t("Ausgabegerät auf der Medien-Seite")} checked={pages.mediaOutput ?? true} onChange={(v) => set({ mediaOutput: v })} />
+    <ChoiceChips label={t("Visualizer auf der Medien-Seite")} value={profile.settings.visualizer ?? "bars"} columns={4}
+      options={visualizerStyles.map((style) => [style, visualizerLabels[style]] as const)}
+      onChange={(style) => update((p) => { p.settings.visualizer = style === "bars" ? undefined : style; })} />
     <Toggle label={t("Lautstärke und Nicht stören auf der Discord-Seite")} checked={pages.discordTiles ?? true} onChange={(v) => set({ discordTiles: v })} />
     <div className="section-divider" />
     <h3>Standby</h3>
