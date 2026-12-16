@@ -136,6 +136,9 @@ public sealed partial class AndroidApp
     /// installed or not known), when it was read, and how often it did not answer before its first answer.</summary>
     private sealed record Seen(bool Known, int? Version, string? Name, DateTimeOffset At, int Tries = 0);
 
+    /// <summary>The <see cref="Seen.At"/> of a version known to be out of date: read again in the next round.</summary>
+    private static readonly DateTimeOffset ReadAgain = DateTimeOffset.MinValue;
+
     /// <summary>The number of installations started (tests).</summary>
     internal int Attempts;
 
@@ -244,7 +247,7 @@ public sealed partial class AndroidApp
         lock (_gate)
         {
             if (_apkBroken) return;
-            due = [.. _seen.Where(e => e.Value is { Known: true, Version: { } v } && v > 0 && v < apk.VersionCode && !_installs.ContainsKey(e.Key)
+            due = [.. _seen.Where(e => e.Value is { Known: true, Version: { } v } && v > 0 && v < apk.VersionCode && e.Value.At != ReadAgain && !_installs.ContainsKey(e.Key)
                 && !(_failures.TryGetValue(e.Key, out var failure) && failure.Version == apk.VersionCode)).Select(e => e.Key)];
         }
         foreach (var serial in due)
@@ -534,6 +537,9 @@ public sealed partial class AndroidApp
                         if (_failures.Count >= FailuresKept && !_failures.ContainsKey(serial)) _failures.Remove(_failures.Keys.First());
                         _failures[serial] = (apk.VersionCode, ErrorCode(code) ?? AndroidAppCodes.InstallFailed);
                     }
+                    // The version read before is out of date (a newer app landed meanwhile): read the phone again in the
+                    // next round, and no automatic update before that (review FRA-M5).
+                    if (code == Downgrade && _seen.TryGetValue(serial, out var stale)) _seen[serial] = stale with { At = ReadAgain };
                 }
             }
             Log.Info(Area, "install: " + (cut ? "stopped" : code));
