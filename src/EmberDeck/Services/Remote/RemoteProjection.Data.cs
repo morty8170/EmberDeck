@@ -58,11 +58,14 @@ public static partial class RemoteProjection
     /// the device also holds; id as a handle; title and text as host texts, checked whole
     /// (<see cref="RemoteFieldPolicy.SafeText"/>: one with a path, an address or a token stays on the PC) and then cut; per
     /// source what the other data areas also withhold: a battery by its kind, a Home Assistant entity only when the device's
-    /// dashboard shows it, an agent's notice with its fixed headline only, a Discord mention without the text channel's
-    /// words. Priority, time and whether it was read. Nothing else – no pictures, icons or actions. Garbage gives no entry.</summary>
+    /// dashboard shows it, a price alert only when the device's dashboard has a markets widget, an agent's notice with its
+    /// fixed headline only, a Discord mention without the text channel's words. Priority, time and whether it was read.
+    /// Nothing else – no pictures, icons or actions. Garbage gives no entry.</summary>
     /// <param name="batteryType">The kind of a battery device by its id (the host's "batteries" state); null: unknown.</param>
     /// <param name="haEntities">The Home Assistant entities on the device's dashboard; null: none.</param>
-    public static JsonArray Notifications(JsonNode? list, RemoteHandles handles, RemoteScopes scopes, Func<string, string?>? batteryType = null, IReadOnlySet<string>? haEntities = null)
+    /// <param name="widgetKinds">The widget kinds on the device's dashboard (price alerts need "markets"); null: none.</param>
+    public static JsonArray Notifications(JsonNode? list, RemoteHandles handles, RemoteScopes scopes, Func<string, string?>? batteryType = null,
+        IReadOnlySet<string>? haEntities = null, IReadOnlySet<string>? widgetKinds = null)
     {
         ArgumentNullException.ThrowIfNull(handles);
         var output = new JsonArray();
@@ -89,6 +92,9 @@ public static partial class RemoteProjection
                 case "Discord":
                     (title, message) = ("Neue Erwähnung in Discord", null);
                     break;
+                // The markets widget's alerts: only for a device whose dashboard shows prices (re-review L8c, 2).
+                case "Kurse" when widgetKinds?.Contains("markets") != true:
+                    continue;
             }
             output.Add(new JsonObject
             {

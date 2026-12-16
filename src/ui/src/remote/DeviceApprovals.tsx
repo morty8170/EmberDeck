@@ -10,7 +10,7 @@
 // refuses all of that as well. Several requests are paged ("1 von 3"), never scrolled. Plain requests over the page's
 // own connection (remote/deviceInbox.ts): the same in Safari on an iPhone or iPad as in the Android app.
 // RemoteGate (RemoteWidgets.tsx) shows this card instead of the status card when `approvalsGranted(link)`.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Bot, Check, ChevronLeft, ChevronRight, LoaderCircle, ShieldAlert, TextSearch } from "lucide-react";
 import { useSnapshot } from "../DeckContext";
@@ -49,22 +49,42 @@ const atThePc = new Set<ApprovalKind>(["write", "edit", "notebook", "files", "to
  * measured. */
 const longer = (text: string | null | undefined, max: number) => !!text && (/[\r\n\t\v\f]/.test(text) || /\s{3,}/.test(text) || text.length > max);
 
-/** The whole text of a request in a sheet above the page (it may scroll; the card never does). */
-function WholeText({ request, onClose }: { request: DeviceRequest; onClose: () => void }) {
+/** The whole text of a request in a sheet above the page (it may scroll; the card never does). The focus stays inside
+ * it (Tab and Shift+Tab go round, focus that leaves comes back) and returns to `returnTo` when it closes. */
+function WholeText({ request, onClose, returnTo }: { request: DeviceRequest; onClose: () => void; returnTo: RefObject<HTMLButtonElement | null> }) {
+  const box = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    const back = returnTo.current;
     close.current?.focus();
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    const inside = () => [...(box.current?.querySelectorAll<HTMLElement>("button, [tabindex='0']") ?? [])];
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { onClose(); return; }
+      if (event.key !== "Tab") return;
+      const items = inside();
+      if (!items.length) return;
+      event.preventDefault();
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      items[at < 0 ? 0 : (at + (event.shiftKey ? -1 : 1) + items.length) % items.length].focus();
+    };
+    // Focus that leaves the sheet (a screen reader, a tap behind it) comes back to it.
+    const stay = (event: FocusEvent) => { if (box.current && !box.current.contains(event.target as Node)) close.current?.focus(); };
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
+    document.addEventListener("focusin", stay);
+    return () => {
+      window.removeEventListener("keydown", key);
+      document.removeEventListener("focusin", stay);
+      back?.focus();
+    };
+  }, [onClose, returnTo]);
   const detail = request.detail ? revealHidden(request.detail) : null;
   const reason = request.reason ? revealHidden(request.reason) : null;
   const where = request.where ? revealHidden(request.where) : null;
   return createPortal(<div className="device-approval-sheet-backdrop">
-    <div className="device-approval-sheet" role="dialog" aria-modal="true" aria-label={t("Ganzer Text der Anfrage")}>
+    <div ref={box} className="device-approval-sheet" role="dialog" aria-modal="true" aria-label={t("Ganzer Text der Anfrage")}>
       <strong>{action(request)}</strong>
-      <div className="device-approval-sheet-text">
+      {/* Focusable, so a keyboard can scroll a long text. */}
+      <div className="device-approval-sheet-text" tabIndex={0}>
         {detail && <pre>{detail.text}</pre>}
         {reason && <p>{reason.text}</p>}
         {where && <small>{t("in")} {where.text}</small>}
@@ -88,6 +108,7 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
   const code = useRef<HTMLElement>(null);
   const why = useRef<HTMLParagraphElement>(null);
   const place = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     setArmed(false);
     setConfirming(false);
@@ -111,12 +132,15 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
   }, [request.id, request.detail, request.reason, request.where]);
   const detail = request.detail ? revealHidden(request.detail) : null;
   const reason = request.reason ? revealHidden(request.reason) : null;
+  const where = request.where ? revealHidden(request.where) : null;
+  const hidden = !!(detail?.hidden || reason?.hidden || where?.hidden);
   // A command, address or search that did not reach the device whole (it is kept on the PC) is never allowed.
   const blind = allowable.has(request.kind) && !detail;
   const incomplete = allowable.has(request.kind) && !blind && request.complete !== true;
   const mayAllow = allowable.has(request.kind) && !blind && !incomplete && request.kind !== "question";
-  // Not all of it on the card: allowing waits until the whole text was opened.
-  const needsWhole = mayAllow && (cut || longer(request.detail, 100) || longer(request.reason, 140) || longer(request.where, 60));
+  // Not all of it on the card, or invisible or direction-changing characters in it: allowing waits until the whole text
+  // was opened.
+  const needsWhole = mayAllow && (cut || hidden || longer(request.detail, 100) || longer(request.reason, 140) || longer(request.where, 60));
   // "Ablehnen" first, as the PC's dialog puts the focus on it.
   const choices = (["decline", "accept"] as const).filter((choice) => request.choices.includes(choice) && (choice !== "accept" || (mayAllow && (!needsWhole || seen))));
   const answer = async (choice: ApprovalChoice) => {
@@ -134,13 +158,13 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
       : detail && <code ref={code}>{detail.text}</code>}
     {shownFiles.length > 0 && <small className="device-approval-files">{shownFiles.join(" · ")}{moreFiles > 0 && ` · +${moreFiles}`}</small>}
     {reason && <p ref={why}>{reason.text}</p>}
-    {request.where && <small ref={place} className="device-approval-where">{t("in")} {request.where}</small>}
-    {(detail?.hidden || reason?.hidden) && <p className="device-approval-warning">{t("Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.")}</p>}
+    {where && <small ref={place} className="device-approval-where">{t("in")} {where.text}</small>}
+    {hidden && <p className="device-approval-warning">{t("Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.")}</p>}
     {request.kind === "question" && <small className="device-approval-note">{t("Antworten nur am PC.")}</small>}
     {blind && <small className="device-approval-note">{t("Genaue Angaben nur am PC.")}</small>}
     {incomplete && <small className="device-approval-note">{t("Ganzer Befehl nur am PC.")}</small>}
     {atThePc.has(request.kind) && <small className="device-approval-note">{t("Prüfen und zulassen am PC.")}</small>}
-    {(choices.length > 0 || (needsWhole && !seen)) && <div className="device-approval-actions">
+    {(choices.length > 0 || needsWhole) && <div className="device-approval-actions">
       {choices.map((choice) => {
         const allow = choice === "accept";
         return <button key={choice} type="button" disabled={busy}
@@ -157,11 +181,12 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
           {allow ? (confirming ? t("Wirklich zulassen?") : t("Zulassen")) : t("Ablehnen")}
         </button>;
       })}
-      {needsWhole && !seen && request.choices.includes("accept") && <button type="button" className="secondary-button" onClick={() => setSheet(true)}>
+      {/* Stays after the text was seen: the person may read it again before allowing. */}
+      {needsWhole && request.choices.includes("accept") && <button ref={opener} type="button" className="secondary-button" onClick={() => setSheet(true)}>
         <TextSearch size={16} aria-hidden="true" />{t("Ganzen Text zeigen")}
       </button>}
     </div>}
-    {sheet && <WholeText request={request} onClose={closeSheet} />}
+    {sheet && <WholeText request={request} onClose={closeSheet} returnTo={opener} />}
   </div>;
 }
 

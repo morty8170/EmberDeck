@@ -221,9 +221,10 @@ public sealed class RemoteProjectionDataTests
     [Fact]
     public void Notifications_follow_the_data_area_of_their_source()
     {
+        var dashboard = new HashSet<string>(["notifications", "markets"], StringComparer.Ordinal);
         JsonArray Of(RemoteScopes scopes, params (string Id, string Source, string Title, string Message)[] items) => RemoteProjection.Notifications(
             new JsonArray(items.Select(n => (JsonNode?)new JsonObject { ["id"] = n.Id, ["source"] = n.Source, ["title"] = n.Title, ["message"] = n.Message, ["priority"] = "normal" }).ToArray()),
-            new RemoteHandles(), scopes, id => id == "dev-1" ? "headset" : null, new HashSet<string>(["light.flur"], StringComparer.Ordinal));
+            new RemoteHandles(), scopes, id => id == "dev-1" ? "headset" : null, new HashSet<string>(["light.flur"], StringComparer.Ordinal), dashboard);
         string? Title(JsonArray list) => list.Count == 0 ? null : list[0]!["title"]?.GetValue<string>();
         string? Message(JsonArray list) => list.Count == 0 ? null : list[0]!["message"]?.GetValue<string>();
         var none = RemoteScopes.Notifications;
@@ -255,8 +256,11 @@ public sealed class RemoteProjectionDataTests
         var mention = ("discord-mention:42:1", "Discord", "@Demo in #allgemein", "Treffen um acht?");
         Assert.Empty(Of(none, mention));
         Assert.Equal(("Neue Erwähnung in Discord", (string?)null), (Title(Of(none | RemoteScopes.DiscordVoice, mention)), Message(Of(none | RemoteScopes.DiscordVoice, mention))));
-        // Price alerts belong to the markets widget, which every device may show.
-        Assert.Single(Of(none, ("kurse:1", "Kurse", "Bitcoin über 1", "Kurs 2")));
+        // Price alerts belong to the markets widget (no data area of its own): only for a device whose dashboard has one.
+        var alert = ("kurse:1", "Kurse", "Bitcoin über 1", "Kurs 2");
+        Assert.Single(Of(none, alert));
+        dashboard.Remove("markets");
+        Assert.Empty(Of(RemoteScopes.All, alert));
         // Windows' own notices (protection, the panel's monitor), EmberDeck's, the kitchen timer's and unknown sources stay
         // on the PC whatever the device may see.
         Assert.Empty(Of(RemoteScopes.All, ("security:restart:1", "Windows", "Windows würde EmberDeck nicht erneut starten", "…"),
@@ -664,6 +668,39 @@ public sealed class RemoteProjectionDataTests
                      """{"tool_name":"mcp__kalender__eintragen","tool_input":{}}""", """{"tool_name":"AskUserQuestion","tool_input":{"questions":[]}}""" })
             Assert.Equal(["decline"], Choices(payload));
         Assert.Equal(["decline"], Choices("""{"grantRoot":"D:\\app","affectedFiles":[{"path":"a.ts","diff":"@@"}]}""", "item/fileChange/requestApproval"));
+    }
+
+    [Fact]
+    public void Input_the_card_does_not_show_makes_a_request_incomplete()
+    {
+        // Re-review L8c (6): a flag that changes what runs (Claude's sandbox switch, a background start, any field Claude
+        // or Codex adds later) is not on the card, so a device may only decline.
+        PendingRequest Request(string payload, string method = "PermissionRequest") =>
+            new("k", "Claude Code", "conn-1", "s", @"D:\Projekte\app", method, JsonNode.Parse(payload)!, ["accept", "acceptForSession", "decline", "cancel"], T0);
+        string[] Choices(string payload, string method = "PermissionRequest") => [.. RemoteApprovals.Choices(Request(payload, method))];
+        bool Complete(string payload, string method = "PermissionRequest") => RemoteApprovals.Summary(Request(payload, method))["complete"]!.GetValue<bool>();
+        foreach (var payload in new[]
+                 {
+                     """{"tool_name":"Bash","tool_input":{"command":"npm test","dangerouslyDisableSandbox":true}}""",
+                     """{"tool_name":"Bash","tool_input":{"command":"npm test","run_in_background":true}}""",
+                     """{"tool_name":"PowerShell","tool_input":{"command":"Get-Date","env":{"PATH":"x"}}}""",
+                     """{"tool_name":"WebFetch","tool_input":{"url":"https://example.com/","headers":{"Cookie":"x"}}}""",
+                     """{"tool_name":"Bash","tool_input":"npm test"}""",
+                 })
+        {
+            Assert.False(Complete(payload), payload);
+            Assert.Equal(["decline"], Choices(payload));
+        }
+        foreach (var payload in new[] { """{"command":["npm","test"],"cwd":"D:\\app","env":{"NODE_OPTIONS":"--require x"}}""", """{"command":"npm test","proposedExecpolicyAmendment":["npm"]}""" })
+        {
+            Assert.False(Complete(payload, "item/commandExecution/requestApproval"), payload);
+            Assert.Equal(["decline"], Choices(payload, "item/commandExecution/requestApproval"));
+        }
+        // What the card shows, and what does not change what runs (a time limit, the page question, domain filters), is fine.
+        Assert.True(Complete("""{"tool_name":"Bash","tool_input":{"command":"npm test","description":"Tests","timeout":60000},"cwd":"D:\\app","permission_mode":"default"}"""));
+        Assert.True(Complete("""{"tool_name":"WebFetch","tool_input":{"url":"https://example.com/","prompt":"Zusammenfassen"}}"""));
+        Assert.True(Complete("""{"tool_name":"WebSearch","tool_input":{"query":"wetter","allowed_domains":["example.com"]}}"""));
+        Assert.True(Complete("""{"threadId":"t","turnId":"u","itemId":"i","command":["npm","test"],"cwd":"D:\\app","reason":"Prüfen"}""", "item/commandExecution/requestApproval"));
     }
 
     [Fact]

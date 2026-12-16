@@ -23,6 +23,20 @@ public sealed class RemoteApprovals
     internal const int MaxDetail = 1000, MaxReason = 400, MaxWhere = 260, MaxProject = 80, MaxTool = 80, MaxFiles = 10, MaxPath = 260;
     /// <summary>The kinds a device may allow (ruling R18): what the card shows is the whole request.</summary>
     private static readonly HashSet<string> AllowableKinds = new(StringComparer.Ordinal) { "command", "fetch", "search" };
+    /// <summary>The input fields of Claude's tools a device may allow (re-review L8c, 6): what the card shows (command and
+    /// description, address, search) and what does not change what runs (a time limit, the question about a fetched page,
+    /// a search's domain filters). Any other field – "dangerouslyDisableSandbox", "run_in_background", one Claude adds
+    /// later – is not on the card, so the request counts as incomplete.</summary>
+    private static readonly Dictionary<string, HashSet<string>> ShownInput = new(StringComparer.Ordinal)
+    {
+        ["Bash"] = new(StringComparer.Ordinal) { "command", "description", "timeout" },
+        ["PowerShell"] = new(StringComparer.Ordinal) { "command", "description", "timeout" },
+        ["WebFetch"] = new(StringComparer.Ordinal) { "url", "prompt" },
+        ["WebSearch"] = new(StringComparer.Ordinal) { "query", "allowed_domains", "blocked_domains" },
+    };
+    /// <summary>The fields of a Codex command request a device may allow: its ids and the command, folder and reason the
+    /// card shows. Any other field (an environment, a policy change, one Codex adds later) counts as not shown.</summary>
+    private static readonly HashSet<string> CodexCommandFields = new(StringComparer.Ordinal) { "threadId", "turnId", "itemId", "callId", "approvalId", "command", "cwd", "reason" };
 
     private readonly RequestBroker _broker;
     private readonly Action<string, string, string, bool> _answered;
@@ -82,8 +96,9 @@ public sealed class RemoteApprovals
     /// <summary>A field of the request's payload (an object from every agent; anything else has none).</summary>
     private static JsonNode? Field(PendingRequest request, string name) => (request.Payload as JsonObject)?[name];
 
-    /// <summary>What the card shows of a request, not cut yet.</summary>
-    private sealed record Shown(string Kind, string? Detail, string? Reason, string? Where, string? Tool, List<string> Files);
+    /// <summary>What the card shows of a request, not cut yet; <c>Unshown</c>: the request carries input the card does not
+    /// show (<see cref="ShownInput"/>, <see cref="CodexCommandFields"/>).</summary>
+    private sealed record Shown(string Kind, string? Detail, string? Reason, string? Where, string? Tool, List<string> Files, bool Unshown);
 
     private static Shown Texts(PendingRequest request)
     {
@@ -91,9 +106,13 @@ public sealed class RemoteApprovals
         var kind = Kind(request);
         string? detail = null, reason = null, where = null, tool = null;
         var files = new List<string>();
+        var unshown = false;
         if (Text(payload["tool_name"]) is { } name)
         {
             var input = payload["tool_input"] as JsonObject ?? [];
+            // An input that is no object, or a field of it the card does not show, may change what runs.
+            if (ShownInput.TryGetValue(name, out var shownFields))
+                unshown = payload["tool_input"] is not (null or JsonObject) || input.Any(field => !shownFields.Contains(field.Key));
             detail = name switch
             {
                 "Bash" or "PowerShell" => Text(input["command"]),
@@ -111,20 +130,21 @@ public sealed class RemoteApprovals
             // Exactly as the PC shows it (describeRequest: command.join(" ")): nothing trimmed, nothing left out.
             detail = payload["command"] is JsonArray parts ? Join(parts) : Text(payload["command"]);
             (reason, where) = (Text(payload["reason"]), Text(payload["cwd"]));
+            unshown = payload.Any(field => !CodexCommandFields.Contains(field.Key));
         }
         else if (kind == "files")
         {
             (detail, reason) = (Text(payload["grantRoot"]), Text(payload["reason"]));
             files = [.. (payload["affectedFiles"] as JsonArray ?? []).OfType<JsonObject>().Select(f => Text(f["path"])).OfType<string>()];
         }
-        return new Shown(kind, detail, reason, where, tool, files);
+        return new Shown(kind, detail, reason, where, tool, files, unshown);
     }
 
-    /// <summary>Whether a device sees all of what it would allow: a command, address or search that is there, and every
-    /// text whole – not cut here, and not one the way to the device removes or rewrites (a file: address, an address of the
-    /// dashboard's own picture hosts: RemoteProjection.Scrub).</summary>
+    /// <summary>Whether a device sees all of what it would allow: a command, address or search that is there, every text
+    /// whole – not cut here, and not one the way to the device removes or rewrites (a file: address, an address of the
+    /// dashboard's own picture hosts: RemoteProjection.Scrub) – and no input the card does not show.</summary>
     private static bool Complete(Shown shown) =>
-        shown.Detail is { Length: > 0 and <= MaxDetail } && Whole(shown.Detail, MaxDetail) && Whole(shown.Reason, MaxReason) && Whole(shown.Where, MaxWhere);
+        !shown.Unshown && shown.Detail is { Length: > 0 and <= MaxDetail } && Whole(shown.Detail, MaxDetail) && Whole(shown.Reason, MaxReason) && Whole(shown.Where, MaxWhere);
 
     private static bool Whole(string? text, int max) => text is null || (text.Length <= max && !RemoteProjection.Rewritten(text));
 

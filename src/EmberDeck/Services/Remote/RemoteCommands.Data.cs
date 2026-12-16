@@ -24,14 +24,16 @@ public sealed partial class RemoteCommandTable
     static partial void RegisterData(Dictionary<string, Entry> entries)
     {
         // "Mitteilungen": the notification centre's list, reduced (RemoteProjection.Notifications): each notification also
-        // needs its source's own data area, batteries go by their kind (the host's state), Home Assistant entities only
-        // those of the device's dashboard. A device reads it, never marks or deletes anything.
+        // needs its source's own data area, batteries go by their kind (the host's state), Home Assistant entities and
+        // price alerts only for what the device's dashboard shows. A device reads it, never marks or deletes anything.
         entries["notifications.list"] = View(RemoteScopes.Notifications, async (t, c) =>
         {
             t.WidgetOf(c, "notifications");
             var list = await t.Host("notifications.list", []);
+            var saved = t._savedProfile();
+            var kinds = RemoteDashboard.Widgets(saved, c.LayoutId).Select(w => Text(w["kind"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
             return RemoteProjection.Notifications(list, c.Caller.Handles, c.Caller.Scopes, RemoteProjection.BatteryTypes(t._hooks.Snapshot()),
-                RemoteDashboard.HaEntities(t._savedProfile(), c.LayoutId));
+                RemoteDashboard.HaEntities(saved, c.LayoutId), kinds);
         });
         // "Steam-Freunde": who is online and what they play (RemoteProjection.Friends). Opening a friend's profile or chat
         // in Steam is the core's "steam.open" (tier "Programme starten", data area Games, not while Windows is locked).

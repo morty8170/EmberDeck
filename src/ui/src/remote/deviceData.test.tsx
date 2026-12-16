@@ -281,6 +281,47 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     }
   });
 
+  it("marks hidden characters in the folder as in the command, and shows the whole text first", async () => {
+    // Re-review L8c (3): a direction-changing character in the folder could disguise where the command runs.
+    open = [request({ where: "D:\\Projekte\u202Eppa" })];
+    await card();
+    await armed();
+    expect(document.querySelector(".device-approval-where")?.textContent).toBe("in D:\\Projekte⟦U+202E⟧ppa");
+    expect(document.body.textContent).toContain("Enthält unsichtbare oder richtungsändernde Zeichen");
+    expect(button("Zulassen")).toBeUndefined();
+    await tap("Ganzen Text zeigen");
+    expect(document.querySelector("[role=dialog] small")?.textContent).toBe("in D:\\Projekte⟦U+202E⟧ppa");
+    await tap("Schließen");
+    await armed();
+    expect(button("Zulassen")).toBeDefined();
+  });
+
+  it("keeps the focus in the sheet, gives it back to its button and keeps the button", async () => {
+    // Re-review L8c (4).
+    open = [request({ detail: "npm test\nnpm run build" })];
+    await card();
+    await tap("Ganzen Text zeigen");
+    const sheet = document.querySelector<HTMLElement>("[role=dialog]")!;
+    expect(document.activeElement).toBe(button("Schließen"));
+    // Tab goes round inside the sheet (the text, then "Schließen" again) …
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })); });
+    expect(sheet.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(button("Schließen"));
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })); });
+    expect(document.activeElement).toBe(button("Schließen"));
+    // … and focus that leaves it comes back.
+    await act(async () => { button("Ablehnen")!.focus(); });
+    expect(sheet.contains(document.activeElement)).toBe(true);
+    await tap("Schließen");
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    // Back on the button that opened it, which stays: the text can be read again before allowing.
+    expect(document.activeElement).toBe(button("Ganzen Text zeigen"));
+    await armed();
+    expect(button("Zulassen")).toBeDefined();
+    await tap("Ganzen Text zeigen");
+    expect(document.querySelector("[role=dialog]")).not.toBeNull();
+  });
+
   it("measures the card: a text the card cuts needs the whole view first", async () => {
     // A short command on a very narrow card still wraps past its lines: what the card hides decides, not only its length.
     const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
