@@ -98,7 +98,10 @@ async function pageEval() {
     if (!page) await new Promise((r) => setTimeout(r, 500));
   }
   if (!page) throw new Error("No WebView page on the forwarded DevTools port");
-  const value = await evaluate(page.webSocketDebuggerUrl, expression);
+  // A DevTools connection that never answers (seen once while the app restarted) must not stop the bench: the caller's
+  // loops ask again.
+  const value = await Promise.race([evaluate(page.webSocketDebuggerUrl, expression),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("DevTools did not answer within 30 s")), 30000).unref())]);
   process.stdout.write(JSON.stringify(value).replace(/#pair=[A-Za-z0-9_-]+/g, "#pair=<secret>") + "\n");
 }
 
