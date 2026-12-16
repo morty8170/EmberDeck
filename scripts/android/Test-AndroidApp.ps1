@@ -59,7 +59,9 @@
       lets the display go off): the app loads the Wi-Fi page and the program gets no request at all (review RA I-1).
   12. No key, a program on the cable's port answers a pairing launch: its page cannot register a service worker (the
       worker's script is never fetched); the real PC's pairing launch right after must load EmberDeck's page, never the
-      foreign one over a connection the program kept open; then the dashboard with no worker (review RA I-3).
+      foreign one over a connection the program kept open - the app restarts its process first (new pid, the launch
+      carried in its prefs, F1); then the dashboard with no worker (review RA I-3). The same once more with a program
+      that keeps its connections open for 10 minutes.
   13. PC gone: the reconnect screen keeps the display on, after three minutes no longer (review RA I-2, FRA-M4).
   -UseHostCommands: EmberDeck's own way, as the USB assistant does it. The Debug host then runs WITHOUT
   --remote-loopback-test (that mode has no adb side at all): its temporary data folder gets a remote.json with the USB
@@ -864,10 +866,23 @@ function Check-ServiceWorker {
     $scripts = @(Squatter-Requests $squat | Where-Object { $_.path -like '*-sw.js' }).Count
     Check 'Service Worker: die Anmeldung einer fremden Seite am Kabel scheitert, ihr Skript wird nie abgerufen' ([bool]($sw -and $sw.squatter -and "$($sw.sw)" -like 'refused*' -and $sw.regs -eq 0 -and $scripts -eq 0)) $(if ($sw -and $sw.squatter) { "Anmeldung: $($sw.sw); Anmeldungen $($sw.regs), Skriptabrufe $scripts" } else { "keine fremde Seite geladen (Skriptabrufe $scripts)" })
     # The real PC has the port again and sends its pairing launch at once (the program's connections are still open: it
-    # keeps them 5 s, node's default). EmberDeck's pairing page must load, never the foreign page over a kept connection -
-    # that page would hold the real pairing code (location.hash; compared by SHA-256, the code never leaves the page).
+    # keeps them 5 s, node's default).
+    $state = Check-PairAfterForeignPage $squat 'Kopplungsstart gleich nach einer fremden Kopplungsseite'
+    try { $real = Page $swExpression '127.0.0.1' } catch { $real = $null }
+    Check 'Service Worker: danach echter Kopplungsstart, EmberDecks Dashboard, kein Worker angemeldet oder am Werk' ([bool]($state -and $real -and -not $real.squatter -and -not $real.worker -and $real.regs -eq 0 -and -not $real.controlled)) $(if ($real) { "Dashboard $([bool]$state), Anmeldungen $($real.regs), gesteuert $($real.controlled), Worker-Seite $($real.worker)" } else { 'keine Seite' })
+    Stop-Squatter $squat
+    Save-Trace 'service-worker'
+}
+
+# F1 (CHKB): the real PC has the cable's port again - without a gap, the rule only points back - and sends its pairing
+# launch at once, while the program that served a pairing page keeps its connections open. The app used the cable in this
+# process, so it restarts first (new pid) and the launch goes across in the prefs: EmberDeck's pairing page loads on a
+# fresh network stack - never the foreign page over a kept connection, which would hold the real pairing code
+# (location.hash; compared by SHA-256, the code never leaves the page). Then the pairing ends on the dashboard.
+function Check-PairAfterForeignPage($squat, [string]$label) {
     $before = @(Squatter-Requests $squat | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/' }).Count
     $paired = @(Devices).Count
+    $pidBefore = App-Pid
     Set-Cable
     $realUrl = Start-PairingLaunch
     $codeHash = Get-Sha256 ('#pair=' + ($realUrl -split '#pair=')[1])
@@ -883,9 +898,13 @@ function Check-ServiceWorker {
         Start-Sleep -Seconds 1
     }
     $served = @(Squatter-Requests $squat | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/' }).Count - $before
-    Check 'Kopplungsstart gleich nach einer fremden Kopplungsseite: EmberDecks Seite, nie die fremde über eine offen gehaltene Verbindung' ($own -and -not $leak -and $served -eq 0) "EmberDecks Seite $own, fremde Seite mit dem echten Kopplungscode $leak, Seitenabrufe beim fremden Dienst nach dem Wechsel $served"
+    Check "${label}: EmberDecks Seite, nie die fremde über eine offen gehaltene Verbindung" ($own -and -not $leak -and $served -eq 0) "EmberDecks Seite $own, fremde Seite mit dem echten Kopplungscode $leak, Seitenabrufe beim fremden Dienst nach dem Wechsel $served"
+    $trace = App-Trace
+    $pidAfter = App-Pid
+    $restarted = [bool]($trace -match 'pairing launch after cable use in this process: restart first' -and $trace -match 'pairing launch carried across the restart')
+    Check "${label}: die App startet ihren Prozess vorher neu, der Kopplungsstart geht über die Prefs mit" ($restarted -and $pidAfter -and $pidAfter -ne $pidBefore) "Neustart in der Spur $restarted, PID $pidBefore -> $pidAfter"
     if (-not $own) {
-        # The program's connections have idled out by now (5 s): the PC's launch once more, for the checks after it.
+        # The program's connections may have idled out by now: the PC's launch once more, for the checks after it.
         Start-Sleep -Seconds 7
         Start-PairingLaunch | Out-Null
     }
@@ -894,10 +913,31 @@ function Check-ServiceWorker {
     Cut-NewDevices $paired
     $state = Wait-Dashboard 60
     Cut-NewDevices $paired
-    try { $real = Page $swExpression '127.0.0.1' } catch { $real = $null }
-    Check 'Service Worker: danach echter Kopplungsstart, EmberDecks Dashboard, kein Worker angemeldet oder am Werk' ([bool]($state -and $real -and -not $real.squatter -and -not $real.worker -and $real.regs -eq 0 -and -not $real.controlled)) $(if ($real) { "Dashboard $([bool]$state), Anmeldungen $($real.regs), gesteuert $($real.controlled), Worker-Seite $($real.worker)" } else { 'keine Seite' })
+    return $state
+}
+
+# F1 with a program that keeps every connection open for 10 minutes (squatter --mode keep): no wait lets them idle out,
+# so only the restart keeps EmberDeck's pairing page away from them.
+function Check-PairAfterKeepSquatter {
+    $squat = Start-Squatter 'keep' ($SquatPort + 10) 'load'
+    Adb @('reverse', '--remove-all') | Out-Null
+    Point-Cable $squat.port
+    Adb @('shell', 'pm', 'clear', $AndroidPackage) | Out-Null
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    # A pairing address of the right form that no PC made (the program on the port answers it).
+    $fake = "http://127.0.0.1:$RemotePort/#pair=$((New-RandomSecret).Substring(0, 32))"
+    Adb @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$fake'") | Out-Null
+    $foreign = $false
+    $until = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $until -and -not $foreign) {
+        try { $foreign = [bool](Page '(() => !!document.querySelector("p.squatter"))()' '127.0.0.1') } catch { $foreign = $false }
+        if (-not $foreign) { Start-Sleep -Seconds 1 }
+    }
+    Check 'Fremde Kopplungsseite (hält Verbindungen 10 min) geladen, ohne Schlüssel' $foreign
+    $state = Check-PairAfterForeignPage $squat 'Kopplungsstart nach einer fremden Kopplungsseite, die ihre Verbindungen hält'
+    Check 'Nach der fremden Kopplungsseite (10 min): echter Kopplungsstart, Dashboard mit eigenem Schlüssel' ([bool]$state)
     Stop-Squatter $squat
-    Save-Trace 'service-worker'
+    Save-Trace 'pair-after-keep'
 }
 
 # Review RA I-2 / FRA-M4: the reconnect screen keeps the display on only for three minutes after it first appeared, then
@@ -1304,6 +1344,7 @@ try {
         # ---------- 11.-13. the app's security fixes (review RA): no key, service workers, the display ----------
         Check-KeylessSquatter
         Check-ServiceWorker
+        Check-PairAfterKeepSquatter
         Check-DisplaySleeps
     }
 } catch {

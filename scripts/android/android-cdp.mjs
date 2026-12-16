@@ -219,7 +219,7 @@ function squatter() {
     // its HTTP cache once the real PC is back (MainActivity.purgeCable, integration I1).
     const kept = req.url.split("?")[0].includes("-cached") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {};
     res.writeHead(200, { "Content-Type": js ? "text/javascript" : "text/html; charset=utf-8", ...kept });
-    res.end(js ? script : mode === "sw" ? swPage : "<!doctype html><title>EmberDeck</title><p>squatter</p>");
+    res.end(js ? script : mode === "sw" ? swPage : "<!doctype html><title>EmberDeck</title><p class=\"squatter\">squatter</p>");
   });
   if (mode === "keep") {
     // Connections the WebView opened stay open long after the answer: a later request could reuse them.

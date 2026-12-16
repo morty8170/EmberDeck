@@ -214,9 +214,10 @@ default); it starts a Debug host of this working copy with a temporary data fold
 over the emulated cable and checks full screen, keep-awake, orientation, cable out and back, the cable proof against a
 program that took the port over, and that another app cannot pass addresses to the app. Its own cable rule is set like
 EmberDeck's, on the phone's `127.0.0.1` only (through the adb server's protocol; `android-cdp.mjs reverse`), and it
-checks with `netstat`/`ss` in the adb shell that the port never listens on every address. It also takes a landscape
-picture, checks the widgets' states and, with `-Wifi`, that the Wi-Fi page reaches the dashboard with the key from the
-app. `-UseHostCommands` runs EmberDeck's own USB way instead of a loopback test: the Debug host needs
+checks with `netstat`/`ss` in the adb shell that the port never listens on every address. A pairing launch right after
+a foreign pairing page (also one that keeps its connections open for 10 minutes) must restart the app's process and
+load EmberDeck's page, never the foreign one. It also takes a landscape picture, checks the widgets' states and, with
+`-Wifi`, that the Wi-Fi page reaches the dashboard with the key from the app. `-UseHostCommands` runs EmberDeck's own USB way instead of a loopback test: the Debug host needs
 `android\EmberDeck.apk` beside it and is built with `-p:AndroidApkSha256=…`, `-p:AndroidAppVersionCode=…` and
 `-p:AndroidAppVersionName=…`; the bench confirms the host's pairing window through UI Automation, and steps 8 to 10
 run only without it. `-UseHostCommands -Wifi` exits with code 2, because the host's Wi-Fi listener needs a Windows Firewall
