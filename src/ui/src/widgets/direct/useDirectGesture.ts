@@ -78,6 +78,7 @@ export interface DirectSurfaceProps {
   onPointerUp: (event: PointerEvent<HTMLElement>) => void;
   onPointerCancel: (event: PointerEvent<HTMLElement>) => void;
   onLostPointerCapture: (event: PointerEvent<HTMLElement>) => void;
+  onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
   onClickCapture: (event: MouseEvent<HTMLElement>) => void;
   onClick: (event: MouseEvent<HTMLElement>) => void;
   onContextMenu: (event: MouseEvent<HTMLElement>) => void;
@@ -221,6 +222,11 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
         // A tap: the click that follows calls onTap.
       },
       onPointerCancel: cancel,
+      onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+        // A mouse that leaves before anything started (no drag, no swipe holds it): no long press, no tap.
+        const t = touch.current;
+        if (event.pointerType === "mouse" && t && t.id === event.pointerId && t.mode === "pending") cancel(event);
+      },
       onLostPointerCapture: (event: PointerEvent<HTMLElement>) => {
         // Only the surface's own capture: taking it over from a child (a touch is captured by the picture under the
         // finger first) makes the child lose it, and that event bubbles up here.
@@ -268,7 +274,7 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
   const touchAction = drag ? (drag.axis === "x" ? "pan-y" : "pan-x") : onSwipe ? "pan-y" : "manipulation";
   const surface: DirectSurfaceProps = {
     onPointerDown: handlers.onPointerDown, onPointerMove: handlers.onPointerMove, onPointerUp: handlers.onPointerUp,
-    onPointerCancel: handlers.onPointerCancel, onLostPointerCapture: handlers.onLostPointerCapture,
+    onPointerCancel: handlers.onPointerCancel, onLostPointerCapture: handlers.onLostPointerCapture, onPointerLeave: handlers.onPointerLeave,
     onClickCapture: handlers.onClickCapture, onClick: handlers.onClick, onContextMenu: handlers.onContextMenu,
     // No text selection and no iOS callout ("save picture", link preview) while holding (Safari needs the prefixed names).
     style: { touchAction, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" },

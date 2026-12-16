@@ -212,6 +212,16 @@ describe("long press", () => {
     expect(spies.onTap).not.toHaveBeenCalled();
   });
 
+  it("is cancelled when the mouse leaves the surface before it fired", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap, onLongPress: s.onLongPress })} />);
+    vi.useFakeTimers();
+    await pointer("pointerdown", 50, 50, { pointerType: "mouse" });
+    // React makes its pointerleave from pointerout towards an element outside (as a browser sends both).
+    await pointer("pointerout", 50, 50, { pointerType: "mouse", relatedTarget: document.body });
+    await act(async () => { vi.advanceTimersByTime(LONG_PRESS_MS * 2); });
+    expect(spies.onLongPress).not.toHaveBeenCalled();
+  });
+
   it("is cancelled by moving the finger", async () => {
     await render(<Tile options={(s) => ({ onLongPress: s.onLongPress })} />);
     vi.useFakeTimers();
