@@ -100,7 +100,7 @@ export const REPORT_RECENT_MS = 24 * 60 * 60 * 1000;
 
 /** The checks the dialog shows live, by the connection (USB checks only for the cable, network checks only for Wi-Fi). */
 export const WLAN_CHECKS: readonly RemoteCheckId[] = ["network-profile", "firewall-rule", "firewall-blocking", "adapter-choice", "adapter-virtual", "listener-lan", "port-free", "self-reach-lan", "phone-reached", "phone-boot"];
-export const USB_CHECKS: readonly RemoteCheckId[] = ["usb-adb", "usb-device", "usb-reverse", "phone-reached", "phone-boot"];
+export const USB_CHECKS: readonly RemoteCheckId[] = ["usb-adb", "usb-device", "usb-reverse", "app-installed", "app-install", "app-start", "phone-reached", "phone-boot"];
 export const checksFor = (via: TroubleVia) => (via === "usb" ? USB_CHECKS : WLAN_CHECKS);
 
 export const checkLabels: Record<RemoteCheckId, string> = {
@@ -117,6 +117,10 @@ export const checkLabels: Record<RemoteCheckId, string> = {
   "usb-reverse": msg("USB-Weiterleitung"),
   "phone-reached": msg("Anfrage vom Handy"),
   "phone-boot": msg("Start der Handy-Seite"),
+  // The EmberDeck app on an Android phone at the cable (host: RemoteChecks, lane L2).
+  "app-installed": msg("EmberDeck-App auf dem Handy"),
+  "app-install": msg("Letzte App-Installation"),
+  "app-start": msg("Start der App"),
 };
 export const stateLabels = {
   ok: msg("in Ordnung"), warn: msg("Hinweis"), fail: msg("Problem"), unknown: msg("nicht geprüft"), running: msg("prüft …"),

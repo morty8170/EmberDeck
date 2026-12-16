@@ -42,6 +42,10 @@ export const enAppPc: Record<string, string> = {
   "WLAN (App, unverschlüsselt)": "Wi-Fi (app, unencrypted)",
 
   // ---- "Es klappt nicht?" (dialogs/RemoteTroubleshoot.tsx, troubleshootRules.ts) ----
+  // The host's three app checks (RemoteChecks, lane L2) in the cable's list.
+  "EmberDeck-App auf dem Handy": "EmberDeck app on the phone",
+  "Letzte App-Installation": "Last app installation",
+  "Start der App": "App start",
   "Die EmberDeck-App (Android)": "The EmberDeck app (Android)",
   "Installation, Start oder Anzeige der App am Handy; die App nennt Codes wie E-APP-UNREACHABLE.": "Installing, starting or showing the app on the phone; the app names codes like E-APP-UNREACHABLE.",
   "Die EmberDeck-App": "The EmberDeck app",

@@ -9,6 +9,7 @@ import type { BootCode } from "./bootCodes";
 export const REMOTE_CHECK_IDS = [
   "network-profile", "firewall-rule", "firewall-blocking", "adapter-choice", "adapter-virtual", "listener-lan", "port-free", "self-reach-lan",
   "usb-adb", "usb-device", "usb-reverse", "phone-reached", "phone-boot",
+  "app-installed", "app-install", "app-start",
 ] as const;
 export type RemoteCheckId = (typeof REMOTE_CHECK_IDS)[number];
 
@@ -28,11 +29,12 @@ export const REMOTE_CHECK_CODES = [
   "adb-missing", "adb-hash-changed", "adb-version-mismatch", "adb-failed",
   "no-device", "device-unauthorized", "device-offline", "device-wireless", "reverse-missing",
   "page-refused", "no-request", "not-reached", "phone-error", "no-report",
+  "app-unavailable", "app-missing", "app-outdated", "app-newer", "app-installing", "app-install-failed", "app-error",
 ] as const;
 export type RemoteCheckCode = (typeof REMOTE_CHECK_CODES)[number];
 
 /** Names a check may give details under (host: RemoteCheckParams); values are short words or digits. */
-export const REMOTE_CHECK_PARAMS = ["category", "adapterKind", "reason", "refusal", "route", "listener", "bootCode", "stage", "count"] as const;
+export const REMOTE_CHECK_PARAMS = ["category", "adapterKind", "reason", "refusal", "route", "listener", "bootCode", "stage", "count", "appCode"] as const;
 export type RemoteCheckParam = (typeof REMOTE_CHECK_PARAMS)[number];
 
 /** How far the phone page got (host: RemotePhoneStages). */
