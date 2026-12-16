@@ -353,6 +353,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             trace("launch values refused");
             return;
         }
+        // The app's cable is always http://127.0.0.1:port, also when the PC's launch says localhost (loopback split).
+        url = Connection.canonicalCableUrl(url);
         Profile next = Connection.fromLaunch(url, lan, profile);
         if (!next.equals(profile)) {
             profile = next;

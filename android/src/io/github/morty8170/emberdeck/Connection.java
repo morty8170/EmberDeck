@@ -6,9 +6,15 @@ import java.util.regex.Pattern;
 
 /**
  * Where the app loads EmberDeck's phone page from, and where it may go. Two ways to the same PC: the cable way
- * (adb reverse makes the PC's server reachable as http://localhost:port/) and the PC's Wi-Fi address
- * (http://private-IPv4:port/). The cable is preferred whenever it answers. Only these two origins are ever loaded.
- * Pure Java without Android classes, so scripts/android/Test-AndroidLogic.ps1 tests it on the PC.
+ * (adb reverse makes the PC's server reachable on the phone's loopback; the app always uses http://127.0.0.1:port/) and
+ * the PC's Wi-Fi address (http://private-IPv4:port/). The cable is preferred whenever it answers. Only these two origins
+ * are ever loaded. Pure Java without Android classes, so scripts/android/Test-AndroidLogic.ps1 tests it on the PC.
+ *
+ * <p>Why 127.0.0.1 and never "localhost" (review FRA, loopback split): an older adbd lets adb reverse listen on IPv4
+ * loopback only, while the WebView resolves "localhost" itself with ::1 first. Another app listening on [::1]:port would
+ * then get the WebView's pages while every cable proof (HttpURLConnection, 127.0.0.1) reaches the PC. With the address
+ * literal the WebView and the proofs always reach the same listener. The PC's launch may still say localhost
+ * (canonicalCableUrl).
  */
 final class Connection {
     /** EmberDeck's default port for phones and tablets (RemoteConfig on the PC). */
@@ -34,6 +40,17 @@ final class Connection {
         }
         Matcher m = CABLE.matcher(url);
         return m.matches() && validPort(m.group(2));
+    }
+
+    /**
+     * EmberDeck's cable address (validCableUrl) as the app uses it: http://127.0.0.1:port/ with the same fragment, also
+     * when the PC's launch says localhost; null for anything else.
+     */
+    static String canonicalCableUrl(String url) {
+        if (!validCableUrl(url)) {
+            return null;
+        }
+        return url.startsWith("http://localhost:") ? "http://127.0.0.1:" + url.substring("http://localhost:".length()) : url;
     }
 
     /** A Wi-Fi address of the PC: http://a.b.c.d:port/ with a private (RFC 1918) IPv4 address and port 1024-65535. */
@@ -124,9 +141,9 @@ final class Connection {
         return url;
     }
 
-    /** True for the cable way's origin (http://localhost:port or http://127.0.0.1:port). */
+    /** True for the cable way's origin (http://127.0.0.1:port; never localhost, see the class comment). */
     static boolean isCableOrigin(String origin) {
-        return origin != null && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"));
+        return origin != null && origin.startsWith("http://127.0.0.1:");
     }
 
     /**
@@ -139,7 +156,7 @@ final class Connection {
 
     /** The cable address of a port. */
     static String cableUrl(int port) {
-        return "http://localhost:" + port + "/";
+        return "http://127.0.0.1:" + port + "/";
     }
 
     /**
@@ -227,7 +244,7 @@ final class Connection {
             }
         }
         String authority = url.substring("http://".length(), end);
-        if (authority.equals("localhost:" + p.port()) || authority.equals("127.0.0.1:" + p.port())) {
+        if (authority.equals("127.0.0.1:" + p.port())) {
             return true;
         }
         if (p.lan() == null) {

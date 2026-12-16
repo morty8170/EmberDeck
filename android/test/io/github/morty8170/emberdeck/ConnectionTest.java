@@ -48,8 +48,23 @@ final class ConnectionTest {
     }
 
     void testPrefersCableWhenReachable() {
-        equal("http://localhost:47823/", Connection.start(new Profile(47823, LAN), true));
-        equal("http://localhost:47823/", Connection.start(new Profile(47823, null), true));
+        equal("http://127.0.0.1:47823/", Connection.start(new Profile(47823, LAN), true));
+        equal("http://127.0.0.1:47823/", Connection.start(new Profile(47823, null), true));
+    }
+
+    void testTheCableOriginIsTheIpv4LoopbackAddress() {
+        // Review FRA (loopback split): adb reverse may listen on IPv4 loopback only (older adbd), while the WebView resolves
+        // "localhost" itself, ::1 first - another app on [::1]:port would get the pages while the proofs (127.0.0.1) reach
+        // the PC. The app therefore uses http://127.0.0.1:port everywhere; the PC's launch may still say localhost.
+        equal("http://127.0.0.1:47823/", Connection.cableUrl(47823));
+        equal("http://127.0.0.1:47823/#pair=AbCd", Connection.canonicalCableUrl("http://localhost:47823/#pair=AbCd"));
+        equal("http://127.0.0.1:47823/", Connection.canonicalCableUrl("http://localhost:47823/"));
+        equal("http://127.0.0.1:49401/", Connection.canonicalCableUrl("http://127.0.0.1:49401/"));
+        equal(null, Connection.canonicalCableUrl("http://evil.example/"));
+        equal(null, Connection.canonicalCableUrl(null));
+        check(!Connection.isCableOrigin("http://localhost:47823"), "localhost is never the app's cable origin");
+        check(!Connection.allowedNavigation(new Profile(47823, LAN), "http://localhost:47823/"), "nor a profile origin");
+        check(!Connection.allowedNavigation(new Profile(47823, LAN), "http://[::1]:47823/"), "nor ::1");
     }
 
     void testChoosesWifiWhenCableGone() {
@@ -66,16 +81,16 @@ final class ConnectionTest {
     void testNavigationOnlyToProfileOrigins() {
         Profile p = new Profile(47823, LAN);
         check(Connection.allowedNavigation(p, "http://192.168.1.10:47823/x"), "LAN origin");
-        check(Connection.allowedNavigation(p, "http://localhost:47823/assets/a.js"), "cable origin");
-        check(Connection.allowedNavigation(p, "http://127.0.0.1:47823/"), "cable origin by address");
+        check(Connection.allowedNavigation(p, "http://127.0.0.1:47823/assets/a.js"), "cable origin");
+        check(!Connection.allowedNavigation(p, "http://localhost:47823/assets/a.js"), "the cable by name (resolved by the WebView)");
         check(!Connection.allowedNavigation(p, "http://192.168.1.11:47823/"), "other LAN host");
         check(!Connection.allowedNavigation(p, "https://example.com/"), "foreign site");
-        check(!Connection.allowedNavigation(p, "http://localhost:47824/"), "other port");
+        check(!Connection.allowedNavigation(p, "http://127.0.0.1:47824/"), "other port");
         check(!Connection.allowedNavigation(p, "http://192.168.1.10:47823@example.com/"), "userinfo trick");
-        check(!Connection.allowedNavigation(p, "http://localhost:47823.example.com/"), "look-alike host");
-        check(!Connection.allowedNavigation(p, "https://localhost:47823/"), "other scheme");
+        check(!Connection.allowedNavigation(p, "http://127.0.0.1:47823.example.com/"), "look-alike host");
+        check(!Connection.allowedNavigation(p, "https://127.0.0.1:47823/"), "other scheme");
         check(!Connection.allowedNavigation(p, "intent://x#Intent;end"), "intent");
-        check(!Connection.allowedNavigation(null, "http://localhost:47823/"), "no profile");
+        check(!Connection.allowedNavigation(null, "http://127.0.0.1:47823/"), "no profile");
         check(!Connection.allowedNavigation(new Profile(47823, null), LAN), "no LAN in the profile");
     }
 
@@ -121,7 +136,6 @@ final class ConnectionTest {
         equal("http://192.168.1.10:47823", Connection.originOf("http://192.168.1.10:47823/assets/a.js?x=1"));
         equal(null, Connection.originOf("about:blank"));
         equal(null, Connection.originOf(null));
-        check(Connection.isCableOrigin("http://localhost:47823"), "localhost is the cable");
         check(Connection.isCableOrigin("http://127.0.0.1:47823"), "127.0.0.1 is the cable");
         check(!Connection.isCableOrigin("http://192.168.1.10:47823"), "LAN is not the cable");
         check(!Connection.isCableOrigin(null), "null");
@@ -166,8 +180,8 @@ final class ConnectionTest {
     }
 
     void testWithoutAKeyOnlyThePairingPageMayAskTheCable() {
-        check(Connection.cableRequestWithoutKey("http://localhost:47823", true), "the pairing launch's page");
-        check(!Connection.cableRequestWithoutKey("http://localhost:47823", false), "any other page on the cable");
+        check(Connection.cableRequestWithoutKey("http://127.0.0.1:47823", true), "the pairing launch's page");
+        check(!Connection.cableRequestWithoutKey("http://127.0.0.1:47823", false), "any other page on the cable");
         check(!Connection.cableRequestWithoutKey("http://192.168.1.10:47823", true), "a page on the Wi-Fi way");
         check(!Connection.cableRequestWithoutKey(null, true), "no page bound");
     }
