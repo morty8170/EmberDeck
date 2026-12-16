@@ -35,7 +35,7 @@
 //   const discordNormalSize = { width: 300, height: 170 };
 //   const style = useControlStyle("discord", rootRef, discordNormalSize);
 //   return style === "direct" ? <DirectDiscord … /> : <NormalDiscord … />;
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { createContext, useContext, useLayoutEffect, useState, type RefObject } from "react";
 import { useProfile } from "../../DeckContext";
 import { controlModes, shownDeviceLayout } from "../../deviceLayouts";
 import { currentDevice, viewportForm } from "../../remote/device";
@@ -84,6 +84,11 @@ const cardOf = (el: HTMLElement | null): HTMLElement | null =>
   el?.closest<HTMLElement>(".grid-stack-item-content, .mode-card") ?? el?.parentElement ?? el;
 
 interface Measured extends CardSize { scale: number }
+
+/** Whether a widget's hook marks its card (data-control-style / data-control-kind). Only the card's own widget does: a
+ * widget nested in another one's card (the weather on the media card's other side, Media.tsx) renders inside
+ * `<ControlStyleMark.Provider value={false}>` – it decides its own style but leaves the card's mark to the card's widget. */
+export const ControlStyleMark = createContext(true);
 
 /** The style and the measured card box (CSS px, clientWidth × clientHeight of the card: its padding and title included;
  * null on the panel and before the first measurement), e.g. for a widget that also counts what fits ("+N"). */
@@ -138,16 +143,18 @@ export function useControlStyleInfo(widgetKind: WidgetKind, ref: RefObject<HTMLE
   const style = role === "panel" ? "normal"
     : controlStyle(role, layout!.form, layout!.controlMode, measured, { width: minNormalSize.width * scale, height: minNormalSize.height * scale });
 
-  // The card says which style it shows (stylesheets, the phone fit bench, tests); never on the panel.
+  // The card says which style it shows (stylesheets, the phone fit bench, tests); never on the panel, and only from the
+  // card's own widget (ControlStyleMark).
+  const mark = useContext(ControlStyleMark);
   useLayoutEffect(() => {
-    if (role === "panel" || !card) return;
+    if (role === "panel" || !card || !mark) return;
     card.dataset.controlStyle = style;
     card.dataset.controlKind = widgetKind;
     return () => {
       if (card.dataset.controlStyle === style) delete card.dataset.controlStyle;
       if (card.dataset.controlKind === widgetKind) delete card.dataset.controlKind;
     };
-  }, [role, card, style, widgetKind]);
+  }, [role, card, style, widgetKind, mark]);
 
   return { style, size: role === "panel" || !card || !measured ? null : { width: measured.width, height: measured.height } };
 }
