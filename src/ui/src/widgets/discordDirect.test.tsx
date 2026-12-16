@@ -1,6 +1,9 @@
 // The reference of the direct controls (lane L9a): on a phone or tablet whose Discord card uses the direct controls, the
 // own avatar is the PC's microphone switch (right "Discord bedienen"); without the right a tap names the way to it; the
-// preview never sends; a tablet card with room keeps the normal look; and the PC's panel is unchanged. Invented data.
+// preview never sends; a tablet card with room keeps the normal look; and the PC's panel is unchanged. The one-time hint
+// takes the place of the head line's member count (as the device's card head wires it, see the integrator request in
+// the L9a report) and never lies over the people. Invented data.
+import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { newDeviceLayout } from "../deviceLayouts";
@@ -10,15 +13,22 @@ import { RemoteLinkContext } from "../remote/useLink";
 import { emptySnapshot } from "../snapshotStore";
 import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
-import { setTransport, type HostRole } from "../transport";
+import { asRole } from "../test/roles";
+import type { HostRole } from "../transport";
 import type { DeviceLayout, DiscordState, DiscordVoiceMember, Snapshot } from "../types";
 import { RefusalTextContext } from "../widgetContext";
+import { useControlStyle } from "./direct/controlStyle";
 import { forgetHintsForTests } from "./direct/OnceHint";
-import { VoiceGrid } from "./Discord";
+import { discordNormalSize, VoiceGrid } from "./Discord";
+import { DiscordSelfHint } from "./DiscordDirect";
 
-const roles: Record<HostRole, string> = { panel: "webview", remote: "socket", preview: "preview" };
-const asRole = (role: HostRole) => setTransport({ kind: roles[role] as never, send: () => undefined, onMessage: () => undefined, ready: () => true,
-  onState: (fn) => { fn("open"); return () => undefined; } }, role);
+/** The device card's head line as RemoteWidgets.tsx wires it: name, then the count – or the hint in its place. */
+function Head({ count }: { count: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("discord", ref, discordNormalSize) === "direct";
+  return <div ref={ref} className="remote-call-head"><strong>Lounge</strong>
+    <DiscordSelfHint direct={direct}><span className="remote-call-count">{`· ${count}`}</span></DiscordSelfHint></div>;
+}
 const member = (id: string, name: string, voice: Partial<DiscordVoiceMember["voice_state"]> = {}): DiscordVoiceMember =>
   ({ user: { id, username: name.toLowerCase(), global_name: name }, voice_state: { self_mute: false, self_deaf: false, ...voice } } as DiscordVoiceMember);
 const members = [member("u-self", "Demo"), member("u-2", "Alex"), member("u-3", "Bea")];
@@ -42,7 +52,10 @@ async function grid({ role, form = "phone", granted = true, width = 320, height 
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
   await render(<RemoteLinkContext.Provider value={role === "panel" ? null : link(granted)}>
     <RefusalTextContext.Provider value={role === "panel" ? null : () => way}>
-      <div className="app"><div className="grid-stack-item-content"><VoiceGrid members={members} speaking={[]} self="u-self" fit /></div></div>
+      <div className="app"><div className="grid-stack-item-content">
+        {role !== "panel" && <Head count={members.length} />}
+        <div className="discord-room"><VoiceGrid members={members} speaking={[]} self="u-self" fit /></div>
+      </div></div>
     </RefusalTextContext.Provider>
   </RemoteLinkContext.Provider>);
 }
@@ -60,7 +73,7 @@ describe("Discord on the PC's panel", () => {
     expect(allByRole("button")).toEqual([]);
     expect(document.querySelector(".direct-self")).toBeNull();
     expect(card().dataset.controlStyle).toBeUndefined();
-    expect(document.querySelector(".once-hint")).toBeNull();
+    expect(document.querySelector(".hint-chip")).toBeNull();
   });
 });
 
@@ -93,16 +106,33 @@ describe("Discord with the direct controls on a phone (reference)", () => {
     await click(selfButton()!);
     expect(runs()).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith(way);
-    // No hint that promises what is not allowed.
-    expect(document.querySelector(".once-hint")).toBeNull();
+    // No hint that promises what is not allowed: the head line keeps its count.
+    expect(document.querySelector(".hint-chip")).toBeNull();
+    expect(document.querySelector(".remote-call-count")?.textContent).toBe("· 3");
   });
 
-  it("says it once, the first time, and never again after the first tap", async () => {
+  it("says it once in the head line, in place of the count, until the own avatar is tapped", async () => {
     await grid({ role: "remote" });
     fakeDeck.actions.run.mockImplementation(async () => true);
-    expect(getByRole("note", "Tippe auf dich, um dein Mikrofon stummzuschalten.")).toBeTruthy();
+    const chip = getByRole("button", "Tippe auf dich, um dein Mikrofon stummzuschalten.");
+    // In the head line's slot, never in the room with the people (it covers none of them).
+    expect(chip.closest(".remote-call-head")).not.toBeNull();
+    expect(chip.closest(".discord-room")).toBeNull();
+    expect(document.querySelector(".discord-room .hint-chip")).toBeNull();
+    expect(document.querySelector(".remote-call-count")).toBeNull();
     await click(selfButton()!);
-    expect(queryByRole("note", "Tippe auf dich, um dein Mikrofon stummzuschalten.")).toBeNull();
+    expect(queryByRole("button", "Tippe auf dich, um dein Mikrofon stummzuschalten.")).toBeNull();
+    expect(document.querySelector(".remote-call-count")?.textContent).toBe("· 3");
+  });
+
+  it("goes for good when the hint itself is tapped, the count comes back", async () => {
+    await grid({ role: "remote" });
+    await click(getByRole("button", "Tippe auf dich, um dein Mikrofon stummzuschalten."));
+    expect(document.querySelector(".remote-call-count")?.textContent).toBe("· 3");
+    expect(runs()).toEqual([]);
+    cleanup();
+    await grid({ role: "remote" });
+    expect(document.querySelector(".hint-chip")).toBeNull();
   });
 
   it("shows it in the device centre's preview but never sends", async () => {

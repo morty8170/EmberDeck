@@ -1,101 +1,105 @@
-// OnceHint (lane L9a, rule 5): a calm hint the first time a direct control is there ("Tippe auf dich, um dein Mikrofon
-// stummzuschalten"), on a phone or tablet only, remembered on this device once it is closed or the gesture was used,
-// never again after that. Never on the PC's panel and never in the device centre's preview (a picture of the device,
-// which may not write the panel's storage). Storage that fails never breaks it.
+// One-time hints (lane L9a, rule 5; fix round 1): a hint never covers the content or controls it explains. A widget asks
+// useOnceHint(id) whether its hint is due and puts the in-flow HintChip into a slot it already has (normally the head
+// line's count); the chip itself is the dismiss target (the full sentence is its name). Shown on a phone or tablet only,
+// remembered on this device once tapped or once the gesture was used, never on the PC's panel or in the preview.
+// Storage that fails never breaks it.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, useRef } from "react";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cssRules } from "../../test/cssRules";
 import { cleanup, click, getByRole, queryByRole, render } from "../../test/dom";
-import { setTransport, type HostRole } from "../../transport";
-import { dismissHint, forgetHintsForTests, hintKey, OnceHint } from "./OnceHint";
+import { asRole } from "../../test/roles";
+import { dismissHint, forgetHintsForTests, HintChip, hintKey, useOnceHint } from "./OnceHint";
 
-const roles: Record<HostRole, string> = { panel: "webview", remote: "socket", preview: "preview" };
-const asRole = (role: HostRole) => setTransport({ kind: roles[role] as never, send: () => undefined, onMessage: () => undefined, ready: () => true,
-  onState: (fn) => { fn("open"); return () => undefined; } }, role);
 const text = "Tippe auf dich, um dein Mikrofon stummzuschalten.";
-const hint = () => queryByRole("note", text);
+
+/** A head line with its count as the slot: the chip while the hint is due, else the count. */
+function Head({ id = "discord-self", enabled = true }: { id?: string; enabled?: boolean }) {
+  const hint = useOnceHint(id, enabled);
+  return <div className="head"><strong>Lounge</strong>
+    <span className="slot">{hint.visible ? <HintChip text={text} onDismiss={hint.dismiss} /> : <span className="count">8</span>}</span>
+  </div>;
+}
+const chip = () => queryByRole("button", text);
+const count = () => document.querySelector(".count");
 
 beforeEach(() => { localStorage.clear(); forgetHintsForTests(); asRole("remote"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); });
 
-describe("OnceHint", () => {
-  it("shows once on a phone, until it is closed – then never again on this device", async () => {
-    await render(<OnceHint id="discord-self" text={text} />);
-    expect(hint()).not.toBeNull();
-    await click(getByRole("button", "Hinweis schließen"));
-    expect(hint()).toBeNull();
+describe("useOnceHint and HintChip", () => {
+  it("puts the chip into the widget's own slot instead of the count, until the chip is tapped – then never again", async () => {
+    await render(<Head />);
+    expect(chip()).not.toBeNull();
+    expect(chip()!.parentElement?.className).toBe("slot");
+    expect(count()).toBeNull();
+    // The whole sentence is the button's name and tooltip (the visible text may end with "…").
+    expect(chip()!.title).toBe(text);
+    await click(chip()!);
+    expect(chip()).toBeNull();
+    expect(count()?.textContent).toBe("8");
     expect(localStorage.getItem(hintKey("discord-self"))).toBe("1");
     cleanup();
     forgetHintsForTests();
-    await render(<OnceHint id="discord-self" text={text} />);
-    expect(hint()).toBeNull();
+    await render(<Head />);
+    expect(chip()).toBeNull();
   });
 
-  it("goes as soon as the gesture was used (dismissHint), also while it is shown", async () => {
-    await render(<OnceHint id="discord-self" text={text} />);
-    expect(hint()).not.toBeNull();
+  it("goes as soon as the gesture was used (dismissHint from the control), also while it is shown", async () => {
+    await render(<Head />);
     await act(async () => { dismissHint("discord-self"); });
-    expect(hint()).toBeNull();
-    expect(localStorage.getItem(hintKey("discord-self"))).toBe("1");
+    expect(chip()).toBeNull();
+    expect(count()).not.toBeNull();
   });
 
-  it("keeps each hint apart", async () => {
+  it("is only due while the widget says so (direct controls, the right given) and keeps each hint apart", async () => {
+    await render(<Head enabled={false} />);
+    expect(chip()).toBeNull();
+    cleanup();
     dismissHint("media-cover");
-    await render(<><OnceHint id="media-cover" text="Cover antippen" /><OnceHint id="discord-self" text={text} /></>);
-    expect(queryByRole("note", "Cover antippen")).toBeNull();
-    expect(hint()).not.toBeNull();
+    await render(<><Head id="media-cover" /><Head /></>);
+    expect(document.querySelectorAll(".hint-chip")).toHaveLength(1);
   });
 
-  it("never shows on the PC's panel or in the device centre's preview", async () => {
+  it("never shows on the PC's panel or in the device centre's preview, and stores nothing there", async () => {
     for (const role of ["panel", "preview"] as const) {
       asRole(role);
-      await render(<OnceHint id="discord-self" text={text} />);
-      expect([role, hint()]).toEqual([role, null]);
+      await render(<Head />);
+      expect([role, chip()]).toEqual([role, null]);
       cleanup();
     }
     expect(localStorage.length).toBe(0);
   });
 
-  it("works without storage (private mode, blocked): shown, and closed for this visit", async () => {
+  it("works without storage (private mode, blocked): shown, and gone for this visit after a tap", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
-    await render(<OnceHint id="discord-self" text={text} />);
-    expect(hint()).not.toBeNull();
-    await click(getByRole("button", "Hinweis schließen"));
-    expect(hint()).toBeNull();
+    await render(<Head />);
+    await click(getByRole("button", text));
+    expect(chip()).toBeNull();
     cleanup();
-    await render(<OnceHint id="discord-self" text={text} />);
-    expect(hint()).toBeNull();
-  });
-
-  it("sits in the widget's card when given an element of it (never moving the card's content)", async () => {
-    function Card() {
-      const ref = useRef<HTMLSpanElement>(null);
-      return <div className="grid-stack-item-content"><div className="widget-body"><span ref={ref}>Avatar</span><OnceHint id="discord-self" text={text} anchor={ref} /></div></div>;
-    }
-    await render(<Card />);
-    expect(hint()?.parentElement?.className).toBe("grid-stack-item-content");
+    await render(<Head />);
+    expect(chip()).toBeNull();
   });
 });
 
-describe("OnceHint styles", () => {
-  const css = cssRules(readFileSync(join(__dirname, "onceHint.css"), "utf8"));
-  const decl = (selector: string, prop: string) => css.find((r) => r.selector === selector && r.context.length === 0)?.declarations.find((d) => d.prop === prop)?.value;
-  it("lies over the card without taking its taps, with a finger-sized close button", () => {
-    expect(decl(".once-hint", "position")).toBe("absolute");
-    expect(decl(".once-hint", "pointer-events")).toBe("none");
-    expect(decl(".once-hint-close", "pointer-events")).toBe("auto");
-    expect(decl(".once-hint-close", "min-width")).toBe("44px");
-    expect(decl(".once-hint-close", "min-height")).toBe("44px");
-    expect(decl(".once-hint", "font-size")).toContain("var(--font-scale)");
+describe("HintChip covers nothing", () => {
+  const css = cssRules(readFileSync(join(__dirname, "hintChip.css"), "utf8"));
+  const all = css.flatMap((r) => r.declarations.map((d) => ({ selector: r.selector, ...d })));
+  it("stays in the flow of its slot: never positioned, moved or pulled over its neighbours", () => {
+    expect(all.filter((d) => d.prop === "position" && d.value !== "static" && d.value !== "relative")).toEqual([]);
+    expect(all.filter((d) => ["top", "right", "bottom", "left", "inset", "transform", "translate", "z-index"].includes(d.prop))).toEqual([]);
+    expect(all.filter((d) => d.prop.startsWith("margin") && d.value.includes("-"))).toEqual([]);
   });
-  it("moves only without „reduce motion“ and uses nothing Chromium-only", () => {
+  it("is a finger-sized target through the head line, ends its text with … instead of wrapping, uses nothing Chromium-only", () => {
+    const button = css.find((r) => r.selector === ".hint-chip")!.declarations;
+    expect(button).toContainEqual({ prop: "min-height", value: "44px", important: false });
+    const textRule = css.find((r) => r.selector === ".hint-chip-text")!.declarations;
+    expect(textRule).toEqual(expect.arrayContaining([{ prop: "text-overflow", value: "ellipsis", important: false }, { prop: "white-space", value: "nowrap", important: false }]));
+    expect(all.filter((d) => d.prop.startsWith("-webkit-"))).toEqual([]);
     for (const r of css.filter((r) => r.declarations.some((d) => d.prop.startsWith("animation")))) {
       expect(r.context).toContain("@media (prefers-reduced-motion: no-preference)");
       expect(r.selector).toContain(".app:not(.reduce-motion)");
     }
-    expect(css.flatMap((r) => r.declarations.map((d) => d.prop)).filter((p) => p.startsWith("-webkit-"))).toEqual([]);
   });
 });

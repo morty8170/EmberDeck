@@ -5,7 +5,7 @@ card is too small for its normal controls is controlled on its content itself (t
 swipe over the cover). What does not fit becomes "+N" and opens a sheet, the only place that scrolls.
 
 **The PC's panel never changes.** Every block below does nothing on the panel (role `panel`): `useControlStyle`
-returns `"normal"` there without measuring, `OnceHint` shows nothing, gestures only run where a widget renders its
+returns `"normal"` there without measuring, `useOnceHint` is never due, gestures only run where a widget renders its
 direct variant. Each changed widget keeps a test "panel unchanged" and one per level on the device.
 
 ## The blocks
@@ -17,7 +17,7 @@ direct variant. Each changed widget keeps a test "panel unchanged" and one per l
 | | `controlModeOf(layout)`, `ROOMY_PHONE_CARD`, types `ControlStyle`, `CardSize`, `DeviceForm` | Helpers. |
 | `useDirectGesture.ts` | `useDirectGesture({ onTap, onLongPress, onSwipe, drag, label, disabled, longPressMs })` | Tap, long press, drag along one axis, swipe; returns `surface`, `button`, `slider` props plus `dragging`, `dragValue`. |
 | | `TAP_SLOP`, `SWIPE_MIN`, `LONG_PRESS_MS`, `stepValue` | Constants and the step rounding. |
-| `OnceHint.tsx` | `<OnceHint id text anchor? />`, `dismissHint(id)`, `hintSeen(id)`, `hintKey(id)` | A one-time hint per device, closed for good by its button or by `dismissHint` after the gesture was used. |
+| `OnceHint.tsx` | `useOnceHint(id, enabled?) → { visible, dismiss }`, `<HintChip text onDismiss />`, `dismissHint(id)`, `hintSeen(id)`, `hintKey(id)` | A one-time hint per device in a slot the widget already has (never an overlay); the chip itself closes it, `dismissHint` after the gesture was used. |
 | `../sheet/WidgetSheet.tsx` | `<WidgetSheet title subtitle? icon? headerExtra? returnFocus? onClose>` | The sheet: bottom on a phone, side panel on a tablet held across; focus trap, Escape, back, focus return. |
 | | `sheetPlacement(width, height)`, `SHEET_BACK_EVENT` | Placement rule and the Android app's back event. |
 
@@ -65,8 +65,16 @@ tablets with the buttons; the measured card is the safety net in every mode.
    (`useContext(RefusalTextContext)?.(method)` in a toast) instead of sending. The preview (role `preview`) shows the
    direct controls but never sends.
 
-6. **Hint once.** `<OnceHint id="media-cover" text={t("…")} anchor={ref} />` while the gesture is allowed;
-   call `dismissHint(id)` after the gesture was used.
+6. **Hint once – never over the content.** A hint must not cover what it explains, so there is no overlay: ask
+   `useOnceHint(id, direct && allowed)` and put `<HintChip>` into a slot the card already has, normally the head line's
+   subline or count, which the chip replaces while it is due. The chip is a button (44 px through the head line, the
+   full sentence as its name, its text may end with "…") and closes the hint for good; call `dismissHint(id)` when the
+   gesture was used:
+
+   ```tsx
+   const hint = useOnceHint("media-cover", direct && allowed);
+   {hint.visible ? <HintChip text={t("Tippe auf das Cover zum Abspielen.")} onDismiss={hint.dismiss} /> : <small>{artist}</small>}
+   ```
 
 ## The reference: the own Discord avatar mutes the microphone
 
@@ -79,12 +87,16 @@ tablets with the buttons; the measured card is the safety net in every mode.
   flipped at once; the pushed Discord state confirms or corrects it.
 - `useDiscordSelfMute()` sends the existing `discord.action { action: "mute" }` only with the right
   „Discord bedienen“ (and „Bedienen“); without it a tap shows the way from `RefusalTextContext`. The preview never
-  sends. The first time, `OnceHint` says „Tippe auf dich, um dein Mikrofon stummzuschalten.“ and the first tap closes
-  it for good.
-- Tests: `../discordDirect.test.tsx` (panel unchanged, phone direct, refusal shows the way, hint once, preview never
-  sends, tablet normal, safety net).
+  sends.
+- `<DiscordSelfHint direct={direct}>{count}</DiscordSelfHint>` is the head line's count slot: the first time (direct
+  controls and the right given) the chip „Tippe auf dich, um dein Mikrofon stummzuschalten.“ stands there instead of
+  "· 8", until the chip or the own avatar is tapped.
+- Tests: `../discordDirect.test.tsx` (panel unchanged, phone direct, refusal shows the way, hint in the head line
+  only, hint once, preview never sends, tablet normal, safety net).
 
-After lane L4 the device's Discord card draws its people in `DeviceVoiceRoom` (`remote/RemoteWidgets.tsx`) instead of
-`VoiceGrid`; the Discord part of lane L9 moves the three lines there (decide, render `SelfMuteButton` in the own
-avatar) and builds the rest on it: tap another person (local mute), "+N" with the sheet, the red leave button, the
-sound switch, favourites as chips.
+After lane L4 the device's Discord card draws its head and people in `DiscordCall`/`DeviceVoiceRoom`
+(`remote/RemoteWidgets.tsx`) instead of `VoiceGrid`: `DiscordCall` decides once
+(`useControlStyle("discord", rootRef, discordNormalSize)`), wraps its count in `DiscordSelfHint` and renders
+`SelfMuteButton` in the own avatar of `DeviceVoiceRoom` (exact lines in the L9a report). The Discord part of lane L9
+builds the rest on it: tap another person (local mute), "+N" with the sheet, the red leave button, the sound switch,
+favourites as chips.

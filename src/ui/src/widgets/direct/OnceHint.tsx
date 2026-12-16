@@ -1,27 +1,27 @@
-// A one-time hint for a direct control (lane L9a, rule 5): "Tippe auf dich, um dein Mikrofon stummzuschalten." – calm,
-// at the bottom of the widget's card, the first time the control is there, then never again on this device.
+// One-time hints for direct controls (lane L9a, rule 5; fix round 1): "Tippe auf dich, um dein Mikrofon
+// stummzuschalten." – the first time a direct control is there, then never again on this device. A hint never covers the
+// content or the controls it explains: there is no overlay. The widget asks useOnceHint(id) whether it is due and puts
+// the in-flow HintChip into a slot it already has – normally its head line's subline or count, which the chip replaces
+// while it is shown. The chip itself is the way to close it (a button, at least 44 px high through the head line, the
+// full sentence as its name and tooltip; its visible text may end with "…").
 //
 // - Only on a phone or tablet (role "remote"). Never on the PC's panel (its controls are the normal ones) and never in
 //   the device centre's preview (a picture of the device; it may not write the panel's storage, localWrites.ts).
 // - Remembered per hint id in this device's local storage (`emberdeck.remote.hint.<id>`, its own origin; the cable and
-//   the Wi-Fi address are two origins, so a hint may show once per way). It goes when its close button is tapped
-//   („Hinweis schließen“, 44 px) or when the widget calls dismissHint(id) after the gesture was used. Storage that is
-//   missing or throws (private mode) never breaks it: then it is closed for this visit only.
-// - It lies over the card (position absolute) and moves nothing; taps go through it to the content, only its close
-//   button takes them. Fades in only without "reduce motion".
+//   the Wi-Fi address are two origins, so a hint may show once per way). It goes when the chip is tapped or when the
+//   widget calls dismissHint(id) after the gesture was used. Storage that is missing or throws (private mode) never
+//   breaks it: then it is closed for this visit only.
 //
 // API
-//   <OnceHint id="discord-self" text={…} anchor?={ref} />   anchor: an element inside the card; the hint is drawn into
-//                                                           the card (.grid-stack-item-content), else where it stands
-//   dismissHint(id)    the gesture was used: never show it again (also hides a shown one)
+//   const hint = useOnceHint("discord-self", direct && allowed);     // { visible, dismiss }
+//   {hint.visible ? <HintChip text={hintText} onDismiss={hint.dismiss} /> : <span className="count">8</span>}
+//   dismissHint(id)    the gesture was used: never show it again (also hides a shown chip)
 //   hintSeen(id)       whether it was closed or used on this device
 //   hintKey(id)        its storage key
-import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
-import { createPortal } from "react-dom";
-import { X } from "lucide-react";
-import { t } from "../../i18n";
+import { useCallback, useSyncExternalStore } from "react";
+import { Info } from "lucide-react";
 import { hostRole } from "../../transport";
-import "./onceHint.css";
+import "./hintChip.css";
 
 export const hintKey = (id: string) => `emberdeck.remote.hint.${id}`;
 
@@ -48,19 +48,17 @@ export function dismissHint(id: string): void {
 /** Tests only: forgets the hints closed in this visit (storage stays as the test left it). */
 export function forgetHintsForTests() { closed.clear(); version++; }
 
-export function OnceHint({ id, text, anchor }: { id: string; text: string; anchor?: RefObject<HTMLElement | null> }) {
+/** Whether the hint `id` is due here: on a phone or tablet, while `enabled` (the widget shows the direct control and
+ * may use it), until it was closed or used on this device. */
+export function useOnceHint(id: string, enabled = true): { visible: boolean; dismiss: () => void } {
   useSyncExternalStore(subscribe, getVersion, getVersion);
-  const [card, setCard] = useState<HTMLElement | null>(null);
-  const device = hostRole() === "remote";
-  useLayoutEffect(() => {
-    if (!anchor) return;
-    setCard(anchor.current?.closest<HTMLElement>(".grid-stack-item-content") ?? null);
-  }, [anchor]);
-  if (!device || hintSeen(id)) return null;
-  const hint = <div className="once-hint" role="note">
-    <span className="once-hint-text">{text}</span>
-    <button type="button" className="once-hint-close" aria-label={t("Hinweis schließen")} onClick={() => dismissHint(id)}><X size={16} aria-hidden="true" /></button>
-  </div>;
-  if (anchor) return card ? createPortal(hint, card) : null;
-  return hint;
+  const dismiss = useCallback(() => dismissHint(id), [id]);
+  return { visible: enabled && hostRole() === "remote" && !hintSeen(id), dismiss };
+}
+
+/** The hint in the widget's own slot: a button that closes it, the whole sentence as its name. */
+export function HintChip({ text, onDismiss }: { text: string; onDismiss: () => void }) {
+  return <button type="button" className="hint-chip" aria-label={text} title={text} onClick={onDismiss}>
+    <span className="hint-chip-pill"><Info size={14} aria-hidden="true" /><span className="hint-chip-text">{text}</span></span>
+  </button>;
 }
