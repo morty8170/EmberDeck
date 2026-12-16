@@ -123,15 +123,20 @@ export const remotePcActions: Partial<Record<WidgetKind, LiveKind>> = {
 };
 
 /** With the device's own right "PC-Steuerung" (E10; the tier "Bedienen" at least): brightness, "Nicht stören", power
- * plan, OLED protection, kitchen timer and window switcher. Window titles need the data area windows, the power plan
- * the data area system (its state). */
+ * plan, OLED protection, kitchen timer and window switcher (RemoteCommands.PcControl.cs, lane L8a). Each change names the
+ * widget; the PC takes what the widget saved there (monitor, emergency key, "Nicht stören" of the timer) from its profile,
+ * refuses everything while Windows is locked and shows who changed it. Window titles need the data area windows, the
+ * power plan the data area system (its state). The PC controls' volume and microphone tiles need the data area media
+ * (without it they show no device), their PC actions the grant "PC-Aktionen". */
 export const remotePcControl: Partial<Record<WidgetKind, LiveKind>> = {
-  timer: pending(live([], [], [])),
-  windows: pending(live(["windows"], [], [])),
-  controls: pending(live([], [], [])),
-  oled: pending(live([], [], [])),
-  dnd: pending(live([], [], [])),
-  powerplan: pending(live(["system"], [], [])),
+  // The same timer as on the PC (host TimerService); a device also rings for the timer it shows.
+  timer: live([], ["timer.read", "timer.start", "timer.pause", "timer.reset", "timer.set", "timer.extend"], ["timerMode"]),
+  // Moving a window to another monitor stays on the PC.
+  windows: live(["windows"], ["windows.list", "windows.focus"], []),
+  controls: live([], ["display.list", "display.brightness", "oled.toggle", "dnd.set", "power.setPlan", "demand.set", "audio.set", "power.action"], ["controlTiles"]),
+  oled: live([], ["display.list", "oled.toggle"], []),
+  dnd: live([], ["dnd.set"], []),
+  powerplan: live(["system"], ["demand.set", "power.setPlan"], ["powerPlans"]),
 };
 
 /** With the device's own right "Discord bedienen" (E10; the tier "Bedienen" at least): microphone, sound, joining and

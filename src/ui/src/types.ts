@@ -59,7 +59,8 @@ export type WidgetKind =
   | "markets"
   | "github"
   | "friends";
-export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown", "powerplan"] as const;
+/** "brightness": the PC's monitors (DDC/CI), one slider each (widgets/Brightness.tsx). */
+export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown", "powerplan", "brightness"] as const;
 export type ControlTile = (typeof controlTiles)[number];
 /** PC controls widget without an own tile choice. */
 export const defaultControlTiles: ControlTile[] = ["volume", "oled", "mic", "dnd"];

@@ -24,6 +24,8 @@ import type { HaControl } from "./haControls";
 import type { NewsResult, QuoteResult } from "./InfoWidgets";
 import type { Integrations } from "./Integrations";
 import type { CalendarResult, WindowEntry } from "./extraWidgets";
+import type { KitchenTimers } from "./kitchenTimer";
+import type { DisplayList } from "./remote/displays";
 import type { MusicApp } from "./NowPlaying";
 import type { Listing as PhotoListing } from "./PhotoFrame";
 import type { Device, Playlist, SpotifyPlayer, Stale, Track } from "./Spotify";
@@ -253,6 +255,24 @@ export type Commands = {
   "display.viewBrightness": { args: { id: string; value: number | null }; result: number | null };
   /** Whether the black OLED cover is on afterwards. */
   "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
+  /** The PC's monitors for the PC controls ("Display 2", which is the main one, which EmberDeck is on) and the OLED
+   * cover; a phone or tablet gets handles as ids and, naming its OLED widget, the monitor that widget would cover. */
+  "display.list": { args: { widget?: string } | undefined; result: DisplayList };
+  /** "Nicht stören" from a phone or tablet: the host asks the panel to switch it in the profile (event "dnd"). */
+  "dnd.set": { args: { on: boolean }; result: true };
+  // ---- the kitchen timers (host TimerService, MainWindow.PcControl.cs; a device names its widget instead of the id) ----
+  "timer.read": { args: None; result: KitchenTimers };
+  /** Starts it or lets a paused one go on; `dnd`: the widget's "Nicht stören" while it runs (on only if it was off);
+   * `dndOn`: the panel's live "Nicht stören" (missing: the saved one, as for a device). */
+  "timer.start": { args: { id: string; dnd?: boolean; dndOn?: boolean }; result: KitchenTimers };
+  "timer.pause": { args: { id: string }; result: KitchenTimers };
+  "timer.reset": { args: { id: string }; result: KitchenTimers };
+  /** A new length (the presets), stopped. */
+  "timer.set": { args: { id: string; minutes: number }; result: KitchenTimers };
+  /** More time ("+1 Minute"), running or not. */
+  "timer.extend": { args: { id: string; minutes: number }; result: KitchenTimers };
+  /** The panel hands over a timer it kept before this start (once; the host's own state wins). */
+  "timer.adopt": { args: { id: string; duration: number; end: number | null; remaining: number; dndSet: boolean }; result: boolean };
   "autostart.set": { args: { enabled: boolean }; result: true };
   "system.open": { args: { name: string }; result: true };
   "system.keyboard": { args: None; result: true };
@@ -491,6 +511,10 @@ export type Events = {
   "remote": RemoteStatus;
   /** Open the pairing, the device centre or the settings area (from the notification area). */
   "remote.open": { target: "pair" | "center" | "settings" };
+  /** The kitchen timers after every change (host TimerService; timerAlarm.ts). */
+  "timers": KitchenTimers;
+  /** A kitchen timer or a phone asks the panel to switch "Nicht stören" on or off (it belongs to the profile). */
+  "dnd": { on: boolean };
 };
 export type EventName = keyof Events;
 

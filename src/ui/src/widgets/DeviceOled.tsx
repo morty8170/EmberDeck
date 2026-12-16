@@ -1,0 +1,33 @@
+// OLED protection on a phone or tablet (right "PC-Steuerung", lane L8a of the Android app plan): the PC decides the
+// monitor (the widget's saved one, or the only one besides EmberDeck's own) and its emergency key; the device switches the
+// cover on and off and shows where it goes. Loaded only where such a tile shows on a device (Controls.tsx).
+import { useState } from "react";
+import { useDeckActions } from "../DeckContext";
+import { OledIcon } from "../DeckIcons";
+import { t } from "../i18n";
+import { useDisplays } from "../remote/displays";
+import { useWidgetArgs } from "../widgetContext";
+import { DeckTile } from "./Controls";
+
+export function DeviceOled({ compact }: { compact: boolean }) {
+  const { run, toast } = useDeckActions();
+  const args = useWidgetArgs();
+  const [list, again] = useDisplays(true);
+  const [busy, setBusy] = useState(false);
+  const active = list?.oledActive ?? false;
+  const target = list?.monitors.find((m) => m.id === list.oledTarget);
+  const detail = !list ? "…" : active ? t("Läuft am PC") : target?.label ?? (list.monitors.length < 2 ? t("2. Monitor fehlt") : t("Ziel am PC wählen"));
+  const button = (
+    <DeckTile className="oled-toggle" icon={OledIcon} title={active ? t("Wiederherstellen") : t("OLED-Schutz")} state={detail} pressed={active}
+      solo={!compact} disabled={busy || !list || (!active && !target)}
+      onClick={() => {
+        setBusy(true);
+        void Promise.resolve(run("oled.toggle", args({}))).then((on) => {
+          setBusy(false);
+          if (typeof on === "boolean") toast(on ? t("OLED-Schutz am PC eingeschaltet.") : t("OLED-Schutz am PC beendet."));
+          again();
+        });
+      }} />
+  );
+  return compact ? button : <div className="oled-content">{button}</div>;
+}

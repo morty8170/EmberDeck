@@ -119,6 +119,16 @@ public partial class MainWindow
         // copy on the main monitor) only the way back; a wish for the panel waits until the deck is on it (ViewBrightnessAsync).
         { "display.viewBrightness", async args => await ViewBrightnessAsync(Arg.Str(args, "id"), Arg.OptUInt(args, "value")).WaitAsync(TimeSpan.FromSeconds(10)) },
         { "oled.toggle", async args => await ToggleOledAsync(args) },
+        // ---- "PC-Steuerung" (MainWindow.PcControl.cs): monitors, "Nicht stören" of a device, the kitchen timers ----
+        { "display.list", _ => DisplayList() },
+        { "dnd.set", args => AskDnd(args) },
+        { "timer.read", _ => _kitchen.Read() },
+        { "timer.start", args => StartKitchenTimer(args) },
+        { "timer.pause", args => _kitchen.Pause(Arg.Str(args, "id")) },
+        { "timer.reset", args => _kitchen.Reset(Arg.Str(args, "id")) },
+        { "timer.set", args => _kitchen.Set(Arg.Str(args, "id"), Arg.Number(args, "minutes", 0)) },
+        { "timer.extend", args => _kitchen.Extend(Arg.Str(args, "id"), Arg.Number(args, "minutes", 0)) },
+        { "timer.adopt", args => AdoptKitchenTimer(args) },
         { "autostart.set", args => SetAutostart(args) },
         { "system.open", args => OpenSystem(args) },
         { "system.keyboard", _ => OpenKeyboard() },

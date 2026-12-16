@@ -35,18 +35,17 @@ afterEach(() => cleanup());
 
 describe("widgets on a device", () => {
   it("pc-only widget shows calm placeholder with its reason", async () => {
+    // OLED protection needs the right "PC-Steuerung" (lane L8a): without it the widget is named and not shared, and
+    // nothing of the widget itself is there (the words of the way come from grants.ts, lane L5a).
     await onPhone(widget("oled"), ["system", "media"]);
-    // It names the widget that is missing here, says briefly why, and its accessible name says all of it. DEVELOPMENT
-    // MARKER (Android app plan): OLED protection comes with "PC-Steuerung" (lane L8a); until then it says so.
     expect(placeholder()?.querySelector("strong")?.textContent).toBe("OLED-Schutz");
-    expect(placeholder()?.querySelector("span")?.textContent).toBe("Auf dem PC verfügbar");
-    expect(way()).toBe("Kommt mit diesem Update.");
-    expect(placeholder()?.getAttribute("aria-label")).toBe("OLED-Schutz – Auf dem PC verfügbar. Kommt mit diesem Update.");
-    expect(placeholder()?.dataset.kind).toBe("pc-only");
-    // Nothing of the widget itself.
+    expect(placeholder()?.querySelector("span")?.textContent).toBe("Für dieses Gerät nicht freigegeben");
+    expect(placeholder()?.dataset.kind).toBe("not-shared");
     expect(document.querySelectorAll("button")).toHaveLength(0);
     cleanup();
+    // It names the widget that is missing here, says briefly why, and its accessible name says all of it.
     await onPhone(widget("custom", {}), null);
+    // DEVELOPMENT MARKER (Android app plan): own widgets come with lane L8b; until then they say so.
     expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarKommt mit diesem Update.");
   });
 
