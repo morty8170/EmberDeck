@@ -104,25 +104,34 @@ final class CredentialStore {
     }
 
     /**
-     * True the first time this pairing address (with its one-time #pair code) comes in, false for any repeat: a launch
-     * replayed by Android (Recents, a restored task) or sent again never starts a pairing a second time. Only a SHA-256
-     * of the address is kept.
+     * True when the pairing page of this address (with its one-time #pair code) was already loaded: a launch replayed by
+     * Android (Recents, a restored task) or sent again then never starts a pairing a second time. A launch whose page
+     * never loaded (its first cable check failed) stays unused, so the PC's one re-send can still pair (review RA M-3).
+     * True as well when the address cannot be hashed (never a pairing then). Only a SHA-256 of the address is kept.
      */
-    synchronized boolean firstUseOfPairing(String url) {
-        String hash;
+    synchronized boolean pairingUsed(String url) {
+        String hash = hash(url);
+        return hash == null || hash.equals(prefs.getString(PAIRING_USED, null));
+    }
+
+    /** The pairing page of this address is loading now (MainActivity.navigate): it is never loaded again. */
+    synchronized void markPairingUsed(String url) {
+        String hash = hash(url);
+        if (hash != null) {
+            prefs.edit().putString(PAIRING_USED, hash).commit();
+        }
+    }
+
+    private static String hash(String url) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(url.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder(64);
             for (byte b : digest) {
                 hex.append(String.format("%02x", b & 0xff));
             }
-            hash = hex.toString();
+            return hex.toString();
         } catch (NoSuchAlgorithmException e) {
-            return false;
+            return null;
         }
-        if (hash.equals(prefs.getString(PAIRING_USED, null))) {
-            return false;
-        }
-        return prefs.edit().putString(PAIRING_USED, hash).commit();
     }
 }

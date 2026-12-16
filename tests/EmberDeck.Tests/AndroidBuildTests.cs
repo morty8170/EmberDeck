@@ -247,6 +247,26 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void A_pairing_launch_is_spent_only_when_its_page_loads()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var store = Repository.Read("android/src/io/github/morty8170/emberdeck/CredentialStore.java");
+        string Body(string start)
+        {
+            var at = code.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(at >= 0, start);
+            return code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        }
+        // Review RA M-3: a first cable check that fails must not spend the launch - the PC's one re-send (B5) carries the
+        // same address. A launch only checks the address; it is marked used when the pairing page itself loads.
+        Assert.Contains("!store.pairingUsed(url)", Body("private void handleIntent("));
+        Assert.DoesNotContain("firstUseOfPairing", code);
+        Assert.Matches(@"if \(level == TRUST_PAIR\) \{\s*store\.markPairingUsed\(url\);", Body("private void navigate(String url, int level) {"));
+        Assert.Contains("synchronized boolean pairingUsed(String url) {", store);
+        Assert.Contains("synchronized void markPairingUsed(String url) {", store);
+    }
+
+    [Fact]
     public void After_a_cable_gap_the_app_restarts_its_process_before_it_uses_the_cable_again()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
@@ -278,7 +298,7 @@ public sealed class AndroidBuildTests
         // A PC launch during a gap in a used process restarts first and leaves the pairing code unused.
         var handle = code.IndexOf("private void handleIntent(", StringComparison.Ordinal);
         var launch = code.IndexOf("if (gapped && cableUsed) {", handle, StringComparison.Ordinal);
-        Assert.True(launch > 0 && launch < code.IndexOf("store.firstUseOfPairing(url)", handle, StringComparison.Ordinal));
+        Assert.True(launch > 0 && launch < code.IndexOf("store.pairingUsed(url)", handle, StringComparison.Ordinal));
         // The state goes across the restart in the app's prefs, never in the intent: MainActivity starts without values.
         Assert.Contains("new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)", restart);
         Assert.DoesNotContain("putExtra", restart.Substring(restart.IndexOf("new Intent(this, MainActivity.class)", StringComparison.Ordinal)));

@@ -369,17 +369,19 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             restartAfterGap("launch from the PC");
             return;
         }
-        if (url.contains("#pair=") && store.firstUseOfPairing(url)) {
-            pendingPair = url;
-            pendingPairAt = SystemClock.elapsedRealtime();
+        // The address is marked used only when its pairing page loads (navigate): a first cable check that failed does not
+        // spend the launch, the PC's re-send can still pair (review RA M-3).
+        if (url.equals(shownPair) && (pendingLoad != null ? pendingTrust : trust) == TRUST_PAIR) {
+            needsConnect = false;
+            trace("launch repeated: the pairing page stays");
+            return;
         } else if (url.equals(waiting)) {
             pendingPair = waiting;
             pendingPairAt = waitingAt;
             trace("launch repeated: the pairing still waits");
-        } else if (url.equals(shownPair) && (pendingLoad != null ? pendingTrust : trust) == TRUST_PAIR) {
-            needsConnect = false;
-            trace("launch repeated: the pairing page stays");
-            return;
+        } else if (url.contains("#pair=") && !store.pairingUsed(url)) {
+            pendingPair = url;
+            pendingPairAt = SystemClock.elapsedRealtime();
         }
         trace("launch accepted, pairing " + (pendingPair != null));
     }
@@ -702,6 +704,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         keySavedHere = false;
         navigation++;
         exemptOnce.set(level == TRUST_PAIR);
+        if (level == TRUST_PAIR) {
+            store.markPairingUsed(url);
+        }
         // A page shows again: the display stays on, the page keeps it or lets it go through setKeepAwake (I-2).
         ui.removeCallbacks(releaseAwake);
         keepAwake(true);
