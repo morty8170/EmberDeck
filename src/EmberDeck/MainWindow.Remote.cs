@@ -17,6 +17,8 @@ public partial class MainWindow
     private RemoteController _remote = null!;
     /// <summary>The EmberDeck app this EmberDeck ships (android\EmberDeck.apk, its checksum as the build embedded it), or null.</summary>
     private AndroidAppPackage? _androidApk;
+    /// <summary>What each device's last hello said about the EmberDeck app (in memory; the server writes, the status shows).</summary>
+    private readonly RemoteClients _remoteClients = new();
     /// <summary>The controller's server (built on its first start); "Problem melden" reads its refusals.</summary>
     private IRemoteServer _remoteServer = null!;
     /// <summary>The usage the window follows (remote.json; never the profile).</summary>
@@ -49,7 +51,7 @@ public partial class MainWindow
 #endif
         _remoteServer = CreateRemoteServer();
         _remote = new RemoteController(_remoteServer, _remoteHub, _remoteDevices, network, new FirewallRule(),
-            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download);
+            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download) { Clients = _remoteClients };
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
         _remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));
@@ -81,6 +83,7 @@ public partial class MainWindow
     {
         // The phone on Wi-Fi learns which app version plugging in the cable brings (only while it updates itself).
         AppShipped = () => _remote.AppShippedForDevices(_androidApk),
+        Clients = _remoteClients,
     });
 
     /// <summary>A step of the server on the UI thread, in the dispatcher's order; completes when the step is done.</summary>

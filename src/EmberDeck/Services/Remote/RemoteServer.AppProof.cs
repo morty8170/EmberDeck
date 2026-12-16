@@ -14,8 +14,8 @@ namespace EmberDeck.Services.Remote;
 /// path). The Host check of every request applies (the loopback host and port); Origin is not needed (the app calls
 /// natively), and one that is sent must be the loopback origin (checked for every request) – Sec-Fetch-Site, when sent,
 /// "same-origin". JSON only. An unknown or removed device, a body of another shape or a nonce of another length: 404
-/// without detail. At most <see cref="ProofBurst"/> at once and <see cref="ProofsPerSecond"/> on average per listener
-/// run of the server (429 "rate" beyond). Neither nonce nor MAC is ever logged.</para>
+/// without detail. At most <see cref="ProofBurst"/> at once and <see cref="ProofsPerSecond"/> on average for the whole
+/// server, across the runs of its listeners (429 "rate" beyond). Neither nonce nor MAC is ever logged.</para>
 /// </summary>
 public sealed partial class RemoteServer
 {
@@ -90,7 +90,8 @@ public sealed partial class RemoteServer
         return (device, nonce);
     }
 
-    /// <summary>One proof of the rate (per listener run; tests shorten the refill with <see cref="RateRefill"/>).</summary>
+    /// <summary>One proof of the rate: one gate for the whole server, never reset by a restart of a listener (tests set the
+    /// refill with <see cref="RateRefill"/>).</summary>
     private bool TakeProof()
     {
         lock (_proofGate)

@@ -114,32 +114,35 @@ public sealed partial class RemoteServer
         return line.Trim();
     }
 
-    /// <summary>Keeps what the device's hello said about the app (<see cref="RemoteDevice.LastClient"/>) when it changed;
-    /// the stored record with it. Only that line changes, on the record as it is stored right now – never on the one the
-    /// sign-in read, so a change of the device's rights made meanwhile on the PC is not written back over (the store has no
-    /// single call for it yet: a request to lane L5a). Display only: a failed write changes nothing for the sign-in (only
-    /// its type is logged).</summary>
+    /// <summary>What each device's last hello said about the app, in memory (shared with the controller, which shows it).</summary>
+    public RemoteClients Clients { get; init; } = new();
+
+    /// <summary>Keeps what the device's hello said about the app in <see cref="Clients"/> – never in the device's record:
+    /// a sign-in writes no record, so a change of the device's rights made on the PC meanwhile is never written back over
+    /// (review I2; the store's own call for it comes with lane L5a). The session's copy of the record carries the line.</summary>
     private RemoteDevice RememberClient(RemoteDevice device, string? client)
     {
-        if (device.LastClient == client) return device;
-        try
-        {
-            if (_devices.Find(device.Id) is not { } stored) return device;
-            if (stored.LastClient == client) return stored;
-            return _devices.Update(stored with { LastClient = client }) ? _devices.Find(device.Id) ?? stored : device;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or CryptographicException) { Log.Info(Area, "client: " + ex.GetType().Name); }
-        return device;
+        Clients.Set(device.Id, client);
+        return device.LastClient == client ? device : device with { LastClient = client };
+    }
+
+    /// <summary>The version code for the ready frame (<see cref="AppShipped"/>), asked before a lock is taken (it reads the
+    /// controller's settings); null when it cannot be asked.</summary>
+    private int? AppShippedNow()
+    {
+        try { return AppShipped?.Invoke(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info(Area, "app shipped: " + ex.GetType().Name); return null; }
     }
 
     /// <summary>The ready frame of protocol v1 for a signed-in session. Besides tier and data areas it names the device's
     /// own grants and its stored name, so the device can say where on the PC a refused widget or command is enabled
     /// ("Geräte &amp; Layouts → &lt;name&gt; → Rechte", R43) and shows its rights read-only in its sheet; and, when this
-    /// EmberDeck ships the app, its version code (<c>appShipped</c>, <see cref="AppShipped"/>).</summary>
-    private JsonObject ReadyFrame(RemoteDevice device, RemoteSession session)
+    /// EmberDeck ships the app, its version code (<c>appShipped</c>, <see cref="AppShipped"/>, read by the caller before it
+    /// takes the session lock: <see cref="AppShippedNow"/>).</summary>
+    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, int? appShipped)
     {
         var ready = ReadyFields(device, session);
-        if (AppShipped?.Invoke() is { } shipped) ready["appShipped"] = shipped;
+        if (appShipped is { } shipped) ready["appShipped"] = shipped;
         return ready;
     }
 
@@ -492,7 +495,7 @@ public sealed partial class RemoteServer
         }
         var name = device.Name;
         Post(() => SessionOpened?.Invoke(name), "opened");
-        var ready = ReadyFrame(device, admitted.Session);
+        var ready = ReadyFrame(device, admitted.Session, AppShippedNow());
         ready["session"] = admitted.Token;
         await JsonAsync(response, StatusCodes.Status200OK, ready).ConfigureAwait(false);
     }

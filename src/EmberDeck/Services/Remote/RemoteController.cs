@@ -1126,7 +1126,7 @@ public sealed partial class RemoteController : IDisposable
         var devices = _devices.All.Select(d =>
         {
             var own = sessions.Where(s => s.Device.Id == d.Id).ToList();
-            return RemoteStatusView.Info(d, own.Count > 0, own.Any(s => s.Secure));
+            return RemoteStatusView.Info(d, own.Count > 0, own.Any(s => s.Secure)) with { LastClient = ClientOf(d) };
         }).ToArray();
         var interfaces = _network.LanAddresses().Select(a => new RemoteInterfaceInfo(a.Id, a.Name, a.Address.ToString())).ToArray();
         return new RemoteStatus(RemoteConfig.UsageText(config.Usage), config.Enabled, binding != null, binding?.Address.ToString(), config.Port,

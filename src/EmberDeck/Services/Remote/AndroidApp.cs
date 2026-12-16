@@ -98,6 +98,12 @@ public sealed partial class AndroidApp
     public static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(30);
     /// <summary>The last failed installation is kept for at most this many devices (EmberDeck's session only).</summary>
     private const int FailuresKept = 64;
+    /// <summary>A device whose package manager did not answer yet is asked again in the next rounds, this many times at
+    /// most, before it waits <see cref="CheckEvery"/> like the others.</summary>
+    public const int FirstReadTries = 3;
+    /// <summary>What <see cref="InstallAsync"/> says when adb could not run the installation at all: nothing happened on the
+    /// device, so it counts as no failure of the version (the next round tries again, as with a cut one).</summary>
+    public const string NotRun = "notRun";
     private const long ApkLimit = 64L * 1024 * 1024;
     private const string Area = "remote-app";
 
@@ -116,10 +122,17 @@ public sealed partial class AndroidApp
     // Ended by Reset (the USB mode stops): a running installation is cut and not counted as failed.
     private CancellationTokenSource _stop = new();
     private volatile bool _autoUpdate = true;
+    // The APK failed its check when an installation opened it (changed or gone after EmberDeck started): every device says
+    // "unavailable" (E-APP-MISSING) and nothing is updated by itself until the USB mode starts again or the person's own
+    // installation finds the file right again (review I1: no loop).
+    private bool _apkBroken;
 
     /// <summary>A device's app as last read: whether the package manager answered, the version code and name (null: not
-    /// installed or not known), and when it was read.</summary>
-    private sealed record Seen(bool Known, int? Version, string? Name, DateTimeOffset At);
+    /// installed or not known), when it was read, and how often it did not answer before its first answer.</summary>
+    private sealed record Seen(bool Known, int? Version, string? Name, DateTimeOffset At, int Tries = 0);
+
+    /// <summary>The number of installations started (tests).</summary>
+    internal int Attempts;
 
     /// <param name="shipped">The APK of this build, or null (none, or its checksum did not match).</param>
     /// <param name="ready">The serial is listed by adb right now, on the cable, in state "device".</param>
@@ -160,6 +173,7 @@ public sealed partial class AndroidApp
         if (Apk is not { } apk) return new AndroidAppState(AndroidAppStates.Unavailable, null, 0, AndroidAppCodes.Missing);
         lock (_gate)
         {
+            if (_apkBroken && !_installs.ContainsKey(serial)) return new AndroidAppState(AndroidAppStates.Unavailable, null, 0, AndroidAppCodes.Missing);
             _seen.TryGetValue(serial, out var seen);
             var installed = seen is { Known: true } ? seen.Version : null;
             var name = seen is { Known: true } ? seen.Name : null;
@@ -180,12 +194,16 @@ public sealed partial class AndroidApp
 
     /// <summary>A round of the adb side (inside its turn, <paramref name="ready"/> are the devices on the cable in state
     /// "device" it just listed): forgets the devices that left and reads the app of each one that is new or was read
-    /// <see cref="CheckEvery"/> ago. Nothing is asked without an APK.</summary>
+    /// <see cref="CheckEvery"/> ago; one whose package manager has not answered yet is asked again in the next round, up to
+    /// <see cref="FirstReadTries"/> times (review M3). Nothing is asked without an APK, or while it failed its check.</summary>
     internal async Task PollAsync(IReadOnlyCollection<string> ready, CancellationToken cancel)
     {
         lock (_gate)
+        {
             foreach (var gone in _seen.Keys.Where(serial => !ready.Contains(serial)).ToList()) _seen.Remove(gone);
-        if (Apk is not { } apk) return;
+            if (_apkBroken) return;
+        }
+        if (Apk is null) return;
         var now = _now();
         foreach (var serial in ready)
         {
@@ -196,26 +214,34 @@ public sealed partial class AndroidApp
                 if (_installs.ContainsKey(serial)) continue;
                 _seen.TryGetValue(serial, out seen);
             }
-            if (seen != null && now - seen.At < CheckEvery && now >= seen.At) continue;
+            var retry = seen is { Known: false, Tries: < FirstReadTries };
+            if (seen != null && !retry && now - seen.At < CheckEvery && now >= seen.At) continue;
             var (known, version) = await QueryAsync(serial, cancel, listedNow: true).ConfigureAwait(false);
             // The name only when the version is new to EmberDeck (one more call, not every round).
             var name = known && version is > 0 && (seen?.Version != version || seen.Name == null)
                 ? await NameAsync(serial, cancel).ConfigureAwait(false)
                 : seen?.Name;
-            lock (_gate) _seen[serial] = known ? new Seen(true, version, version is > 0 ? name : null, now) : (seen ?? new Seen(false, null, null, now)) with { At = now };
+            lock (_gate)
+                _seen[serial] = known ? new Seen(true, version, version is > 0 ? name : null, now)
+                    : seen is { Known: true } ? seen with { At = now }
+                    : new Seen(false, null, null, now, (seen?.Tries ?? 0) + 1);
         }
     }
 
     /// <summary>After a round was published: starts the automatic update of each device on the cable with an outdated app
     /// (it runs on by itself, outside the round) – only with <see cref="AutoUpdate"/> on, never for a version that failed on
-    /// that device before (no loop), never for a missing or newer app, never without an APK.</summary>
+    /// that device before (no loop), never for a missing or newer app or one whose version the phone does not name (0),
+    /// never without an APK or while it failed its check.</summary>
     internal void UpdateOutdated()
     {
         if (!AutoUpdate || Apk is not { } apk) return;
         List<string> due;
         lock (_gate)
-            due = [.. _seen.Where(e => e.Value is { Known: true, Version: { } v } && v < apk.VersionCode && !_installs.ContainsKey(e.Key)
+        {
+            if (_apkBroken) return;
+            due = [.. _seen.Where(e => e.Value is { Known: true, Version: { } v } && v > 0 && v < apk.VersionCode && !_installs.ContainsKey(e.Key)
                 && !(_failures.TryGetValue(e.Key, out var failure) && failure.Version == apk.VersionCode)).Select(e => e.Key)];
+        }
         foreach (var serial in due)
         {
             Log.Info(Area, "automatic update");
@@ -230,7 +256,8 @@ public sealed partial class AndroidApp
     }
 
     /// <summary>The USB mode stops: a running installation is cut (not counted as failed) and the devices are forgotten
-    /// (each is read again when it is back). The failures stay.</summary>
+    /// (each is read again when it is back); an APK that failed its check is checked again at the next installation. The
+    /// failures stay.</summary>
     internal void Reset()
     {
         CancellationTokenSource old;
@@ -238,6 +265,7 @@ public sealed partial class AndroidApp
         {
             (old, _stop) = (_stop, new CancellationTokenSource());
             _seen.Clear();
+            _apkBroken = false;
         }
         // Not disposed: an installation that took its token just before may still link to it.
         try { old.Cancel(); }
@@ -319,7 +347,8 @@ public sealed partial class AndroidApp
         return null;
     }
 
-    /// <summary>A version name EmberDeck shows ("1.0.0", "2.1.0-beta.1+7"): 1–32 letters, digits and . + - (R16).</summary>
+    /// <summary>A version name EmberDeck shows ("1.0.0", "2.1.0-beta.1"): 1–32 letters, digits and . + - (R16) in a SemVer-like
+    /// shape (review M8): up to four numbers, then at most one "-" or "+" part of letters, digits and dots.</summary>
     public static bool ValidVersionName(string? name) => name != null && VersionNamePattern().IsMatch(name);
 
     /// <summary>The version name of exactly this package in "dumpsys package &lt;package&gt;": the first "versionName=…"
@@ -474,6 +503,7 @@ public sealed partial class AndroidApp
 
     private async Task RunInstallAsync(string serial, CancellationToken token, TaskCompletionSource<string> done)
     {
+        Interlocked.Increment(ref Attempts);
         var code = Failed;
         try { code = await InstallOnceAsync(serial, token).ConfigureAwait(false); }
         catch (OperationCanceledException) { /* cut by the stop: neither success nor failure */ }
@@ -491,7 +521,9 @@ public sealed partial class AndroidApp
                         _failures.Remove(serial);
                         _seen[serial] = new Seen(true, apk.VersionCode, apk.VersionName, _now());
                     }
-                    else if (code != Unavailable)
+                    // No APK that passes its check, or adb could not run it: nothing happened on the device, so no failure
+                    // of this version (review M2); a broken APK stops the automatic update by itself (I1).
+                    else if (code is not (Unavailable or NotRun))
                     {
                         if (_failures.Count >= FailuresKept && !_failures.ContainsKey(serial)) _failures.Remove(_failures.Keys.First());
                         _failures[serial] = (apk.VersionCode, ErrorCode(code) ?? AndroidAppCodes.InstallFailed);
@@ -508,9 +540,13 @@ public sealed partial class AndroidApp
     {
         if (Apk is not { } shipped) return Unavailable;
         using var held = OpenVerified(shipped);
+        // The file changed or went away after EmberDeck started: no device gets it, and nothing tries again by itself.
+        lock (_gate) _apkBroken = held == null;
         if (held == null) return Unavailable;
-        try { return InstallCode(await _call(["-s", serial, "install", "-r", shipped.Path], token).ConfigureAwait(false) ?? new AdbRun(-1, "", "")); }
+        AdbRun? run;
+        try { run = await _call(["-s", serial, "install", "-r", shipped.Path], token).ConfigureAwait(false); }
         catch (TimeoutException) { return Timeout; }
+        return run is null ? NotRun : InstallCode(run);
     }
 
     /// <summary>Opens the app on a device ready on the cable whose adb reverse rule stands (only then is its localhost
@@ -564,7 +600,7 @@ public sealed partial class AndroidApp
     private static partial Regex FailurePattern();
 
     /// <summary>"\z", not "$": "$" also matches before a final line break.</summary>
-    [GeneratedRegex(@"^[0-9A-Za-z.+\-]{1,32}\z")]
+    [GeneratedRegex(@"^(?=[0-9A-Za-z.+\-]{1,32}\z)[0-9]+(\.[0-9]+){0,3}([-+][0-9A-Za-z.]+)?\z")]
     private static partial Regex VersionNamePattern();
 
     /// <summary>"\z", not "$": "$" also matches before a final line break.</summary>

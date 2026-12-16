@@ -60,7 +60,8 @@ public sealed class RemoteControllerTests : IDisposable
     {
         new RemoteConfig(usage, enabled, RemoteConfig.DefaultPort, null, true, usbEnabled).Save(ConfigPath);
         _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock, Bridge, download, _waits.Wait,
-            FakeProbes.Checks()); // the diagnosis probes nothing of the test PC
+            FakeProbes.Checks()) // the diagnosis probes nothing of the test PC
+        { Clients = _clients };
         return _controller;
     }
 
@@ -71,6 +72,9 @@ public sealed class RemoteControllerTests : IDisposable
     private bool _adbMissing;
     /// <summary>When set, the adb sides made from now on wait in Start until it is set.</summary>
     private ManualResetEventSlim? _holdStart;
+    /// <summary>What the server keeps of each device's last hello (shared with the controller).</summary>
+    private readonly RemoteClients _clients = new();
+
     /// <summary>The app the next adb side made looks after (null: none).</summary>
     private AndroidApp? _nextApp;
     private IUsbBridge Bridge(int port, AdbChoice? choice)
@@ -1129,6 +1133,21 @@ public sealed class RemoteControllerTests : IDisposable
         await controller.SetAppAutoUpdate(true);
         Assert.True(next.AutoUpdate);
         Assert.True(RemoteConfig.Load(ConfigPath).AppAutoUpdate);
+    }
+
+    [Fact]
+    public void The_status_shows_the_apps_line_the_server_keeps_without_touching_the_record()
+    {
+        // Review I2: the hello's line lives in memory (RemoteClients); the status, the diagnosis and "Problem melden" show it.
+        var controller = Controller();
+        Pair("dev-AAAAAAAAAAAAAAAAAAAA");
+        Assert.Null(Assert.Single(controller.Status().Devices).LastClient);
+        _clients.Set("dev-AAAAAAAAAAAAAAAAAAAA", "app 1.0.0 · WebView 124");
+        Assert.Equal("app 1.0.0 · WebView 124", Assert.Single(controller.Status().Devices).LastClient);
+        Assert.Null(_devices.Find("dev-AAAAAAAAAAAAAAAAAAAA")!.LastClient);
+        // Signed in from a browser since: no app line.
+        _clients.Set("dev-AAAAAAAAAAAAAAAAAAAA", null);
+        Assert.Null(Assert.Single(controller.Status().Devices).LastClient);
     }
 
     [Fact]

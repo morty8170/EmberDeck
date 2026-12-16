@@ -60,6 +60,13 @@ public sealed partial class RemoteController
     /// promises that plugging in the cable brings the update. Null without an APK or with the automatic update off.</summary>
     public int? AppShippedForDevices(AndroidAppPackage? shipped) => shipped != null && Config.AppAutoUpdate ? shipped.VersionCode : null;
 
+    /// <summary>What each device's last hello said about the app (shared with the server, RemoteServer.Clients; in memory
+    /// only). Null: only what the device's record holds.</summary>
+    public RemoteClients? Clients { get; init; }
+
+    /// <summary>The app line the status shows for a device (its last hello since EmberDeck started, else its record).</summary>
+    private string? ClientOf(RemoteDevice device) => Clients is { } clients ? clients.Of(device.Id, device.LastClient) : device.LastClient;
+
     /// <summary>A new adb side starts with the saved choice (from <see cref="Bridge"/>).</summary>
     private static void ConfigureApp(IUsbBridge bridge, RemoteConfig config)
     {

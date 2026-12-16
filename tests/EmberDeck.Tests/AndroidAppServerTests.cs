@@ -174,7 +174,8 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
     }
 
 
-    private string? StoredClient() => _devices.Find(DeviceId)!.LastClient;
+    /// <summary>What the server keeps of the device's last hello (in memory); never the device's record (review I2).</summary>
+    private static string? ClientOf(RemoteServer server) => server.Clients.TryGet(DeviceId, out var client) ? client : null;
 
     private static async Task Eventually(Func<bool> condition, string what)
     {
@@ -251,8 +252,10 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         // The app's hello: kept as one short line for display (the device bar, "Problem melden"), nothing else.
         var (link, ready) = await WsSignIn(UsbHost(server), AppClient.DeepClone());
         Assert.Equal("ready", ready!["t"]!.GetValue<string>());
-        Assert.Equal("app 1.0.0 · WebView 124", StoredClient());
+        Assert.Equal("app 1.0.0 · WebView 124", ClientOf(server));
         Assert.Equal("app 1.0.0 · WebView 124", Assert.Single(_hub.Sessions).Device.LastClient);
+        // Kept in memory only: the device's record is not written by a hello.
+        Assert.Null(_devices.Find(DeviceId)!.LastClient);
         await Leave(link);
 
         // Anything else in it never gets through: only letters, digits, spaces, . · - and at most 40 characters.
@@ -263,7 +266,7 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         };
         var again = await Once(LanHost(server), odd);
         Assert.Equal("view", again!["tier"]!.GetValue<string>());
-        var stored = StoredClient()!;
+        var stored = ClientOf(server)!;
         Assert.Matches("^[A-Za-z0-9 .·-]{0,40}$", stored);
         Assert.Equal("app 1.0scriptalert1s · WebView 124", stored);
         // The rights stay those of the device, whatever the hello claims.
@@ -271,15 +274,15 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         Assert.Equal((RemoteTier.View, RemoteScopes.Default), (device.Tier, device.Scopes));
 
         // The right client with a wrong key: refused, and the stored line stays as it was.
-        var before = StoredClient();
+        var before = ClientOf(server);
         var (wrong, refused) = await WsSignIn(UsbHost(server), AppClient.DeepClone(), key: [.. Enumerable.Repeat((byte)7, 32)]);
         Assert.Null(refused);
         Assert.Equal(RemoteCloseCodes.AuthFailed, (int)wrong.CloseStatus!);
-        Assert.Equal(before, StoredClient());
+        Assert.Equal(before, ClientOf(server));
 
         // A browser (no client) or a client that is not the app's shape: no app line.
         await Once(UsbHost(server), null);
-        Assert.Null(StoredClient());
+        Assert.Null(ClientOf(server));
         foreach (var shape in new JsonNode?[]
         {
             JsonValue.Create("app 1.0.0"), new JsonArray(1), new JsonObject { ["app"] = "1", ["version"] = "1.0.0", ["webview"] = "124" },
@@ -293,7 +296,27 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         Assert.Null(RemoteServer.ReadClient(JsonNode.Parse("""{"t":"hello","client":{"app":"1","version":"1.0.0","webview":"124"}}""")!.AsObject()));
         // The HTTP way keeps it the same.
         Assert.Equal(200, (await HttpSignIn(LanHost(server), AppClient.DeepClone())).Status);
-        Assert.Equal("app 1.0.0 · WebView 124", StoredClient());
+        Assert.Equal("app 1.0.0 · WebView 124", ClientOf(server));
+        Assert.Null(_devices.Find(DeviceId)!.LastClient);
+    }
+
+    [Fact]
+    public async Task A_rights_change_during_sign_ins_is_never_undone()
+    {
+        // Review I2: the PC changes the device's rights while it signs in again and again (the app reconnecting): what
+        // the PC set stays, whatever the sign-ins read before.
+        var server = await Start();
+        var sign = Enumerable.Range(0, 6).Select(i => HttpSignIn(i % 2 == 0 ? LanHost(server) : UsbHost(server), AppClient.DeepClone())).ToList();
+        var stored = _devices.Find(DeviceId)!;
+        Assert.True(_devices.Update(stored with { Tier = RemoteTier.Control, Scopes = RemoteScopes.All, PcControl = true }));
+        await Task.WhenAll(sign);
+        foreach (var _ in Enumerable.Range(0, 3)) await HttpSignIn(UsbHost(server), null);
+        var after = _devices.Find(DeviceId)!;
+        Assert.Equal((RemoteTier.Control, RemoteScopes.All, true), (after.Tier, after.Scopes, after.PcControl));
+        // The record never carries the hello's line; the server's memory does.
+        Assert.Null(after.LastClient);
+        Assert.True(server.Clients.TryGet(DeviceId, out var last));
+        Assert.Null(last);
     }
 
     [Fact]
@@ -388,7 +411,16 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
             Assert.Null(refused.Body);
         }
         Assert.Equal(415, (await Proof(http, UsbHost(server), ProofBody(nonce), contentType: "text/plain")).Status);
-        // (A removed device is an unknown one to the store: the first case above.)
+        // A removed device's key proves nothing any more (review M6; a second device keeps the store's file, which is
+        // then rewritten, not deleted).
+        const string Other = "dev-CCCCCCCCCCCCCCCCCCCC";
+        _devices.Add(new RemoteDevice(Other, "Demo-Pixel 2", "phone", RemoteTier.View, RemoteScopes.Default, false, null, null,
+            [.. Enumerable.Range(33, 32).Select(i => (byte)i)], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+        Assert.Equal(200, (await Proof(http, UsbHost(server), ProofBody(nonce))).Status);
+        Assert.True(_devices.Remove(DeviceId));
+        var removed = await Proof(http, UsbHost(server), ProofBody(nonce));
+        Assert.Equal((404, (JsonObject?)null), (removed.Status, removed.Body));
+        Assert.Equal(200, (await Proof(http, UsbHost(server), ProofBody(nonce, Other))).Status);
     }
 
     [Fact]

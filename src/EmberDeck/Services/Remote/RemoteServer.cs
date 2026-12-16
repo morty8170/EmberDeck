@@ -1120,6 +1120,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
         {
             RemoteSession? admitted = null;
             var stopping = false;
+            // Read before the gate: it asks the controller's settings (review M5).
+            var appShipped = server.AppShippedNow();
             lock (server._sessionGate)
             {
                 // A stop cancels under this gate: a session either joins its listener before (and the stop ends it) or not at all.
@@ -1129,7 +1131,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
                         secure: binding.Loopback);
                     // Ready goes first: whatever the hub publishes comes after it.
-                    admitted.SendControl(server.ReadyFrame(device, admitted));
+                    admitted.SendControl(ReadyFrame(device, admitted, appShipped));
                     running.Sessions.TryAdd(admitted, 0);
                     server._hub.Add(admitted);
                 }

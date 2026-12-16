@@ -388,7 +388,11 @@ public sealed class AndroidAppTests : IDisposable
     public void The_installed_version_name_is_read_from_dumpsys_and_nothing_else()
     {
         Assert.Equal("1.0.3", AndroidApp.ParseInstalledName(Dumpsys(3, "1.0.3")));
-        Assert.Equal("2.1.0-beta.1+7", AndroidApp.ParseInstalledName(Dumpsys(9, "2.1.0-beta.1+7")));
+        Assert.Equal("2.1.0-beta.1", AndroidApp.ParseInstalledName(Dumpsys(9, "2.1.0-beta.1")));
+        Assert.Equal("1.0.0+7", AndroidApp.ParseInstalledName(Dumpsys(9, "1.0.0+7")));
+        // Only that shape (review M8): no second suffix, no leading word, no five numbers.
+        foreach (var odd in new[] { "2.1.0-beta.1+7", "v1.0", "1.2.3.4.5", "release", "1..0", "-1.0" })
+            Assert.Null(AndroidApp.ParseInstalledName(Dumpsys(9, odd)));
         Assert.Equal("1.0.3", AndroidApp.ParseInstalledName(Dumpsys(3, "1.0.3").Replace("\n", "\r\n", StringComparison.Ordinal)));
         // Not installed, another package's section, garbage, too long or with other characters: no name.
         Assert.Null(AndroidApp.ParseInstalledName(""));
@@ -623,6 +627,109 @@ public sealed class AndroidAppTests : IDisposable
         Volatile.Write(ref hold, false);
         await Round(bridge);
         Assert.Equal(1, adb.Count(IsInstall));
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), Assert.Single(bridge.Status.Devices).App);
+    }
+
+    /* ---------------- fix round 1 ---------------- */
+
+    [Fact]
+    public async Task An_apk_that_fails_its_check_later_stops_the_automatic_update_and_says_so()
+    {
+        // Review I1: the APK changed after EmberDeck started; the outdated phone would be "updated" every round.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device"), ("TEST0002", "device")) };
+        adb.Installed["TEST0001"] = 2;
+        adb.Installed["TEST0002"] = 3;
+        var apk = Apk(versionCode: 3, content: "the shipped apk");
+        var bridge = Bridge(adb, apk);
+        File.WriteAllText(apk.Path, "damaged");
+        await Round(bridge);
+        Assert.Equal(1, bridge.App!.Attempts);
+        // Every device says so – the apk is the problem, not the phone.
+        Assert.All(bridge.Status.Devices, d => Assert.Equal(new AndroidAppState(AndroidAppStates.Unavailable, null, 0, AndroidAppCodes.Missing), d.App));
+        _now += AndroidApp.CheckEvery;
+        await Round(bridge);
+        _now += AndroidApp.CheckEvery;
+        await Round(bridge);
+        Assert.Equal(1, bridge.App.Attempts);
+        Assert.DoesNotContain(adb.Taken(), IsInstall);
+        Assert.Equal(AndroidAppStates.Unavailable, bridge.Status.Devices[0].App!.State);
+        // The person's own installation checks the file again: right again, it installs and all is as before.
+        File.WriteAllText(apk.Path, "the shipped apk");
+        Assert.Equal(AndroidApp.Ok, await bridge.App.InstallAsync("TEST0001"));
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), bridge.Status.Devices.Single(d => d.Serial == "TEST0001").App);
+        // So does a new start of the USB mode (the next installation checks again).
+        File.WriteAllText(apk.Path, "damaged");
+        Assert.Equal(AndroidApp.Unavailable, await bridge.App.InstallAsync("TEST0002"));
+        await bridge.StopAsync();
+        File.WriteAllText(apk.Path, "the shipped apk");
+        adb.Installed["TEST0001"] = 2;
+        await Round(bridge);
+        // The person's installation and the automatic one after the new start; none for the current TEST0002.
+        Assert.Equal(2, adb.Count(c => IsInstall(c) && c.StartsWith("-s TEST0001 ", StringComparison.Ordinal)));
+        Assert.DoesNotContain(adb.Taken(), c => IsInstall(c) && c.StartsWith("-s TEST0002 ", StringComparison.Ordinal));
+        Assert.Equal(AndroidAppStates.Current, bridge.Status.Devices.Single(d => d.Serial == "TEST0001").App!.State);
+    }
+
+    [Fact]
+    public async Task An_app_whose_version_the_phone_does_not_name_is_not_updated_by_itself()
+    {
+        // Review M1: "versionCode" missing in the package manager's answer (0): not known to be older.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Answer = line => line.Contains(" list packages ", StringComparison.Ordinal) ? new AdbRun(0, $"package:{AndroidApp.Package}\n", "") : null;
+        var bridge = Bridge(adb, Apk(versionCode: 3));
+        await Round(bridge);
+        _now += AndroidApp.CheckEvery;
+        await Round(bridge);
+        Assert.Equal(0, bridge.App!.Attempts);
+        Assert.Equal(0, Assert.Single(bridge.Status.Devices).App!.Installed);
+    }
+
+    [Fact]
+    public async Task An_installation_adb_could_not_run_is_no_failure_of_the_version()
+    {
+        // Review M2: nothing happened on the phone, so the next round may try again (no lasting "failed").
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Installed["TEST0001"] = 2;
+        var down = true;
+        var flaky = new Func<AdbTool, IReadOnlyList<string>, CancellationToken, Task<AdbRun>>((tool, args, cancel) =>
+            Volatile.Read(ref down) && IsInstall(string.Join(' ', args)) ? throw new System.ComponentModel.Win32Exception() : adb.Run(tool, args, cancel));
+        var bridge = new AdbBridge(new AdbLocator(new FakeEnv()), null, Port, flaky, () => _now, new AndroidAppSupport(Apk(versionCode: 3)));
+        await Round(bridge);
+        Assert.Equal(1, bridge.App!.Attempts);
+        Assert.Equal(S(AndroidAppStates.Outdated, 2, 3, null), Assert.Single(bridge.Status.Devices).App);
+        Volatile.Write(ref down, false);
+        await Round(bridge);
+        Assert.Equal(2, bridge.App.Attempts);
+        Assert.Equal(1, adb.Count(IsInstall));
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), Assert.Single(bridge.Status.Devices).App);
+        // The person's own try that adb could not run says why it did not work, as a failed installation.
+        Assert.Equal(AndroidAppCodes.InstallFailed, AndroidApp.ErrorCode(AndroidApp.NotRun));
+    }
+
+    [Fact]
+    public async Task A_first_read_without_an_answer_is_tried_again_in_the_next_rounds()
+    {
+        // Review M3: a device the package manager did not answer for is asked again at once (three times at most), not
+        // after 30 s.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Installed["TEST0001"] = 3;
+        var silent = true;
+        adb.Answer = line => Volatile.Read(ref silent) && line.Contains(" list packages ", StringComparison.Ordinal) ? new AdbRun(1, "", "error: closed") : null;
+        var bridge = Bridge(adb, Apk(versionCode: 3));
+        for (var i = 0; i < AndroidApp.FirstReadTries + 2; i++) await Round(bridge);
+        Assert.Equal(AndroidApp.FirstReadTries, adb.Count(c => c == Query("TEST0001")));
+        Assert.Null(Assert.Single(bridge.Status.Devices).App);
+        // Then every 30 s like the others.
+        Volatile.Write(ref silent, false);
+        _now += AndroidApp.CheckEvery;
+        await Round(bridge);
+        Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), Assert.Single(bridge.Status.Devices).App);
+        // A device that answered once keeps its state when a later look fails, and waits 30 s as before.
+        Volatile.Write(ref silent, true);
+        _now += AndroidApp.CheckEvery;
+        await Round(bridge);
+        await Round(bridge);
+        Assert.Equal(AndroidApp.FirstReadTries + 2, adb.Count(c => c == Query("TEST0001")));
         Assert.Equal(S(AndroidAppStates.Current, 3, 3, null), Assert.Single(bridge.Status.Devices).App);
     }
 }
