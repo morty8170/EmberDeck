@@ -18,7 +18,7 @@
 // the card is large enough (media title, Discord channel, the placeholder's name), and a card whose level keeps
 // switching after the page settled (it would flicker; flicker()). Results:
 // artifacts/qa/phonefit-<lang>/report.json, summary.txt and a picture per case with findings (capped); the run fails on
-// findings. Run: scripts/showcase/Test-Fit.ps1 -Target phone (-Quick: fewer sizes and text sizes 0.9 and 1.4).
+// findings. Run: scripts/showcase/Test-Fit.ps1 -Target phone (-Quick: fewer sizes and text sizes 1.0 and 1.4).
 // The preview's own lists (previewHost.ts) reach modules that use Vite's declarations.
 /// <reference path="../src/vite-env.d.ts" />
 import { test, chromium, type Browser, type CDPSession, type Frame, type Page } from "@playwright/test";
@@ -74,7 +74,8 @@ const screens: Screen[] = [
   // The smallest case of the review (common-brief, Review Focus 5): Android turned in a browser with its address bar.
   { name: "640x300-turned-browser", width: 640, height: 300, form: "phone" },
 ];
-const textScales = quick ? [0.9, 1.4] : [0.7, 0.9, 1, 1.4];
+// -Quick keeps 1.0, where the legibility floor is checked (legibilityAt), and the largest text.
+const textScales = quick ? [1, 1.4] : [0.7, 0.9, 1, 1.4];
 
 // ---- Rights ----
 const viewScopes = ["system", "media", "weather", "games", "homeAssistant", "agents"];
@@ -330,7 +331,10 @@ function standIns(want: { controls: boolean; chip: string | null }): boolean {
 }
 
 /** Cards that fit only at the smallest level of their body (fitLevel.ts bodyLevels: zoom .7) – at the layout's normal
- * text size or larger that is below what reads well on a phone, so the card is too small (runs in the frame). */
+ * text size that is below what reads well on a phone, so the card is too small (runs in the frame). Checked at text size
+ * 1.0 only (decision of the final phase, L4-report "Fix-Runde 1"): at 1.4 the smallest level still draws the text at
+ * 0.98 of the normal size, and at 0.9 or 0.7 the person chose small text. */
+const legibilityAt = (text: number) => text === 1;
 function legibility(): Measured[] {
   return [...document.querySelectorAll<HTMLElement>('.grid-stack-item[data-widget-kind] .widget-body[data-fit="z70"]')].map((body) => {
     const item = body.closest<HTMLElement>(".grid-stack-item")!, card = item.querySelector(".grid-stack-item-content")!.getBoundingClientRect();
@@ -624,7 +628,7 @@ async function runTarget(target: Target) {
           await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
           if (await frame.evaluate(standIns, { controls: target.rights === "all", chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
           const t1 = Date.now();
-          const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker), ...(text >= 1 ? await frame.evaluate(legibility) : [])];
+          const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker), ...(legibilityAt(text) ? await frame.evaluate(legibility) : [])];
           if (process.env.EMBERDECK_PHONEFIT_TRACE) console.log(`trace ${screen.name} t${text}: settle ${t1 - t0} ms, measure ${Date.now() - t1} ms`);
           for (const f of found) findings.push({ target: target.id, page: index + 1, screen: screen.name, text, ...f });
           if (found.length) await picture(`${target.id}-p${index + 1}-${screen.name}-t${text}.png`, found);
@@ -769,7 +773,7 @@ test("smallest sizes", async () => {
             if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
             await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
             if (await frame.evaluate(standIns, { controls: true, chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
-            for (const f of [...await frame.evaluate(measure), ...await frame.evaluate(legibility)]) {
+            for (const f of [...await frame.evaluate(measure), ...(legibilityAt(text) ? await frame.evaluate(legibility) : [])]) {
               if (!f.id) continue;
               const label = entries[Number(f.id.split("-").pop())].label;
               failing.add(label);
