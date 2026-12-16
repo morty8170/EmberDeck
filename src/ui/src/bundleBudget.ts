@@ -19,8 +19,9 @@
 export const startBudget = { js: 1_570_000, css: 525_000 };
 /** The phone page: the panel's interface plus pairing, connection screens and the socket protocol (HMAC). About 10 %
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
- * over the home network, once per visit. */
-export const remoteBudget = { js: 1_700_000, css: 545_000 };
+ * over the home network, once per visit. CSS +500 (lane L4's review round: the strip's island slot, cut text kept for
+ * screen readers, the page dots' touch target; measured 545,240) – to be measured again when the lanes are merged. */
+export const remoteBudget = { js: 1_700_000, css: 545_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
