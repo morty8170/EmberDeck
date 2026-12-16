@@ -247,10 +247,20 @@ describe("a card whose parts keep changing", () => {
     const all = body.querySelectorAll.bind(body);
     body.querySelectorAll = ((selector: string) => { if (selector === "*") looks++; return all(selector); }) as typeof body.querySelectorAll;
     const runs = () => looks / 2;
+    // The real time from the first change to the last: a busy PC (the security gate runs the .NET tests and Semgrep beside
+    // this suite) stretches the second the twenty changes take, and four fittings a second allow more in a longer span.
+    let span = 0;
     const every = (ms: number, times: number, change: (i: number) => void) => new Promise<void>((resolve) => {
-      let i = 0;
-      const id = setInterval(() => { change(i++); if (i >= times) { clearInterval(id); resolve(); } }, ms);
+      let i = 0, first = 0;
+      const id = setInterval(() => {
+        const now = performance.now();
+        if (!i) first = now;
+        change(i++);
+        if (i >= times) { clearInterval(id); span = now - first; resolve(); }
+      }, ms);
     });
+    // At most one fitting per 250 ms of that span, plus the first and the last (5 for the nominal 950 ms, never twenty).
+    const most = () => Math.floor(span / 250) + 2;
     // The visualizer: twenty frames a second for a second – nothing.
     await act(() => every(50, 20, (i) => { bar.style.height = `${i % 7}px`; }));
     await sleep(400);
@@ -263,7 +273,7 @@ describe("a card whose parts keep changing", () => {
     await act(() => every(50, 20, (i) => { part.textContent = `Wert ${i}`; }));
     await sleep(400);
     expect(runs()).toBeGreaterThanOrEqual(1);
-    expect(runs()).toBeLessThanOrEqual(6);
+    expect(runs()).toBeLessThanOrEqual(most());
     // Only the decorations' styles are left out (review K-4): a value's text in a part hidden from screen readers is
     // fitted like any text – new text (React's text node) and a new child.
     for (const change of [(i: number) => { (value.firstChild as Text).data = `${i} %`; }, (i: number) => { value.textContent = `${i} %`; }]) {
@@ -271,7 +281,7 @@ describe("a card whose parts keep changing", () => {
       await act(() => every(50, 20, change));
       await sleep(400);
       expect(runs()).toBeGreaterThanOrEqual(1);
-      expect(runs()).toBeLessThanOrEqual(6);
+      expect(runs()).toBeLessThanOrEqual(most());
     }
   });
 });
