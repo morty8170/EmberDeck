@@ -467,6 +467,9 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
             Assert.Null(refused.Body);
         }
         Assert.Equal(415, (await Proof(http, UsbHost(server), ProofBody(nonce), contentType: "text/plain")).Status);
+        // Of all these, only the well-formed proof for an unknown device counts as "revoked" for the diagnosis (review
+        // M-4: "Es klappt nicht?" then says to pair again); the malformed ones do not.
+        Assert.Equal(1, server.Refusals.Counts[RemoteRefusalCodes.Revoked]);
         // A removed device's key proves nothing any more (review M6; a second device keeps the store's file, which is
         // then rewritten, not deleted).
         const string Other = "dev-CCCCCCCCCCCCCCCCCCCC";
@@ -476,6 +479,7 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         Assert.True(_devices.Remove(DeviceId));
         var removed = await Proof(http, UsbHost(server), ProofBody(nonce));
         Assert.Equal((404, (JsonObject?)null), (removed.Status, removed.Body));
+        Assert.Equal(2, server.Refusals.Counts[RemoteRefusalCodes.Revoked]);
         Assert.Equal(200, (await Proof(http, UsbHost(server), ProofBody(nonce, Other))).Status);
     }
 

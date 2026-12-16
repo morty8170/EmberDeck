@@ -83,7 +83,10 @@ public sealed partial class RemoteServer
             Status(response, StatusCodes.Status503ServiceUnavailable);
             return;
         }
-        if (device == null) { Status(response, StatusCodes.Status404NotFound); return; }
+        // A well-formed proof for a device this PC does not know (any more): still 404 without detail for the phone, but
+        // the diagnosis hears "revoked", so "Es klappt nicht?" says to pair again (the app keeps its key; opening the app
+        // from EmberDeck on the PC pairs it anew). Review M-4.
+        if (device == null) { Refuse(context, StatusCodes.Status404NotFound, RemoteRefusalCodes.Revoked, RemoteRouteClasses.Api, binding); return; }
         if (!TakeDeviceProof(device.Id))
         {
             CryptographicOperations.ZeroMemory(device.Key);
