@@ -80,11 +80,18 @@ function DeviceLists() {
   useLayoutEffect(() => {
     const el = anchor.current, body = el?.parentElement;
     if (!el || !body) return;
-    let frame = 0;
+    let frame = 0, timer = 0, last = 0, styleOnly = true, paged = false;
     // A widget that picks its variant by its own size sees more room on a smaller level and may pick one that no longer
     // fits on the larger level: the levels would switch back and forth. When they switch quickly for the same card and
     // text size, the body keeps the smallest level it reached until the card or the text size changes.
     let held = { key: "", level: 0, last: -1, flips: 0, at: 0 };
+    /** Nothing to do: the body at its own size, no list on a page, nothing hidden, and still nothing runs out. */
+    const calm = () => {
+      if (paged || body.dataset.fit !== "full" || body.querySelector("[data-device-cut]")) return false;
+      const card = body.closest<HTMLElement>(".grid-stack-item-content") ?? body;
+      const lists = [...body.querySelectorAll<HTMLElement>("[data-device-list]")];
+      return contentFits(body) && contentFits(card) && lists.every((l) => l.scrollHeight <= l.clientHeight + 1 && l.scrollWidth <= l.clientWidth + 1) && !textCut(body);
+    };
     const run = (step?: HTMLElement) => {
       // Whole entries first; when the body still cuts text off, it steps down a level and its lists are fitted again.
       let found: ListFit | null = null;
@@ -112,6 +119,7 @@ function DeviceLists() {
       if (!fits) hideCutEntries(body);
       titleClamped(body);
       el.hidden = false;
+      paged = !!found;
       if (!found) { setFit(null); return; }
       const at = el.getBoundingClientRect();
       // Screen pixels to the body's own (a smaller level draws it smaller).
@@ -123,15 +131,36 @@ function DeviceLists() {
       const list = found.list;
       turn.current = () => run(list);
     };
-    const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => run()); };
+    const go = () => {
+      frame = 0; last = performance.now();
+      const quick = styleOnly;
+      styleOnly = true;
+      if (quick && calm()) return;
+      run();
+    };
+    // A new size (the card, the window, the text size): fitted in the next frame.
+    const schedule = () => { window.clearTimeout(timer); timer = 0; styleOnly = false; cancelAnimationFrame(frame); frame = requestAnimationFrame(go); };
+    // The widget's own changes: at most four times a second, the last one always – a playing visualizer writes its bars'
+    // styles about twenty times a second. Only styles changed: a quick look first, a full fitting only if something runs out.
+    const later = (onlyStyles: boolean) => {
+      if (!onlyStyles) styleOnly = false;
+      if (frame || timer) return;
+      const wait = last + 250 - performance.now();
+      if (wait > 0) timer = window.setTimeout(() => { timer = 0; frame = requestAnimationFrame(go); }, wait);
+      else frame = requestAnimationFrame(go);
+    };
     run();
+    last = performance.now();
     if (typeof ResizeObserver !== "function" || typeof MutationObserver !== "function") return;
     const resize = new ResizeObserver(schedule);
     resize.observe(body);
-    // The widget's own changes (new data, a longer name, its own pages or variants); not the button's, and not the
-    // place this sets on a list.
+    // The widget's own changes (new data, a longer name, its own pages or variants); not the button's, not the place this
+    // sets on a list, and nothing inside a decoration hidden from screen readers (the visualizer's bars).
+    const decoration = (node: Node) => !!(node instanceof Element ? node : node.parentElement)?.closest('[aria-hidden="true"]');
     const mutation = new MutationObserver((records) => {
-      if (records.some((r) => !el.contains(r.target) && !(r.type === "attributes" && r.attributeName === "style" && (r.target as HTMLElement).dataset?.deviceList !== undefined))) schedule();
+      const own = records.filter((r) => !el.contains(r.target) && !decoration(r.target)
+        && !(r.type === "attributes" && r.attributeName === "style" && (r.target as HTMLElement).dataset?.deviceList !== undefined));
+      if (own.length) later(own.every((r) => r.type === "attributes" && r.attributeName === "style"));
     });
     mutation.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class", "data-paged"] });
     // The text size (--font-scale on the page's root element, from the layout and the window) changes the content
@@ -140,7 +169,7 @@ function DeviceLists() {
     const scale = new MutationObserver(schedule);
     if (app) scale.observe(app, { attributes: true, attributeFilter: ["style"] });
     window.addEventListener("resize", schedule);
-    return () => { cancelAnimationFrame(frame); resize.disconnect(); mutation.disconnect(); scale.disconnect(); window.removeEventListener("resize", schedule); };
+    return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); resize.disconnect(); mutation.disconnect(); scale.disconnect(); window.removeEventListener("resize", schedule); };
   }, []);
   const label = !fit ? "" : fit.dots ? t("Weitere Kacheln: Seite {page} von {pages}", { page: fit.at + 1, pages: fit.pages })
     : fit.more ? t("Weitere Einträge ({n})", { n: fit.more }) : t("Zum Anfang");

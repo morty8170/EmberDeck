@@ -122,7 +122,8 @@ describe("a widget whose own small variants are not enough", () => {
     Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return isBody(this) ? 100 : 0; } });
     Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get(this: HTMLElement) { return isBody(this) ? tall[this.dataset.fit ?? "full"] : 0; } });
   });
-  afterAll(() => { for (const [name, d] of Object.entries(saved)) if (d) Object.defineProperty(HTMLElement.prototype, name, d); });
+  // Gone again when happy-dom had them on Element.prototype only (left in place, they reached the next tests).
+  afterAll(() => { for (const [name, d] of Object.entries(saved)) if (d) Object.defineProperty(HTMLElement.prototype, name, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]; });
   beforeEach(() => { fakeDeck.reset(); clearRefused(); setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote"); });
   afterEach(() => cleanup());
 
@@ -137,6 +138,57 @@ describe("a widget whose own small variants are not enough", () => {
     expect(document.querySelector<HTMLElement>(".widget-body")?.dataset.fit).toBe("z80");
     const zoom = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8")).filter((r) => r.selector.includes(".widget-body[data-fit="));
     expect(zoom.map((r) => [r.selector.match(/data-fit="(\w+)"/)![1], r.declarations.find((d) => d.prop === "zoom")?.value])).toEqual([["z90", ".9"], ["z80", ".8"], ["z70", ".7"]]);
+  });
+});
+
+describe("a card whose parts keep changing", () => {
+  // Music playing: the visualizer writes its bars' styles about twenty times a second. Every change ran the whole fitting
+  // of the card (review fix 4). Now: nothing inside a decoration hidden from screen readers counts, the widget's own
+  // changes are fitted at most four times a second (the last one always), and when only styles changed and nothing runs
+  // out, nothing is fitted at all.
+  beforeEach(() => { fakeDeck.reset(); clearRefused(); setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote"); });
+  afterEach(() => cleanup());
+  const sleep = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  it("refitsAtMostFourTimesASecondAndNeverForDecorations", async () => {
+    const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: false, tier: "view",
+      name: "Testgerät", haScripts: false, pcActions: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
+    // The hardware card: live with the data area "System", and without a clock of its own (a ticking clock changes its
+    // text every second).
+    const sensors: Widget = { id: "w-sensors", kind: "sensors", x: 0, y: 0, w: 3, h: 3, config: {} };
+    await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
+      <div className="widget-body"><WidgetFrame widget={sensors}><WidgetContent widget={sensors} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+    const body = document.querySelector<HTMLElement>(".remote-more-anchor")!.parentElement!;
+    expect(body.classList.contains("widget-body")).toBe(true);
+    const bars = document.createElement("span"), bar = document.createElement("i"), part = document.createElement("span");
+    bars.setAttribute("aria-hidden", "true");
+    bars.append(bar);
+    body.firstElementChild!.append(bars, part);
+    await sleep(400);
+    // Every fitting looks at all parts of the body twice (its lists, then shortened texts: fitLevel.ts fitLists and
+    // titleClamped); the quick look does not.
+    let looks = 0;
+    const all = body.querySelectorAll.bind(body);
+    body.querySelectorAll = ((selector: string) => { if (selector === "*") looks++; return all(selector); }) as typeof body.querySelectorAll;
+    const runs = () => looks / 2;
+    const every = (ms: number, times: number, change: (i: number) => void) => new Promise<void>((resolve) => {
+      let i = 0;
+      const id = setInterval(() => { change(i++); if (i >= times) { clearInterval(id); resolve(); } }, ms);
+    });
+    // The visualizer: twenty frames a second for a second – nothing.
+    await act(() => every(50, 20, (i) => { bar.style.height = `${i % 7}px`; }));
+    await sleep(400);
+    expect(runs()).toBe(0);
+    // The widget's own styles change, nothing runs out – nothing either.
+    await act(() => every(50, 20, (i) => { part.style.opacity = String(i % 2); }));
+    await sleep(400);
+    expect(runs()).toBe(0);
+    // The widget's own text changes twenty times a second: a few fittings (four a second and the last), not twenty.
+    await act(() => every(50, 20, (i) => { part.textContent = `Wert ${i}`; }));
+    await sleep(400);
+    expect(runs()).toBeGreaterThanOrEqual(1);
+    expect(runs()).toBeLessThanOrEqual(6);
   });
 });
 
@@ -155,7 +207,8 @@ describe("a widget that picks its variant by its own room", () => {
       return !isBody(this) ? 0 : this.querySelector(".roomy") ? 90 : small[this.dataset.fit ?? "full"];
     } });
   });
-  afterAll(() => { for (const [name, d] of Object.entries(saved)) if (d) Object.defineProperty(HTMLElement.prototype, name, d); });
+  // Gone again when happy-dom had them on Element.prototype only (left in place, they reached the next tests).
+  afterAll(() => { for (const [name, d] of Object.entries(saved)) if (d) Object.defineProperty(HTMLElement.prototype, name, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]; });
   beforeEach(() => { fakeDeck.reset(); clearRefused(); setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote"); });
   afterEach(() => { watch?.disconnect(); cleanup(); });
 
@@ -179,10 +232,11 @@ describe("a widget that picks its variant by its own room", () => {
     watch.observe(body, { attributes: true, attributeFilter: ["data-fit"] });
     // The variant for the level the body has after its first fit.
     part.classList.toggle("roomy", body.dataset.fit !== "full");
-    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    // (The widget's own changes are fitted at most four times a second.)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1600)));
     // A few changes at most, then one level that stays – never cut off: the smaller variant fits there too.
     const settled = levels.length;
-    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
     expect(levels.length).toBe(settled);
     expect(settled).toBeLessThan(10);
     expect(body.dataset.fit).toBe("z80");
@@ -218,6 +272,7 @@ describe("shortcut tiles on a phone", () => {
   });
   afterAll(() => {
     for (const name of ["clientHeight", "clientWidth"]) if (saved[name]) Object.defineProperty(HTMLElement.prototype, name, saved[name]!);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
     if (saved.rect) Object.defineProperty(Element.prototype, "getBoundingClientRect", saved.rect);
     vi.restoreAllMocks();
   });
