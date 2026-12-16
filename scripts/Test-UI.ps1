@@ -73,8 +73,13 @@ $onboardingProcess = $null
 $dashboardData = Join-Path $env:TEMP ("EmberDeck-e2e-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $onboardingData = Join-Path $env:TEMP ("EmberDeck-e2e-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 try {
-    $running = Get-Process -Name EmberDeck -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike "*\Programs\EmberDeck Test\*" }
+    # An instance with its own --data-dir (a developer's Debug host, another test run) has its own profile and its own
+    # single-instance lock, so it may keep running; the normal profile's instance (installed or not) may not. Neither
+    # may hold the fixed DevTools ports, or the specs would talk to a host this run did not start.
+    $running = Get-CimInstance Win32_Process -Filter "Name='EmberDeck.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -notlike "*\Programs\EmberDeck Test\*" -and "$($_.CommandLine)" -notmatch '--data-dir=' }
     if ($running) { throw 'Close existing EmberDeck instances before running UI tests.' }
+    $busy = @(Get-NetTCPConnection -State Listen -LocalPort 9223, 9224 -ErrorAction SilentlyContinue)
+    if ($busy) { throw "DevTools port $(($busy | ForEach-Object { $_.LocalPort } | Sort-Object -Unique) -join ', ') is already in use (another host with --inspect-ui?)." }
     if (!$SkipBuild) { Build-Hosts }
     $hostProcess = Start-Process -FilePath $hostPath -ArgumentList '--inspect-ui=9223', "`"--data-dir=$dashboardData`"", '--no-agents' -WindowStyle Hidden -PassThru
     if (!(Wait-DevTools 9223)) { throw 'EmberDeck diagnostic WebView did not become ready.' }
