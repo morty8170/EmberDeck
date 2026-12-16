@@ -95,9 +95,17 @@ public sealed class AndroidBuildTests
         Assert.Equal("android.permission.DUMP", (string?)entrance.Attribute(android + "permission"));
         Assert.Equal(["io.github.morty8170.emberdeck.OPEN"],
             entrance.Descendants("action").Select(a => (string)a.Attribute(android + "name")!).Distinct().ToArray());
-        // The activity takes launch values only from that entrance.
+        // Contract with the host (Task 0/R17): the addresses come as string extras "url" and "lan", never as data.
+        Assert.Empty(entrance.Descendants("data"));
+        // The activity takes launch values only from that entrance and only from a fresh start (never a restored
+        // activity or a start from Recents, never the same intent twice).
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
         Assert.Contains("static final String FROM_PC = \"io.github.morty8170.emberdeck.OpenFromPc\";", code);
-        Assert.Contains("fromPc(intent) && ACTION_OPEN.equals(intent.getAction())", code);
+        Assert.Contains("static final String EXTRA_URL = \"url\";", code);
+        Assert.Contains("intent.getStringExtra(EXTRA_URL)", code);
+        Assert.DoesNotContain("getDataString()", code);
+        Assert.Contains("handleIntent(getIntent(), state == null);", code);
+        Assert.Contains("Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY", code);
+        Assert.Contains("!fromPc(intent) || !ACTION_OPEN.equals(intent.getAction())", code);
     }
 }

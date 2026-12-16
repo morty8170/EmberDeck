@@ -3,6 +3,10 @@ package io.github.morty8170.emberdeck;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+
 /**
  * What the app keeps on the phone (app-private SharedPreferences, never backed up or transferred): the PC's profile and
  * the device's pairing key for that PC. The key is kept natively, not per page origin, so the cable way and the Wi-Fi
@@ -19,6 +23,7 @@ final class CredentialStore {
     private static final String LAN = "profile.lan";
     private static final String DEVICE = "key.device";
     private static final String KEY = "key.key";
+    private static final String PAIRING_USED = "pairing.used";
 
     private final SharedPreferences prefs;
 
@@ -67,5 +72,28 @@ final class CredentialStore {
 
     synchronized void clearKey() {
         prefs.edit().remove(DEVICE).remove(KEY).apply();
+    }
+
+    /**
+     * True the first time this pairing address (with its one-time #pair code) comes in, false for any repeat: a launch
+     * replayed by Android (Recents, a restored task) or sent again never starts a pairing a second time. Only a SHA-256
+     * of the address is kept.
+     */
+    synchronized boolean firstUseOfPairing(String url) {
+        String hash;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(url.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest) {
+                hex.append(String.format("%02x", b & 0xff));
+            }
+            hash = hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            return false;
+        }
+        if (hash.equals(prefs.getString(PAIRING_USED, null))) {
+            return false;
+        }
+        return prefs.edit().putString(PAIRING_USED, hash).commit();
     }
 }

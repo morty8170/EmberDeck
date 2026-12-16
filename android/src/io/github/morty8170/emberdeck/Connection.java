@@ -129,6 +129,14 @@ final class Connection {
         return origin != null && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"));
     }
 
+    /**
+     * Whether a typed Wi-Fi address keeps the stored key (ruling R22): only when it is exactly the trusted profile's own
+     * Wi-Fi address (as EmberDeck sent it over the cable). Any other address is a new, unpaired PC.
+     */
+    static boolean typedKeepsKey(Profile trusted, Profile typed) {
+        return trusted != null && typed != null && trusted.lan() != null && trusted.lan().equals(typed.lan()) && trusted.port() == typed.port();
+    }
+
     /** The cable address of a port. */
     static String cableUrl(int port) {
         return "http://localhost:" + port + "/";

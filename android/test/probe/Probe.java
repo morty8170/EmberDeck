@@ -2,7 +2,6 @@ package io.github.morty8170.emberdeck.probe;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -17,12 +16,14 @@ public final class Probe extends Activity {
     private static final String APP = "io.github.morty8170.emberdeck";
     private static final String OPEN = APP + ".OPEN";
     private static final String LAN = "http://10.0.2.2:8080/";
+    private static final String URL = "http://localhost:9999/#pair=probe";
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Intent entrance = new Intent(OPEN, Uri.parse("http://localhost:9999/#pair=probe"));
+        Intent entrance = new Intent(OPEN);
         entrance.setClassName(APP, APP + ".OpenFromPc");
+        entrance.putExtra("url", URL);
         entrance.putExtra("lan", LAN);
         try {
             startActivity(entrance);
@@ -35,6 +36,7 @@ public final class Probe extends Activity {
         Intent launcher = new Intent(Intent.ACTION_MAIN);
         launcher.addCategory(Intent.CATEGORY_LAUNCHER);
         launcher.setClassName(APP, APP + ".MainActivity");
+        launcher.putExtra("url", URL);
         launcher.putExtra("lan", LAN);
         try {
             startActivity(launcher);

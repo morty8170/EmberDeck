@@ -38,6 +38,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -45,23 +46,29 @@ import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The app's only screen: EmberDeck's phone page from the PC in a full-screen WebView, or one of the app's own screens
- * (NativeScreen). EmberDeck opens it over the cable through the entrance .OpenFromPc (adb shell only: action OPEN, data =
- * the cable address, optionally extra "lan" = the PC's Wi-Fi address); a start from the launcher ignores whatever it
- * carries. The app loads the cable way when it answers (and, once paired, proves to be this PC: CableProof), otherwise
- * the Wi-Fi way, checks the shown way every 5 seconds and switches back to the cable as soon as it answers again.
+ * (NativeScreen). EmberDeck opens it over the cable through the entrance .OpenFromPc (adb shell only: action OPEN, string
+ * extras "url" = the cable address, optionally "lan" = the PC's Wi-Fi address); only a fresh start through that
+ * entrance counts, never one replayed from Recents or after the process was killed. The app loads the cable way when it
+ * answers (and, once paired, proves to be this PC: CableProof), otherwise the Wi-Fi way, checks the shown way every
+ * 5 seconds and switches back to the cable as soon as it answers again.
  */
 public final class MainActivity extends Activity implements NativeScreen.Actions {
     static final String ACTION_OPEN = "io.github.morty8170.emberdeck.OPEN";
+    static final String EXTRA_URL = "url";
     static final String EXTRA_LAN = "lan";
     /** The only entrance whose launch values count (manifest: activity-alias with android.permission.DUMP). */
     static final String FROM_PC = "io.github.morty8170.emberdeck.OpenFromPc";
+    /** Marks an intent this activity has already read (it is never read twice). */
+    private static final String CONSUMED = "io.github.morty8170.emberdeck.consumed";
     private static final long RETRY_MS = 5000;
+    private static final long BUSY_MAX_MS = 30000;
+    /** A pairing launch that has not reached the cable within this time is dropped. */
+    private static final long PAIR_VALID_MS = 60000;
     private static final int PROBE_TIMEOUT_MS = 2000;
-    /** A cable proof younger than this covers the page load that follows it. */
-    private static final long PROOF_FRESH_MS = 3000;
     private static final int NONE = 0;
     private static final int SETUP = 1;
     private static final int UNREACHABLE = 2;
@@ -70,14 +77,21 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private static final int TRUST_NONE = 0;
     private static final int TRUST_PAIR = 1;
     private static final int TRUST_PROVEN = 2;
+    /** Cable proof results: this PC; PC busy (429, 503, timeout: retry, keep the cable); something else answers; gone. */
+    private static final int PROOF_OK = 0;
+    private static final int PROOF_BUSY = 1;
+    private static final int PROOF_FOREIGN = 2;
+    private static final int PROOF_GONE = 3;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService probes = Executors.newSingleThreadExecutor();
     private final SecureRandom random = new SecureRandom();
     private final Runnable tick = this::tick;
-    private final Runnable blankFallback = this::continueAfterBlank;
+    private final Runnable blankRetry = this::blankRetry;
     /** The first main-frame request after a fresh pairing launch needs no cable proof (EmberDeck just set the cable up). */
     private final AtomicBoolean exemptOnce = new AtomicBoolean();
+    /** connect()'s own proof covers exactly the one page load it starts (its origin), then it is used up. */
+    private final AtomicReference<String> provenLoad = new AtomicReference<>();
     private FrameLayout root;
     private WebView web;
     private View screen;
@@ -88,17 +102,21 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /** Origin ("http://host:port") the shown document was loaded for; null while none or while switching. */
     private volatile String origin;
     private volatile int trust = TRUST_NONE;
-    private volatile long provenAt;
-    private volatile boolean proofRefused;
+    /** The shown document stored the key itself (a pairing launch's page may read only that key, never an older one). */
+    private volatile boolean keySavedHere;
+    /** Why the cable proof refused the last page load (PROOF_*), for the screen it leads to. */
+    private volatile int proofRefusal = -1;
     private volatile String webViewVersion = "";
-    /** The launch address with #pair=, loaded once when the cable answers. */
+    /** The launch address with #pair=, loaded once when the cable answers soon after the launch. */
     private String pendingPair;
+    private long pendingPairAt;
     /** The address to load once about:blank has replaced the previous document. */
     private String pendingLoad;
     private int pendingTrust;
     private boolean needsConnect = true;
     private int generation;
     private int failures;
+    private long delay = RETRY_MS;
     private String lastNoted;
     private boolean resumed;
     private long lastBack;
@@ -147,14 +165,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             return;
         }
         watchNetwork();
-        handleIntent(getIntent());
+        // A restored activity (process killed, task reopened from Recents) replays its old intent: never read again.
+        handleIntent(getIntent(), state == null);
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handleIntent(intent);
+        handleIntent(intent, true);
         if (resumed) {
             connectIfWanted();
         }
@@ -184,7 +203,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     @Override
     protected void onDestroy() {
         ui.removeCallbacks(tick);
-        ui.removeCallbacks(blankFallback);
+        ui.removeCallbacks(blankRetry);
         if (networkCallback != null) {
             try {
                 getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback);
@@ -225,24 +244,43 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /* ---------------- connection ---------------- */
 
     /**
-     * Launch values count only when EmberDeck opened the app through .OpenFromPc (adb shell) and all of them are valid;
-     * then they become the profile (a new Wi-Fi address replaces the old one, so the key follows the PC) and a pairing
-     * code is loaded once. Any other start (launcher, another app) only connects with the stored profile.
+     * Launch values count only for a fresh start through .OpenFromPc (adb shell): not for a restored activity, not for a
+     * start from Recents (FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY), never twice for the same intent, and only when all values
+     * are valid (extras "url" and "lan"; the intent's data is ignored). Then they become the profile (a new Wi-Fi
+     * address replaces the old one, so the key follows the PC), and a pairing code that was never used before is loaded
+     * once. Any other start only connects with the stored profile.
      */
-    private void handleIntent(Intent intent) {
-        if (intent != null && fromPc(intent) && ACTION_OPEN.equals(intent.getAction())) {
-            String url = intent.getDataString();
-            String lan = intent.getStringExtra(EXTRA_LAN);
-            if (Connection.launchAccepted(url, lan)) {
-                Profile next = Connection.fromLaunch(url, lan, profile);
-                if (!next.equals(profile)) {
-                    profile = next;
-                    store.saveProfile(next);
-                }
-                pendingPair = url.contains("#pair=") ? url : null;
-            }
-        }
+    private void handleIntent(Intent intent, boolean fresh) {
         needsConnect = true;
+        if (intent == null) {
+            return;
+        }
+        if (!fresh || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || intent.getBooleanExtra(CONSUMED, false)) {
+            trace("launch replay ignored (" + (fromPc(intent) ? "entrance" : "launcher") + ")");
+            return;
+        }
+        if (!fromPc(intent) || !ACTION_OPEN.equals(intent.getAction())) {
+            trace("start without launch values");
+            return;
+        }
+        intent.putExtra(CONSUMED, true);
+        String url = intent.getStringExtra(EXTRA_URL);
+        String lan = intent.getStringExtra(EXTRA_LAN);
+        if (!Connection.launchAccepted(url, lan)) {
+            trace("launch values refused");
+            return;
+        }
+        Profile next = Connection.fromLaunch(url, lan, profile);
+        if (!next.equals(profile)) {
+            profile = next;
+            store.saveProfile(next);
+        }
+        pendingPair = null;
+        if (url.contains("#pair=") && store.firstUseOfPairing(url)) {
+            pendingPair = url;
+            pendingPairAt = SystemClock.elapsedRealtime();
+        }
+        trace("launch accepted, pairing " + (pendingPair != null));
     }
 
     private boolean fromPc(Intent intent) {
@@ -275,52 +313,56 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             showSetup(null);
             return;
         }
+        if (pendingPair != null && SystemClock.elapsedRealtime() - pendingPairAt > PAIR_VALID_MS) {
+            pendingPair = null;
+        }
         String[] key = pendingPair == null ? store.loadKey() : null;
         int gen = ++generation;
         probes.execute(() -> {
             boolean answers = probe(Connection.cableUrl(p.port()));
-            boolean proven = answers && key != null && prove(p.port(), key);
-            boolean cable = answers && (key == null || proven);
+            int proof = !answers ? PROOF_GONE : key == null ? PROOF_OK : prove(p.port(), key);
+            boolean cable = proof == PROOF_OK;
             String target = Connection.start(p, cable);
             boolean ok = cable || (target != null && probe(target));
-            boolean refused = answers && !cable;
             ui.post(() -> {
                 if (gen == generation && !isFinishing() && !isDestroyed()) {
-                    chosen(ok ? target : null, cable, proven, refused);
+                    chosen(ok ? target : null, cable, cable && key != null, proof);
                 }
             });
         });
     }
 
-    private void chosen(String target, boolean cable, boolean proven, boolean refused) {
-        trace("chosen target=" + target + " cable=" + cable + " proven=" + proven + " refused=" + refused);
-        if (refused) {
+    private void chosen(String target, boolean cable, boolean proven, int proof) {
+        trace("chosen target=" + target + " cable=" + cable + " proven=" + proven + " proof=" + proof);
+        if (proof == PROOF_FOREIGN) {
             noteOnce(AppCodes.CABLE_PROOF);
-        }
-        if (target == null) {
-            showUnreachable(refused ? AppCodes.CABLE_PROOF : AppCodes.UNREACHABLE, 0);
-            schedule();
-            return;
         }
         String url = target;
         int level = TRUST_PROVEN;
-        if (cable) {
-            if (pendingPair != null) {
-                url = pendingPair;
-                pendingPair = null;
-                level = TRUST_PAIR;
-            } else if (!proven) {
-                // Not paired yet: nothing to protect, the page may only store a first key.
-                level = TRUST_NONE;
-            }
+        if (cable && pendingPair != null) {
+            url = pendingPair;
+            level = TRUST_PAIR;
+        } else if (cable && !proven) {
+            // Not paired yet: nothing to protect, the page may only store a first key.
+            level = TRUST_NONE;
         }
+        // A pairing launch is good for the first choice after it only.
+        pendingPair = null;
+        if (target == null) {
+            showUnreachable(proof == PROOF_FOREIGN ? AppCodes.CABLE_PROOF : AppCodes.UNREACHABLE, 0);
+            delay = proof == PROOF_BUSY ? Math.min(delay * 2, BUSY_MAX_MS) : RETRY_MS;
+            schedule();
+            return;
+        }
+        delay = RETRY_MS;
+        provenLoad.set(cable && proven ? Connection.originOf(url) : null);
         load(url, level);
         schedule();
     }
 
     /**
      * Shows a page. The previous document never meets the new origin's trust: it is replaced by about:blank first, and
-     * only then is the new origin bound and its address loaded (continueAfterBlank).
+     * only when about:blank has really finished loading (onPageFinished) is the new origin bound and its address loaded.
      */
     private void load(String url, int level) {
         failures = 0;
@@ -328,33 +370,32 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         web.setVisibility(View.VISIBLE);
         origin = null;
         trust = TRUST_NONE;
-        String current = web.getUrl();
-        trace("load " + url + " trust=" + level + " current=" + current);
-        if (current == null || current.startsWith("about:")) {
-            navigate(url, level);
-            return;
-        }
+        keySavedHere = false;
+        trace("load " + url + " trust=" + level);
         pendingLoad = url;
         pendingTrust = level;
         web.stopLoading();
         web.loadUrl("about:blank");
-        ui.removeCallbacks(blankFallback);
-        ui.postDelayed(blankFallback, 1500);
+        ui.removeCallbacks(blankRetry);
+        ui.postDelayed(blankRetry, 3000);
     }
 
-    /** about:blank is shown (onPageFinished, or the fallback once the WebView reports it): load what waits. */
+    /** about:blank has finished loading (onPageFinished): the previous document is gone, load what waits. */
     private void continueAfterBlank() {
-        ui.removeCallbacks(blankFallback);
-        if (pendingLoad == null || web == null) {
-            return;
+        ui.removeCallbacks(blankRetry);
+        if (pendingLoad != null && web != null) {
+            navigate(pendingLoad, pendingTrust);
         }
-        String current = web.getUrl();
-        if (current != null && !current.startsWith("about:")) {
-            trace("still waiting for about:blank, current=" + current);
-            ui.postDelayed(blankFallback, 500);
-            return;
+    }
+
+    /** about:blank did not report back in 3 seconds: ask for it again (never load without it). */
+    private void blankRetry() {
+        if (pendingLoad != null && web != null) {
+            trace("about:blank again");
+            web.stopLoading();
+            web.loadUrl("about:blank");
+            ui.postDelayed(blankRetry, 3000);
         }
-        navigate(pendingLoad, pendingTrust);
     }
 
     private void navigate(String url, int level) {
@@ -362,6 +403,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         lastNoted = null;
         origin = Connection.originOf(url);
         trust = level;
+        keySavedHere = false;
         exemptOnce.set(level == TRUST_PAIR);
         web.loadUrl(url);
     }
@@ -369,16 +411,21 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private void schedule() {
         ui.removeCallbacks(tick);
         if (resumed) {
-            ui.postDelayed(tick, RETRY_MS);
+            ui.postDelayed(tick, delay);
         }
     }
 
     /**
-     * Every 5 seconds: on the reconnect screen try again; with a page check its way (on the cable once paired with the
-     * cable proof, so a program that took the port over is noticed) and prefer the cable.
+     * Every 5 seconds: on the reconnect screen try again; with a page check its way (on the cable, once a key belongs to
+     * the shown document or the phone, with the cable proof, so a program that took the port over is noticed) and prefer
+     * the cable. A busy PC (proof answered 429/503 or timed out) keeps the cable and is asked again later.
      */
     private void tick() {
-        if (!resumed || web == null || screenKind == SETUP || screenKind == WEBVIEW_OLD || pendingLoad != null) {
+        if (!resumed || web == null || screenKind == SETUP || screenKind == WEBVIEW_OLD) {
+            return;
+        }
+        if (pendingLoad != null) {
+            schedule();
             return;
         }
         Profile p = profile;
@@ -389,9 +436,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
         int gen = generation;
         boolean onCable = Connection.isCableOrigin(current);
-        String[] key = trust == TRUST_PAIR ? null : store.loadKey();
+        // A pairing page proves the cable once it stored its own key (an older stored key may belong to a pairing the PC
+        // has forgotten and would fail while the new pairing runs).
+        String[] key = trust == TRUST_PAIR && !keySavedHere ? null : store.loadKey();
         probes.execute(() -> {
-            boolean cable = probe(Connection.cableUrl(p.port())) && (key == null || prove(p.port(), key));
+            boolean answers = probe(Connection.cableUrl(p.port()));
+            int proof = !answers ? PROOF_GONE : key == null ? PROOF_OK : prove(p.port(), key);
+            boolean cable = proof == PROOF_OK;
             boolean shown = onCable ? cable : probe(current + "/");
             ui.post(() -> {
                 if (gen != generation || isFinishing() || isDestroyed()) {
@@ -401,6 +452,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                     connect();
                 } else if (shown) {
                     failures = 0;
+                    delay = RETRY_MS;
+                    schedule();
+                } else if (onCable && proof == PROOF_BUSY) {
+                    delay = Math.min(delay * 2, BUSY_MAX_MS);
                     schedule();
                 } else if (++failures >= 2) {
                     connect();
@@ -430,8 +485,12 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
     }
 
-    /** The cable proof (CableProof) against http://localhost:port; true only for EmberDeck holding this device's key. */
-    private boolean prove(int port, String[] key) {
+    /**
+     * The cable proof (CableProof) against http://localhost:port: PROOF_OK only for EmberDeck holding this device's key;
+     * PROOF_BUSY for 429, 503 or a timeout; PROOF_FOREIGN for a wrong MAC, 404 or any other answer; PROOF_GONE when
+     * nothing answers.
+     */
+    private int prove(int port, String[] key) {
         String nonce = CableProof.newNonce(random);
         HttpURLConnection c = null;
         try {
@@ -445,14 +504,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 out.write(body);
             }
             int status = c.getResponseCode();
-            String answer = status == 200 ? read(c.getInputStream(), 1024) : null;
-            boolean ok = CableProof.verify(key[1], nonce, status, answer);
-            if (ok) {
-                provenAt = SystemClock.elapsedRealtime();
+            if (status == 429 || status == 503) {
+                return PROOF_BUSY;
             }
-            return ok;
+            String answer = status == 200 ? read(c.getInputStream(), 1024) : null;
+            return CableProof.verify(key[1], nonce, status, answer) ? PROOF_OK : PROOF_FOREIGN;
+        } catch (SocketTimeoutException e) {
+            return PROOF_BUSY;
         } catch (IOException | RuntimeException e) {
-            return false;
+            return PROOF_GONE;
         } finally {
             if (c != null) {
                 c.disconnect();
@@ -531,8 +591,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         root.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    private static WebResourceResponse forbidden() {
-        return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+    private static WebResourceResponse refused(int status, String reason) {
+        return new WebResourceResponse("text/plain", "utf-8", status, reason, Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
     }
 
     private final class Client extends WebViewClient {
@@ -549,18 +609,20 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
         /**
          * No request of the page leaves the profile's two origins (403; data: and blob: stay local). A main-frame load on
-         * the cable once paired needs the cable proof first (a page reload included), except the first load of
-         * EmberDeck's own pairing launch. Note: WebSocket connections (ws://) never pass through here; the phone page's
-         * CSP limits them to ws: and its code to its own origin (and the bridge's key only goes to that origin).
+         * the cable once paired needs a cable proof of its own (a page reload included): connect()'s proof covers
+         * exactly the load it started, and the first load of a fresh pairing launch needs none. Note: WebSocket
+         * connections (ws://) never pass through here; the phone page's CSP limits them to ws: and its code to its own
+         * origin (and the bridge's key only goes to that origin).
          */
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             String scheme = request.getUrl().getScheme();
             String url = request.getUrl().toString();
             if (("http".equals(scheme) || "https".equals(scheme)) && !Connection.allowedNavigation(profile, url)) {
-                return forbidden();
+                return refused(403, "Forbidden");
             }
-            if (request.isForMainFrame() && Connection.isCableOrigin(Connection.originOf(url))) {
+            String target = Connection.originOf(url);
+            if (request.isForMainFrame() && Connection.isCableOrigin(target)) {
                 if (exemptOnce.getAndSet(false)) {
                     return null;
                 }
@@ -569,16 +631,19 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 if (key == null || p == null) {
                     return null;
                 }
-                boolean fresh = SystemClock.elapsedRealtime() - provenAt < PROOF_FRESH_MS;
-                if (fresh || prove(p.port(), key)) {
+                if (target.equals(provenLoad.getAndSet(null))) {
+                    return null;
+                }
+                int proof = prove(p.port(), key);
+                if (proof == PROOF_OK) {
                     if (trust == TRUST_NONE) {
                         trust = TRUST_PROVEN;
                     }
                     return null;
                 }
                 trust = TRUST_NONE;
-                proofRefused = true;
-                return forbidden();
+                proofRefusal = proof;
+                return proof == PROOF_BUSY ? refused(503, "Busy") : refused(403, "Forbidden");
             }
             return null;
         }
@@ -612,10 +677,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         @Override
         public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
             if (request.isForMainFrame()) {
-                boolean proof = proofRefused;
-                proofRefused = false;
+                int proof = proofRefusal;
+                proofRefusal = -1;
                 int status = response.getStatusCode();
-                ui.post(() -> pageFailed(proof ? AppCodes.CABLE_PROOF : AppCodes.HTTP, status));
+                String code = proof == PROOF_FOREIGN ? AppCodes.CABLE_PROOF : proof >= 0 ? AppCodes.UNREACHABLE : AppCodes.HTTP;
+                ui.post(() -> pageFailed(code, status));
             }
         }
 
@@ -658,6 +724,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         origin = null;
         trust = TRUST_NONE;
         pendingLoad = null;
+        provenLoad.set(null);
         noteOnce(code);
         if (screenKind != UNREACHABLE || !code.equals(screenCode)) {
             // The page behind the screen stops (no hidden page that reconnects on its own and talks to the bridge);
@@ -705,13 +772,19 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         screenCode = null;
     }
 
-    /** The person typed the PC's Wi-Fi address: a trusted profile like EmberDeck's own launch (the key follows it). */
+    /**
+     * The person typed the PC's Wi-Fi address. The trusted profile's own Wi-Fi address keeps its key; any other address
+     * is a new, unpaired PC (ruling R22): the stored key is dropped and the page pairs with the short code.
+     */
     @Override
     public void connectManual(String input) {
         Profile p = Connection.fromManual(input);
         if (p == null) {
             showSetup(getString(R.string.setup_wifi_invalid));
             return;
+        }
+        if (!Connection.typedKeepsKey(profile, p)) {
+            store.clearKey();
         }
         profile = p;
         store.saveProfile(p);
@@ -721,6 +794,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     @Override
     public void retryNow() {
+        delay = RETRY_MS;
         connect();
     }
 
@@ -798,16 +872,28 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         return Connection.isCableOrigin(origin) ? "cable" : "wifi";
     }
 
-    /** The shown page may read the key: one of the profile's origins and trusted (cable proof, pairing launch, Wi-Fi). */
-    boolean keyReadAllowed() {
+    private boolean boundToProfile() {
         String bound = origin;
-        return bound != null && Connection.allowedNavigation(profile, bound + "/") && trust != TRUST_NONE;
+        return bound != null && Connection.allowedNavigation(profile, bound + "/");
     }
 
-    /** The shown page may store or clear the key: as for reading, or any profile origin while the phone holds no key. */
+    /**
+     * The shown page may read the key: one of the profile's origins and proven (cable proof, or the trusted profile's
+     * Wi-Fi address); a pairing launch's page only the key it stored itself, never one stored before.
+     */
+    boolean keyReadAllowed() {
+        int level = trust;
+        return boundToProfile() && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere));
+    }
+
+    /** The shown page may store or clear the key: a proven page, a pairing launch's page, or any while none is stored. */
     boolean keyWriteAllowed() {
-        String bound = origin;
-        return keyReadAllowed() || (bound != null && Connection.allowedNavigation(profile, bound + "/") && !store.hasKey());
+        return boundToProfile() && (trust != TRUST_NONE || !store.hasKey());
+    }
+
+    /** The shown page stored a key (AppBridge.saveKey). */
+    void keySaved() {
+        keySavedHere = true;
     }
 
     CredentialStore store() {

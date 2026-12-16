@@ -94,7 +94,11 @@ final class AppBridge {
             if (!DEVICE.matcher(device).matches() || !KEY.matcher(key).matches() || !activity.keyWriteAllowed()) {
                 return false;
             }
-            return activity.store().saveKey(device, key);
+            boolean saved = activity.store().saveKey(device, key);
+            if (saved) {
+                activity.keySaved();
+            }
+            return saved;
         } catch (JSONException | RuntimeException e) {
             return false;
         }

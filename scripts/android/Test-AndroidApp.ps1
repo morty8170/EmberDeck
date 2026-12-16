@@ -16,10 +16,12 @@
    3. Set-up screen: first start without a PC.
    4. Debug host of this working copy with its own temporary data folder, --inspect-ui=<HostPort> and
       --remote-loopback-test=<RemotePort> (Debug builds only: 127.0.0.1 listener, the host confirms a pairing itself,
-      no adb of its own). The cable: "adb reverse" to a local pass-through (proof-proxy) in front of the host; while the
-      host has no /api/app/proof yet, that pass-through answers the app's cable proof itself with the test device's key.
-   5. The app opened through its entrance .OpenFromPc with the pairing address (as EmberDeck does); paired without a
-      dialog; the test device gets no data areas (no live data of this PC in any picture or log).
+      no adb of its own). The cable: "adb reverse" to a local pass-through (proof-proxy) in front of the host, which
+      passes everything on, the app's cable proof included. Only with -FakeProof (a host without /api/app/proof yet)
+      does the pass-through answer the proof itself with the test device's key.
+   5. The app opened through its entrance .OpenFromPc with the pairing address as the string extra "url" (as EmberDeck
+      does; as the task's first intent, --activity-clear-task); paired without a dialog; the test device gets no data
+      areas (no live data of this PC in any picture or log).
    6. Over the WebView's DevTools (debug APK only): dashboard, innerHeight = screen height (full screen), info() via
       "cable"; KEEP_SCREEN_ON (dumpsys); setOrientation("landscape") turns the screen. The pairing page stores the key in
       the app (saveKey; L3 does that itself later).
@@ -27,7 +29,10 @@
       proxy at the emulator's alias of the PC); cable back: dashboard over localhost after the cable proof, the page gets
       the key, still exactly one paired device.
    8. Port taken over (adb reverse to a "squatter" that answers pages and a wrong proof): the app refuses the cable
-      (E-APP-CABLE-PROOF, or the Wi-Fi way) and never requests a page from it; cable back: dashboard again.
+      (E-APP-CABLE-PROOF, or the Wi-Fi way) and never requests a page from it - while it runs, after closing it with
+      back twice and reopening it from Recents (Android replays the pairing launch), after its process was killed and it
+      is reopened from Recents, and when the old pairing address is sent again (with and without the history flag); in
+      none of these does the replayed pairing launch skip the proof. Cable back: dashboard again.
    9. Another app (android/test/probe, built here with a throwaway key): Android refuses it the entrance .OpenFromPc
       (android.permission.DUMP), and values passed to the launcher activity are ignored (the stored profile is unchanged).
   Screenshots (-Shots <folder>): setup, dashboard, reconnect, cable-proof (and wifi). Test values (temporary data folder,
@@ -50,6 +55,8 @@ param(
     # The emulator's fixed address of the PC (its NAT alias), the Wi-Fi way's stand-in for the PC's LAN address.
     [string]$WifiHost = '10.0.2.2',
     [switch]$UseHostCommands,
+    # Opt-in for a host without /api/app/proof (lane L2 not merged yet): the pass-through answers the cable proof itself.
+    [switch]$FakeProof,
     [string]$Shots,
     [string]$ShotPrefix = '',
     [switch]$KeepEmulator,
@@ -183,12 +190,40 @@ function Shot([string]$name) {
 
 function Devices { @((Host-Call 'remote.status').devices) }
 
-# Status of POST /api/app/proof on the host's loopback listener (404 = the host has no cable proof yet).
+# The app's own trace since the last "logcat -c" (debug APK, tag EmberDeckApp).
+function App-Trace { Hide-Secret (Adb @('logcat', '-d', '-s', 'EmberDeckApp:D') -Quiet) }
+
+function App-InFront { (Adb @('shell', 'dumpsys', 'activity', 'activities') -Quiet) -match "topResumedActivity=[^\r\n]*$([regex]::Escape($AndroidPackage))/" }
+
+# Reopens the app the way a person does: the Recents screen, then a tap on the card in the middle.
+function Open-FromRecents {
+    Adb @('shell', 'input', 'keyevent', 'KEYCODE_APP_SWITCH') -Quiet | Out-Null
+    Start-Sleep -Seconds 3
+    $size = [regex]::Match((Adb @('shell', 'wm', 'size') -Quiet), '(\d+)x(\d+)')
+    Adb @('shell', 'input', 'tap', "$([int]$size.Groups[1].Value / 2)", "$([int]$size.Groups[2].Value / 2)") -Quiet | Out-Null
+    Start-Sleep -Seconds 4
+}
+
+# While a squatter holds the cable's port: the app shows E-APP-CABLE-PROOF (or uses the Wi-Fi way) and requests no page
+# from it. $since: number of squatter requests before this step.
+function Check-Squatter([string]$name, [string]$squatLog) {
+    if ($Wifi) {
+        $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 45 $WifiHost
+        $refused = [bool]($state -and $state.info.via -eq 'wifi')
+    } else { $refused = Wait-ScreenText @('E-APP-CABLE-PROOF') 45 }
+    $requests = @(if (Test-Path -LiteralPath $squatLog) { Get-Content -LiteralPath $squatLog | ForEach-Object { $_ | ConvertFrom-Json } })
+    $pages = @($requests | Where-Object method -eq 'GET').Count
+    Check $name ($refused -and $pages -eq 0) "$(if ($Wifi) { 'WLAN-Weg' } else { 'E-APP-CABLE-PROOF' }): $refused, Seitenabrufe beim fremden Dienst: $pages, Anfragen gesamt: $($requests.Count)"
+}
+
+# Status of a well-formed cable proof request (random, unknown device and a fresh nonce) on the host's loopback
+# listener, for the record: a host with the proof answers it as refused (403/404), one without it with 404.
 function Get-HostProofStatus {
     try {
         $request = [Net.HttpWebRequest]::Create("http://127.0.0.1:$RemotePort/api/app/proof")
         $request.Method = 'POST'; $request.Host = "localhost:$RemotePort"; $request.ContentType = 'application/json'; $request.Timeout = 5000
-        $body = [Text.Encoding]::ASCII.GetBytes('{}'); $request.ContentLength = $body.Length
+        $json = ConvertTo-Json -Compress @{ device = (New-RandomSecret).Substring(0, 22); nonce = New-RandomSecret }
+        $body = [Text.Encoding]::ASCII.GetBytes($json); $request.ContentLength = $body.Length
         $stream = $request.GetRequestStream(); $stream.Write($body, 0, $body.Length); $stream.Close()
         $response = $request.GetResponse(); $code = [int]$response.StatusCode; $response.Close(); return $code
     } catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode }; return 0 }
@@ -309,11 +344,11 @@ try {
         if (-not $init) { if ((Get-Date) -gt $until) { throw 'Debug-Host antwortet nicht über --inspect-ui' }; Start-Sleep -Seconds 2 }
     }
     if (-not $init.app.isolated) { throw 'Abbruch: der Host läuft nicht mit eigenem Datenordner.' }
-    $fakeProof = (Get-HostProofStatus) -eq 404
+    $proofStatus = Get-HostProofStatus
     $proxyArgs = @('proof-proxy', '--listen', "$ProofPort", '--target', "$RemotePort")
-    if ($fakeProof) { $proxyArgs += @('--fake', '1', '--key-file', "`"$keyFile`"") }
+    if ($FakeProof) { $proxyArgs += @('--fake', '1', '--key-file', "`"$keyFile`"") }
     Start-Helper $proxyArgs | Out-Null
-    Say $(if ($fakeProof) { 'Host ohne /api/app/proof: der Kabel-Nachweis kommt im Test vom Durchreicher (Testschlüssel dieses Laufs)' } else { 'Host beantwortet /api/app/proof selbst' })
+    Say "Host auf einen fremden Kabel-Nachweis: HTTP $proofStatus. $(if ($FakeProof) { '-FakeProof: der Durchreicher beantwortet den Kabel-Nachweis mit dem Testschlüssel dieses Laufs' } else { 'Der Kabel-Nachweis kommt vom Host selbst' })"
     $cable = @('reverse', "tcp:$RemotePort", "tcp:$ProofPort")
     Adb $cable | Out-Null
     $proxyLan = "http://${WifiHost}:$WifiPort/"
@@ -333,7 +368,12 @@ try {
         $open = Host-Call 'remote.app.open' (ConvertTo-Json -Compress @{ serial = $serial })
         Check 'remote.app.open' ([bool]$open.ok) "$($open.code)"
     } else {
-        $intent = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '-d', "'$pairUrl'")
+        # As EmberDeck starts it (string extras url and lan), and as the first intent of a new task (the set-up screen's
+        # task is removed first): Recents replays exactly this intent later (step 8).
+        foreach ($task in [regex]::Matches((Adb @('shell', 'am', 'stack', 'list') -Quiet), "taskId=(\d+): $([regex]::Escape($AndroidPackage))/")) {
+            Adb @('shell', 'am', 'stack', 'remove', $task.Groups[1].Value) -Quiet | Out-Null
+        }
+        $intent = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$pairUrl'")
         if ($Wifi) { $intent += @('--es', 'lan', "'$proxyLan'") }
         $started = Adb $intent
         Check 'Eingang .OpenFromPc aus der adb-Shell' ($started -match 'Status: ok' -and $started -notmatch 'Error|Permission Denial') ''
@@ -355,7 +395,7 @@ try {
     }
     Shot 'dashboard'
     $window = Adb @('shell', 'dumpsys', 'window', 'windows') -Quiet
-    $block = [regex]::Match($window, "(?s)Window #\d+ Window\{[^}]*$([regex]::Escape($AndroidPackage))/[^}]*MainActivity\}.*?(?=Window #\d+ Window\{|\z)").Value
+    $block = [regex]::Match($window, "(?s)Window #\d+ Window\{[^}]*$([regex]::Escape($AndroidPackage))/[^}]*\}.*?(?=Window #\d+ Window\{|\z)").Value
     Check 'KEEP_SCREEN_ON gesetzt' ($block -match 'fl=[^\r\n]*KEEP_SCREEN_ON')
     try {
         Page 'window.EmberDeckApp.setOrientation("landscape"); true' 'localhost' | Out-Null
@@ -410,6 +450,36 @@ try {
     }
     $squatRequests = @(if (Test-Path -LiteralPath $squatLog) { Get-Content -LiteralPath $squatLog | ForEach-Object { $_ | ConvertFrom-Json } })
     Check 'Fremder Dienst bekam keinen Seitenabruf (nur Prüfungen)' (-not @($squatRequests | Where-Object method -eq 'GET').Count -and @($squatRequests | Where-Object path -eq '/api/app/proof').Count -ge 1) "$(@($squatRequests).Count) Anfragen: $((@($squatRequests | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
+    # Android replays the pairing launch (the task's first intent): it must never skip the proof again.
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
+    Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
+    Start-Sleep -Seconds 2
+    $closed = -not (App-InFront)
+    Open-FromRecents
+    Check 'Zweimal Zurück, aus den Letzten Apps: Startwerte nicht erneut' ($closed -and (App-InFront) -and (App-Trace) -match 'launch replay ignored \(entrance\)') "geschlossen $closed, wieder vorn $(App-InFront)"
+    Check-Squatter 'Zweimal Zurück, aus den Letzten Apps: Kabel-Nachweis verlangt' $squatLog
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    Adb @('shell', 'input', 'keyevent', 'KEYCODE_HOME') -Quiet | Out-Null
+    Start-Sleep -Seconds 2
+    Adb @('shell', 'am', 'kill', $AndroidPackage) -Quiet | Out-Null
+    Start-Sleep -Seconds 2
+    $killed = -not (Adb @('shell', 'pidof', $AndroidPackage) -Quiet).Trim()
+    Open-FromRecents
+    Check 'Prozess beendet (am kill), aus den Letzten Apps: Startwerte nicht erneut' ($killed -and (App-InFront) -and (App-Trace) -match 'launch replay ignored \(entrance\)') "Prozess beendet $killed, wieder vorn $(App-InFront)"
+    Check-Squatter 'Prozess beendet, aus den Letzten Apps: Kabel-Nachweis verlangt' $squatLog
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    # The very same launch again (same extras as step 5), once as Recents marks it and once plainly.
+    $replay = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$pairUrl'")
+    if ($Wifi) { $replay += @('--es', 'lan', "'$proxyLan'") }
+    Adb ($replay + '--activity-launched-from-history') | Out-Null
+    Start-Sleep -Seconds 2
+    $history = (App-Trace) -match 'launch replay ignored \(entrance\)'
+    Adb $replay | Out-Null
+    Start-Sleep -Seconds 2
+    $again = (App-Trace) -match 'launch accepted, pairing false'
+    Check 'Alte Kopplungsadresse erneut: mit Verlauf-Flag ignoriert, ohne nur einmal gültig' ($history -and $again) "Verlauf-Flag ignoriert $history, Code verbraucht $again"
+    Check-Squatter 'Alte Kopplungsadresse erneut: Kabel-Nachweis verlangt' $squatLog
     if (-not $squatter.HasExited) { Stop-Process -Id $squatter.Id -Force }
     Adb $cable | Out-Null
     $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' } 60 'localhost'

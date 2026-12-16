@@ -43,10 +43,10 @@
 
         <!-- EmberDeck on the PC opens the app here over the cable:
              adb shell am start -n io.github.morty8170.emberdeck/.OpenFromPc -a io.github.morty8170.emberdeck.OPEN
-               -d 'http://localhost:port/[#pair=…]', optionally the string extra lan = 'http://private-IPv4:port/'
-             Only this entrance sets the PC's addresses and a pairing code (MainActivity checks the component). It needs
-             android.permission.DUMP, which the adb shell holds and no app from a store can be granted: another app on
-             the phone cannot start it. -->
+               with the string extras url = 'http://localhost:port/[#pair=…]' and optionally lan = 'http://private-IPv4:port/'
+             Only a fresh start through this entrance sets the PC's addresses and a pairing code (MainActivity checks the
+             component and ignores restored or Recents starts). It needs android.permission.DUMP, which the adb shell
+             holds and no app from a store can be granted: another app on the phone cannot start it. -->
         <activity-alias
             android:name=".OpenFromPc"
             android:exported="true"
@@ -55,11 +55,6 @@
             <intent-filter>
                 <action android:name="io.github.morty8170.emberdeck.OPEN" />
                 <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="io.github.morty8170.emberdeck.OPEN" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="http" />
             </intent-filter>
         </activity-alias>
     </application>

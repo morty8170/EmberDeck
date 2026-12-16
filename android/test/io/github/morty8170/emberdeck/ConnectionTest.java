@@ -139,6 +139,15 @@ final class ConnectionTest {
         equal(null, Connection.fromManual("8.8.8.8"));
     }
 
+    void testTypedAddressKeepsTheKeyOnlyForTheTrustedWifiAddress() {
+        Profile trusted = new Profile(47823, LAN);
+        check(Connection.typedKeepsKey(trusted, Connection.fromManual("192.168.1.10:47823")), "the trusted Wi-Fi address");
+        check(!Connection.typedKeepsKey(trusted, Connection.fromManual("192.168.1.11:47823")), "another address");
+        check(!Connection.typedKeepsKey(trusted, Connection.fromManual("192.168.1.10:47824")), "another port");
+        check(!Connection.typedKeepsKey(new Profile(47823, null), Connection.fromManual("192.168.1.10:47823")), "no trusted Wi-Fi address");
+        check(!Connection.typedKeepsKey(null, Connection.fromManual("192.168.1.10:47823")), "no profile");
+    }
+
     private static void check(boolean condition, String what) {
         if (!condition) {
             throw new AssertionError(what);
