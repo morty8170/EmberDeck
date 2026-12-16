@@ -164,6 +164,8 @@ describe("hint cards", () => {
   it("are announced regions, not dialogs without focus, and Escape inside answers like their quiet button", async () => {
     setDeck("0.25.2", "0.25.1");
     await render(<App />);
+    // What's new waits for the release notes, which load when it may be offered (onboarding/releaseNotes.ts).
+    await act(async () => { await partsLoading(); });
     const card = document.querySelector<HTMLElement>(".hint-card");
     expect(card).not.toBeNull();
     expect(card!.getAttribute("role")).toBe("region");

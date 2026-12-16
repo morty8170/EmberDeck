@@ -7,7 +7,7 @@ import { remoteOfferDone } from "../onboarding/remoteOffer";
 import { showWhatsNew } from "../onboarding/state";
 import type { TourRun } from "../onboarding/Tour";
 import type { TourChapter } from "../onboarding/tourChapters";
-import { releaseFor } from "../onboarding/whatsNew";
+import { releaseNotes } from "../onboarding/releaseNotes";
 import { usages, type Profile, type Usage } from "../types";
 import { isNewsRun, setupBackup, tourRunFor, withTourProgress } from "./tourRuns";
 
@@ -28,10 +28,15 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
   const store = useSnapshotStore();
   const [tourRun, setTourRun] = useState<TourRun | null>(null);
   const [hint, setHint] = useState<"tour" | "news" | null>(null);
+  // The release notes load only when what's new may be offered (onboarding/releaseNotes.ts); once they are there, the
+  // same conditions are checked again.
+  const [notes, setNotes] = useState(releaseNotes.now);
   const offerNews = useEffectEvent(() => {
-    if (ready && !blocked && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version) && releaseFor(version)) setHint("news");
+    if (!(ready && !blocked && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version))) return;
+    if (!notes) void releaseNotes().then(setNotes, () => undefined);
+    else if (notes.releaseFor(version)) setHint("news");
   });
-  useEffect(() => { offerNews(); }, [ready, version, setupOpen]);
+  useEffect(() => { offerNews(); }, [ready, version, setupOpen, notes]);
   const markSeen = () => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; });
   const saveTour = (doneIds: string[], resume?: { chapter: string; step: number }) =>
     update((p) => { p.settings.onboarding = withTourProgress(p.settings.onboarding, doneIds, resume); });

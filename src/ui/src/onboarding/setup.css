@@ -353,39 +353,6 @@
 .danger-zone > button { min-height: 52px; padding: 0 16px; border-radius: 16px; font-weight: 600; }
 .danger-zone > button.confirm { background: color-mix(in srgb, #ff5a4f 30%, transparent); color: #fff; }
 
-/* Sicherheit & Kompatibilität: calm content surfaces like the checks above; colour only carries the state
-   (green = fine, amber = proven block, grey = hint). Rows reflow on narrow panels instead of shrinking the text. */
-.security-status { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; align-items: start; padding: 16px 18px; margin: 4px 0 12px; border-radius: 18px; background: #ffffff08; border: 1px solid #ffffff14; }
-.security-status h3 { margin: 0 0 4px; font-size: calc(17px * var(--font-scale)); }
-.security-status p { margin: 0; color: #d0c7cd; font-size: calc(14px * var(--font-scale)); line-height: 1.45; }
-.security-status > svg { color: #8c838a; }
-.security-status.ok { border-color: color-mix(in srgb, #7bd88f 35%, transparent); }
-.security-status.ok > svg { color: #7bd88f; }
-.security-status.blocked { border-color: color-mix(in srgb, #f0b45a 55%, transparent); background: color-mix(in srgb, #f0b45a 9%, transparent); }
-.security-status.blocked > svg { color: #f0b45a; }
-.security-parts > div { grid-template-columns: 22px minmax(120px, 190px) minmax(0, 1fr) auto; }
-.security-parts strong { display: grid; gap: 2px; }
-.security-parts strong small { color: #a99fa6; font-weight: 400; font-size: calc(12.5px * var(--font-scale)); }
-.security-parts .security-part.blocked { background: color-mix(in srgb, #f0b45a 8%, transparent); }
-.security-parts .evidence { font-style: normal; font-size: calc(12px * var(--font-scale)); font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
-.security-parts .evidence.blocked { color: #241a10; background: #f0b45a; }
-.security-parts .evidence.suspected { color: #d0c7cd; border: 1px dashed #8c838a; }
-.security-fallback { margin: -4px 0 12px; padding: 10px 14px; border-radius: 14px; background: #ffffff08; color: #d5ccd2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.45; }
-.security-guide { margin-bottom: 8px; }
-.security-options { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; color: #d5ccd2; line-height: 1.45; }
-.security-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 8px; }
-.security-steps li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 64px; padding: 10px 12px; border-radius: 16px; background: #ffffff08; color: #d5ccd2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.4; }
-.security-step-mark { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-.security-step-mark b { position: absolute; right: -6px; bottom: -6px; min-width: 20px; height: 20px; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: #1a1418; font-size: 12px; }
-.security-warning { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; padding: 12px 14px; margin-bottom: 4px; border-radius: 14px; border: 1px solid color-mix(in srgb, #f0b45a 45%, transparent); }
-.security-warning svg { color: #f0b45a; margin-top: 2px; }
-.security-warning p { margin: 0; color: #d5ccd2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.45; }
-.security-reenable { margin-bottom: 14px; }
-@media (max-width: 760px) {
-  .security-parts > div { grid-template-columns: 22px minmax(0, 1fr) auto; }
-  .security-parts > div > span { grid-column: 2 / -1; }
-}
-
 /* A toast with an action ("Details" after a start Windows blocked): text and a real button side by side. */
 .toast.with-action { display: flex; align-items: center; gap: 14px; text-align: left; }
 .toast-action { flex: none; min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 700; color: var(--accent); background: #ffffff10; }

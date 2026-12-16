@@ -34,6 +34,7 @@ styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let
 
 import App from "./App";
 import { setLanguage, t } from "./i18n";
+import { partsLoading } from "./lazyPart";
 import { newsTour } from "./onboarding/newsTour";
 import { defaultProfile } from "./profile";
 import { emptySnapshot } from "./snapshotStore";
@@ -90,6 +91,8 @@ describe("tour of what's new in 0.26", () => {
         setDeck(language);
         await act(async () => { root.render(<App />); });
         await later(0);
+        // What's new waits for the release notes, which load when it may be offered (onboarding/releaseNotes.ts).
+        await act(async () => { await partsLoading(); });
         const card = document.querySelector(".hint-card")!;
         expect(card.getAttribute("aria-label")).toBe(t("Neu in Version {version}", { version: "0.26.0" }));
         await press(card, t("Neuheiten zeigen"));

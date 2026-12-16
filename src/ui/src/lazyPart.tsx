@@ -12,6 +12,7 @@
 //
 // Use: `const Part = lazyPart(() => import("./area/Part").then((m) => m.Part));` and render <Part …/> where the
 // component was. `Part.preload()` starts loading ahead of time, for example when the dialog that contains it opens.
+// Data and functions (not a component) load the same way with `lazyModule` (below).
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { AlertTriangle, LoaderCircle, RotateCcw } from "lucide-react";
 import { t } from "./i18n";
@@ -76,6 +77,39 @@ export function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>
   }
   Part.preload = () => { void start(); };
   return Part;
+}
+
+export interface LazyModule<T> {
+  /** The module, loading it the first time it is asked for. */
+  (): Promise<T>;
+  /** The module once it is loaded, else null. */
+  now: () => T | null;
+}
+
+/** A module most starts never need that is not a component, for example the release notes (onboarding/releaseNotes.ts):
+ * loaded once, the first time it is asked for. A file that cannot be loaded is reported like a part's (main.tsx) and
+ * asked for again on the next ask; the caller decides what shows meanwhile. Tests wait for it like for a part. */
+export function lazyModule<T>(load: () => Promise<T>): LazyModule<T> {
+  let loaded: T | null = null;
+  let pending: Promise<T> | null = null;
+  const get = () => {
+    if (loaded !== null) return Promise.resolve(loaded);
+    if (pending) return pending;
+    const loading = pending = load().then(
+      (value) => (loaded = value),
+      (failed: unknown) => {
+        pending = null;
+        if (typeof reportError === "function") reportError(failed);
+        throw failed;
+      });
+    // What the tests wait for never fails (partsLoading); the caller gets the failure.
+    const settled = loading.then(() => undefined, () => undefined);
+    inFlight.add(settled);
+    void settled.then(() => inFlight.delete(settled));
+    return loading;
+  };
+  get.now = () => loaded;
+  return get;
 }
 
 /** The interface's usual loading line (as in the settings areas). */
