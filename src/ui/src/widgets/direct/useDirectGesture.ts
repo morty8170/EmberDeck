@@ -32,8 +32,11 @@
 //   g.slider    with `drag`: spread on the element that is the value (role slider, aria-value*, keys); else null
 //   g.dragging  a drag is under way; g.dragValue its live value (null otherwise) – draw the fill from it
 //
-//   <button className="voice-avatar" {...g.surface} {...g.button} aria-pressed={muted}>…</button>       tap (+ long press)
-//   <div className="lamp" {...g.surface} {...g.slider}>…</div> <button {...g.button}>An/Aus</button>     drag + its switch
+//   tap (+ long press): one element
+//     <button className="voice-avatar" {...g.surface} {...g.button} aria-pressed={muted}>…</button>
+//   drag + its switch (the lamp): surface on a role-less wrapper, slider and button as siblings – never a button inside
+//   the role="slider" element
+//     <div className="lamp" {...g.surface}><div className="lamp-level" {...g.slider} /><button {...g.button}>An/Aus</button></div>
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
 /** Movement in px up to which a touch is still a tap or a long press. */
