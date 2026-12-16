@@ -145,8 +145,11 @@ describe("the strip above the cards", () => {
     // The Android app on the cable: no island, no chip, no notice of the app (L3) – the strip only wasted height.
     const only = ":root:not(:has(.device-island,.device-island-slot,.remote-chip,.remote-app-notice))";
     expect(rules.some((r) => r.selector === only)).toBe(true);
-    // The cards start below the safe area with the gap of the sides.
-    expect(px("--device-bar", only)).toBe(parseFloat(decl(":root", "--device-shift-room-x")));
+    // The cards start below the safe area with the gap of the sides (6 px, the grid adds half the card gap), but at least
+    // 15 px below it: 3 px under the dot (review minor 3).
+    expect(decl(only, "--device-bar")).toBe("max(6px, calc(15px - var(--card-gap, 12px) / 2))");
+    const dotBottom = px("--device-bar-top", only) + (px("--device-status-h", only) + parseFloat(decl(".remote-dot", "height"))) / 2;
+    expect(15 - dotBottom).toBeGreaterThanOrEqual(2);
     // The dot: small, centred in the connection state's row, which starts at the safe area – so the burn-in shift (which
     // it keeps) never takes it higher than the safe area – and at least 36 px from a side without inset, so a rounded
     // screen corner never cuts it; with a notch at the side it keeps 10 px from it.

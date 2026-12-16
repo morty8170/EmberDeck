@@ -406,6 +406,15 @@ function measure(): Measured[] {
   // A widget the page could not place ("Ein Widget passt auf diesem Gerät nicht – am PC anordnen.").
   const note = document.querySelector(".grid-device-note");
   if (note && shown(note)) found.push({ kind: "-", problem: "widget not shown", detail: note.textContent ?? "" });
+  // The safe area (notch, rounded corners, home indicator: remote.css --safe-*) and the strip's parts above the cards
+  // (the island's capsule, the connection dot and chip): no card in or under them, with at least 2 px between.
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;top:var(--safe-top);right:var(--safe-right);bottom:var(--safe-bottom);left:var(--safe-left);visibility:hidden;pointer-events:none";
+  document.body.append(probe);
+  const safe = probe.getBoundingClientRect();
+  probe.remove();
+  const strip = [...document.querySelectorAll(".remote-dot, .remote-chip, .device-island:not(.open) .di-pill")]
+    .map((e) => ({ e, b: e.getBoundingClientRect() })).filter(({ b }) => b.width > 0 && b.height > 0);
   for (const item of document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")) {
     if (!shown(item)) continue;
     const kind = item.dataset.widgetKind ?? "?";
@@ -414,6 +423,11 @@ function measure(): Measured[] {
     const size = `${Math.round(cb.width)}x${Math.round(cb.height)}`;
     const add = (problem: string, detail: string, axis?: "x" | "y") => found.push({ kind, id: item.getAttribute("gs-id") ?? "", problem, detail: `card ${size}: ${detail}`, ...(axis ? { axis } : {}) });
     if (cb.left < -1 || cb.top < -1 || cb.right > vw + 1 || cb.bottom > vh + 1) add("card outside screen", `[${Math.round(cb.left)},${Math.round(cb.top)} → ${Math.round(cb.right)},${Math.round(cb.bottom)}]`);
+    else if (cb.left < safe.left - 0.5 || cb.top < safe.top - 0.5 || cb.right > safe.right + 0.5 || cb.bottom > safe.bottom + 0.5)
+      add("card in safe area", `[${Math.round(cb.left)},${Math.round(cb.top)} → ${Math.round(cb.right)},${Math.round(cb.bottom)}] safe [${Math.round(safe.left)},${Math.round(safe.top)} → ${Math.round(safe.right)},${Math.round(safe.bottom)}]`);
+    for (const { e, b } of strip)
+      if (cb.left < b.right + 2 && b.left - 2 < cb.right && cb.top < b.bottom + 2 && b.top - 2 < cb.bottom)
+        add("card under strip", `${name(e)} [${Math.round(b.left)},${Math.round(b.top)} → ${Math.round(b.right)},${Math.round(b.bottom)}], card from y ${Math.round(cb.top)} (2 px between)`, "y");
     const body = card.querySelector<HTMLElement>(".widget-body");
     for (const box of [card, body]) {
       if (!box) continue;
