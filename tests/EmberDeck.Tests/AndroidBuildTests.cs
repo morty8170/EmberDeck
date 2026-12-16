@@ -194,10 +194,28 @@ public sealed class AndroidBuildTests
         // Without a key a cable request (main frame or not) goes out only for the pairing launch's page.
         var intercept = code.IndexOf("public WebResourceResponse shouldInterceptRequest(", StringComparison.Ordinal);
         var body = code.Substring(intercept, code.IndexOf("\n        }\n", intercept, StringComparison.Ordinal) - intercept);
-        Assert.Equal(2, Regex.Matches(body, @"Connection\.cableRequestWithoutKey\(origin, trust == TRUST_PAIR\)").Count);
+        Assert.Equal(2, Regex.Matches(body, @"Connection\.cableRequestWithoutKey\(origin, keylessPairTrust\(\)\)").Count);
         // A first key: only from a trusted page (the pairing launch's page, the profile's Wi-Fi page), never from any page.
         var write = code.IndexOf("int keyWriteToken() {", StringComparison.Ordinal);
         Assert.DoesNotContain("!store.hasKey()", code.Substring(write, code.IndexOf("\n    }\n", write, StringComparison.Ordinal) - write));
+    }
+
+    [Fact]
+    public void Keyless_pairing_trust_ends_with_the_PC_s_pairing_window()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        string Body(string start)
+        {
+            var at = code.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(at >= 0, start);
+            return code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        }
+        // Review FRA-I1: the pairing page without its own key trusts a bare HEAD answer only within the PC's pairing
+        // window, bound to the launch the PC sent: no HEAD re-grant, no keyless cable request and no first key after it.
+        Assert.Contains("Connection.pairTrustOpen(pairLaunchAt, SystemClock.elapsedRealtime())", Body("private boolean keylessPairTrust() {"));
+        Assert.Contains("pairLaunchAt = pendingPairAt;", Body("private void chosen("));
+        Assert.Contains("Connection.cableAllowed(key != null, onCable && keylessPairTrust())", Body("private void tick() {"));
+        Assert.Matches(@"return old == null \? document == navigation && \(!Connection\.isCableOrigin\(origin\) \|\| keylessPairTrust\(\)\)", Body("boolean writeProven(int document) {"));
     }
 
     [Fact]

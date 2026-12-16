@@ -155,6 +155,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /** The address to load once about:blank has replaced the previous document. */
     private String pendingLoad;
     private int pendingTrust;
+    /** When the PC sent the launch whose pairing page is shown (elapsedRealtime; -1: none): its keyless trust window. */
+    private volatile long pairLaunchAt = -1;
     private boolean needsConnect = true;
     private int generation;
     private int failures;
@@ -480,7 +482,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             // Not reached (review RA I-1: without a key the cable is tried only for a pairing launch); never any trust.
             level = TRUST_NONE;
         }
-        // A pairing launch is good for the first choice after it only.
+        // A pairing launch is good for the first choice after it only; its page is trusted without a key only within the
+        // window of that launch (FRA-I1).
+        if (level == TRUST_PAIR) {
+            pairLaunchAt = pendingPairAt;
+        }
         pendingPair = null;
         shownPair = level == TRUST_PAIR ? url : null;
         if (target == null) {
@@ -638,6 +644,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         return trust == TRUST_PAIR && !keySavedHere ? null : store.loadKey();
     }
 
+    /**
+     * Review FRA-I1: the shown page is a pairing launch's page and still within that launch's window (pairTrustOpen,
+     * 150 s): only then does a bare HEAD answer count for a page without a key of its own - no proof is possible, and
+     * after the PC's pairing window anything could answer (the PC's adb reverse rule may have gone without a USB event).
+     */
+    private boolean keylessPairTrust() {
+        return trust == TRUST_PAIR && Connection.pairTrustOpen(pairLaunchAt, SystemClock.elapsedRealtime());
+    }
+
     /** The shown document is on the cable and has a key to lose (only such a document is doubted when the cable fails). */
     private boolean protectsKey() {
         return Connection.isCableOrigin(origin) && proofKey() != null;
@@ -757,7 +772,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         String[] key = proofKey();
         // Review RA I-1: without a key only the pairing launch's page uses the cable; a page on the Wi-Fi address is
         // never pulled over to whatever answers on localhost.
-        boolean tryCable = Connection.cableAllowed(key != null, onCable && trust == TRUST_PAIR);
+        // FRA-I1: and only within its launch's window; after it the page is replaced (Wi-Fi way or set-up screen).
+        boolean tryCable = Connection.cableAllowed(key != null, onCable && keylessPairTrust());
         probes.execute(() -> {
             int result = PROOF_GONE;
             boolean good = false;
@@ -1059,7 +1075,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 Profile p = profile;
                 if (key == null || p == null) {
                     // Review RA I-1: without a key only the pairing launch's page loads from the cable (a reload of it).
-                    if (Connection.cableRequestWithoutKey(origin, trust == TRUST_PAIR)) {
+                    if (Connection.cableRequestWithoutKey(origin, keylessPairTrust())) {
                         cableUsed = true;
                         return null;
                     }
@@ -1092,8 +1108,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             if (!cableProven() && store.hasKey()) {
                 return refused(503, "Busy");
             }
-            if (!store.hasKey() && !Connection.cableRequestWithoutKey(origin, trust == TRUST_PAIR)) {
-                // Review RA I-1: no key, no pairing launch's page: nothing proves who listens on the cable's port.
+            if (proofKey() == null && !Connection.cableRequestWithoutKey(origin, keylessPairTrust())) {
+                // Review RA I-1, FRA-I1: no key to prove with (none stored, or a pairing page before its own) and no
+                // pairing page within its launch's window: nothing proves who listens on the cable's port.
                 return refused(503, "Busy");
             }
             cableUsed = true;
@@ -1479,12 +1496,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /**
      * Proof on access for a key write or clear: replacing or clearing a stored key on the cable needs a fresh proof with
-     * that old key. A first key needs none (the existing exemption: EmberDeck's own pairing launch before its page stored
-     * a key of its own - an older key may belong to a pairing the PC has forgotten -, or a phone without a key).
+     * that old key. A first key needs none (EmberDeck's own pairing launch before its page stored a key of its own - an
+     * older key may belong to a pairing the PC has forgotten -, or the profile's Wi-Fi page); on the cable only within
+     * the pairing launch's window (FRA-I1), never from a cable page whose key was cleared.
      */
     boolean writeProven(int document) {
         String[] old = proofKey();
-        return old == null ? document == navigation : provenForKey(document, old);
+        return old == null ? document == navigation && (!Connection.isCableOrigin(origin) || keylessPairTrust()) : provenForKey(document, old);
     }
 
     /** prove() with a deadline for the bridge thread: a proof that takes longer than KEY_PROOF_MS counts as busy. */

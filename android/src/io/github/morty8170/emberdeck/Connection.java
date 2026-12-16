@@ -175,8 +175,23 @@ final class Connection {
     }
 
     /**
-     * Without a stored key, whether a request to the cable may go out for the shown document: only for the page of
-     * EmberDeck's own pairing launch, bound to the cable's origin (review RA I-1).
+     * How long the page of a pairing launch is trusted without a key of its own (review FRA-I1): the PC's one-time cable
+     * secret lives 120 s from before the launch (RemotePairing.QrLifetime), plus 30 s for a pairing that started in time.
+     */
+    static final long PAIR_TRUST_MS = 150_000;
+
+    /**
+     * Whether the pairing page of the launch accepted at {@code launchAt} (elapsedRealtime) may still trust the cable
+     * without a proof at {@code now}: only within PAIR_TRUST_MS. After it a bare HEAD answer counts for nothing - it
+     * could come from any app that took the port once the PC's adb reverse rule went away.
+     */
+    static boolean pairTrustOpen(long launchAt, long now) {
+        return launchAt >= 0 && now >= launchAt && now - launchAt < PAIR_TRUST_MS;
+    }
+
+    /**
+     * Without a key of the page's own, whether a request to the cable may go out for the shown document: only for the
+     * page of EmberDeck's own pairing launch within its window (pairTrustOpen), bound to the cable's origin (RA I-1).
      */
     static boolean cableRequestWithoutKey(String boundOrigin, boolean pairingPage) {
         return pairingPage && isCableOrigin(boundOrigin);

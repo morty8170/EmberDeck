@@ -181,6 +181,19 @@ final class ConnectionTest {
         check(!Connection.serviceWorkerScript(null), "no headers");
     }
 
+    void testKeylessPairingTrustLastsOnlyThePcsPairingWindow() {
+        // Review FRA-I1: without a key nothing proves the cable; the pairing page is trusted only while the PC's one-time
+        // cable secret can still pair (120 s from before the launch, plus a short margin for a handshake under way).
+        long launch = 50_000;
+        check(Connection.PAIR_TRUST_MS >= 120_000 && Connection.PAIR_TRUST_MS <= 180_000, "the secret's 120 s and a short margin");
+        check(Connection.pairTrustOpen(launch, launch), "right after the launch");
+        check(Connection.pairTrustOpen(launch, launch + Connection.PAIR_TRUST_MS - 1), "until the end of the window");
+        check(!Connection.pairTrustOpen(launch, launch + Connection.PAIR_TRUST_MS), "not after it");
+        check(!Connection.pairTrustOpen(launch, launch + 8L * 60 * 60 * 1000), "never for a page left over from the evening");
+        check(!Connection.pairTrustOpen(-1, launch), "no launch");
+        check(!Connection.pairTrustOpen(launch, launch - 1), "a clock before the launch");
+    }
+
     private static void check(boolean condition, String what) {
         if (!condition) {
             throw new AssertionError(what);
