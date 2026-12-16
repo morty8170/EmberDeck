@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 import { contrastRatio, fromOklch, oklch, parseHex } from "./color";
 import { classify, themableCss } from "./themableColors";
 import { paletteVars, themePacks } from "./themePacks";
-import { readStyle, styleFiles } from "./test/styles";
+import { lazyStyleFiles, readStyle, styleFiles } from "./test/styles";
 
-/** Every stylesheet the colour step runs over (not the ones marked "fixed-colors"), with its file name. */
-const themable = () => [...styleFiles().map((file) => [file, readStyle(file)] as const), ["setup.css", readFileSync(join(__dirname, "onboarding", "setup.css"), "utf8")] as const]
+/** Every stylesheet the colour step runs over (not the ones marked "fixed-colors"), with its file name; also the ones
+ * that load with their part. */
+const themable = () => [...[...styleFiles(), ...lazyStyleFiles].map((file) => [file, readStyle(file)] as const), ["setup.css", readFileSync(join(__dirname, "onboarding", "setup.css"), "utf8")] as const]
   .filter(([, css]) => !css.startsWith("/* fixed-colors */"));
 
 describe("themable stylesheet colours", () => {

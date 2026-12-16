@@ -1,9 +1,12 @@
 // The app's global stylesheets in cascade order. Later files override earlier rules of the same specificity, so the
 // order is part of the design: the parts of the former single stylesheet (base … additions) keep the order in which
-// their rules grew, followed by theme decoration, splash, media page, feature widgets, "Problem melden", the device
-// center's live preview and the "Handy & Tablet" settings. Every literal colour in these
+// their rules grew, followed by theme decoration, splash, media page, feature widgets and the "Handy & Tablet"
+// settings. Every literal colour in these
 // files follows the active theme through the build step (themableColors.ts; themefx.css opts out). Tests read the
-// files in this order (src/test/styles.ts).
+// files in this order (src/test/styles.ts). Three files of this folder load with their part instead of at start (the
+// start budget, bundleBudget.ts; test/styles.ts lazyStyleFiles), so they come after all of these: "Problem melden"
+// (report.css, report/ProblemReportPanel.tsx), "Sicherheit & Kompatibilität" (security.css, SecurityPanel.tsx) and the
+// device center's live preview (preview.css, preview/PreviewFrame.tsx). Their rules are scoped to their own classes.
 import "./base.css";
 import "./shell.css";
 import "./dashboard.css";
@@ -32,6 +35,4 @@ import "./themefx.css";
 import "./splash.css";
 import "./nowplaying.css";
 import "./features.css";
-import "./report.css";
-import "./preview.css";
 import "./remote-settings.css";
