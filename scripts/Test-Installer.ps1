@@ -206,7 +206,8 @@ try {
     $rightNames = 'Bedienen', 'Home-Assistant-Skripte und Szenen', 'Programme und Shortcuts starten', 'PC-Aktionen', 'PC-Steuerung', 'Discord bedienen', 'KI-Freigaben', 'Alle Datenbereiche'
     $unchecked = @($rightNames | Where-Object { (Get-Toggled $window $_) -ne $true })
     Check 'Alle Rechte sind vorausgewählt' ($unchecked.Count -eq 0) ($unchecked -join ', ')
-    Check 'Hinweis: später änderbar' (Test-TextShown $window 'Du kannst das später ändern (Geräte & Layouts')
+    Check 'Hinweis: später änderbar' (Test-TextShown $window 'Du kannst das später ändern (Einstellungen → Handy & Tablet')
+    Check 'Hinweis: WLAN unverschlüsselt' (Test-TextShown $window 'Im WLAN unverschlüsselt – nur im eigenen Heimnetz.')
     # "Bedienen" off and on again brings the individual choices back (here: "PC-Aktionen" was off before).
     function Toggle-Box($window, [string]$name) { (Find-Button $window $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 300 }
     Toggle-Box $window 'PC-Aktionen'

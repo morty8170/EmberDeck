@@ -398,6 +398,50 @@ public sealed partial class RemoteControllerTests
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
     }
 
+    [Fact]
+    public async Task A_reinstall_over_a_kept_folder_of_this_version_takes_the_choice_for_new_devices_only()
+    {
+        // Ruling R28 (revised; review RB M2, CINST M1): a reinstall over a kept data folder that went through the raise
+        // already ("grantsVersion" 2), with two devices still paired – one restricted to "Nur ansehen" later, one with
+        // everything. The installer's rights page answered "Bedienen" with Home Assistant scripts only. The choice becomes
+        // the defaults for new devices; the paired devices keep their rights (neither raised nor lowered), nothing is
+        // raised again, no notice, no card – on this start and the next.
+        var key = @"Software\EmberDeck.Tests-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            (RemoteConfig.Default with { Usage = RemoteUsage.Devices, Enabled = true }
+                with { DeviceDefaults = RemoteDefaults.Everything, GrantsVersion = RemoteConfig.CurrentGrantsVersion }).Save(ConfigPath);
+            var store = new RemoteDeviceStore(DevicesPath);
+            PairOn(store, "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+            store.Add(RemoteDefaults.Everything.ApplyTo(new RemoteDevice("dev-BBBBBBBBBBBBBBBBBBBB", "Demo-Pixel", "tablet", RemoteTier.View, RemoteScopes.Default,
+                false, null, null, Enumerable.Repeat((byte)0x43, 32).ToArray(), T0, T0)));
+            var before = new RemoteDeviceStore(DevicesPath).All.ToList();
+            const string tokens = "control,haScripts";
+            using (var written = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key, true, Microsoft.Win32.RegistryOptions.Volatile))
+                written.SetValue(AppInfo.DeviceRightsValue, tokens);
+            var taken = 0;
+            Assert.True(AppInfo.TakeInstallerDeviceRights(false, Microsoft.Win32.Registry.CurrentUser, key, ConfigPath, DevicesPath, ref taken));
+            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key));
+            var choice = RemoteDefaults.FromSetupTokens(tokens)!;
+            for (var start = 0; start < 2; start++)
+            {
+                var controller = Boot();
+                var notices = Notices(controller);
+                await controller.Start();
+                Assert.Equal(choice, controller.Config.DeviceDefaults);
+                var after = new RemoteDeviceStore(DevicesPath).All;
+                Assert.Equal(2, after.Count);
+                Assert.All(before, d => Assert.True(RemoteDeviceStore.SameRights(d, after.Single(a => a.Id == d.Id)), d.Id));
+                Assert.Equal(RemoteConfig.CurrentGrantsVersion, RemoteConfig.Load(ConfigPath).GrantsVersion);
+                Assert.Empty(notices);
+                Assert.Null(controller.Status().GrantsRaised);
+                await controller.StopAsync("stopped");
+            }
+            Assert.False(RemoteConfig.Load(ConfigPath).DefaultsChosen);
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
     /* ---------------- while the raise is still pending (review M1) ---------------- */
 
     private const string RaisePendingText = "Die Rechte der Geräte werden gerade aktualisiert. Bitte versuche es gleich noch einmal.";

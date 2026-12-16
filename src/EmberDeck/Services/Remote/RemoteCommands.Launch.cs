@@ -220,7 +220,7 @@ public sealed partial class RemoteCommandTable
     /// page on the PC, a Home Assistant switch with the rules of the home switches (data area, scripts and scenes with the
     /// grant, never locks or alarms), a PC action with "PC-Aktionen", an audio profile, the music, the microphone and the
     /// sleep timer with the data area Medien, Discord with "Discord bedienen". An imported action (and a PC action that asks
-    /// in its widget) asks on the device first.</summary>
+    /// in its widget) asks on the device first. Everything but the music keys shows its notice on the PC before it runs.</summary>
     private async Task<JsonNode?> RunCustomBlock(Call c)
     {
         var widget = WidgetOf(c, "custom");
@@ -246,12 +246,14 @@ public sealed partial class RemoteCommandTable
                 var toggle = new JsonObject { ["kind"] = "ha", ["entity"] = entity, ["confirm"] = Flag(action["confirm"]) == true };
                 if (Flag(action["confirm"]) == true && !Confirmed(c, key, toggle))
                     return Ask(c, key, toggle, new JsonObject { ["label"] = label.Length > 0 ? label : entity, ["kind"] = "ha", ["rows"] = Rows(HaRows(entity, label)) });
+                BlockNotice(c, label, entity);
                 return await Host("ha.toggle", new() { ["entity"] = entity });
             case "power":
                 return await BlockPcAction(c, key, Text(action["action"]) ?? "", label);
             case "audio":
                 Needs(c, RemoteScopes.Media);
                 var profile = SavedAudioProfile(Text(action["profile"])) ?? throw RemoteRefused.NotGranted();
+                BlockNotice(c, label, Text(profile["name"]));
                 await Host("audio.profile", (JsonObject)profile.DeepClone());
                 return true;
             case "deck":
@@ -260,6 +262,12 @@ public sealed partial class RemoteCommandTable
                 throw RemoteRefused.PcOnly();
         }
     }
+
+    /// <summary>The notice on the PC for a block that acts outside EmberDeck without a notice of its own (a home switch, an
+    /// audio profile, the sleep timer; lane L8 rule, review RB M1), before the host acts: the block's label, else
+    /// <paramref name="fallback"/>.</summary>
+    private void BlockNotice(Call c, string label, string? fallback) =>
+        _hooks.Launched?.Invoke(c.Caller, "custom.run", label.Length > 0 ? label : fallback);
 
     /// <summary>The rows of an imported Home Assistant block's question, as the PC's question would show them.</summary>
     private static IEnumerable<LaunchConfirmation.Row> HaRows(string entity, string label)
@@ -311,9 +319,10 @@ public sealed partial class RemoteCommandTable
         {
             case "micMute":
                 Needs(c, RemoteScopes.Media);
-                return await MuteMicrophones();
+                return await MuteMicrophones(c);
             case "sleepTimer":
                 Needs(c, RemoteScopes.Media);
+                BlockNotice(c, label, Loc.T("Sleep-Timer", "Sleep timer"));
                 return Flag(Field(_hooks.Snapshot()["sleepTimer"], "active")) == true
                     ? await Host("sleep.cancel", [])
                     : await Host("sleep.start", new() { ["mode"] = "time", ["minutes"] = 30, ["fade"] = 60 });
@@ -330,8 +339,10 @@ public sealed partial class RemoteCommandTable
     }
 
     /// <summary>"Mikro stumm" like the microphone tile (mixer.ts microphones/micMuteCalls): the default microphone and the
-    /// one Windows uses for calls; muted when all of them are, so the press mutes them all or opens them all.</summary>
-    private async Task<JsonNode?> MuteMicrophones()
+    /// one Windows uses for calls; muted when all of them are, so the press mutes them all or opens them all. A device
+    /// never opens the PC's microphone silently: the notice on the PC names what the press does, before it runs (lane L8
+    /// rule, review RB M1).</summary>
+    private async Task<JsonNode?> MuteMicrophones(Call c)
     {
         var capture = (Field(_hooks.Snapshot()["audio"], "devices") as JsonArray ?? []).OfType<JsonObject>().Where(d => Text(d["flow"]) == "Capture").ToList();
         var mics = new[] { capture.FirstOrDefault(d => Flag(d["active"]) == true), capture.FirstOrDefault(d => Flag(d["communications"]) == true) }
@@ -339,6 +350,7 @@ public sealed partial class RemoteCommandTable
         // German like every host text a device gets (it translates it, en.ts).
         if (mics.Count == 0) throw new InvalidOperationException("Kein Mikrofon gefunden.");
         var mute = !mics.All(d => Flag(d["mute"]) == true);
+        _hooks.Launched?.Invoke(c.Caller, "custom.run", mute ? Loc.T("Mikrofon stumm", "Microphone muted") : Loc.T("Mikrofon an", "Microphone on"));
         foreach (var mic in mics.Where(d => (Flag(d["mute"]) == true) != mute))
             if (Text(mic["id"]) is { } id) await Host("audio.set", new() { ["deviceId"] = id, ["mute"] = mute });
         return true;

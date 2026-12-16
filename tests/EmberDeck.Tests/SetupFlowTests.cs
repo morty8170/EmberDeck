@@ -127,6 +127,24 @@ public sealed class SetupFlowTests
     }
 
     [Fact]
+    public void The_rights_page_names_both_ways_and_says_that_wifi_is_unencrypted()
+    {
+        // Review RB M4: the page preselects every right, so it carries the pairing dialog's Wi-Fi sentence
+        // (RemotePairPrompt), and devices paired over the USB cable count as well as those on the Wi-Fi.
+        var window = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml.cs").Replace("\r\n", "\n");
+        Assert.Contains("RightsNetwork.Text = L.T(\"Das gilt nur für Geräte, die du am PC koppelst – im WLAN oder per USB-Kabel.\", \"This applies only to devices you pair on the PC – over Wi-Fi or the USB cable.\");", window, StringComparison.Ordinal);
+        Assert.Contains("RightsWifi.Text = L.T(\"Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.\", \"Unencrypted over Wi-Fi – only in your own home network. Safest over the USB cable with the EmberDeck app.\");", window, StringComparison.Ordinal);
+        Assert.Contains("Loc.T(\"Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.\",", Repository.Read("src/EmberDeck/Services/RemotePairPrompt.cs"), StringComparison.Ordinal);
+        var xaml = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml");
+        Assert.Contains("x:Name=\"RightsWifi\"", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("selben WLAN", xaml + window, StringComparison.Ordinal);
+        // Review RC M-2: the page sets the defaults for new devices, so it names where those are changed later (as the
+        // app's step does), not the rights of one paired device.
+        Assert.Contains("RightsLater.Text = L.T(\"Du kannst das später ändern (Einstellungen → Handy & Tablet → „Standardrechte für neue Geräte“).\", \"You can change this later (Settings → Phone & tablet → “Default rights for new devices”).\");", window, StringComparison.Ordinal);
+        Assert.DoesNotContain("Gerät → Rechte", xaml + window, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RightsComeBackAsTheyWereWhenControlIsSwitchedOnAgain()
     {
         // Turning "Bedienen" off and on again restores the individual choices (as the app's step does), not "all checked".

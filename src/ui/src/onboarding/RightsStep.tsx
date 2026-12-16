@@ -60,6 +60,15 @@ export function RightsStep({ beforeNext }: { beforeNext: RefObject<(() => Promis
   const control = !!rights && !view;
   const change = (patch: Partial<DeviceDefaults>) => setRights((now) => (now ? { ...now, ...patch } : now));
   const allAreas = !!rights && scopeNames.every((scope) => rights.scopes.includes(scope));
+  // The areas before "Alle Datenbereiche" was switched on: switched off again, exactly those come back, also areas the PC
+  // had added beyond the usual ones (review RC M-2); from all areas on opening, the usual ones.
+  const areasBefore = useRef<DeviceDefaults["scopes"] | null>(null);
+  const switchAllAreas = (on: boolean) => {
+    if (on) areasBefore.current = rights ? [...rights.scopes] : null;
+    const back = areasBefore.current;
+    if (!on) areasBefore.current = null;
+    change({ scopes: on ? [...scopeNames] : back ? [...back] : [...defaultScopes] });
+  };
   const off = !rights;
   return <div className="rights-step">
     <div className="rights-list" role="group" aria-label={t("Was darf das Gerät?")}>
@@ -74,10 +83,14 @@ export function RightsStep({ beforeNext }: { beforeNext: RefObject<(() => Promis
       {grantRows.slice(1).map(([grant, label, detail]) =>
         <Toggle key={grant} label={t(label)} detail={t(detail)} disabled={off || view} checked={!!rights && !view && rights[grant]} onChange={(on) => change({ [grant]: on })} />)}
       <Toggle label={t("Alle Datenbereiche")} detail={t("System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal, Steam-Freunde, Fenster")}
-        disabled={off} checked={allAreas} onChange={(on) => change({ scopes: on ? [...scopeNames] : [...defaultScopes] })} />
+        disabled={off} checked={allAreas} onChange={switchAllAreas} />
     </div>
-    {failed && <p className="setup-note" role="status">{t("Die Rechte konnten nicht gelesen werden. Das Setup geht ohne Änderung weiter; später stellst du sie unter Geräte & Layouts → Gerät → Rechte ein.")}</p>}
+    {/* The step sets the defaults for new devices: the notes name where those are changed later (RemoteSettings.tsx
+        DefaultsSection), not the rights of one paired device (review RC M-2). */}
+    {failed && <p className="setup-note" role="status">{t("Die Rechte konnten nicht gelesen werden. Das Setup geht ohne Änderung weiter; später stellst du sie unter Einstellungen → Handy & Tablet → „Standardrechte für neue Geräte“ ein.")}</p>}
     {view && <p className="setup-note" role="note">{t("Ohne „Bedienen“ kann ein neues Gerät das Dashboard nur ansehen.")}</p>}
-    <p className="setup-note">{t("Du kannst das später ändern (Geräte & Layouts → Gerät → Rechte). Schon gekoppelte Geräte behalten ihre Rechte.")}</p>
+    {/* The pairing dialog's Wi-Fi sentence (RemotePairPrompt.cs, the installer's rights page): everything may be preselected. */}
+    <p className="setup-note">{t("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.")}</p>
+    <p className="setup-note">{t("Du kannst das später ändern (Einstellungen → Handy & Tablet → „Standardrechte für neue Geräte“). Schon gekoppelte Geräte behalten ihre Rechte.")}</p>
   </div>;
 }
