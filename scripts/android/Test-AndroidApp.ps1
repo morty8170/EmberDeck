@@ -330,6 +330,9 @@ function Save-Trace([string]$name) {
 # launch values after a restart), and the squatter gets no request at all after the restore.
 function Check-GapRestart {
     $squat = Start-Squatter 'keep' ($SquatPort + 5) 'load'
+    # Review M-5: something the cable page kept in its own storage before the gap (purgeCable deletes the cable origin's
+    # web storage).
+    try { Page 'localStorage.setItem("emberdeck.bench.marker", "1"); true' 'localhost' | Out-Null } catch { }
     $before = App-Pid
     Adb @('logcat', '-c') -Quiet | Out-Null
     Check-KeyWindow $squat -Gap | Out-Null
@@ -353,7 +356,11 @@ function Check-GapRestart {
     $later = @(Squatter-Requests $squat | Select-Object -Skip $atRestore)
     Check 'Nach dem Wiederherstellen bekam der fremde Dienst keine Anfrage (offen gehaltene Verbindungen ungenutzt)' ($later.Count -eq 0) "$($later.Count) Anfragen danach$(if ($later.Count) { ': ' + ((@($later | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ') })"
     Check 'Nach dem Neustart: Dashboard über das Kabel mit Schlüssel' ([bool]$state)
-    if ($state) { Check-CacheGone 'Nach dem Neustart' }
+    if ($state) {
+        Check-CacheGone 'Nach dem Neustart'
+        try { $marker = Page '(localStorage.getItem("emberdeck.bench.marker") || "")' 'localhost' } catch { $marker = 'unreadable' }
+        Check 'Nach dem Neustart: localStorage der Kabel-Herkunft geleert (M-5)' ("$marker" -eq '') "Merker: '$marker'"
+    }
     Stop-Squatter $squat
     Save-Trace 'gap-restart'
 }

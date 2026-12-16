@@ -525,21 +525,17 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
      * UI thread: forgets what the WebView kept from the time the cable's port may have been someone else's (integration
      * I1, breaker ruling of L1 round 5): the whole HTTP cache - a response cached then (a chunk the page never asked the
      * PC for, sent with a long max-age) would otherwise be served to a later cable page without asking the PC, and a
-     * process restart does not empty the disk cache - and the web storage of the cable's origins. Called when a gap is
-     * marked, before the first cable load after a gap and before a doubted page is loaded afresh. The key is not in the
-     * page's storage (it lives in the app: CredentialStore).
+     * process restart does not empty the disk cache - and the pages' web storage. WebStorage.deleteOrigin for the cable's
+     * origin left its localStorage in place (emulator bench, review M-5), so all web storage goes (deleteAllData: the
+     * Wi-Fi way's page loses its conveniences too, nothing more - the key lives in the app: CredentialStore). Called when
+     * a gap is marked, before the first cable load after a gap and before a doubted page is loaded afresh.
      */
     private void purgeCable(String why) {
         if (web == null) {
             return;
         }
         web.clearCache(true);
-        Profile p = profile;
-        if (p != null) {
-            WebStorage storage = WebStorage.getInstance();
-            storage.deleteOrigin("http://localhost:" + p.port());
-            storage.deleteOrigin("http://127.0.0.1:" + p.port());
-        }
+        WebStorage.getInstance().deleteAllData();
         trace("cable cache and storage cleared (" + why + ")");
     }
 
