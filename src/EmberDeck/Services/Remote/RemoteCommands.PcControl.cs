@@ -141,7 +141,7 @@ public sealed partial class RemoteCommandTable
     {
         if (Text(window["id"]) is not { Length: > 0 } id || Pick(window, "title", "process", "minimized") is not { } kept) return null;
         kept["id"] = c.Caller.Handles.Handle(WindowHandle, id);
-        kept["icon"] = Text(window["icon"]) is { } icon && icon.StartsWith("https://icons" + RemoteFieldPolicy.ImageDomain + "/", StringComparison.Ordinal) ? icon : null;
+        kept["icon"] = Text(window["icon"]) is { } icon && RemoteProjection.WindowIcon(icon) ? icon : null;
         return kept;
     });
 

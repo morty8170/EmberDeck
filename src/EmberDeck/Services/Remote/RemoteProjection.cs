@@ -592,6 +592,12 @@ public static partial class RemoteProjection
         }
     }
 
+    /// <summary>A window icon of the PC's icon host (https://icons.emberdeck.local/…, IconStore) – the only icon address a
+    /// window of the window switcher may carry to a device (RemoteCommands.PcControl.cs); the answer's scrubbing then
+    /// rewrites it like every picture of EmberDeck's own hosts. The picture domain stays in this file (build policy).</summary>
+    internal static bool WindowIcon(string? value) =>
+        value != null && value.StartsWith("https://icons" + RemoteFieldPolicy.ImageDomain + "/", StringComparison.Ordinal);
+
     private static string? Clean(string value, Ctx ctx)
     {
         if (value.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return null;
