@@ -1215,28 +1215,39 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /* ---------------- screens ---------------- */
 
     private void showSetup(String error) {
-        origin = null;
-        trust = TRUST_NONE;
+        blankPage();
         show(NativeScreen.setup(this, this, error), SETUP, null);
     }
 
     private void showUnreachable(String code, int status) {
         trace("screen " + code + " " + status);
+        blankPage();
+        noteOnce(code);
+        if (screenKind != UNREACHABLE || !code.equals(screenCode)) {
+            show(NativeScreen.unreachable(this, this, code, status), UNREACHABLE, code);
+        }
+    }
+
+    /**
+     * No page behind an own screen (review FRA-I2): the shown document ends - no hidden page that keeps a WebSocket to
+     * the PC, finishes a pairing nobody sees or talks to the bridge - and nothing waits to be loaded; the next way found
+     * loads the page afresh.
+     */
+    private void blankPage() {
         origin = null;
         trust = TRUST_NONE;
         navigation++;
         pendingLoad = null;
         provenLoad.set(null);
-        noteOnce(code);
-        if (screenKind != UNREACHABLE || !code.equals(screenCode)) {
-            // The page behind the screen stops (no hidden page that reconnects on its own and talks to the bridge);
-            // the next way found loads it fresh.
-            if (web != null) {
-                web.stopLoading();
-                web.loadUrl("about:blank");
-            }
-            show(NativeScreen.unreachable(this, this, code, status), UNREACHABLE, code);
+        if (web != null) {
+            web.stopLoading();
+            web.loadUrl("about:blank");
         }
+    }
+
+    /** A page of the app's own choice is shown (no own screen over it): only then do the bridge's window calls count. */
+    boolean pageShown() {
+        return origin != null && screenKind == NONE;
     }
 
     /** Notes a code for the PC once per outage (until a way is found again), not on every retry. */

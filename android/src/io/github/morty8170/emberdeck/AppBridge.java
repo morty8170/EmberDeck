@@ -53,16 +53,25 @@ final class AppBridge {
         }
     }
 
+    /** The window calls count only while a page is shown, never from a page behind an own screen (FRA-I2). */
     @JavascriptInterface
     public void setKeepAwake(boolean on) {
-        activity.runOnUiThread(() -> activity.keepAwake(on));
+        activity.runOnUiThread(() -> {
+            if (activity.pageShown()) {
+                activity.keepAwake(on);
+            }
+        });
     }
 
     /** "auto", "portrait" or "landscape"; anything else is ignored. */
     @JavascriptInterface
     public void setOrientation(String mode) {
         if ("auto".equals(mode) || "portrait".equals(mode) || "landscape".equals(mode)) {
-            activity.runOnUiThread(() -> activity.orientation(mode));
+            activity.runOnUiThread(() -> {
+                if (activity.pageShown()) {
+                    activity.orientation(mode);
+                }
+            });
         }
     }
 
@@ -73,7 +82,11 @@ final class AppBridge {
             return;
         }
         float value = level < 0 ? -1f : (float) Math.min(1.0, level);
-        activity.runOnUiThread(() -> activity.brightness(value));
+        activity.runOnUiThread(() -> {
+            if (activity.pageShown()) {
+                activity.brightness(value);
+            }
+        });
     }
 
     /**

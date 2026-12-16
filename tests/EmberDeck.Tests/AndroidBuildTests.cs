@@ -286,6 +286,32 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void Every_own_screen_leaves_no_page_running_behind_it()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var bridge = Repository.Read("android/src/io/github/morty8170/emberdeck/AppBridge.java");
+        string Body(string start)
+        {
+            var at = code.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(at >= 0, start);
+            return code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        }
+        // Review FRA-I2: no hidden page that keeps a WebSocket, finishes a pairing or talks to the bridge behind the
+        // set-up or the reconnect screen.
+        var blank = Body("private void blankPage() {");
+        foreach (var step in new[] { "web.stopLoading();", "web.loadUrl(\"about:blank\");", "navigation++;", "pendingLoad = null;", "provenLoad.set(null);", "origin = null;", "trust = TRUST_NONE;" })
+            Assert.Contains(step, blank);
+        Assert.Contains("blankPage();", Body("private void showSetup(String error) {"));
+        Assert.Contains("blankPage();", Body("private void showUnreachable(String code, int status) {"));
+        // The window calls of the bridge count only while a page of the app's own choice is shown.
+        foreach (var call in new[] { "setKeepAwake", "setOrientation", "setBrightness" })
+        {
+            var at = bridge.IndexOf("public void " + call + "(", StringComparison.Ordinal);
+            Assert.Contains("activity.pageShown()", bridge.Substring(at, bridge.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at));
+        }
+    }
+
+    [Fact]
     public void After_a_cable_gap_the_app_restarts_its_process_before_it_uses_the_cable_again()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
