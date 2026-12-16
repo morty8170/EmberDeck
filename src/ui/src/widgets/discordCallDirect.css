@@ -40,6 +40,7 @@
   border: 1px solid var(--line, rgb(255 255 255 / .12)); background: rgb(255 255 255 / .06); color: inherit; font: inherit; font-size: calc(14px * var(--font-scale, 1)); cursor: pointer; }
 .direct-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .direct-chip > svg { flex: none; color: #f0b232; }
+.direct-back > svg { color: inherit; }
 .direct-chip-row > .direct-chip { width: 100%; }
 /* The read-only "Mikro: … / Ton: …" lines would say what the round switches show. */
 .discord-idle:has(.direct-idle) .discord-idle-state { display: none; }

@@ -76,9 +76,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   the PC (press and hold a voice channel in the PC's Discord widget). With the direct controls, tap another person to
   mute them for you on the PC (Discord's local mute: the others still hear them; tap again to hear them) and tap
   yourself to mute the PC's microphone; the head line has the sound switch and a small red button to leave, and the
-  notice after leaving offers **Rejoin** (*Wieder beitreten*) for 60 seconds. Outside a call the favourites are chips to
-  join. Tablets and roomy cards keep the buttons **Mute mic** (*Mikro stumm*), **Deafen** (*Ton aus*) and **Leave
-  call** (*Gespräch verlassen*). Each action shows the notification **Discord from a device** (*Discord vom Gerät*) on
+  notice after leaving offers **Rejoin** (*Wieder beitreten*), which the card keeps as a chip for about a minute. Outside
+  a call the favourites are chips to join (a failed read of them says so). Tablets and roomy cards keep the buttons
+  **Mute mic** (*Mikro stumm*), **Deafen** (*Ton aus*) and **Leave call** (*Gespräch verlassen*). Each action shows the notification **Discord from a device** (*Discord vom Gerät*) on
   the PC.
 - **Notifications, Steam friends, usage limits and AI approvals on a phone:** with the data area **Notifications**
   (*Mitteilungen*) the notifications widget works on a device (title, text and source, read-only; texts with a path, an

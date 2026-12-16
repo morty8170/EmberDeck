@@ -23,7 +23,7 @@ import type { DeviceLayout, DiscordState, DiscordVoiceMember, Snapshot } from ".
 import { RefusalTextContext } from "../widgetContext";
 import { forgetHintsForTests } from "./direct/OnceHint";
 import { DiscordWidget } from "./Discord";
-import { forgetPersonFlipsForTests } from "./DiscordCallDirect";
+import { forgetPersonFlipsForTests, forgetWayBackForTests } from "./DiscordCallDirect";
 import { setSelfMuteFlip } from "./discordSelfMute";
 
 const member = (id: string, name: string, extra: Partial<DiscordVoiceMember> = {}): DiscordVoiceMember =>
@@ -64,7 +64,7 @@ const person = (name: string) => [...document.querySelectorAll<HTMLElement>(".de
 const cardEl = () => document.querySelector<HTMLElement>(".grid-stack-item-content")!;
 const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
 
-beforeEach(() => { localStorage.clear(); forgetHintsForTests(); setSelfMuteFlip(null); forgetPersonFlipsForTests(); });
+beforeEach(() => { localStorage.clear(); forgetHintsForTests(); setSelfMuteFlip(null); forgetPersonFlipsForTests(); forgetWayBackForTests(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); });
 
 describe("Discord on the PC's panel", () => {
@@ -150,6 +150,30 @@ describe("Discord with the direct controls on a phone", () => {
     expect([text, action.label]).toEqual(["Gespräch „Lounge“ verlassen.", "Wieder beitreten"]);
     action.run();
     expect(runs().at(-1)).toEqual({ action: "join", id: "hc1" });
+  });
+
+  it("keeps „Wieder beitreten“ on the idle card for the rest of the minute the PC allows, not only in the short notice", async () => {
+    const start = Date.now();
+    await card({ answers: { leave: true, join: true } });
+    await click(getByRole("button", "Gespräch verlassen"));
+    cleanup();
+    // The PC left the call: the idle card offers the way back first in its chips' row.
+    vi.spyOn(Date, "now").mockReturnValue(start + 40_000);
+    await card({ discord: idle, width: 400, height: 44, answers: { join: true } });
+    const back = getByRole("button", "Lounge wieder beitreten");
+    expect(back.closest(".direct-chips")).not.toBeNull();
+    await click(back);
+    expect(runs()).toEqual([{ action: "join", id: "hc1" }]);
+    // Used once: gone.
+    expect(queryByRole("button", "Lounge wieder beitreten")).toBeNull();
+    // After the minute the PC allows it is not offered any more.
+    cleanup();
+    await card({ answers: { leave: true } });
+    await click(getByRole("button", "Gespräch verlassen"));
+    cleanup();
+    vi.spyOn(Date, "now").mockReturnValue(start + 40_000 + 61_000);
+    await card({ discord: idle, width: 400, height: 44 });
+    expect(queryByRole("button", "Lounge wieder beitreten")).toBeNull();
   });
 
   it("switches the sound with the head's 🎧, flipped at once", async () => {
