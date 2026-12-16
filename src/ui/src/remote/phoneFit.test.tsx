@@ -135,6 +135,18 @@ describe("kinds from the phone fit test's findings (task 4.3)", () => {
     expect(more + 2).toBeLessThanOrEqual(MORE_ROOM.height);
     expect(dots + 2).toBeLessThanOrEqual(DOTS_ROOM);
   });
+
+  it("pageDotsOnADeviceHave44pxTargets", () => {
+    // Review K-3: on a device the page dots' target ended in a 4 px margin (31 px high) so the page never grew. The device
+    // keeps room below the dots instead: 44 px as on the panel, ending inside that margin.
+    const fx = cssRules(readFileSync(join(__dirname, "../styles/themefx.css"), "utf8"));
+    const value = (list: ReturnType<typeof rules>, selector: string, prop: string) => list.find((r) => r.selector === selector)?.declarations.find((d) => d.prop === prop)?.value;
+    const [top, , panelBottom] = (value(fx, ".page-dots button::before", "inset") ?? "").split(/\s+/).map((v) => parseFloat(v));
+    const bottom = parseFloat(value(rules(), '.app[data-role="device"] .page-dots button::before', "bottom") ?? String(panelBottom));
+    const button = parseFloat(value(fx, ".page-dots button", "height") ?? "0");
+    expect(button - top - bottom).toBeGreaterThanOrEqual(44);
+    expect(-bottom).toBeLessThanOrEqual(parseFloat(value(rules(), '.app[data-role="device"] .page-dots', "margin-bottom") ?? "0"));
+  });
 });
 
 describe("page buttons on a smaller level (review K-2)", () => {

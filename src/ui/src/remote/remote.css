@@ -58,10 +58,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* The burn-in shift: the workspace carries the cards, the page dots and the grid note with it. */
 .app[data-role="device"] .workspace { translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out, opacity .3s; }
 .app[data-role="device"].reduce-motion .workspace { transition: none; }
-.app[data-role="device"] .page-dots { margin-bottom: 4px; }
-/* Their touch target (styles/themefx.css: 44 px, 17 below the dots) ends in that margin: the page is never larger than
-   the screen, not even where it clips itself (31 px high, upwards as on the panel). */
-.app[data-role="device"] .page-dots button::before { bottom: -4px; }
+/* Room for the page dots' touch target (styles/themefx.css: 44 px, 17 below the dots, review K-3): it ends in this
+   margin, so the page is never larger than the screen, not even where it clips itself. */
+.app[data-role="device"] .page-dots { margin-bottom: 17px; }
 /* Old data while the link is checked or rebuilt ("Verbinde …"). */
 .remote-hold[data-stale] .app[data-role="device"] .workspace { opacity: .55; filter: saturate(.4); }
 
