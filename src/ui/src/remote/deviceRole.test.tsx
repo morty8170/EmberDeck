@@ -47,6 +47,7 @@ const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterato
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
 
 import App from "../App";
+import { partsLoading } from "../lazyPart";
 import { defaultProfile } from "../profile";
 import { useStandbyOled, useViewBrightness } from "../shell/useDisplay";
 import { useHotkeys } from "../shell/useHotkeys";
@@ -138,11 +139,14 @@ describe("the dashboard on a device", () => {
     (deck.value.profile as Profile).settings.onboarding!.seenVersion = "0.25.1";
     asRole("panel");
     await render(<App />);
+    // What's new waits for the release notes, which load when it may be offered (onboarding/releaseNotes.ts).
+    await act(async () => { await partsLoading(); });
     expect(document.querySelector(".hint-card")).not.toBeNull();
     act(() => root.unmount());
     root = createRoot(container);
     asRole("remote");
     await render(<App />);
+    await act(async () => { await partsLoading(); });
     expect(document.querySelector(".hint-card")).toBeNull();
     expect(document.querySelector(".connection-banner")).toBeNull();
     expect(document.querySelector(".window-grip")).toBeNull();
