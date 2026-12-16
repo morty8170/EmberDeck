@@ -35,8 +35,18 @@ public sealed class RemoteApprovals
         ["WebSearch"] = new(StringComparer.Ordinal) { "query", "allowed_domains", "blocked_domains" },
     };
     /// <summary>The fields of a Codex command request a device may allow: its ids and the command, folder and reason the
-    /// card shows. Any other field (an environment, a policy change, one Codex adds later) counts as not shown.</summary>
-    private static readonly HashSet<string> CodexCommandFields = new(StringComparer.Ordinal) { "threadId", "turnId", "itemId", "callId", "approvalId", "command", "cwd", "reason" };
+    /// card shows, when it started ("startedAtMs", always sent) and the same command parsed for display ("commandActions";
+    /// Codex's app server 0.177: CommandExecutionRequestApprovalParams, integration B16). "kind" only as "command" and
+    /// any field that is null carry nothing (<see cref="CodexShown"/>). Any other field with a value (an environment, a
+    /// network approval, a policy change, input for a terminal, one Codex adds later) counts as not shown.</summary>
+    private static readonly HashSet<string> CodexCommandFields = new(StringComparer.Ordinal)
+    {
+        "threadId", "turnId", "itemId", "callId", "approvalId", "command", "cwd", "reason", "startedAtMs", "commandActions",
+    };
+
+    /// <summary>Whether a field of a Codex command request is on the card or carries nothing that changes what runs.</summary>
+    private static bool CodexShown(string name, JsonNode? value) =>
+        value is null || CodexCommandFields.Contains(name) || (name == "kind" && Text(value) == "command");
 
     private readonly RequestBroker _broker;
     private readonly Action<string, string, string, bool> _answered;
@@ -130,7 +140,7 @@ public sealed class RemoteApprovals
             // Exactly as the PC shows it (describeRequest: command.join(" ")): nothing trimmed, nothing left out.
             detail = payload["command"] is JsonArray parts ? Join(parts) : Text(payload["command"]);
             (reason, where) = (Text(payload["reason"]), Text(payload["cwd"]));
-            unshown = payload.Any(field => !CodexCommandFields.Contains(field.Key));
+            unshown = payload.Any(field => !CodexShown(field.Key, field.Value));
         }
         else if (kind == "files")
         {

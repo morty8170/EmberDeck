@@ -704,6 +704,40 @@ public sealed class RemoteProjectionDataTests
     }
 
     [Fact]
+    public void A_real_codex_command_request_can_be_allowed_from_a_device()
+    {
+        // Integration B16: the shape Codex's app server sends today (codex-cli 0.177, "codex app-server
+        // generate-json-schema": CommandExecutionRequestApprovalParams). "startedAtMs" is required and always there,
+        // "commandActions" is the same command parsed for display, "kind" says it is a command, and the optional fields
+        // come as null - none of that changes what runs, so the request stays allowable on a device.
+        const string Method = "item/commandExecution/requestApproval";
+        PendingRequest Request(string payload) =>
+            new("k", "Codex", "conn-2", "t", @"D:\Projekte\app", Method, JsonNode.Parse(payload)!, ["accept", "acceptForSession", "decline", "cancel"], T0);
+        bool Complete(string payload) => RemoteApprovals.Summary(Request(payload))["complete"]!.GetValue<bool>();
+        string[] Choices(string payload) => [.. RemoteApprovals.Choices(Request(payload))];
+        const string Real = """
+            {"threadId":"t","turnId":"u","itemId":"i","startedAtMs":1765900000000,"approvalId":null,"kind":"command",
+             "command":"npm test","cwd":"D:\\app","reason":null,"environmentId":null,"networkApprovalContext":null,
+             "commandActions":[{"type":"unknown","command":"npm test"}],"proposedExecpolicyAmendment":null,"proposedNetworkPolicyAmendments":null}
+            """;
+        Assert.True(Complete(Real));
+        Assert.Equal(["accept", "decline"], Choices(Real));
+        // Anything that would change what is approved is not on the card: decline only.
+        foreach (var (field, value) in new[]
+                 {
+                     ("kind", "\"writeStdin\""), ("kind", "\"humanCommand\""), ("environmentId", "\"remote-1\""),
+                     ("networkApprovalContext", """{"host":"example.com","protocol":"https"}"""), ("proposedExecpolicyAmendment", """["npm"]"""),
+                     ("proposedNetworkPolicyAmendments", """[{"host":"example.com","action":"allow"}]"""), ("somethingNew", "1"),
+                 })
+        {
+            var payload = JsonNode.Parse(Real)!.AsObject();
+            payload[field] = JsonNode.Parse(value);
+            Assert.False(Complete(payload.ToJsonString()), field + "=" + value);
+            Assert.Equal(["decline"], Choices(payload.ToJsonString()));
+        }
+    }
+
+    [Fact]
     public async Task Allowing_what_is_not_shown_completely_is_refused_from_a_device()
     {
         using var approvals = new Approvals();
