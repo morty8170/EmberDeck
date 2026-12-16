@@ -394,15 +394,18 @@ public static class RemoteAppSteps
         new(AndroidAppCodes.Unreachable, [Retry, Browser], false,
             "Die App erreicht den PC nicht, weder über das Kabel noch über das WLAN. Kabel prüfen, Handy und PC ins selbe WLAN, dann erneut prüfen.",
             "The app does not reach the PC, neither over the cable nor over Wi-Fi. Check the cable, put phone and PC in the same Wi-Fi, then check again."),
+        new(AndroidAppCodes.CableProof, [Retry, Browser], false,
+            "Am Kabel hat etwas geantwortet, das sich nicht als dieser PC ausweisen konnte – etwa weil das Gerät am PC entfernt wurde oder eine andere App den Port belegt. Die App unter „Per USB (Android)“ mit „Öffnen und koppeln“ neu koppeln; hilft das nicht, andere Apps mit eigenem Server am Handy schließen.",
+            "Something answered on the cable that could not prove to be this PC – for example because the device was removed on the PC, or another app holds the port. Pair the app again with “Open and pair” under “Over USB (Android)”; if that does not help, close other apps with a server of their own on the phone."),
+        new(AndroidAppCodes.Http, [Retry, Browser], false,
+            "EmberDeck am PC hat die Seite der App mit einem Fehler beantwortet, etwa weil die gespeicherte Adresse nicht mehr passt. Die App unter „Per USB (Android)“ mit „Öffnen und koppeln“ neu öffnen; die Prüfungen nennen den Grund am PC.",
+            "EmberDeck on the PC answered the app's page with an error, for example because the stored address no longer fits. Open the app again with “Open and pair” under “Over USB (Android)”; the checks name the reason on the PC."),
         new(AndroidAppCodes.WebViewOld, [Retry, Browser], false,
             "Die Android System WebView ist zu alt. Im Play Store „Android System WebView“ aktualisieren, dann erneut prüfen.",
             "The Android System WebView is too old. Update “Android System WebView” in the Play Store, then check again."),
         new(AndroidAppCodes.Renderer, [Retry, Browser], false,
             "Die Anzeige der App ist abgestürzt; die App hat sie neu gestartet. Kommt es wieder vor, die Android System WebView aktualisieren.",
             "The app's display crashed; the app started it again. If it happens again, update the Android System WebView."),
-        new(AndroidAppCodes.NoPc, [Browser], false,
-            "Die App kennt noch keinen PC. Das Handy per Kabel verbinden und in EmberDeck unter „Per USB (Android)“ „Öffnen und koppeln“ wählen.",
-            "The app does not know a PC yet. Connect the phone with the cable and choose “Open and pair” under “Over USB (Android)” in EmberDeck."),
     ];
 
     /// <summary>The step of a code of the EmberDeck app.</summary>

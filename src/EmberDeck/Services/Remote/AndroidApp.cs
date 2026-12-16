@@ -48,21 +48,26 @@ public static class AndroidAppCodes
     public const string InstallFailed = "E-APP-INSTALL-FAILED";
     /// <summary>The app did not reach the PC (neither over the cable nor the Wi-Fi address).</summary>
     public const string Unreachable = "E-APP-UNREACHABLE";
+    /// <summary>Something answered on the phone's cable port but could not prove to be this PC (the app's cable proof:
+    /// the device was removed on the PC, or another app holds the port).</summary>
+    public const string CableProof = "E-APP-CABLE-PROOF";
+    /// <summary>EmberDeck answered the app's page itself with an HTTP error (403, 421 …).</summary>
+    public const string Http = "E-APP-HTTP";
     /// <summary>The phone's Android System WebView is too old for the page.</summary>
     public const string WebViewOld = "E-APP-WEBVIEW-OLD";
     /// <summary>The WebView's renderer ended (crash or memory); the app started it again.</summary>
     public const string Renderer = "E-APP-RENDERER";
-    /// <summary>The app was started without a PC it knows (no pairing yet).</summary>
-    public const string NoPc = "E-APP-NO-PC";
 
     public static readonly IReadOnlyList<string> All =
     [
         Missing, InstallRestricted, InstallVerify, InstallSignature, InstallAndroid, InstallStorage, InstallTimeout, InstallFailed,
-        Unreachable, WebViewOld, Renderer, NoPc,
+        Unreachable, CableProof, Http, WebViewOld, Renderer,
     ];
 
-    /// <summary>The codes the app reports itself (through the phone page's start report, RemotePhoneReport).</summary>
-    public static readonly IReadOnlyList<string> Reported = [Unreachable, WebViewOld, Renderer, NoPc];
+    /// <summary>The codes the app itself shows and keeps (android AppCodes.java; the phone page may pass them on in its
+    /// start report, RemotePhoneReport). The app has no code for "no PC yet": its set-up screen asks for the address
+    /// instead.</summary>
+    public static readonly IReadOnlyList<string> Reported = [Unreachable, CableProof, Http, WebViewOld, Renderer];
 }
 
 /// <summary>

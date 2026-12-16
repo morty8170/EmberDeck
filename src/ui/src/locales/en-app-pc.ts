@@ -88,13 +88,17 @@ export const enAppPc: Record<string, string> = {
   "Die App erreicht den PC nicht": "The app cannot reach the PC",
   "Weder über das Kabel noch über das WLAN kam eine Antwort. Kabel und USB-Weiterleitung prüfen, und ob Handy und PC im selben WLAN sind.":
     "There was no answer over the cable or over Wi-Fi. Check the cable and the USB forwarding, and whether phone and PC are on the same Wi-Fi.",
+  "Am Kabel antwortet nicht dieser PC": "Not this PC on the cable",
+  "Am Kabel hat etwas geantwortet, das sich nicht als dieser PC ausweisen konnte – etwa weil das Gerät am PC entfernt wurde oder eine andere App den Port belegt. Die App im USB-Assistenten mit „Öffnen und koppeln“ neu koppeln; hilft das nicht, andere Apps mit eigenem Server am Handy schließen.":
+    "Something answered on the cable that could not prove to be this PC – for example because the device was removed on the PC, or another app holds the port. Pair the app again with “Open and pair” in the USB assistant; if that does not help, close other apps with a server of their own on the phone.",
+  "EmberDeck hat die Seite abgelehnt": "EmberDeck refused the page",
+  "EmberDeck am PC hat die Seite der App mit einem Fehler beantwortet, etwa weil die gespeicherte Adresse nicht mehr passt. Die App im USB-Assistenten mit „Öffnen und koppeln“ neu öffnen; die Prüfungen nennen den Grund am PC.":
+    "EmberDeck on the PC answered the app's page with an error, for example because the stored address no longer fits. Open the app again with “Open and pair” in the USB assistant; the checks name the reason on the PC.",
   "Die Android-WebView ist zu alt": "The Android WebView is too old",
   "Im Play Store „Android System WebView“ (und Chrome) aktualisieren, dann die App neu öffnen.": "Update “Android System WebView” (and Chrome) in the Play Store, then open the app again.",
   "Die Anzeige der App ist abgestürzt": "The app's display crashed",
   "Die App einmal schließen und neu öffnen. Kommt es wieder vor, die Android-WebView im Play Store aktualisieren.":
     "Close the app once and open it again. If it happens again, update the Android WebView in the Play Store.",
-  "Die App kennt keinen PC": "The app does not know a PC",
-  "Der App fehlt die Adresse des PCs. Die App über „Öffnen und koppeln“ im USB-Assistenten starten.": "The app has no address of the PC. Start the app with “Open and pair” in the USB assistant.",
 };
 
 for (const [german, english] of Object.entries(enAppPc)) if (!(german in en)) en[german] = english;

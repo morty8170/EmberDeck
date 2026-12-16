@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { RemoteStatus } from "../commands";
 import { REMOTE_REFUSAL_CODES, type RemoteCheckCode, type RemoteCheckId, type RemoteDiagnosticsView } from "../remote/diagnostics";
 import { BOOT_CODES } from "../remote/bootCodes";
+import { isAppCode } from "../devices/appCodes";
 import { checkLabels, checksFor, pcClean, troubleSigns, troubleshootSteps, type Symptom, type TroubleDevice, type TroubleInput, type TroubleVia } from "./troubleshootRules";
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
@@ -104,6 +105,15 @@ describe("Es klappt nicht?: the cable", () => {
     expect(usb.slice(usb.indexOf("usb-reverse"), usb.indexOf("phone-reached") + 1)).toEqual(["usb-reverse", "app-installed", "app-install", "app-start", "phone-reached"]);
     expect(checksFor("wlan").filter((id) => id.startsWith("app-"))).toEqual([]);
     expect([checkLabels["app-installed"], checkLabels["app-install"], checkLabels["app-start"]]).toEqual(["EmberDeck-App auf dem Handy", "Letzte App-Installation", "Start der App"]);
+  });
+  it("knows the codes the app shows itself: E-APP-CABLE-PROOF and E-APP-HTTP with their steps, never E-APP-NO-PC (docs review)", () => {
+    const cable = steps(status(), "app", "usb", "android", "E-APP-CABLE-PROOF");
+    expect(cable.find((x) => x.id === "app-E-APP-CABLE-PROOF")).toMatchObject({ title: "Am Kabel antwortet nicht dieser PC", action: "app-browser" });
+    expect(cable.find((x) => x.id === "app-E-APP-CABLE-PROOF")!.detail).toContain("Öffnen und koppeln");
+    const http = steps(status(), "app", "usb", "android", "E-APP-HTTP");
+    expect(http.find((x) => x.id === "app-E-APP-HTTP")).toMatchObject({ title: "EmberDeck hat die Seite abgelehnt", action: "app-browser" });
+    // The app has no code for "no PC yet" (its set-up screen asks for the address).
+    expect(isAppCode("E-APP-NO-PC")).toBe(false);
   });
   it("no phone on the cable: cable, debugging and the driver (bitte prüfen)", () => {
     const list = steps(found([["usb-device", "no-device"]]), "usb-not-found", "usb", "android");

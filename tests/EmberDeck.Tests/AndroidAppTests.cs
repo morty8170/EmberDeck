@@ -189,8 +189,13 @@ public sealed class AndroidAppTests : IDisposable
         Assert.Equal(AndroidAppCodes.InstallFailed, AndroidApp.ErrorCode("failed"));
         Assert.Equal(AndroidAppCodes.Missing, AndroidApp.ErrorCode(AndroidApp.Unavailable));
         Assert.Equal(["E-APP-MISSING", "E-APP-INSTALL-RESTRICTED", "E-APP-INSTALL-VERIFY", "E-APP-INSTALL-SIGNATURE", "E-APP-INSTALL-ANDROID",
-            "E-APP-INSTALL-STORAGE", "E-APP-INSTALL-TIMEOUT", "E-APP-INSTALL-FAILED", "E-APP-UNREACHABLE", "E-APP-WEBVIEW-OLD", "E-APP-RENDERER", "E-APP-NO-PC"],
-            AndroidAppCodes.All);
+            "E-APP-INSTALL-STORAGE", "E-APP-INSTALL-TIMEOUT", "E-APP-INSTALL-FAILED", "E-APP-UNREACHABLE", "E-APP-CABLE-PROOF", "E-APP-HTTP", "E-APP-WEBVIEW-OLD",
+            "E-APP-RENDERER"], AndroidAppCodes.All);
+        // Exactly the codes the app itself keeps and shows (android/.../AppCodes.java) are "reported"; it has none for "no
+        // PC yet" (its set-up screen asks for the address).
+        var appSource = Repository.Read("android/src/io/github/morty8170/emberdeck/AppCodes.java");
+        var appCodes = System.Text.RegularExpressions.Regex.Matches(appSource, "\"(E-APP-[A-Z-]+)\"").Select(m => m.Groups[1].Value).Distinct().Order().ToArray();
+        Assert.Equal(appCodes, AndroidAppCodes.Reported.Order().ToArray());
     }
 
     [Theory]

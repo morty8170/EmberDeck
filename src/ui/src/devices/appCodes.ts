@@ -8,7 +8,8 @@ import type { RemoteAppState } from "../commands";
 /** The codes of the app, in the order "Es klappt nicht?" lists them. */
 export const APP_CODES = [
   "E-APP-MISSING", "E-APP-INSTALL-RESTRICTED", "E-APP-INSTALL-VERIFY", "E-APP-INSTALL-SIGNATURE", "E-APP-INSTALL-ANDROID",
-  "E-APP-INSTALL-STORAGE", "E-APP-INSTALL-TIMEOUT", "E-APP-INSTALL-FAILED", "E-APP-UNREACHABLE", "E-APP-WEBVIEW-OLD", "E-APP-RENDERER", "E-APP-NO-PC",
+  "E-APP-INSTALL-STORAGE", "E-APP-INSTALL-TIMEOUT", "E-APP-INSTALL-FAILED", "E-APP-UNREACHABLE", "E-APP-CABLE-PROOF", "E-APP-HTTP", "E-APP-WEBVIEW-OLD",
+  "E-APP-RENDERER",
 ] as const;
 export type AppCode = (typeof APP_CODES)[number];
 export const isAppCode = (code: string | null | undefined): code is AppCode => !!code && (APP_CODES as readonly string[]).includes(code);
@@ -38,12 +39,14 @@ export const appCodeInfo: Record<AppCode, AppCodeInfo> = {
     detail: msg("Android hat die App nicht installiert und keinen genaueren Grund genannt. Kabel prüfen und erneut versuchen, sonst im Browser verbinden.") },
   "E-APP-UNREACHABLE": { title: msg("Die App erreicht den PC nicht"), fixes: ["browser"],
     detail: msg("Weder über das Kabel noch über das WLAN kam eine Antwort. Kabel und USB-Weiterleitung prüfen, und ob Handy und PC im selben WLAN sind.") },
+  "E-APP-CABLE-PROOF": { title: msg("Am Kabel antwortet nicht dieser PC"), fixes: browser,
+    detail: msg("Am Kabel hat etwas geantwortet, das sich nicht als dieser PC ausweisen konnte – etwa weil das Gerät am PC entfernt wurde oder eine andere App den Port belegt. Die App im USB-Assistenten mit „Öffnen und koppeln“ neu koppeln; hilft das nicht, andere Apps mit eigenem Server am Handy schließen.") },
+  "E-APP-HTTP": { title: msg("EmberDeck hat die Seite abgelehnt"), fixes: browser,
+    detail: msg("EmberDeck am PC hat die Seite der App mit einem Fehler beantwortet, etwa weil die gespeicherte Adresse nicht mehr passt. Die App im USB-Assistenten mit „Öffnen und koppeln“ neu öffnen; die Prüfungen nennen den Grund am PC.") },
   "E-APP-WEBVIEW-OLD": { title: msg("Die Android-WebView ist zu alt"), fixes: browser,
     detail: msg("Im Play Store „Android System WebView“ (und Chrome) aktualisieren, dann die App neu öffnen.") },
   "E-APP-RENDERER": { title: msg("Die Anzeige der App ist abgestürzt"), fixes: browser,
     detail: msg("Die App einmal schließen und neu öffnen. Kommt es wieder vor, die Android-WebView im Play Store aktualisieren.") },
-  "E-APP-NO-PC": { title: msg("Die App kennt keinen PC"), fixes: browser,
-    detail: msg("Der App fehlt die Adresse des PCs. Die App über „Öffnen und koppeln“ im USB-Assistenten starten.") },
 };
 
 /** The version names the host may add (RemoteAppState.installedName / shippedName, versionName of the APK). Until it does,

@@ -138,7 +138,9 @@ describe("Es klappt nicht?: checks and steps", () => {
     await click(getByRole("radio", /^Die EmberDeck-App \(Android\)/));
     // The code of the app may be named; the cable is the way (no question about it).
     expect(allByRole("radiogroup", dialog()).map(nameOf)).toEqual(["Was siehst du am Handy?"]);
-    expect([...dialog().querySelectorAll("select option")].map((o) => o.textContent)).toContain("E-APP-UNREACHABLE");
+    const offered = [...dialog().querySelectorAll("select option")].map((o) => o.textContent);
+    expect(offered).toEqual(expect.arrayContaining(["E-APP-UNREACHABLE", "E-APP-CABLE-PROOF", "E-APP-HTTP"]));
+    expect(offered).not.toContain("E-APP-NO-PC");
     await click(getByRole("button", /Prüfungen starten/));
     await emit({ ...status, diagnostics: diag({ running: false, lastRun: new Date().toISOString() }) });
     const steps = [...getByRole("list", "Schritte").querySelectorAll("li")];
