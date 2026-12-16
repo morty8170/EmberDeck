@@ -155,8 +155,7 @@ export type Commands = {
   /** The automatic diagnosis: `run: true` starts the checks (the answer shows them "running"; each finished check comes
    * as the "remote" event); without it the status with the last result (`diagnostics`). */
   "remote.diagnose": { args: { run?: boolean } | undefined; result: RemoteStatus };
-  // The EmberDeck app on Android over the cable (host: RemoteController.App.cs). Typed ahead of the host
-  // (bridgeContract.test.ts: pendingOnHost) until lane L2 registers them.
+  // The EmberDeck app on Android over the cable (host: RemoteController.App.cs; the USB assistant calls them).
   /** Installs or updates the app on the cable device with this serial (`code`: the E-APP-… code when it failed). */
   "remote.app.install": { args: { serial: string }; result: { ok: boolean; code?: string } };
   /** Starts the app on that device with a one-time cable pairing (via "app"). */
