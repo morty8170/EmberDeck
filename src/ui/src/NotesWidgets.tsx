@@ -9,6 +9,7 @@ import { formatSelection, limits, moveItem, newId, parseNote, progressOf, toggle
 import { useDebounced, useElementSize, useStoredState, useWidgetEdit } from "./featureHooks";
 import { t } from "./i18n";
 import { lazyPart } from "./lazyPart";
+import { hostRole } from "./transport";
 import { useControlStyle } from "./widgets/direct/controlStyle";
 
 /** What the normal views need in a card on a device (CSS px at text size 1, the cards' own "small" limits below); a
@@ -121,7 +122,7 @@ export function NotesWidget({ widget }: { widget: Widget }) {
       </div>}
       {/* The text is no button (its ticks are controls of their own): a tap on it still opens the editor, keyboard and
           screen reader use the pencil. */}
-      <div className="note-read" onClick={() => setEditing(true)}>
+      <div className="note-read" onClick={() => hostRole() === "panel" && setEditing(true)}>
         {small && <strong className="note-small-title">{note.title}</strong>}
         {note.text.trim() ? <NoteView text={note.text} onToggle={(i) => updateNote({ ...note, text: toggleNoteCheck(note.text, i), updated: Date.now() })} />
           : <p className="muted note-placeholder"><Pencil size={15} /> {t("Tippen zum Schreiben")}</p>}
