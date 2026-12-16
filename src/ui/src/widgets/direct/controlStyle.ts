@@ -94,6 +94,8 @@ export function useControlStyleInfo(widgetKind: WidgetKind, ref: RefObject<HTMLE
   // The card of the element given: looked for after every render, so an element that appears later (a body shown once
   // its data is there) is found as soon as this component renders it.
   const [card, setCard] = useState<HTMLElement | null>(null);
+  // After every render on purpose (no dependency list): setCard changes nothing while the card stays the same.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     if (role === "panel") return;
     const found = cardOf(ref.current);
