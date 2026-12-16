@@ -1,0 +1,833 @@
+// Phone fit (lane L4, A3/E8): every widget on the phone and tablet page must fit its card at every size – never cut off,
+// never scrolling inside the card. The REAL phone page (remote.html#preview, the device centre's preview role) runs in a
+// frame of the REAL EmberDeck host (isolated --data-dir) with the invented demo data of shim.ts; this file is the
+// frame's host, as preview/previewHost.ts is for the device centre: it answers "init" with a profile holding one device
+// layout, the demo state cut to the device's data areas (previewScopeKeys), the device's rights ({t:"scopes"}) and the
+// read commands a device may send (previewReads, answered by the shim). Nothing is ever taken from the real profile.
+//
+// Matrix (Task 4.1): the preview sizes of preview/deviceSizes.ts plus 360 × 800, 412 × 915, 375 × 667, 393 × 852 and
+// 800 × 1280, each upright and turned, as the app's full screen and in a browser with its bars (56 px less upright,
+// 80 px less turned), plus the smallest case of the review (a phone turned in a browser, 640 × 300); the layout's text
+// size 0.7, 0.9, 1.0 and 1.4. Layouts: every template page as an automatic layout (all rights), and the widget matrix –
+// every widget kind of the catalogue (and the sleep timer) at its smallest size on a phone and in two typical sizes,
+// once on a device that may only look ("Nur ansehen": placeholders) and once with every right.
+// Findings: content larger than its card, ANY element scrolling inside a card, text cut off (its box outside the card or
+// outside a box that clips it, an ellipsis or line-clamp box lower than its line, a -webkit-line-clamp without the full
+// text as tooltip or name), a card outside the
+// screen, the page scrolling, a widget the page could not show ("passt nicht"), and a card's main text hidden although
+// the card is large enough (media title, Discord channel, the placeholder's name), and a card whose level keeps
+// switching after the page settled (it would flicker; flicker()). Results:
+// artifacts/qa/phonefit-<lang>/report.json, summary.txt and a picture per case with findings (capped); the run fails on
+// findings. Run: scripts/showcase/Test-Fit.ps1 -Target phone (-Quick: fewer sizes and text sizes 0.9 and 1.4).
+// The preview's own lists (previewHost.ts) reach modules that use Vite's declarations.
+/// <reference path="../src/vite-env.d.ts" />
+import { test, chromium, type Browser, type CDPSession, type Frame, type Page } from "@playwright/test";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { installShim } from "./shim";
+import { demoBundle } from "./demo-data";
+import { defaultProfile, newWidget, profileSchema, widgetCatalog } from "../src/profile";
+import * as layouts from "../src/deviceLayouts";
+import { resolveDeviceLayout } from "../src/deviceLayouts";
+import { allCapabilities, applyPreset, presets } from "../src/onboarding/presets";
+import { deviceSizes } from "../src/preview/deviceSizes";
+import { bezelGeometry } from "../src/preview/bezel";
+import type { Insets } from "../src/shell/useSwipes";
+import { previewAlwaysKeys, previewReads, previewScopeKeys } from "../src/preview/previewHost";
+import { viewportForm } from "../src/remote/device";
+import type { DeviceLayout, Page as DeckPage, Profile, Widget, WidgetConfig, WidgetKind } from "../src/types";
+import { setLanguage } from "../src/i18n";
+
+const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9404";
+const lang = process.env.EMBERDECK_SHOWCASE_LANG === "de" ? "de" : "en";
+const out = path.resolve(process.env.EMBERDECK_QA_OUT ?? `../../artifacts/qa/phonefit-${lang}`);
+const quick = process.env.EMBERDECK_FIT_QUICK === "1";
+const only = process.env.EMBERDECK_FIT_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
+const search = process.env.EMBERDECK_PHONEFIT_SEARCH === "1";
+setLanguage(lang);
+const bundle = demoBundle();
+let browser: Browser, page: Page, cdp: CDPSession;
+test.describe.configure({ mode: "serial" });
+
+// ---- Screens ----
+type Form = "phone" | "tablet";
+interface Screen { name: string; width: number; height: number; form: Form; insets?: Insets }
+/** Portrait CSS sizes: the preview's sizes and the extra phones of the brief (duplicates once). */
+const sizes: [number, number][] = [...new Map([...Object.values(deviceSizes).map((s) => [s.width, s.height] as [number, number]),
+  [360, 800], [412, 915], [375, 667], [393, 852], [800, 1280]].map(([w, h]) => [`${w}x${h}`, [w, h] as [number, number]])).values()];
+const quickSizes = new Set(["360x800", "375x667", "390x844", "412x915", "800x1280", "820x1180"]);
+/** Browser bars: 56 px less upright, 80 px less turned (address bar and navigation). */
+const bars = { portrait: 56, landscape: 80 } as const;
+/** iPhone and iPad sizes (the preview's iOS look, and 393 × 852): their "app" is the Home Screen web app in Safari, with
+ * the safe areas of the notch and the home indicator (preview/bezel.ts, the insets the device centre's preview sends). */
+const iosLook = (w: number, h: number) => Object.values(deviceSizes).find((s) => s.width === w && s.height === h && s.look === "ios")
+  ?? (w === 393 && h === 852 ? { width: w, height: h, form: "phone" as const, look: "ios" as const } : null);
+const screens: Screen[] = [
+  ...sizes.filter(([w, h]) => !quick || quickSizes.has(`${w}x${h}`)).flatMap(([w, h]) => (["portrait", "landscape"] as const).flatMap((o) =>
+    (["app", "browser"] as const).map((variant) => {
+      const width = o === "portrait" ? w : h, height = (o === "portrait" ? h : w) - (variant === "browser" ? bars[o] : 0);
+      const ios = iosLook(w, h);
+      const insets = ios && variant === "app" ? bezelGeometry(ios, o).insets : undefined;
+      return { name: `${w}x${h}-${o === "portrait" ? "up" : "turned"}-${ios && variant === "app" ? "homescreen" : variant}`, width, height, form: viewportForm(width, height), insets };
+    }))),
+  // The smallest case of the review (common-brief, Review Focus 5): Android turned in a browser with its address bar.
+  { name: "640x300-turned-browser", width: 640, height: 300, form: "phone" },
+];
+const textScales = quick ? [0.9, 1.4] : [0.7, 0.9, 1, 1.4];
+
+// ---- Rights ----
+const viewScopes = ["system", "media", "weather", "games", "homeAssistant", "agents"];
+const allScopes = [...new Set([...Object.keys(previewScopeKeys), "friends", "windows"])];
+/** "Nur ansehen" with the data areas of a new device, and every right (the grants named in common-brief's rights model;
+ * a page that does not know one yet ignores it). */
+const rights = {
+  view: { name: "Demo-Pixel", tier: "view", scopes: viewScopes, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false },
+  all: { name: "Demo-Pixel", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true },
+} as const;
+type Rights = keyof typeof rights;
+
+// ---- Layouts ----
+type Placement = { x: number; y: number; w: number; h: number };
+/** The smallest size of a kind on a device (deviceLayouts.ts phoneMinSize once it exists, else the catalogue's). */
+function minOnDevice(kind: WidgetKind, form: Form, portrait: boolean): { w: number; h: number } {
+  const own = (layouts as unknown as { phoneMinSize?: (k: WidgetKind, f: Form, p: boolean, fine: boolean) => { w: number; h: number } }).phoneMinSize;
+  if (own) return own(kind, form, portrait, false);
+  const spec = widgetCatalog[kind];
+  return { w: Math.min(portrait ? 6 : 12, spec.minW), h: Math.min(portrait ? 12 : 6, spec.minH) };
+}
+type SizeClass = "min" | "default" | "half";
+/** A kind's place sizes in landscape (12 × 6) and portrait (6 × 12) cells for a size class, never below its minimum. */
+function sizeOf(kind: WidgetKind, size: SizeClass, form: Form): { land: { w: number; h: number }; port: { w: number; h: number } } {
+  const spec = widgetCatalog[kind];
+  const lmin = minOnDevice(kind, form, false), pmin = minOnDevice(kind, form, true);
+  const grow = (want: { w: number; h: number }, min: { w: number; h: number }) => ({ w: Math.max(want.w, min.w), h: Math.max(want.h, min.h) });
+  if (size === "min") return { land: lmin, port: pmin };
+  // A typical card: the kind's own size (portrait: half or full width as portrait.ts arranges it) …
+  if (size === "default") return { land: grow({ w: spec.w, h: spec.h }, lmin), port: grow({ w: spec.w >= 5 || spec.minW > 3 ? 6 : 3, h: spec.h }, pmin) };
+  // … and half the screen (a quarter of it turned: 6 × 3, upright the whole width: 6 × 3).
+  return { land: grow({ w: 6, h: 3 }, lmin), port: grow({ w: 6, h: 3 }, pmin) };
+}
+
+interface Entry { label: string; kind: WidgetKind; config: WidgetConfig }
+const de = lang === "de";
+/** Settings that give a kind its demo data (the shim answers its reads). */
+const demoConfig: Partial<Record<WidgetKind, WidgetConfig>> = {
+  sensors: { display: "graph" },
+  homecontrols: { haEntities: ["light.desk", "light.ceiling", "switch.fan", "scene.evening"] },
+  notes: { notes: [{ id: "pf-note-1", title: de ? "Einkauf" : "Shopping", text: de ? "Milch, Brot, Kaffee und Äpfel" : "Milk, bread, coffee and apples" },
+    { id: "pf-note-2", title: de ? "Ideen" : "Ideas", text: de ? "Regal im Flur, Lampe fürs Lesen" : "Shelf for the hall, a reading lamp" }] },
+  checklist: { lists: [{ id: "pf-list-1", title: de ? "Heute" : "Today", items: [
+    { id: "pf-item-1", text: de ? "Pflanzen gießen" : "Water the plants", done: true }, { id: "pf-item-2", text: de ? "Paket abholen" : "Pick up the parcel", done: false },
+    { id: "pf-item-3", text: de ? "Zahnarzt anrufen" : "Call the dentist", done: false }, { id: "pf-item-4", text: de ? "Wäsche" : "Laundry", done: false }] }] },
+  photos: { photoSource: { id: "pf-photos", name: "Demo", kind: "folder" } },
+  news: { newsFeeds: [{ id: "feed-city", url: "https://example.com/city.xml" }, { id: "feed-tech", url: "https://example.com/tech.xml" }] },
+  markets: { marketSymbols: [{ id: "pf-m1", kind: "crypto", symbol: "ember-coin" }, { id: "pf-m2", kind: "crypto", symbol: "spark-token" },
+    { id: "pf-m3", kind: "stock", symbol: "SMPL" }, { id: "pf-m4", kind: "stock", symbol: "DMX" }] },
+  github: { githubRepos: ["demo-org/ember-tools"] },
+  agents: { agent: "codex" },
+};
+/** Every kind of the catalogue, and the sleep timer (a variant that is live while the kitchen timer is not). */
+const entries: Entry[] = [
+  ...(Object.keys(widgetCatalog) as WidgetKind[]).map((kind) => ({ label: kind, kind, config: structuredClone(demoConfig[kind] ?? {}) })),
+  { label: "timer:sleep", kind: "timer", config: { timerMode: "sleep" } },
+];
+
+/** First free place (top to bottom, left to right) of a size in a raster, or null. */
+function freePlace(taken: Placement[], w: number, h: number, cols: number, rows: number): Placement | null {
+  for (let y = 0; y + h <= rows; y++)
+    for (let x = 0; x + w <= cols; x++)
+      if (!taken.some((o) => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h)) return { x, y, w, h };
+  return null;
+}
+/** The widget matrix of one size class: as many kinds per page as fit both turned (12 × 6) and upright (6 × 12), every
+ * widget with its own portrait place, so none is left out in either orientation. */
+function matrixPages(size: SizeClass, form: Form, tag: string): DeckPage[] {
+  return packPages(tag, (entry) => sizeOf(entry.kind, size, form));
+}
+type Sizes = { land: { w: number; h: number }; port: { w: number; h: number } };
+/** Every entry at the size `sizeFor` gives it, as many per page as fit turned and upright. Widget ids end in the entry's
+ * index (the search of the smallest sizes reads its findings back by them). */
+function packPages(tag: string, sizeFor: (entry: Entry) => Sizes, list: readonly Entry[] = entries): DeckPage[] {
+  const pages: DeckPage[] = [];
+  let land: Placement[] = [], port: Placement[] = [], widgets: Widget[] = [];
+  const close = () => { if (widgets.length) pages.push({ id: `pf-${tag}-p${pages.length + 1}`, name: `Matrix ${pages.length + 1}`, widgets }); land = []; port = []; widgets = []; };
+  list.forEach((entry) => {
+    const n = entries.indexOf(entry);
+    const s = sizeFor(entry);
+    let l = freePlace(land, s.land.w, s.land.h, 12, 6), p = freePlace(port, s.port.w, s.port.h, 6, 12);
+    if (!l || !p) { close(); l = freePlace(land, s.land.w, s.land.h, 12, 6); p = freePlace(port, s.port.w, s.port.h, 6, 12); }
+    if (!l || !p) throw new Error(`${entry.label} does not fit an empty page (${tag})`);
+    land.push(l); port.push(p);
+    widgets.push({ ...newWidget(entry.kind), id: `pf-${tag}-${n}`, ...l, portrait: p, config: structuredClone(entry.config) });
+  });
+  close();
+  return pages;
+}
+
+/** Shortcut entries without icons (letters stand in); the preview never starts one. */
+const shortcuts = [["Browser", "url", "https://example.com"], [de ? "Projekte" : "Projects", "folder", "C:\\Demo"], [de ? "Musik" : "Music", "app", "C:\\Demo\\player.exe"],
+  [de ? "Spiele" : "Games", "app", "C:\\Demo\\launcher.exe"], ["Notepad", "app", "C:\\Demo\\notepad.exe"], [de ? "Rechner" : "Calculator", "app", "C:\\Demo\\calc.exe"]]
+  .map(([label, type, target], i) => ({ id: `pf-shortcut-${i}`, label, type: type as "app", target }));
+
+function baseProfile(): Profile {
+  const p = defaultProfile();
+  p.shortcuts = structuredClone(shortcuts);
+  p.settings.language = lang;
+  p.settings.weather = { enabled: true, name: "Sampletown", latitude: 50, longitude: 10, unit: "celsius" };
+  p.settings.autoMode = false;
+  p.settings.columns = 12;
+  p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, community: { done: true } };
+  // Calm and still: the measurement never waits for an animation.
+  p.settings.reducedMotion = true;
+  // EMBERDECK_PHONEFIT_ISLAND=off: without the audio island, so the strip above the cards holds nothing and folds away
+  // (remote.css; the preview has no connection dot) – the cards get the strip's height.
+  if (process.env.EMBERDECK_PHONEFIT_ISLAND === "off") p.settings.audioIsland = false;
+  p.settings.schema = profileSchema;
+  return p;
+}
+const layoutHead = (form: Form, fontScale: number): DeviceLayout => ({ id: "pf-layout", name: "Phone fit", form, mode: "auto", hidden: [], fontScale,
+  autoViews: false, orientation: "auto", standby: { dimNight: false, saver: "off", saverMinutes: 60, shift: false } });
+
+interface Target { id: string; rights: Rights; profile(form: Form, fontScale: number): Profile }
+const targets: Target[] = [
+  // Every template page as the automatic layout of a device (the Start dashboard, all rights).
+  ...presets.flatMap((preset) => preset.pages.map((slots, index) => ({ preset, slots, index }))).filter(({ slots }) => slots.length).map(({ preset, index }): Target => ({
+    id: `preset-${preset.id}-${index + 1}`, rights: "all",
+    profile(form, fontScale) {
+      const p = applyPreset(baseProfile(), preset, allCapabilities(), "replace");
+      p.layouts.standard = [p.layouts.standard[index]];
+      for (const w of p.layouts.standard[0].widgets) w.config = { ...structuredClone(demoConfig[w.kind] ?? {}), ...w.config };
+      p.deviceLayouts = [layoutHead(form, fontScale)];
+      return p;
+    },
+  })),
+  // The widget matrix: three sizes, as a device that may only look and with every right.
+  ...(["view", "all"] as const).flatMap((r) => (["min", "default", "half"] as const).map((size): Target => ({
+    id: `matrix-${r}-${size}`, rights: r,
+    profile(form, fontScale) {
+      const p = baseProfile();
+      p.deviceLayouts = [{ ...layoutHead(form, fontScale), mode: "custom", columns: 12, seenPanelWidgets: [], pages: matrixPages(size, form, `${r}-${size}`) }];
+      return p;
+    },
+  }))),
+];
+
+// ---- The frame's host (runs in the PC page; self-contained: no imports, no outer variables) ----
+interface BenchInit { scopeKeys: Record<string, readonly string[]>; always: readonly string[]; reads: string[] }
+function installBench(init: BenchInit) {
+  const w = window as unknown as Record<string, any>;
+  if (w.__phonefit) return;
+  const origin = "https://emberdeck.local";
+  const webview = w.chrome.webview;
+  const frame = document.createElement("iframe");
+  frame.name = "phonefit";
+  frame.setAttribute("data-emberdeck-preview", "");
+  frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+  frame.style.cssText = "position:fixed;left:0;top:0;width:390px;height:844px;border:0;z-index:2147483647;background:#101114";
+  const state: { config: any; snapshot: any; app: any; version: string; started: number } = { config: null, snapshot: null, app: null, version: "", started: 0 };
+  const pending = new Map<string, (m: any) => void>();
+  webview.addEventListener("message", (e: MessageEvent) => {
+    const m = e.data;
+    if (m?.event === "snapshot") state.snapshot = m.data;
+    else if (m?.id && pending.has(m.id)) { pending.get(m.id)!(m); pending.delete(m.id); }
+  });
+  let seq = 0;
+  const call = (method: string, args: unknown) => new Promise<any>((resolve) => {
+    const id = `phonefit-${++seq}`;
+    pending.set(id, resolve);
+    webview.postMessage({ id, method, args });
+  });
+  const post = (data: unknown) => frame.contentWindow?.postMessage(data, origin);
+  const cut = () => {
+    const out: Record<string, unknown> = {};
+    const keys = [...init.always, ...state.config.rights.scopes.flatMap((s: string) => init.scopeKeys[s] ?? [])];
+    for (const key of keys) if (state.snapshot?.[key] !== undefined) out[key] = state.snapshot[key];
+    return out;
+  };
+  const scopesFrame = () => ({ t: "scopes", ...state.config.rights });
+  window.addEventListener("message", (event) => {
+    if (event.source !== frame.contentWindow || event.origin !== origin) return;
+    const data = event.data;
+    if (!data || typeof data.id !== "string" || typeof data.method !== "string") return;
+    if (data.method === "init") {
+      post({ id: data.id, result: { profile: state.config.profile, snapshot: cut(), requests: [], notifications: [], version: state.version, app: state.app,
+        profileError: null, profileRecovered: null, layoutId: state.config.layoutId } });
+      post(scopesFrame());
+      state.started++;
+      return;
+    }
+    if (!init.reads.includes(data.method)) { post({ id: data.id, error: "In der Vorschau nicht verfügbar." }); return; }
+    const args = data.args && typeof data.args === "object" ? { ...data.args, holder: "preview" } : { holder: "preview" };
+    void call(data.method, args).then((m) => post(m.error ? { id: data.id, error: m.error } : { id: data.id, result: m.result }));
+  });
+  w.__phonefit = {
+    async start(config: unknown) {
+      state.config = config;
+      const info = await call("init", {});
+      state.app = info.result?.app ?? null;
+      state.version = info.result?.version ?? "";
+      for (let i = 0; i < 50 && !state.snapshot; i++) await new Promise((r) => setTimeout(r, 100));
+      document.body.append(frame);
+      frame.src = `${origin}/remote.html#preview`;
+    },
+    configure(config: any) {
+      const before = state.config;
+      state.config = config;
+      if (!state.started) return;
+      post({ event: "profile", data: { profile: config.profile, layout: config.layoutId } });
+      if (JSON.stringify(before?.rights) !== JSON.stringify(config.rights)) { post({ event: "snapshot", data: cut() }); post(scopesFrame()); }
+    },
+    /** The frame's size and the safe area of the screen (an iPhone's notch and home indicator; none: zero). */
+    size(width: number, height: number, insets?: { top: number; right: number; bottom: number; left: number }) {
+      frame.style.width = `${width}px`; frame.style.height = `${height}px`;
+      post({ t: "insets", insets: insets ?? { top: 0, right: 0, bottom: 0, left: 0 } });
+    },
+    get started() { return state.started; },
+  };
+}
+
+/** What a paired phone shows that the preview does not, so the sizes are measured with it (runs in the frame): the
+ * connection dot (ConnectionState.tsx) on every screen, with the "Unverschlüsselt (WLAN)" chip on a phone over Wi-Fi –
+ * in a browser or as a Home Screen app (the app on the cable has a secure link) – which brings back the strip's row
+ * (remote.css); and the device's Discord buttons where the device may use them – one row of three small round buttons,
+ * lane L8b's DiscordControls, in the slot the Discord card keeps for them (RemoteWidgets.tsx DiscordCall, DiscordIdle).
+ * The components' own markup and classes, laid out by the page's stylesheet. True when something changed. */
+/** The chip's two forms on a phone over Wi-Fi (browser, Home Screen app), none on the app's own screens (the cable). */
+const chipOn = (screen: string) => /-(browser|homescreen)$/.test(screen) ? (lang === "de" ? "Unverschlüsselt (WLAN)|WLAN" : "Unencrypted (Wi-Fi)|Wi-Fi") : null;
+function standIns(want: { controls: boolean; chip: string | null }): boolean {
+  let changed = false;
+  let state = document.querySelector<HTMLElement>(".remote-link-state[data-pf]");
+  if (!state) {
+    document.body.insertAdjacentHTML("beforeend", '<div class="remote-link-state" data-state="open" data-pf><span class="remote-dot" role="img"></span></div>');
+    state = document.querySelector<HTMLElement>(".remote-link-state[data-pf]")!;
+    changed = true;
+  }
+  const chip = state.querySelector(".remote-chip");
+  if (want.chip && !chip) {
+    const [full, short] = want.chip.split("|");
+    state.insertAdjacentHTML("beforeend", `<span class="remote-chip"><span class="remote-chip-full">${full}</span><span class="remote-chip-short" aria-hidden="true">${short}</span></span>`);
+    changed = true;
+  } else if (!want.chip && chip) { chip.remove(); changed = true; }
+  for (const card of document.querySelectorAll<HTMLElement>(".remote-discord")) {
+    const row = card.querySelector("[data-pf-controls]");
+    if (!want.controls) {
+      if (row) { row.remove(); changed = true; }
+      card.querySelector<HTMLElement>("[data-pf-hidden]")?.style.removeProperty("display");
+      continue;
+    }
+    if (row) continue;
+    const buttons = `<div class="remote-call-controls" data-pf-controls>${'<button type="button" aria-label="Demo" style="width:40px;height:40px;padding:0;border-radius:50%;flex:none"></button>'.repeat(3)}</div>`;
+    const head = card.querySelector(".remote-call-head"), lines = card.querySelector<HTMLElement>(".discord-idle-state");
+    if (head) head.insertAdjacentHTML("afterend", buttons);
+    // Outside a call the buttons take the read-only lines' place.
+    else if (lines) { lines.style.display = "none"; lines.dataset.pfHidden = ""; lines.insertAdjacentHTML("afterend", buttons); }
+    else card.insertAdjacentHTML("beforeend", buttons);
+    // The card fits its levels again when its size changes (fitLevel.ts useFitLevel): one frame a pixel lower.
+    card.style.height = "calc(100% - 1px)";
+    requestAnimationFrame(() => card.style.removeProperty("height"));
+    changed = true;
+  }
+  return changed;
+}
+
+/** Cards that fit only at the smallest level of their body (fitLevel.ts bodyLevels: zoom .7) – at the layout's normal
+ * text size or larger that is below what reads well on a phone, so the card is too small (runs in the frame). */
+function legibility(): Measured[] {
+  return [...document.querySelectorAll<HTMLElement>('.grid-stack-item[data-widget-kind] .widget-body[data-fit="z70"]')].map((body) => {
+    const item = body.closest<HTMLElement>(".grid-stack-item")!, card = item.querySelector(".grid-stack-item-content")!.getBoundingClientRect();
+    return { kind: item.dataset.widgetKind ?? "?", id: item.getAttribute("gs-id") ?? "", problem: "smallest level", detail: `card ${Math.round(card.width)}x${Math.round(card.height)}: fits only at zoom .7` };
+  });
+}
+
+// ---- Measuring (runs in the frame; self-contained) ----
+interface Finding { target: string; page: number; screen: string; text: number; kind: string; id?: string; problem: string; detail: string; axis?: "x" | "y" }
+type Measured = Omit<Finding, "target" | "page" | "screen" | "text">;
+/** Cards whose level (data-fit: the body's steps, a widget's own variants) keeps changing after the page settled – on a
+ * phone that flickers. Watches every change of a level from the first call on; waits only when one element changed its
+ * level three times in the last 300 ms (a card that is still finding its level changes it once or twice), then counts
+ * the changes of the next 400 ms. */
+async function flicker(): Promise<Measured[]> {
+  const w = window as unknown as { __pfLevels?: Map<Element, number[]> };
+  if (!w.__pfLevels) {
+    const levels = w.__pfLevels = new Map<Element, number[]>();
+    new MutationObserver((records) => {
+      // One run of a widget sets its level several times; only where it ends up counts.
+      const first = new Map<Element, string | null>();
+      for (const r of records) if (!first.has(r.target as Element)) first.set(r.target as Element, r.oldValue);
+      for (const [el, old] of first) if (old !== (el as HTMLElement).dataset.fit) levels.set(el, [...(levels.get(el) ?? []), performance.now()].slice(-12));
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-fit"], attributeOldValue: true });
+    return [];
+  }
+  const start = performance.now();
+  for (const el of [...w.__pfLevels.keys()]) if (!el.isConnected) w.__pfLevels.delete(el);
+  if (![...w.__pfLevels.values()].some((times) => times.filter((t) => t > start - 300).length >= 3)) return [];
+  await new Promise((r) => setTimeout(r, 400));
+  const found: Measured[] = [];
+  const cards = new Map<Element, number>();
+  for (const [el, times] of w.__pfLevels) {
+    const item = el.isConnected ? el.closest(".grid-stack-item[gs-id]") : null;
+    if (item) cards.set(item, (cards.get(item) ?? 0) + times.filter((t) => t > start).length);
+  }
+  for (const [item, changes] of cards) if (changes >= 2) {
+    const content = item.querySelector(".grid-stack-item-content")?.getBoundingClientRect();
+    found.push({ kind: (item as HTMLElement).dataset.widgetKind ?? "?", id: item.getAttribute("gs-id") ?? "", problem: "keeps switching",
+      detail: `card ${Math.round(content?.width ?? 0)}x${Math.round(content?.height ?? 0)}: its level changed ${changes} times in 400 ms` });
+  }
+  return found;
+}
+function measure(): Measured[] {
+  const vw = innerWidth, vh = innerHeight;
+  const found: Measured[] = [];
+  const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}`;
+  const shown = (e: Element) => { const s = getComputedStyle(e); return s.display !== "none" && s.visibility !== "hidden" && +s.opacity > 0.05; };
+  /** Hidden for the eye on purpose (screen-reader text, a measured hidden name): skipped. */
+  const offscreen = (e: Element, stop: Element) => {
+    for (let p: Element | null = e; p && p !== stop; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.display === "none" || s.visibility === "hidden" || +s.opacity <= 0.05 || (s.clipPath && s.clipPath !== "none")) return true;
+      const b = p.getBoundingClientRect();
+      if ((b.width <= 1 || b.height <= 1) && /(hidden|clip)/.test(s.overflow)) return true;
+    }
+    return false;
+  };
+  const doc = document.documentElement;
+  if (doc.scrollWidth > vw + 1 || doc.scrollHeight > vh + 1) {
+    // The outermost visible part that reaches past the screen, to name the cause.
+    const past = [...document.querySelectorAll("body *")].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 1 && b.height > 1 && (b.bottom > vh + 1 || b.right > vw + 1) && shown(e); });
+    const outer = past.find((e) => !past.some((o) => o !== e && o.contains(e)));
+    found.push({ kind: "-", problem: "page scroll", detail: `${doc.scrollWidth}x${doc.scrollHeight} > ${vw}x${vh}${outer ? ` (${name(outer)})` : ""}` });
+  }
+  // The page clips itself (remote.css: .app overflow clip), so the document cannot scroll even when the page is larger
+  // than the screen: the page and its workspace must not be larger than themselves either.
+  for (const selector of [".app", ".workspace"]) {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (!el || (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)) continue;
+    // The outermost part that reaches past it, to name the cause (pseudo elements count for their element).
+    const eb = el.getBoundingClientRect();
+    const past = [...el.querySelectorAll("*")].filter((e) => {
+      const b = e.getBoundingClientRect();
+      const reach = Math.max(0, ...["::before", "::after"].map((p) => { const s = getComputedStyle(e, p); return s.content && s.content !== "none" && s.position === "absolute" ? -(parseFloat(s.bottom) || 0) : 0; }));
+      return b.width > 0 && (b.bottom + reach > eb.bottom + 1 || b.right > eb.right + 1);
+    });
+    const outer = past.find((e) => !past.some((o) => o !== e && o.contains(e)));
+    found.push({ kind: "-", problem: "page larger than screen", detail: `${selector} ${el.scrollWidth}x${el.scrollHeight} > ${el.clientWidth}x${el.clientHeight}${outer ? ` (${name(outer)})` : ""}` });
+  }
+  // A widget the page could not place ("Ein Widget passt auf diesem Gerät nicht – am PC anordnen.").
+  const note = document.querySelector(".grid-device-note");
+  if (note && shown(note)) found.push({ kind: "-", problem: "widget not shown", detail: note.textContent ?? "" });
+  // The safe area (notch, rounded corners, home indicator: remote.css --safe-*) and the strip's parts above the cards
+  // (the island's capsule, the connection dot and chip): no card in or under them, with at least 2 px between.
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;top:var(--safe-top);right:var(--safe-right);bottom:var(--safe-bottom);left:var(--safe-left);visibility:hidden;pointer-events:none";
+  document.body.append(probe);
+  const safe = probe.getBoundingClientRect();
+  probe.remove();
+  const strip = [...document.querySelectorAll(".remote-dot, .remote-chip, .device-island:not(.open) .di-pill")]
+    .map((e) => ({ e, b: e.getBoundingClientRect() })).filter(({ b }) => b.width > 0 && b.height > 0);
+  for (const item of document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")) {
+    if (!shown(item)) continue;
+    const kind = item.dataset.widgetKind ?? "?";
+    const card = item.querySelector<HTMLElement>(".grid-stack-item-content") ?? item;
+    const cb = card.getBoundingClientRect();
+    const size = `${Math.round(cb.width)}x${Math.round(cb.height)}`;
+    const add = (problem: string, detail: string, axis?: "x" | "y") => found.push({ kind, id: item.getAttribute("gs-id") ?? "", problem, detail: `card ${size}: ${detail}`, ...(axis ? { axis } : {}) });
+    if (cb.left < -1 || cb.top < -1 || cb.right > vw + 1 || cb.bottom > vh + 1) add("card outside screen", `[${Math.round(cb.left)},${Math.round(cb.top)} → ${Math.round(cb.right)},${Math.round(cb.bottom)}]`);
+    else if (cb.left < safe.left - 0.5 || cb.top < safe.top - 0.5 || cb.right > safe.right + 0.5 || cb.bottom > safe.bottom + 0.5)
+      add("card in safe area", `[${Math.round(cb.left)},${Math.round(cb.top)} → ${Math.round(cb.right)},${Math.round(cb.bottom)}] safe [${Math.round(safe.left)},${Math.round(safe.top)} → ${Math.round(safe.right)},${Math.round(safe.bottom)}]`);
+    for (const { e, b } of strip)
+      if (cb.left < b.right + 2 && b.left - 2 < cb.right && cb.top < b.bottom + 2 && b.top - 2 < cb.bottom)
+        add("card under strip", `${name(e)} [${Math.round(b.left)},${Math.round(b.top)} → ${Math.round(b.right)},${Math.round(b.bottom)}], card from y ${Math.round(cb.top)} (2 px between)`, "y");
+    const body = card.querySelector<HTMLElement>(".widget-body");
+    for (const box of [card, body]) {
+      if (!box) continue;
+      if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)
+        add("content larger than card", `${name(box)} ${box.scrollWidth}x${box.scrollHeight} > ${box.clientWidth}x${box.clientHeight}`, box.scrollWidth - box.clientWidth > box.scrollHeight - box.clientHeight ? "x" : "y");
+    }
+    // Buttons and other controls must be seen whole: a clipped round button has no text that could be found cut (the
+    // Discord card's row of buttons, for example).
+    for (const el of card.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role='button'], [role='slider']")) {
+      if (!shown(el) || offscreen(el, card) || el.closest("[inert]")) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) continue;
+      const clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom };
+      for (let p = el.parentElement; p && p !== card; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (!/(hidden|clip)/.test(s.overflowX + s.overflowY)) continue;
+        const b = p.getBoundingClientRect();
+        clip.left = Math.max(clip.left, b.left); clip.top = Math.max(clip.top, b.top); clip.right = Math.min(clip.right, b.right); clip.bottom = Math.min(clip.bottom, b.bottom);
+      }
+      const x = Math.max(clip.left - r.left, r.right - clip.right), y = Math.max(clip.top - r.top, r.bottom - clip.bottom);
+      if (x > 1 || y > 1) add("control cut", `${name(el)} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(Math.max(x, y))} px outside`, x > y ? "x" : "y");
+    }
+    // Text the page hid because it was still cut off at the smallest level (fitLevel.ts hideCutEntries): it fits only
+    // by leaving it out, so the card is too small for it.
+    for (const el of card.querySelectorAll<HTMLElement>("[data-device-cut]"))
+      add("text hidden to fit", `${name(el)} "${(el.textContent ?? "").trim().slice(0, 40)}"`, el.dataset.deviceCut === "x" ? "x" : "y");
+    const scrollers: Element[] = [];
+    for (const el of card.querySelectorAll("*")) {
+      if (!shown(el)) continue;
+      const s = getComputedStyle(el);
+      const y = /(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      const x = /(auto|scroll)/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1;
+      if (x || y) { scrollers.push(el); add("scrolls inside card", `${name(el)} ${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight}`); }
+      const clamp = s.getPropertyValue("-webkit-line-clamp");
+      if (clamp && clamp !== "none" && el.scrollHeight > el.clientHeight + 1) {
+        const text = el.textContent?.trim() ?? "";
+        const full = [el, ...(el.closest("[title],[aria-label]") ? [el.closest("[title],[aria-label]")!] : [])]
+          .some((e) => (e.getAttribute("title") ?? "").includes(text) || (e.getAttribute("aria-label") ?? "").includes(text));
+        if (!full && !offscreen(el, card)) add("text clamped", `${name(el)} "${text.slice(0, 40)}"`);
+      }
+    }
+    // Text cut off: a line box outside the card, or outside a box inside the card that clips without an ellipsis.
+    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    const cut = new Set<Element>();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || !node.textContent?.trim() || parent.closest("svg") || cut.has(parent)) continue;
+      // Text of a page a list does not show now (inert: scrolled away, reachable with its "+N" button) is not cut off.
+      if (scrollers.some((s) => s.contains(parent)) || offscreen(parent, card) || parent.closest("[inert]")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+      if (!rects.length) continue;
+      let clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom };
+      let boxes: DOMRect[] = rects;
+      let half: DOMRect | undefined, halfBox: DOMRect | undefined;
+      for (let p: Element | null = parent; p && p !== card; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        // An ellipsis or a line clamp is a deliberate end (the clamp is checked above): the text ends inside that box,
+        // which itself must be seen whole – and must hold its lines whole: a box lower than its line (a flex item
+        // squeezed below one line) shows half a line.
+        if (s.textOverflow === "ellipsis" || (s.getPropertyValue("-webkit-line-clamp") && s.getPropertyValue("-webkit-line-clamp") !== "none")) {
+          const b = p.getBoundingClientRect();
+          // (A line's box is the font's whole height; its last px or so below a tight line height hide nothing.)
+          if (boxes === rects) { half = rects.find((r) => r.top < b.bottom - 1 && r.bottom - b.bottom > Math.max(2, r.height / 5)); halfBox = b; }
+          boxes = [b]; clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom }; continue;
+        }
+        if (/(hidden|clip)/.test(s.overflowX + s.overflowY)) {
+          const b = p.getBoundingClientRect();
+          clip = { left: Math.max(clip.left, b.left), top: Math.max(clip.top, b.top), right: Math.min(clip.right, b.right), bottom: Math.min(clip.bottom, b.bottom) };
+        }
+      }
+      if (half && halfBox) {
+        cut.add(parent);
+        add("text cut", `${name(parent)} "${node.textContent.trim().slice(0, 40)}" ${Math.round(half.bottom - halfBox.bottom)} px of its line below its own box`, "y");
+        continue;
+      }
+      const outside = boxes.find((r) => r.width > 1 && r.height > 1 && (r.left < clip.left - 1 || r.top < clip.top - 1 || r.right > clip.right + 1 || r.bottom > clip.bottom + 1));
+      if (outside) {
+        cut.add(parent);
+        const missing = Math.round(Math.max(clip.top - outside.top, outside.bottom - clip.bottom, clip.left - outside.left, outside.right - clip.right));
+        const across = Math.max(clip.left - outside.left, outside.right - clip.right) > Math.max(clip.top - outside.top, outside.bottom - clip.bottom);
+        add("text cut", `${name(parent)} "${node.textContent.trim().slice(0, 40)}" ${missing} px outside`, across ? "x" : "y");
+      }
+    }
+    // The card's main text, shown once the card is large enough (the media title from 200 × 100 px, the channel of a
+    // Discord call, the name on a placeholder).
+    const essentials: [string, boolean][] = [
+      [".media-player .media-title strong", kind === "media" && cb.width >= 200 && cb.height >= 100],
+      [".remote-call-name, .remote-discord .discord-profile strong", kind === "discord" && !!card.querySelector(".remote-discord:not(.discord-idle)")],
+      [".remote-placeholder-name", !!card.querySelector(".remote-placeholder")],
+    ];
+    for (const [selector, wanted] of essentials) {
+      if (!wanted) continue;
+      const el = card.querySelector(selector);
+      const b = el?.getBoundingClientRect();
+      if (!el || !shown(el) || offscreen(el, card) || !b || b.height < 4 || b.top < cb.top - 1 || b.bottom > cb.bottom + 1) add("main text hidden", selector.split(",")[0]);
+    }
+  }
+  return found;
+}
+
+// ---- Waiting ----
+async function frameOf(): Promise<Frame> {
+  for (let i = 0; i < 100; i++) {
+    const f = page.frame({ name: "phonefit" });
+    if (f && f.url().includes("remote.html")) return f;
+    await page.waitForTimeout(100);
+  }
+  throw new Error("The phone page's frame did not appear.");
+}
+/** Waits until the frame has the size, shows only widgets of the page asked for, and its cards stood still for 100 ms
+ * after two drawn frames (the grid follows ResizeObservers; GridStack is created anew when the raster turns). */
+async function settle(frame: Frame, width: number, height: number, ids: string[]) {
+  const start = Date.now();
+  let last = "", stableSince = start;
+  await frame.evaluate(() => { const w = window as unknown as { __pfFrames: number }; w.__pfFrames = 0; const tick = () => { if (++w.__pfFrames < 2) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+  while (Date.now() - start < 5000) {
+    await page.waitForTimeout(25);
+    const now = await frame.evaluate((wanted) => {
+      const items = [...document.querySelectorAll<HTMLElement>(".grid-stack-item[gs-id]")];
+      const parts: (number | string)[] = [innerWidth, innerHeight, document.documentElement.scrollHeight];
+      for (const e of [...items, ...document.querySelectorAll(".grid-stack-item-content")]) { const b = e.getBoundingClientRect(); parts.push(Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)); }
+      const mine = items.length > 0 && items.every((e) => wanted.includes(e.getAttribute("gs-id") ?? ""));
+      // A card whose fitting is still to come (RemoteWidgets.tsx DeviceLists: the widget's own changes are fitted at most
+      // four times a second) is not measured yet.
+      const pending = !!document.querySelector("[data-fit-pending]");
+      return { shape: parts.join(","), mine, pending, frames: (window as unknown as { __pfFrames: number }).__pfFrames, width: innerWidth, height: innerHeight };
+    }, ids);
+    if (now.shape !== last) { last = now.shape; stableSince = Date.now(); continue; }
+    if (now.mine && !now.pending && now.width === width && now.height === height && now.frames >= 2 && Date.now() - stableSince >= 100) return;
+  }
+}
+
+// ---- Run ----
+const findings: Finding[] = [];
+let shotCount = 0;
+const shotKeys = new Map<string, number>();
+const maxShots = Number(process.env.EMBERDECK_PHONEFIT_SHOTS ?? "250");
+/** A picture of the frame for findings: the first two cases of each problem and kind (the report has every case). */
+async function picture(file: string, found: Measured[]) {
+  const fresh = found.filter((f) => (shotKeys.get(`${f.problem}|${f.kind}`) ?? 0) < 2);
+  if (!fresh.length || shotCount >= maxShots) return;
+  for (const f of fresh) shotKeys.set(`${f.problem}|${f.kind}`, (shotKeys.get(`${f.problem}|${f.kind}`) ?? 0) + 1);
+  shotCount++;
+  await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, file), timeout: 10_000 }).catch((e: Error) => console.warn(`no picture ${file}: ${e.message.split("\n")[0]}`));
+}
+
+async function runTarget(target: Target) {
+  const frame = await frameOf();
+  await frame.evaluate(flicker);   // starts watching the levels
+  for (const form of ["phone", "tablet"] as const) {
+    const forms = screens.filter((s) => s.form === form)
+      // Upright first, then turned: GridStack is created anew only once per turn.
+      .sort((a, b) => Number(a.width > a.height) - Number(b.width > b.height));
+    if (!forms.length) continue;
+    for (const text of textScales) {
+      const profile = target.profile(form, text);
+      const layout = profile.deviceLayouts![0];
+      const devicePages = resolveDeviceLayout(profile, layout);
+      await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: layout.id, rights: rights[target.rights] });
+      for (const screen of forms) {
+        await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
+        for (let index = 0; index < devicePages.length; index++) {
+          if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
+          const t0 = Date.now();
+          await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+          if (await frame.evaluate(standIns, { controls: target.rights === "all", chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+          const t1 = Date.now();
+          const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker), ...(text >= 1 ? await frame.evaluate(legibility) : [])];
+          if (process.env.EMBERDECK_PHONEFIT_TRACE) console.log(`trace ${screen.name} t${text}: settle ${t1 - t0} ms, measure ${Date.now() - t1} ms`);
+          for (const f of found) findings.push({ target: target.id, page: index + 1, screen: screen.name, text, ...f });
+          if (found.length) await picture(`${target.id}-p${index + 1}-${screen.name}-t${text}.png`, found);
+          // EMBERDECK_PHONEFIT_SHOT=preset-communication-1@412x915-turned-browser@0.9,…: pictures of chosen cases for a look.
+          const key = `${target.id}@${screen.name}@${text}`;
+          // (With the stand-ins: the dot, on Wi-Fi screens the chip, standIns.)
+          if (process.env.EMBERDECK_PHONEFIT_SHOT?.split(",").includes(key) && index === 0)
+            await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `look-${key.replace(/@/g, "-")}.png`), timeout: 10_000 }).catch(() => undefined);
+        }
+      }
+    }
+  }
+}
+
+test.beforeAll(async () => {
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  for (let i = 0; i < 40 && !page; i++) {
+    page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith("https://emberdeck.local/"))!;
+    if (!page) await new Promise((r) => setTimeout(r, 500));
+  }
+  if (!page) throw new Error("EmberDeck page not found on the DevTools port.");
+  cdp = await page.context().newCDPSession(page);
+  await page.reload();
+  await page.waitForLoadState("domcontentloaded");
+  const info = await page.evaluate(() => new Promise<any>((resolve) => {
+    const bridge = (window as any).chrome.webview, id = crypto.randomUUID();
+    const listener = (e: MessageEvent) => { if (e.data?.id === id) { bridge.removeEventListener("message", listener); resolve(e.data.result); } };
+    bridge.addEventListener("message", listener);
+    bridge.postMessage({ id, method: "init", args: {} });
+  }));
+  if (!info?.app?.isolated) throw new Error("Refusing to run against a host that uses the real profile.");
+  await page.context().addInitScript(installShim, bundle);
+  await page.reload();
+  await page.waitForFunction(() => Boolean((window as any).__showcase), undefined, { timeout: 20_000 });
+  // Room for the largest frame (1376 px) in the PC page; the frame keeps its own viewport.
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 1400, deviceScaleFactor: 1, mobile: false });
+  await page.evaluate(installBench, { scopeKeys: previewScopeKeys as Record<string, readonly string[]>, always: previewAlwaysKeys as readonly string[], reads: [...previewReads] });
+  const first = targets[0].profile("phone", 1);
+  await page.evaluate((config) => (window as any).__phonefit.start(config), { profile: first, layoutId: "pf-layout", rights: rights.all });
+  await page.waitForFunction(() => (window as any).__phonefit.started > 0, undefined, { timeout: 30_000 });
+  await fs.rm(out, { recursive: true, force: true });
+  await fs.mkdir(out, { recursive: true });
+});
+test.afterAll(async () => {
+  await cdp?.send("Emulation.clearDeviceMetricsOverride").catch(() => {});
+  await fs.mkdir(out, { recursive: true });
+  await fs.writeFile(path.join(out, "report.json"), JSON.stringify(findings, null, 1));
+  const byKind = new Map<string, { n: number; screens: Set<string>; texts: Set<number>; targets: Set<string> }>();
+  for (const f of findings) {
+    const key = `${f.problem}\t${f.kind}`;
+    const entry = byKind.get(key) ?? { n: 0, screens: new Set(), texts: new Set(), targets: new Set() };
+    entry.n++; entry.screens.add(f.screen); entry.texts.add(f.text); entry.targets.add(f.target);
+    byKind.set(key, entry);
+  }
+  const lines = [...byKind].sort((a, b) => b[1].n - a[1].n).map(([key, e]) =>
+    `${e.n}\t${key}\t${e.screens.size} screens (${[...e.screens].slice(0, 3).join(", ")}${e.screens.size > 3 ? ", …" : ""})\ttext ${[...e.texts].sort().join("/")}\t${[...e.targets].slice(0, 4).join(", ")}${e.targets.size > 4 ? ", …" : ""}`);
+  await fs.writeFile(path.join(out, "summary.txt"), `${screens.length} screens x ${textScales.length} text sizes\n` + lines.join("\n") + "\n");
+  await browser?.close();
+});
+
+// EMBERDECK_FIT_SHARD=i/n: this run checks its share of the targets (round robin), like fit.showcase.ts.
+const shardSpec = /^(\d+)\/(\d+)$/.exec(process.env.EMBERDECK_FIT_SHARD ?? "");
+const [shardIndex, shardCount] = shardSpec ? [Number(shardSpec[1]), Number(shardSpec[2])] : [1, 1];
+const wanted = (id: string, index: number) => (!only || only.some((o) => id.startsWith(o))) && index % shardCount === shardIndex - 1;
+
+/** The check must find what it looks for: content pushed past a card, a list that scrolls inside it, text cut off by a
+ * box, half a line in a clamp box, a clamp without its whole text as tooltip, and a clipped button. */
+test("self-check", async () => {
+  test.setTimeout(120_000);
+  const frame = await frameOf();
+  const target = targets.find((t) => t.id === "matrix-all-default")!;
+  const profile = target.profile("phone", 1);
+  await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights.all });
+  await page.evaluate(() => (window as any).__phonefit.size(412, 915));
+  await settle(frame, 412, 915, resolveDeviceLayout(profile, profile.deviceLayouts![0])[0].widgets.map((w) => w.id));
+  await frame.evaluate(() => {
+    // In the card, beside its body: the page's own list fitting (remote/fitLevel.ts) watches the body only.
+    const body = document.querySelector(".grid-stack-item .grid-stack-item-content")!;
+    const probe = document.createElement("div");
+    probe.id = "pf-probe";
+    probe.innerHTML = '<div style="height:60px;overflow:auto"><div style="height:400px">probe list</div></div><p style="margin:0;height:2000px">probe text</p>'
+      // Inside the card's top left corner: each with its own finding.
+      + '<div style="position:absolute;left:4px;top:4px;width:120px;line-height:20px;font-size:14px">'
+      + '<div style="height:12px;overflow:hidden"><span style="display:block">probe cut</span></div>'
+      + '<div style="height:10px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden">probe half</div>'
+      + '<div style="height:20px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden">probe clamp with a text far longer than its line</div>'
+      + '<div style="height:20px;overflow:hidden"><button style="display:block;height:40px">probe button</button></div></div>';
+    body.append(probe);
+  });
+  const found = await frame.evaluate(measure);
+  await frame.evaluate(() => document.getElementById("pf-probe")?.remove());
+  const problems = new Set(found.map((f) => f.problem));
+  const has = (problem: string, detail: string) => found.some((f) => f.problem === problem && f.detail.includes(detail));
+  const missed = [
+    !problems.has("scrolls inside card") && "a list that scrolls", !problems.has("content larger than card") && "content larger than its card",
+    !has("text cut", '"probe cut"') && "text cut by a box", !has("text cut", "probe half") && "half a line in a clamp box",
+    !has("text clamped", "probe clamp") && "a clamp without its whole text", !has("control cut", "probe button") && "a clipped button",
+  ].filter(Boolean);
+  if (missed.length) throw new Error(`The phone fit check missed: ${missed.join(", ")} (found: ${[...problems].join(", ") || "nothing"})`);
+});
+
+targets.forEach((target, index) => {
+  test(target.id, async () => {
+    test.skip(search || !!process.env.EMBERDECK_PHONEFIT_DEBUG || !wanted(target.id, index));
+    test.setTimeout(90 * 60_000);
+    await runTarget(target);
+  });
+});
+
+/** The smallest sizes on a device (EMBERDECK_PHONEFIT_SEARCH=1; Test-Fit.ps1 -Target phone -MinSizes): every kind starts
+ * at the catalogue's minimum on the browser sizes of each form, turned and upright (the flattest and narrowest cases),
+ * at text sizes 1.0 and 1.4; a kind with any finding grows by a column when text runs out sideways, else by a row, until
+ * none is left.
+ * Result: min-sizes.json, the values of deviceLayouts.ts phoneMinimums. */
+test("smallest sizes", async () => {
+  test.skip(!search);
+  test.setTimeout(4 * 60 * 60_000);
+  const frame = await frameOf();
+  // The smallest size is the one at which the smallest level has no finding (task 4.4); the page's last level is a
+  // slightly smaller body (remote/fitLevel.ts). EMBERDECK_PHONEFIT_STRICT=1 leaves that level out (sizes at which each
+  // widget fits at its own size).
+  if (process.env.EMBERDECK_PHONEFIT_STRICT === "1") await frame.evaluate(() => document.documentElement.setAttribute("data-fit-strict", ""));
+  const result: Record<string, Record<string, Record<string, { w: number; h: number }>>> = {};
+  for (const form of ["phone", "tablet"] as const) for (const portrait of [false, true]) {
+    const cols = portrait ? 6 : 12, rows = portrait ? 12 : 6;
+    // The smallest rooms: in a browser with its bars, and an iPhone's or iPad's Home Screen app with its safe areas.
+    const pool = screens.filter((s) => s.form === form && (s.height > s.width) === portrait && /-(browser|homescreen)$/.test(s.name));
+    const sizes = new Map(entries.map((e) => [e.label, { w: Math.min(cols, widgetCatalog[e.kind].minW), h: Math.min(rows, widgetCatalog[e.kind].minH) }]));
+    let open = [...entries];
+    for (let round = 0; round < 16 && open.length && pool.length; round++) {
+      // The size searched in its own raster; the other orientation's place only has to be valid there.
+      const fit = (s: { w: number; h: number }, c: number, r: number) => ({ w: Math.min(c, s.w), h: Math.min(r, s.h) });
+      const pages = packPages(`s${round}`, (e) => ({ land: fit(sizes.get(e.label)!, 12, 6), port: fit(sizes.get(e.label)!, 6, 12) }), open);
+      const failing = new Set<string>(), across = new Set<string>();
+      for (const text of [1, 1.4]) {
+        const profile = baseProfile();
+        profile.deviceLayouts = [{ ...layoutHead(form, text), mode: "custom", columns: 12, seenPanelWidgets: [], pages }];
+        await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights.all });
+        for (const screen of pool) {
+          await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
+          for (let index = 0; index < pages.length; index++) {
+            if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
+            await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
+            if (await frame.evaluate(standIns, { controls: true, chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
+            for (const f of [...await frame.evaluate(measure), ...await frame.evaluate(legibility)]) {
+              if (!f.id) continue;
+              const label = entries[Number(f.id.split("-").pop())].label;
+              failing.add(label);
+              if (f.axis === "x") across.add(label);
+            }
+          }
+        }
+      }
+      const grown = open.filter((e) => failing.has(e.label)).filter((e) => {
+        const s = sizes.get(e.label)!;
+        // A column where text runs out sideways, else a row; at the edge of the raster the other way.
+        if (across.has(e.label) && s.w < cols) s.w++; else if (s.h < rows) s.h++; else if (s.w < cols) s.w++; else return false;
+        return true;
+      });
+      console.log(`search ${form} ${portrait ? "upright" : "turned"} round ${round + 1}: ${failing.size} with findings (${[...failing].join(", ")})`);
+      open = grown;
+    }
+    (result[form] ??= {})[portrait ? "portrait" : "landscape"] = Object.fromEntries(sizes);
+  }
+  await fs.writeFile(path.join(out, "min-sizes.json"), JSON.stringify(result, null, 1));
+});
+
+/** A look at one case for debugging (EMBERDECK_PHONEFIT_DEBUG=preset-gaming-1@360x800-turned-browser@1.4): every card's
+ * body level, whether it fits, and its lists, written to debug.json beside a picture. */
+test("debug one case", async () => {
+  const spec = process.env.EMBERDECK_PHONEFIT_DEBUG;
+  test.skip(!spec);
+  const [id, screenName, text] = spec!.split("@");
+  const target = targets.find((t) => t.id === id)!, screen = screens.find((s) => s.name === screenName)!;
+  const frame = await frameOf();
+  await frame.evaluate(flicker);
+  const profile = target.profile(screen.form, Number(text));
+  await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights[target.rights] });
+  await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
+  const devicePages = resolveDeviceLayout(profile, profile.deviceLayouts![0]);
+  const all: unknown[] = [];
+  for (let index = 0; index < devicePages.length; index++) {
+    if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
+    await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+    if (await frame.evaluate(standIns, { controls: target.rights === "all", chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+    await page.waitForTimeout(1000);
+    all.push(...await frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
+      const body = item.querySelector<HTMLElement>(".widget-body");
+      const lists = [...(body?.querySelectorAll<HTMLElement>("[data-device-list]") ?? [])].map((l) => ({ cls: l.className, client: l.clientHeight, scroll: l.scrollHeight, top: l.scrollTop, translate: l.style.translate,
+        hidden: l.querySelectorAll("[data-device-hidden]").length }));
+      return { kind: item.dataset.widgetKind, fit: body?.dataset.fit, body: body && `${body.clientWidth}x${body.clientHeight} scroll ${body.scrollWidth}x${body.scrollHeight}`, lists };
+    })), ...await frame.evaluate(async (found) => {
+      const out = [];
+      for (const f of found) {
+        const body = document.querySelector<HTMLElement>(`.grid-stack-item[gs-id="${f.id}"] .widget-body`);
+        // How the card changes over two seconds (a widget that keeps switching its variants shows here).
+        const states: string[] = [];
+        for (let i = 0; i < 40; i++) {
+          states.push(`${body?.dataset.fit} ${body?.firstElementChild?.className} pill:${body?.querySelector<HTMLElement>(".remote-more")?.style.top ?? "-"}`);
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        out.push({ finding: f, html: body?.outerHTML.slice(0, 4000), states: [...new Set(states)], changes: states.filter((s, i) => i && s !== states[i - 1]).length });
+      }
+      return out;
+    }, [...await frame.evaluate(measure), ...await frame.evaluate(flicker)]));
+    // Where the strip's parts lie beside the cards (the dot and chip are the stand-ins, standIns).
+    all.push(await frame.evaluate(() => {
+      const box = (e: Element) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+      const parts = [...document.querySelectorAll(".remote-dot, .remote-chip, .device-island .di-pill")].filter((e) => e.getBoundingClientRect().width > 0);
+      const lowest = Math.max(0, ...parts.map((e) => e.getBoundingClientRect().bottom));
+      const near = [...document.querySelectorAll(".grid-stack-item-content")].filter((c) => c.getBoundingClientRect().top < lowest + 40);
+      return { strip: parts.map((e) => ({ part: e.className, box: box(e) })), screen: [innerWidth, innerHeight],
+        cards: near.map((c) => ({ card: box(c), heading: c.querySelector(".widget-heading, .widget-title, h2, h3") ? box(c.querySelector(".widget-heading, .widget-title, h2, h3")!) : null })) };
+    }));
+    await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `debug-p${index + 1}.png`) });
+  }
+  await fs.writeFile(path.join(out, "debug.json"), JSON.stringify(all, null, 1));
+});
+
+test("every widget fits its card", async () => {
+  test.skip(search || !!process.env.EMBERDECK_PHONEFIT_DEBUG);
+  if (findings.length) throw new Error(`${findings.length} finding(s), see ${path.join(out, "summary.txt")}:\n` +
+    findings.slice(0, 20).map((f) => `${f.target} p${f.page} ${f.screen} text ${f.text} ${f.kind}: ${f.problem} ${f.detail}`).join("\n"));
+});

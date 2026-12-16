@@ -3,6 +3,8 @@ import { GridStack, type GridStackNode } from "gridstack";
 import { GripHorizontal, Settings2 } from "lucide-react";
 import "gridstack/dist/gridstack.min.css";
 import { minSize, widgetCatalog } from "./profile";
+import { deviceMinSize, shownLayoutForm } from "./deviceLayouts";
+import { useProfile } from "./DeckContext";
 import type { Orientation, Page, Widget } from "./types";
 import { portraitLayout, resolveOrientation, type Placement } from "./portrait";
 import { pushNeighbours, roomToTheRight, type PushEngine } from "./gridPush";
@@ -53,6 +55,10 @@ export function WidgetGrid({
   const root = useRef<HTMLDivElement>(null);
   const grid = useRef<GridStack | null>(null);
   const device = hostRole() !== "panel";
+  // The form of the layout shown (phone or tablet), as the editor's refusal reads it.
+  const form = shownLayoutForm(useProfile());
+  /** Every card's smallest size in the raster shown, as drawn (for GridStack's nodes, below). */
+  const minCells = useRef(new Map<string, { minW: number; minH: number }>());
   const layoutCallback = useRef(onLayout);
   layoutCallback.current = onLayout;
   const pageRef = useRef(page);
@@ -211,6 +217,9 @@ export function WidgetGrid({
     grid.current?.enableMove(editing);
     grid.current?.enableResize(editing);
   }, [editing, structure]);
+  // GridStack reads gs-min-w/-h once, when a card is added, and the grid is built before the editor turns on: on a phone
+  // or tablet the smallest size of every card as drawn (minCells, deviceMinSize while editing) goes to its node.
+  useLayoutEffect(() => { if (device) for (const node of grid.current?.engine.nodes ?? []) Object.assign(node, minCells.current.get(node.id!)); });
   // Touch in edit mode: GridStack waits for a 300 ms motionless press before a touch drag starts
   // (meant for scrollable pages) and drops the gesture when the finger moves earlier, so a natural
   // drag on the panel did nothing. The deck never scrolls, so header and resize grip start at once:
@@ -324,8 +333,12 @@ export function WidgetGrid({
       </div>}
       {shown.map((widget) => {
         const spec = widgetCatalog[widget.kind];
-        const min = minSize(widget.kind, unit);
         const place = geometry(widget)!;
+        // On a phone or tablet a resize stops at the size the widget fits there (deviceLayouts.ts phoneMinSize), or at
+        // its own size when it is smaller already (an own layout from before): GridStack never grows a card by itself.
+        const own = device && editing ? deviceMinSize(widget.kind, unit, portrait, { w: place.w * scale, h: place.h }, form) : minSize(widget.kind, unit);
+        const min = { minW: Math.min(cols, Math.ceil(own.w / scale)), minH: Math.min(rows, own.h) };
+        minCells.current.set(widget.id, min);
         const label = labelOf(widget);
         return (
           <div
@@ -336,8 +349,8 @@ export function WidgetGrid({
             gs-y={place.y}
             gs-w={place.w}
             gs-h={place.h}
-            gs-min-w={Math.min(cols, Math.ceil(min.w / scale))}
-            gs-min-h={Math.min(rows, min.h)}
+            gs-min-w={min.minW}
+            gs-min-h={min.minH}
             gs-max-w={cols}
             gs-max-h={rows}
             data-widget-kind={widget.kind}

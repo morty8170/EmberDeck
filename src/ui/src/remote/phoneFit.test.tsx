@@ -1,0 +1,340 @@
+// The phone page's rule for lists (A3, E8, task 4.3): a list that scrolls on the panel shows whole entries on a phone or
+// tablet, page by page, never a scrollbar and never a cut-off entry; the shortcut tiles turn their pages with dots under
+// them. happy-dom lays nothing out, so the sizes of the list and its entries are given here. Invented shortcuts.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+import { fakeDeck } from "../test/fakeDeck";
+import { act } from "react";
+import { defaultProfile } from "../profile";
+import { cssRules } from "../test/cssRules";
+import { cleanup, click, render } from "../test/dom";
+import { setTransport } from "../transport";
+import type { Widget } from "../types";
+import { WidgetContent } from "../widgets";
+import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
+import { clearCutEntries, controlCut, entryPages, fitLists, hideCutEntries, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
+import type { LinkState, RemoteLink } from "./remoteLink";
+import { RemoteGate } from "./RemoteWidgets";
+import { RemoteLinkContext } from "./useLink";
+
+const line = (start: number, end: number, i: number): EntryLine => ({ first: i, last: i, start, end });
+
+describe("pages of whole lines", () => {
+  it("listsShowWholeEntriesOnly", () => {
+    // Five lines of 40 px with 8 px between them in a list 150 px high: never a cut line, room for "+N" at the end.
+    const lines = [0, 48, 96, 144, 192].map((start, i) => line(start, start + 40, i));
+    const pages = entryPages(lines, 150, 0, 0, MORE_ROOM.height);
+    expect(pages.map((p) => [p.from, p.to])).toEqual([[0, 2], [2, 4], [4, 5]]);
+    // Each page starts with its first line at the top and ends with a whole line before the button.
+    expect(pages.map((p) => p.offset)).toEqual([0, 96, 192]);
+    for (const p of pages) expect(lines[p.to - 1].end - p.offset).toBeLessThanOrEqual(150 - MORE_ROOM.height);
+    // Everything fits: one page, nothing moved, no button room taken.
+    expect(entryPages(lines, 240, 0, 0, MORE_ROOM.height)).toEqual([{ from: 0, to: 5, offset: 0 }]);
+    // A line taller than the list still gets a page of its own.
+    expect(entryPages([line(0, 300, 0), line(308, 340, 1)], 150, 0, 0, MORE_ROOM.height).map((p) => [p.from, p.to])).toEqual([[0, 1], [1, 2]]);
+  });
+});
+
+describe("text that a line clamp ends", () => {
+  // The hardware card upright on a phone (L4-4): the temperature's box (two lines at most, clipped) was squeezed below one
+  // line by its column, so "52 °C" showed only its upper half. A clamp ends a text on purpose, but only on whole lines.
+  const rect = (top: number, height: number) => ({ top, left: 0, bottom: top + height, right: 100, height, width: 100, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  let boxHeight = 10;
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.classList.contains("clamped") ? rect(0, boxHeight) : rect(0, 100);
+    });
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() => [rect(0, 16)] as unknown as DOMRectList);
+  });
+  afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ""; });
+
+  it("halfALineInAClampedBoxCountsAsCut", () => {
+    const root = document.createElement("div");
+    // happy-dom reads text-overflow but not -webkit-line-clamp; both are the same deliberate end (fitLevel.ts cutTexts).
+    root.innerHTML = '<span class="clamped" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">52 °C</span>';
+    document.body.append(root);
+    boxHeight = 10;
+    expect(textCut(root)).toBe(true);
+    // As high as its line: the clamp ends the text, nothing is cut.
+    boxHeight = 16;
+    expect(textCut(root)).toBe(false);
+  });
+
+  it("aCutButtonMakesTheCardStepDown", () => {
+    // A button only partly in its card (the news card's one entry, the audio devices' "+N") has no text the text check
+    // could find; the card steps down a level instead (RemoteWidgets.tsx DeviceLists), as the phone fit test asks.
+    const root = document.createElement("div");
+    root.innerHTML = '<button class="clamped">Weiter</button><button class="hidden-page" data-device-hidden="">Seite 2</button>';
+    document.body.append(root);
+    boxHeight = 120; // the button reaches 20 px below the card (the card is 100 px high)
+    expect(controlCut(root)).toBe(true);
+    boxHeight = 40;
+    expect(controlCut(root)).toBe(false);
+  });
+
+  it("cutTextIsHiddenForTheEyeOnlyAndKeepsItsTooltip", () => {
+    // Still cut at the smallest level: hidden for the eye (screen readers keep it), its part gets the whole text as
+    // tooltip; a part whose name already says it gets none. The next fitting starts clean.
+    const root = document.createElement("div");
+    root.innerHTML = '<div class="holder"><span class="clamped" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">52 °C</span></div>'
+      + '<div aria-label="GPU 53 °C"><span class="clamped" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">53 °C</span></div>';
+    document.body.append(root);
+    boxHeight = 10;
+    hideCutEntries(root);
+    const [first, second] = [...root.querySelectorAll<HTMLElement>(".clamped")];
+    expect(first.dataset.deviceCut).toBe("y");
+    expect(second.dataset.deviceCut).toBe("y");
+    expect(root.querySelector<HTMLElement>(".holder")!.title).toBe("52 °C");
+    expect(second.parentElement!.hasAttribute("title")).toBe(false);
+    const css = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+    const cut = css.find((r) => r.selector.endsWith("[data-device-cut]"))?.declarations ?? [];
+    expect(cut).toEqual(expect.arrayContaining([{ prop: "clip-path", value: "inset(50%)", important: false }, { prop: "position", value: "absolute", important: false }]));
+    expect(cut.some((d) => d.prop === "visibility" || d.prop === "display")).toBe(false);
+    clearCutEntries(root);
+    expect(root.querySelector("[data-device-cut]")).toBeNull();
+    expect(root.querySelector(".holder")!.hasAttribute("title")).toBe(false);
+  });
+});
+
+describe("kinds from the phone fit test's findings (task 4.3)", () => {
+  const rules = () => cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+  const inQuery = (query: string, selector: string) => rules().find((r) => r.context.some((c) => c.includes(query)) && r.selector.includes(selector))?.declarations ?? [];
+
+  it("gameTilesKeepCoversOnFlatCards", () => {
+    // Low cards: no "last played" line, one line of the name; flat cards: covers only, the name still the tile's name.
+    expect(inQuery("max-height: 280px", ".game-tile > small")).toContainEqual({ prop: "display", value: "none", important: false });
+    expect(inQuery("max-height: 280px", ".game-tile-title")).toContainEqual({ prop: "-webkit-line-clamp", value: "1", important: false });
+    expect(inQuery("max-height: 200px", ".game-tile-title")).toEqual(expect.arrayContaining([
+      { prop: "clip-path", value: "inset(50%)", important: false }, { prop: "position", value: "absolute", important: false }]));
+  });
+
+  it("agentStatusDropsSymbolThenStatusOnLowCards", () => {
+    expect(inQuery("max-height: 170px", ".remote-agent > svg")).toContainEqual({ prop: "display", value: "none", important: false });
+    expect(inQuery("max-height: 120px", ".remote-agent > span")).toContainEqual({ prop: "display", value: "none", important: false });
+    // The counts wrap instead of running out sideways ("Warten auf dich" on a narrow card).
+    expect(rules().find((r) => r.selector === ".remote-agent dl")?.declarations).toContainEqual({ prop: "flex-wrap", value: "wrap", important: false });
+  });
+
+  it("shortcutDotsNeverReachBelowTheCard", () => {
+    // The dots' touch target grows upwards only: below the card it made the card's content larger than the card.
+    const after = rules().find((r) => r.selector === ".remote-more.dots::after")?.declarations.find((d) => d.prop === "inset")?.value ?? "";
+    expect(after.split(/\s+/)[2] ?? after.split(/\s+/)[0]).toBe("0");
+  });
+});
+
+describe("a widget whose own small variants are not enough", () => {
+  // The card's body is 100 px high; its content is as high as the level lets it be.
+  const tall: Record<string, number> = { full: 160, z90: 140, z80: 100, z70: 90 };
+  const saved: Record<string, PropertyDescriptor | undefined> = {};
+  const isBody = (el: HTMLElement) => el.classList.contains("widget-body");
+  beforeAll(() => {
+    for (const name of ["clientHeight", "scrollHeight"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return isBody(this) ? 100 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get(this: HTMLElement) { return isBody(this) ? tall[this.dataset.fit ?? "full"] : 0; } });
+  });
+  // Gone again when happy-dom had them on Element.prototype only (left in place, they reached the next tests).
+  afterAll(() => { for (const [name, d] of Object.entries(saved)) if (d) Object.defineProperty(HTMLElement.prototype, name, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]; });
+  beforeEach(() => { fakeDeck.reset(); clearRefused(); setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote"); });
+  afterEach(() => cleanup());
+
+  it("widgetBodyStepsDownInsteadOfCutting", async () => {
+    const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: false, tier: "view",
+      name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
+    const clock: Widget = { id: "w-clock", kind: "clock", x: 0, y: 0, w: 2, h: 2, config: {} };
+    await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
+      <div className="widget-body"><WidgetFrame widget={clock}><WidgetContent widget={clock} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+    // The first level at which the content fits: a little smaller, never cut off and never scrolling.
+    expect(document.querySelector<HTMLElement>(".widget-body")?.dataset.fit).toBe("z80");
+    const zoom = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8")).filter((r) => r.selector.includes(".widget-body[data-fit="));
+    expect(zoom.map((r) => [r.selector.match(/data-fit="(\w+)"/)![1], r.declarations.find((d) => d.prop === "zoom")?.value])).toEqual([["z90", ".9"], ["z80", ".8"], ["z70", ".7"]]);
+  });
+});
+
+describe("a card whose parts keep changing", () => {
+  // Music playing: the visualizer writes its bars' styles about twenty times a second. Every change ran the whole fitting
+  // of the card (review fix 4). Now: nothing inside a decoration hidden from screen readers counts, the widget's own
+  // changes are fitted at most four times a second (the last one always), and when only styles changed and nothing runs
+  // out, nothing is fitted at all.
+  beforeEach(() => { fakeDeck.reset(); clearRefused(); setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote"); });
+  afterEach(() => cleanup());
+  const sleep = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  it("refitsAtMostFourTimesASecondAndNeverForDecorations", async () => {
+    const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: false, tier: "view",
+      name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
+    // The hardware card: live with the data area "System", and without a clock of its own (a ticking clock changes its
+    // text every second).
+    const sensors: Widget = { id: "w-sensors", kind: "sensors", x: 0, y: 0, w: 3, h: 3, config: {} };
+    await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
+      <div className="widget-body"><WidgetFrame widget={sensors}><WidgetContent widget={sensors} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+    const body = document.querySelector<HTMLElement>(".remote-more-anchor")!.parentElement!;
+    expect(body.classList.contains("widget-body")).toBe(true);
+    const bars = document.createElement("span"), bar = document.createElement("i"), part = document.createElement("span");
+    bars.setAttribute("aria-hidden", "true");
+    bars.append(bar);
+    body.firstElementChild!.append(bars, part);
+    await sleep(400);
+    // Every fitting looks at all parts of the body twice (its lists, then shortened texts: fitLevel.ts fitLists and
+    // titleClamped); the quick look does not.
+    let looks = 0;
+    const all = body.querySelectorAll.bind(body);
+    body.querySelectorAll = ((selector: string) => { if (selector === "*") looks++; return all(selector); }) as typeof body.querySelectorAll;
+    const runs = () => looks / 2;
+    const every = (ms: number, times: number, change: (i: number) => void) => new Promise<void>((resolve) => {
+      let i = 0;
+      const id = setInterval(() => { change(i++); if (i >= times) { clearInterval(id); resolve(); } }, ms);
+    });
+    // The visualizer: twenty frames a second for a second – nothing.
+    await act(() => every(50, 20, (i) => { bar.style.height = `${i % 7}px`; }));
+    await sleep(400);
+    expect(runs()).toBe(0);
+    // The widget's own styles change, nothing runs out – nothing either.
+    await act(() => every(50, 20, (i) => { part.style.opacity = String(i % 2); }));
+    await sleep(400);
+    expect(runs()).toBe(0);
+    // The widget's own text changes twenty times a second: a few fittings (four a second and the last), not twenty.
+    await act(() => every(50, 20, (i) => { part.textContent = `Wert ${i}`; }));
+    await sleep(400);
+    expect(runs()).toBeGreaterThanOrEqual(1);
+    expect(runs()).toBeLessThanOrEqual(6);
+  });
+});
+
+describe("a widget that picks its variant by its own room", () => {
+  // The batteries on a flat card (phone fit, 412×915 at text size 1.4): a smaller level gives the widget more room, it
+  // picks its larger variant a moment later, and that one fits on the full level again – the levels went back and forth
+  // without end. Here: the larger variant (class "roomy") is 90 px high on every level, the smaller one 120/110/96/90.
+  const small: Record<string, number> = { full: 120, z90: 110, z80: 96, z70: 90 };
+  const saved: Record<string, PropertyDescriptor | undefined> = {};
+  const isBody = (el: HTMLElement) => el.classList.contains("widget-body");
+  let watch: MutationObserver | null = null;
+  beforeAll(() => {
+    for (const name of ["clientHeight", "scrollHeight"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return isBody(this) ? 100 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get(this: HTMLElement) {
+      return !isBody(this) ? 0 : this.querySelector(".roomy") ? 90 : small[this.dataset.fit ?? "full"];
+    } });
+  });
+  // Gone again when happy-dom had them on Element.prototype only (left in place, they reached the next tests).
+  afterAll(() => { for (const [name, d] of Object.entries(saved)) if (d) Object.defineProperty(HTMLElement.prototype, name, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]; });
+  beforeEach(() => { fakeDeck.reset(); clearRefused(); setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote"); });
+  afterEach(() => { watch?.disconnect(); cleanup(); });
+
+  it("bodyLevelSettlesWhenTheWidgetSwitchesVariants", async () => {
+    const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: false, tier: "view",
+      name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
+    const clock: Widget = { id: "w-clock", kind: "clock", x: 0, y: 0, w: 2, h: 2, config: {} };
+    await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
+      <div className="widget-body"><WidgetFrame widget={clock}><WidgetContent widget={clock} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+    const body = document.querySelector<HTMLElement>(".widget-body")!;
+    const part = body.firstElementChild as HTMLElement;
+    // The widget's own size check: after every change of the level, a moment later, the variant for that room.
+    const levels: string[] = [];
+    watch = new MutationObserver(() => {
+      if (levels[levels.length - 1] === body.dataset.fit) return;
+      levels.push(body.dataset.fit ?? "");
+      const roomy = body.dataset.fit !== "full";
+      setTimeout(() => part.classList.toggle("roomy", roomy), 5);
+    });
+    watch.observe(body, { attributes: true, attributeFilter: ["data-fit"] });
+    // The variant for the level the body has after its first fit.
+    part.classList.toggle("roomy", body.dataset.fit !== "full");
+    // (The widget's own changes are fitted at most four times a second.)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1600)));
+    // A few changes at most, then one level that stays – never cut off: the smaller variant fits there too.
+    const settled = levels.length;
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    expect(levels.length).toBe(settled);
+    expect(settled).toBeLessThan(10);
+    expect(body.dataset.fit).toBe("z80");
+  });
+});
+
+describe("shortcut tiles on a phone", () => {
+  // Layout stand-in: two tiles per row, 60 px high with 8 px between the rows, in a card 150 px high.
+  const saved: Record<string, PropertyDescriptor | undefined> = {};
+  const rect = (top: number, left: number, height: number, width: number) =>
+    ({ top, left, bottom: top + height, right: left + width, height, width, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+  beforeAll(() => {
+    for (const name of ["clientHeight", "clientWidth"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+    saved.rect = Object.getOwnPropertyDescriptor(Element.prototype, "getBoundingClientRect");
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 150 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 200 : 0; } });
+    Object.defineProperty(Element.prototype, "getBoundingClientRect", { configurable: true, value(this: Element) {
+      if (this.classList.contains("shortcut-grid")) return rect(0, 0, 150, 200);
+      if (this.classList.contains("shortcut-button")) {
+        const i = [...this.parentElement!.children].indexOf(this);
+        return rect(Math.floor(i / 2) * 68, (i % 2) * 104, 60, 96);
+      }
+      return rect(0, 0, 0, 0);
+    } });
+    // The tile grid is clipped from the start on a device (remote.css) and pages as a known list (fitLevel.ts
+    // pagedOnDevice), not because it scrolls.
+  });
+  afterAll(() => {
+    for (const name of ["clientHeight", "clientWidth"]) if (saved[name]) Object.defineProperty(HTMLElement.prototype, name, saved[name]!);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+    if (saved.rect) Object.defineProperty(Element.prototype, "getBoundingClientRect", saved.rect);
+    vi.restoreAllMocks();
+  });
+  beforeEach(() => {
+    const profile = defaultProfile();
+    profile.shortcuts = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, label: `Kachel ${i + 1}`, type: "url" as const, target: `https://example.com/${i}` }));
+    fakeDeck.reset({ profile });
+    clearRefused();
+    setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote");
+  });
+  afterEach(() => cleanup());
+
+  const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: true, tier: "launch",
+    name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+  const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
+  const widget: Widget = { id: "w-shortcuts", kind: "shortcuts", x: 0, y: 0, w: 3, h: 3, config: {} };
+  const tiles = () => [...document.querySelectorAll<HTMLElement>(".shortcut-grid > .shortcut-button")];
+  const visible = () => tiles().filter((tile) => tile.dataset.deviceHidden === undefined && !tile.inert).map((tile) => tile.getAttribute("aria-label") ?? tile.textContent);
+
+  it("everyPagedListGetsItsButton", () => {
+    // Two lists in one card that both need pages: each gets its own "+N" (review minor 5; only the first had one).
+    const card = document.createElement("div");
+    card.innerHTML = [0, 1].map((n) => `<div class="shortcut-grid" data-n="${n}">${'<button class="shortcut-button">Kachel</button>'.repeat(8)}</div>`).join("");
+    document.body.append(card);
+    const found = fitLists(card, null);
+    expect(found.map((f) => (f.list as HTMLElement).dataset.n)).toEqual(["0", "1"]);
+    expect(found.every((f) => f.pages === 2 && f.more === 4)).toBe(true);
+    card.remove();
+  });
+
+  it("shortcutsPageInsteadOfScroll", async () => {
+    await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
+      <WidgetFrame widget={widget}><WidgetContent widget={widget} /></WidgetFrame></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+    // The tiles come with the widget's own first update; the lists are fitted again in the next frame.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+    expect(tiles()).toHaveLength(8);
+    const grid = document.querySelector<HTMLElement>(".shortcut-grid")!;
+    // The grid is clipped instead of scrolling (remote.css), and shows whole rows only: the two rows that fit beside the
+    // dots (the third would be cut off at 196 px of 150).
+    expect(grid.dataset.deviceList).toBe("y");
+    expect(visible()).toEqual(["Kachel 1", "Kachel 2", "Kachel 3", "Kachel 4"]);
+    const dots = document.querySelector<HTMLButtonElement>(".remote-more.dots")!;
+    expect(dots.getAttribute("aria-label")).toBe("Weitere Kacheln: Seite 1 von 2");
+    expect(dots.querySelectorAll("i")).toHaveLength(2);
+    expect(dots.querySelector("i[data-on]")).toBe(dots.querySelector("i"));
+    // A tap turns the page; after the last one it starts again.
+    await click(dots);
+    expect(document.querySelector(".remote-more.dots")?.getAttribute("aria-label")).toBe("Weitere Kacheln: Seite 2 von 2");
+    expect(visible()).toEqual(["Kachel 5", "Kachel 6", "Kachel 7", "Kachel 8"]);
+    await click(document.querySelector(".remote-more.dots")!);
+    expect(visible()).toEqual(["Kachel 1", "Kachel 2", "Kachel 3", "Kachel 4"]);
+    const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+    expect(rules.find((r) => r.selector.includes("[data-device-list][data-device-list]"))?.declarations).toContainEqual({ prop: "overflow", value: "hidden", important: false });
+    // Never a scroll box, not even before the first fitting.
+    expect(rules.find((r) => r.selector.endsWith(".shortcut-grid.quick-shortcuts.fill"))?.declarations).toContainEqual({ prop: "overflow-y", value: "hidden", important: false });
+    // Entries of other pages are hidden whole (a text still cut at the smallest level only for the eye, above).
+    expect(rules.find((r) => r.selector.endsWith("[data-device-hidden]"))?.declarations).toContainEqual({ prop: "visibility", value: "hidden", important: false });
+  });
+});

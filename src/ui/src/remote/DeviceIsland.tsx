@@ -64,7 +64,9 @@ export function DeviceIsland() {
     };
   }, [open]);
   useEffect(() => { if (!media) setOpen(false); }, [media]);
-  if (!media) return null;
+  // No media session: an empty slot, so the strip above the cards keeps the island's row (remote.css) and the cards
+  // do not move when music starts or stops at the PC.
+  if (!media) return <span className="device-island-slot" aria-hidden="true" hidden />;
   const can = media.controls;
   const cover = (size: number) => media.cover ? <img src={media.cover} alt="" draggable={false} /> : <Music2 size={size} aria-hidden="true" />;
   const onTouchStart = (e: TouchEvent) => { swipe.current = e.touches[0]?.clientY ?? null; };

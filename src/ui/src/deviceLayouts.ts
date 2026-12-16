@@ -1,11 +1,15 @@
 // Phone and tablet layouts of a profile (profile.deviceLayouts, at most 8). One place decides what such a layout shows,
 // for the phone interface and the preview alike. "auto" follows the panel's Start dashboard (minus the hidden widgets),
 // so a widget added on the PC appears there by itself; "custom" has its own pages, built from the same Page and Widget
-// shapes and checked like the panel's pages (profile.ts). The portrait arrangement stays portraitLayout (portrait.ts):
-// it happens where the grid is drawn; this file only returns pages.
-import { modes, type DeviceLayout, type Page, type Profile, type Widget } from "./types";
+// shapes and checked like the panel's pages (profile.ts). A phone or tablet never shows a widget smaller than it fits there
+// (phoneMinSize, A3): an automatic layout gets its own places on the device, turned and upright, and what no longer fits
+// moves to the next page (fitDevicePages); the device centre's editor keeps own layouts at those sizes.
+import { modes, type DeviceLayout, type Page, type Profile, type Widget, type WidgetKind } from "./types";
 // Ids without crypto.randomUUID (it is missing on a phone's page over plain HTTP).
 import { newId } from "./ids";
+import { coarseUnit, unitOf, type GridUnit } from "./gridUnit";
+import { minSize } from "./profile";
+import { portraitLayout, portraitMinRows } from "./portrait";
 
 export const maxDeviceLayouts = 8;
 export const maxDeviceLayoutPages = 12;
@@ -41,7 +45,202 @@ export function resolveDeviceLayout(profile: Profile, layout: DeviceLayout): Pag
   const hidden = new Set(layout.hidden);
   const pages = profile.layouts.standard.map((page) => ({ ...page, widgets: page.widgets.filter((w) => !hidden.has(w.id)) }));
   const shown = pages.filter((page) => page.widgets.length);
-  return shown.length ? shown : pages.slice(0, 1);
+  return fitDevicePages(shown.length ? shown : pages.slice(0, 1), layout.form, rasterStepOf(profile, layout));
+}
+
+// ---- Smallest sizes on a phone or tablet (A3, lane L4) ----
+
+type Form = DeviceLayout["form"];
+type Cells = { x: number; y: number; w: number; h: number };
+type Size = { w: number; h: number };
+/** The smallest size of a kind on a phone or tablet, in coarse cells (turned: 12 × 6, upright: 6 × 12), where it is
+ * larger than the catalogue's minimum. Measured with the phone fit test (showcase/phonefit.showcase.ts: the smallest size
+ * at which the kind's smallest level shows no finding on every size of that form, as the app and in a browser with its
+ * bars, at every text size up to 1.4). A phone turned in a browser has the flattest cells (640 × 300 CSS px: about
+ * 53 × 41 px), so its cards need more rows than on a panel; upright and on a tablet the catalogue's minimum mostly does. */
+export const phoneMinimums: Readonly<Record<Form, Readonly<Record<"landscape" | "portrait", Partial<Record<WidgetKind, Size>>>>>> = {
+  // Measured 2026-12-16, review round (Test-Fit.ps1 -Target phone -MinSizes, de: with the Discord buttons, the Wi-Fi chip,
+  // control cut, text hidden to fit and the legibility floor); kinds not named keep the catalogue's minimum.
+  phone: {
+    landscape: { agents: { w: 6, h: 6 }, audiodevices: { w: 12, h: 4 }, batteries: { w: 2, h: 3 },
+      checklist: { w: 3, h: 6 }, clock: { w: 3, h: 6 }, discord: { w: 4, h: 3 }, game: { w: 4, h: 6 },
+      homecontrols: { w: 3, h: 3 }, media: { w: 3, h: 5 }, mixer: { w: 3, h: 3 }, network: { w: 3, h: 4 },
+      news: { w: 12, h: 2 }, notes: { w: 3, h: 3 }, sensors: { w: 12, h: 3 }, shortcuts: { w: 3, h: 3 },
+      volume: { w: 2, h: 3 }, weather: { w: 3, h: 6 } },
+    portrait: { agents: { w: 4, h: 6 }, audiodevices: { w: 6, h: 4 }, checklist: { w: 3, h: 5 }, clock: { w: 2, h: 3 },
+      discord: { w: 4, h: 3 }, game: { w: 3, h: 5 }, media: { w: 3, h: 4 }, mixer: { w: 3, h: 3 },
+      network: { w: 3, h: 3 }, news: { w: 6, h: 2 }, notes: { w: 3, h: 3 }, sensors: { w: 4, h: 2 },
+      shortcuts: { w: 3, h: 2 }, volume: { w: 2, h: 3 }, weather: { w: 3, h: 4 } },
+  },
+  tablet: {
+    landscape: { calendar: { w: 3, h: 3 }, news: { w: 3, h: 2 }, weather: { w: 2, h: 3 } },
+    portrait: { calendar: { w: 3, h: 3 }, checklist: { w: 2, h: 3 }, shortcuts: { w: 3, h: 2 } },
+  },
+};
+
+/** The smallest size of `kind` on a device of `form`, upright or turned, in the cells of its page (a fine page counts
+ * half cells: every value doubled). Never below the catalogue's minimum (profile.ts minSize), never beyond the raster. */
+export function phoneMinSize(kind: WidgetKind, form: Form, portrait: boolean, fine: boolean): Size {
+  const base = minSize(kind, coarseUnit);
+  const table = phoneMinimums[form][portrait ? "portrait" : "landscape"];
+  const own = table[kind] ?? base;
+  const cols = portrait ? coarseUnit.portraitCols : coarseUnit.cols, rows = portrait ? coarseUnit.portraitRows : coarseUnit.rows;
+  const w = Math.min(cols, Math.max(base.w, own.w)), h = Math.min(rows, Math.max(base.h, own.h));
+  return fine ? { w: w * 2, h: h * 2 } : { w, h };
+}
+
+/** The form of the layout this phone or tablet page shows (shownDeviceLayout: the device's own layout, in the device
+ * centre's preview the edited one) – the same the editor's refusal reads (useDeviceLayoutEditor.ts: layout.form). Without
+ * a layout the page's own size decides (600 CSS px on the short side and more: a tablet, remote/device.ts viewportForm). */
+export const shownLayoutForm = (profile: Profile): Form =>
+  profile.deviceLayouts?.[0]?.form ?? (Math.min(innerWidth, innerHeight) >= 600 ? "tablet" : "phone");
+
+/** The smallest size a card on a phone or tablet page of `form` may be resized to in the editor (Grid.tsx): its smallest
+ * size there, but never more than its size now (GridStack would grow it by itself), never below the catalogue's. */
+export function deviceMinSize(kind: WidgetKind, unit: GridUnit, portrait: boolean, now: Size, form: Form): Size {
+  const phone = phoneMinSize(kind, form, portrait, unit.fine), own = minSize(kind, unit);
+  return { w: Math.max(own.w, Math.min(phone.w, now.w)), h: Math.max(own.h, Math.min(phone.h, now.h)) };
+}
+
+/** Columns of a coarse page step by two when the device shows it in 6 columns (layoutEdit.ts rasterStep). */
+const rasterStepOf = (profile: Profile, layout: DeviceLayout): 1 | 2 => (layout.columns ?? profile.settings.columns) === 6 ? 2 : 1;
+const overlapsAny = (place: Cells, taken: readonly Cells[]) =>
+  taken.some((o) => place.x < o.x + o.w && o.x < place.x + place.w && place.y < o.y + o.h && o.y < place.y + place.h);
+const inside = (place: Cells, cols: number, rows: number) => place.x >= 0 && place.y >= 0 && place.x + place.w <= cols && place.y + place.h <= rows;
+/** The first free place of a size (top to bottom, left to right; columns in `step`), or null. */
+function freeCells(taken: readonly Cells[], w: number, h: number, cols: number, rows: number, step: number): Cells | null {
+  for (let y = 0; y + h <= rows; y++)
+    for (let x = 0; x + w <= cols; x += step)
+      if (!overlapsAny({ x, y, w, h }, taken)) return { x, y, w, h };
+  return null;
+}
+const roundUp = (n: number, step: number) => Math.ceil(n / step) * step;
+
+/** Where a widget goes on a device page turned: its own place grown to the smallest size, else the first free place at
+ * that size. */
+function landscapePlace(widget: Widget, unit: GridUnit, form: Form, step: number, taken: readonly Cells[]): Cells | null {
+  const min = phoneMinSize(widget.kind, form, false, unit.fine);
+  const w = Math.min(unit.cols, roundUp(Math.max(widget.w, min.w), step)), h = Math.min(unit.rows, Math.max(widget.h, min.h));
+  const own = { x: widget.x, y: widget.y, w, h };
+  if (own.x % step === 0 && inside(own, unit.cols, unit.rows) && !overlapsAny(own, taken)) return own;
+  return freeCells(taken, w, h, unit.cols, unit.rows, step);
+}
+/** Where a widget goes upright: a stored place of its own when it is large enough and free, else half or the whole width
+ * (as portrait.ts arranges a page) at its height, down to its smallest size there. */
+function portraitPlace(widget: Widget, unit: GridUnit, form: Form, taken: readonly Cells[]): Cells | null {
+  const min = phoneMinSize(widget.kind, form, true, unit.fine);
+  const cols = unit.portraitCols, rows = unit.portraitRows;
+  const stored = widget.portrait;
+  if (stored && stored.w >= min.w && stored.h >= min.h && inside(stored, cols, rows) && !overlapsAny(stored, taken)) return { ...stored };
+  const half = cols / 2;
+  const wantW = Math.max(min.w, widget.w >= 5 * unit.factor ? cols : half);
+  const wantH = Math.min(rows, Math.max(min.h, widget.h, (portraitMinRows[widget.kind] ?? 0) * unit.factor));
+  for (let w = Math.min(cols, wantW); w >= min.w; w--)
+    for (let h = wantH; h >= min.h; h--) {
+      const place = freeCells(taken, w, h, cols, rows, 1);
+      if (place) return place;
+    }
+  return null;
+}
+
+/**
+ * The pages of an automatic layout as a device of `form` shows them: every widget at least its smallest size there
+ * (phoneMinSize), turned (its landscape place) and upright (its own portrait place, so the grid never leaves one out).
+ * Widgets keep their place where it is free, else take the next free one; one that no longer fits its page starts the
+ * next page (in reading order), so nothing is cut off or left out. A page that fits as it is comes back unchanged; its
+ * upright places are stored only where portrait.ts would arrange a widget below its smallest size there or leave one
+ * out. The pages given are not changed.
+ */
+export function fitDevicePages(pages: readonly Page[], form: Form, step: 1 | 2 = 1): Page[] {
+  const out: Page[] = [];
+  for (const page of pages) {
+    const unit = unitOf(page);
+    const columnStep = unit.fine ? 1 : step;
+    const order = [...page.widgets].sort((a, b) => a.y - b.y || a.x - b.x);
+    let part: { widgets: Widget[]; land: Cells[]; port: Cells[] } = { widgets: [], land: [], port: [] };
+    const parts: Widget[][] = [];
+    for (const widget of order) {
+      let land = landscapePlace(widget, unit, form, columnStep, part.land);
+      let port = land && portraitPlace(widget, unit, form, part.port);
+      if (!land || !port) {
+        if (part.widgets.length) parts.push(part.widgets);
+        part = { widgets: [], land: [], port: [] };
+        land = landscapePlace(widget, unit, form, columnStep, []);
+        port = portraitPlace(widget, unit, form, []);
+      }
+      // Larger than its raster even alone (cannot happen with the catalogue's sizes): shown at its own place.
+      land ??= { x: 0, y: 0, w: Math.min(widget.w, unit.cols), h: Math.min(widget.h, unit.rows) };
+      port ??= { x: 0, y: 0, w: unit.portraitCols, h: Math.min(unit.portraitRows, widget.h) };
+      part.land.push(land);
+      part.port.push(port);
+      part.widgets.push({ ...widget, ...land, portrait: port });
+    }
+    if (part.widgets.length || !parts.length) parts.push(part.widgets);
+    // Upright places only when needed: where portrait.ts arranges every widget of the part at its smallest size or larger,
+    // the widgets keep what they had (portrait.ts places them; a stored place of their own stays).
+    const ownPortrait = (widgets: Widget[]): Widget[] => {
+      const bare = widgets.map((w) => ({ ...w, portrait: page.widgets.find((o) => o.id === w.id)?.portrait }));
+      const places = portraitLayout(bare, unit);
+      return bare.every((w) => { const p = places.get(w.id), min = phoneMinSize(w.kind, form, true, unit.fine); return p && p.w >= min.w && p.h >= min.h; }) ? bare : widgets;
+    };
+    parts.forEach((group, index) => {
+      // The widgets in the page's own order (the reading order only decided where they go).
+      const widgets = ownPortrait(group);
+      const placed = page.widgets.flatMap((w) => widgets.filter((p) => p.id === w.id));
+      out.push(index === 0 ? { ...page, widgets: placed } : { ...page, id: `${page.id}~${index + 1}`, name: `${page.name} ${index + 1}`, widgets: placed });
+    });
+  }
+  return out;
+}
+
+/** Widgets the editor's change made smaller than a device of `form` shows them (turned or upright), with their kind: a
+ * resize that stops there is refused (useDeviceLayoutEditor.ts). A widget that was that small already may stay so (an own
+ * layout from before these sizes); it only must not shrink further. */
+export function shrunkBelowPhoneMin(before: readonly Page[], after: readonly Page[], form: Form): Widget[] {
+  const old = new Map(before.flatMap((page) => page.widgets.map((w) => [w.id, w] as const)));
+  // Upright places the grid computed (none stored yet): what the frame showed before the change.
+  const shownUpright = new Map(before.flatMap((page) => [...portraitLayout(page.widgets, unitOf(page))]));
+  const found: Widget[] = [];
+  for (const page of after) {
+    const unit = unitOf(page);
+    for (const widget of page.widgets) {
+      const was = old.get(widget.id);
+      const land = phoneMinSize(widget.kind, form, false, unit.fine), port = phoneMinSize(widget.kind, form, true, unit.fine);
+      const smaller = (now: Size, then: Size | undefined, min: Size) => (now.w < min.w && (!then || now.w < then.w)) || (now.h < min.h && (!then || now.h < then.h));
+      if (smaller(widget, was, land) || (widget.portrait && smaller(widget.portrait, was?.portrait ?? shownUpright.get(widget.id), port))) found.push(widget);
+    }
+  }
+  return found;
+}
+
+/** An own layout after a change (adding from the library, a copy of a PC widget): widgets that are new in it and smaller
+ * than a device of `form` shows them grow to that size, at their place when it is free, else at the next free place of
+ * their page or on a new page (at most 12). Everything else stays as it is. */
+export function newWidgetsAtPhoneMin(before: readonly Page[], after: readonly Page[], form: Form, step: 1 | 2 = 1): Page[] {
+  const known = new Set(before.flatMap((page) => page.widgets.map((w) => w.id)));
+  const pages = after.map((page) => ({ ...page, widgets: [...page.widgets] }));
+  const extra: Page[] = [];
+  for (const page of pages) {
+    const unit = unitOf(page);
+    const columnStep = unit.fine ? 1 : step;
+    for (const widget of [...page.widgets]) {
+      if (known.has(widget.id)) continue;
+      const min = phoneMinSize(widget.kind, form, false, unit.fine);
+      if (widget.w >= min.w && widget.h >= min.h) continue;
+      const others = page.widgets.filter((w) => w.id !== widget.id);
+      const place = landscapePlace({ ...widget, portrait: undefined }, unit, form, columnStep, others);
+      const grown: Widget = { ...widget, ...(place ?? {}) };
+      delete grown.portrait;
+      if (place) { page.widgets[page.widgets.indexOf(widget)] = grown; continue; }
+      page.widgets.splice(page.widgets.indexOf(widget), 1);
+      const home = [...pages, ...extra].find((p) => unitOf(p).fine === unit.fine && landscapePlace(grown, unit, form, columnStep, p.widgets));
+      if (home) { home.widgets.push({ ...grown, ...landscapePlace(grown, unit, form, columnStep, home.widgets)! }); continue; }
+      if (pages.length + extra.length >= maxDeviceLayoutPages) { page.widgets.push(widget); continue; }
+      extra.push({ id: newId(), name: `${page.name} ${pages.length + extra.length + 1}`, ...(unit.fine ? { fine: true as const } : {}),
+        widgets: [{ ...grown, ...landscapePlace(grown, unit, form, columnStep, [])! }] });
+    }
+  }
+  return [...pages, ...extra];
 }
 
 /**

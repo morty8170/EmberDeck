@@ -11,11 +11,11 @@
 import "../locales/en-remote-pc";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDeckActions, useProfile } from "../DeckContext";
-import { maxDeviceLayoutPages } from "../deviceLayouts";
+import { maxDeviceLayoutPages, shrunkBelowPhoneMin } from "../deviceLayouts";
 import { t } from "../i18n";
 import { discardSession, sessionChanged, type Raster } from "../layoutEdit";
 import { deviceTarget, type LayoutTarget } from "../layoutTarget";
-import { uid } from "../profile";
+import { uid, widgetCatalog } from "../profile";
 import type { PreviewEditEvent } from "../remote/previewEdit";
 import type { DeviceLayout, Page } from "../types";
 import { checkFrameLayout } from "./customLayout";
@@ -136,6 +136,10 @@ export function useDeviceLayoutEditor(key: string, layout: DeviceLayout | null, 
       const checked = checkFrameLayout(l.profile, event.layoutId, event.pages);
       // Refused (the grid in the frame goes back to what is saved): said, not silent.
       if (!checked) { toast(t("Diese Anordnung passt nicht ins Raster dieses Layouts. Sie wurde nicht übernommen.")); return false; }
+      // Smaller than the device shows the widget without cutting it off (phoneMinSize): the resize stops at that size.
+      const own = l.profile.deviceLayouts?.find((layout) => layout.id === event.layoutId);
+      const small = own ? shrunkBelowPhoneMin(own.pages ?? [], checked, own.form)[0] : undefined;
+      if (small) { toast(t("Kleiner passt „{name}“ auf diesem Gerät nicht.", { name: small.config.title || t(widgetCatalog[small.kind].name) })); return false; }
       l.target.write(() => checked);
       return true;
     }

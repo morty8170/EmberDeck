@@ -3,6 +3,7 @@
 // taken only when it moves or resizes the widgets that are there, inside the raster. The editing in the device centre:
 // deviceEditor.test.tsx. Layouts, pages and names are invented.
 import { describe, expect, it } from "vitest";
+import { phoneMinSize } from "../deviceLayouts";
 import { defaultProfile, newWidget, validateProfile } from "../profile";
 import type { DeviceLayout, Page, Profile, Widget } from "../types";
 import { addPanelWidget, checkFrameLayout, copyPages, customizedPages, keepOwnRasters, makeCustom, newPanelWidgets, standardWidgetIds, withSeen } from "./customLayout";
@@ -30,7 +31,8 @@ describe("own device layouts", () => {
     expect(pages.map((page) => page.widgets.map((w) => w.kind))).toEqual([["clock"]]);
     expect(pages[0].id).not.toBe("page-start");
     expect(pages[0].widgets[0].id).not.toBe("w-clock");
-    expect(pages[0].widgets[0]).toMatchObject({ x: 0, y: 0, w: 4, h: 3 });
+    // As the phone shows it: at least the clock's smallest size there (deviceLayouts.ts phoneMinSize).
+    expect(pages[0].widgets[0]).toMatchObject({ x: 0, y: 0, w: 4, h: Math.max(3, phoneMinSize("clock", "phone", false, false).h) });
     const layout = structuredClone(profile.deviceLayouts![0]);
     makeCustom(layout, pages, standardWidgetIds(profile), 12);
     expect(layout).toMatchObject({ mode: "custom", pages, seenPanelWidgets: ["w-clock", "w-weather"] });
