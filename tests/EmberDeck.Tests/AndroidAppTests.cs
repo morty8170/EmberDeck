@@ -502,6 +502,45 @@ public sealed class AndroidAppTests : IDisposable
     }
 
     [Fact]
+    public async Task A_refused_downgrade_keeps_the_state_newer()
+    {
+        // Review RA M-5: "App installieren" on a phone with a newer app gets INSTALL_FAILED_VERSION_DOWNGRADE. That is no
+        // failure of this version: the state stays "newer", never "failed" with E-APP-INSTALL-FAILED.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Installed["TEST0001"] = 4;
+        var bridge = Bridge(adb, Apk(versionCode: 3));
+        await Round(bridge);
+        adb.Answer = line => IsInstall(line) ? new AdbRun(1, "", "adb: failed to install x.apk: Failure [INSTALL_FAILED_VERSION_DOWNGRADE]\n") : null;
+        Assert.Equal(AndroidApp.Downgrade, await bridge.App!.InstallAsync("TEST0001"));
+        Assert.Equal(S(AndroidAppStates.Newer, 4, 3, null), Assert.Single(bridge.Status.Devices).App);
+        _now += AndroidApp.CheckEvery;
+        await Round(bridge);
+        Assert.Equal(S(AndroidAppStates.Newer, 4, 3, null), Assert.Single(bridge.Status.Devices).App);
+    }
+
+    [Fact]
+    public async Task A_refused_downgrade_reads_the_phone_again_before_any_further_install()
+    {
+        // Review FRA-M5: a newer app landed on the phone after EmberDeck last read it (less than CheckEvery ago). The
+        // automatic update is refused as a downgrade, which is no failure: EmberDeck reads the phone again before it
+        // would try once more, so no install repeats on the stale version.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Installed["TEST0001"] = 2;
+        var bridge = Bridge(adb, Apk(versionCode: 3));
+        bridge.App!.AutoUpdate = false;
+        await Round(bridge);
+        adb.Installed["TEST0001"] = 4;
+        adb.Answer = line => IsInstall(line) ? new AdbRun(1, "", "adb: failed to install x.apk: Failure [INSTALL_FAILED_VERSION_DOWNGRADE]\n") : null;
+        bridge.App.AutoUpdate = true;
+        await Round(bridge);
+        Assert.Equal(1, adb.Count(IsInstall));
+        await Round(bridge);
+        await Round(bridge);
+        Assert.Equal(1, adb.Count(IsInstall));
+        Assert.Equal(S(AndroidAppStates.Newer, 4, 3, null), Assert.Single(bridge.Status.Devices).App);
+    }
+
+    [Fact]
     public async Task AutoUpdateTriesOncePerVersionAndSerial()
     {
         // Review Focus 3: a phone and the emulator on the cable, both with an older app; the update fails on the phone.

@@ -6,9 +6,15 @@ import java.util.regex.Pattern;
 
 /**
  * Where the app loads EmberDeck's phone page from, and where it may go. Two ways to the same PC: the cable way
- * (adb reverse makes the PC's server reachable as http://localhost:port/) and the PC's Wi-Fi address
- * (http://private-IPv4:port/). The cable is preferred whenever it answers. Only these two origins are ever loaded.
- * Pure Java without Android classes, so scripts/android/Test-AndroidLogic.ps1 tests it on the PC.
+ * (adb reverse makes the PC's server reachable on the phone's loopback; the app always uses http://127.0.0.1:port/) and
+ * the PC's Wi-Fi address (http://private-IPv4:port/). The cable is preferred whenever it answers. Only these two origins
+ * are ever loaded. Pure Java without Android classes, so scripts/android/Test-AndroidLogic.ps1 tests it on the PC.
+ *
+ * <p>Why 127.0.0.1 and never "localhost" (review FRA, loopback split): an older adbd lets adb reverse listen on IPv4
+ * loopback only, while the WebView resolves "localhost" itself with ::1 first. Another app listening on [::1]:port would
+ * then get the WebView's pages while every cable proof (HttpURLConnection, 127.0.0.1) reaches the PC. With the address
+ * literal the WebView and the proofs always reach the same listener. The PC's launch may still say localhost
+ * (canonicalCableUrl).
  */
 final class Connection {
     /** EmberDeck's default port for phones and tablets (RemoteConfig on the PC). */
@@ -34,6 +40,17 @@ final class Connection {
         }
         Matcher m = CABLE.matcher(url);
         return m.matches() && validPort(m.group(2));
+    }
+
+    /**
+     * EmberDeck's cable address (validCableUrl) as the app uses it: http://127.0.0.1:port/ with the same fragment, also
+     * when the PC's launch says localhost; null for anything else.
+     */
+    static String canonicalCableUrl(String url) {
+        if (!validCableUrl(url)) {
+            return null;
+        }
+        return url.startsWith("http://localhost:") ? "http://127.0.0.1:" + url.substring("http://localhost:".length()) : url;
     }
 
     /** A Wi-Fi address of the PC: http://a.b.c.d:port/ with a private (RFC 1918) IPv4 address and port 1024-65535. */
@@ -124,9 +141,9 @@ final class Connection {
         return url;
     }
 
-    /** True for the cable way's origin (http://localhost:port or http://127.0.0.1:port). */
+    /** True for the cable way's origin (http://127.0.0.1:port; never localhost, see the class comment). */
     static boolean isCableOrigin(String origin) {
-        return origin != null && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"));
+        return origin != null && origin.startsWith("http://127.0.0.1:");
     }
 
     /**
@@ -139,7 +156,7 @@ final class Connection {
 
     /** The cable address of a port. */
     static String cableUrl(int port) {
-        return "http://localhost:" + port + "/";
+        return "http://127.0.0.1:" + port + "/";
     }
 
     /**
@@ -156,6 +173,72 @@ final class Connection {
         return p.lan();
     }
 
+    /**
+     * Whether the app may try the cable way at all (review RA I-1): with a stored key (the cable proof then decides) or
+     * for EmberDeck's own pairing launch (the PC opens it only with its adb reverse rule in place). Without a key any app
+     * on the phone could be listening on localhost:port and nothing tells it apart from the PC: such a phone takes the
+     * Wi-Fi address (short-code pairing) and is never pulled over to the cable.
+     */
+    static boolean cableAllowed(boolean keyStored, boolean pairingLaunch) {
+        return keyStored || pairingLaunch;
+    }
+
+    /**
+     * True when no way is left to try: no profile, or neither the cable (cableAllowed) nor a Wi-Fi address. The set-up
+     * screen then says how to connect (open the app through EmberDeck on the PC, or type the Wi-Fi address).
+     */
+    static boolean needsSetup(Profile p, boolean keyStored, boolean pairingLaunch) {
+        return p == null || (!cableAllowed(keyStored, pairingLaunch) && p.lan() == null);
+    }
+
+    /**
+     * Whether a pairing launch kept in the prefs across a restart after a cable gap (review FRA-M2) may be loaded by the
+     * new process: EmberDeck's own pairing address (validCableUrl with #pair=), accepted at {@code at} (elapsedRealtime,
+     * the same clock across processes) and younger than {@code validMs}.
+     */
+    static boolean carriedPairUsable(String url, long at, long now, long validMs) {
+        return validCableUrl(url) && url.contains("#pair=") && at >= 0 && now >= at && now - at < validMs;
+    }
+
+    /**
+     * How long the page of a pairing launch is trusted without a key of its own (review FRA-I1): the PC's one-time cable
+     * secret lives 120 s from before the launch (RemotePairing.QrLifetime), plus 30 s for a pairing that started in time.
+     */
+    static final long PAIR_TRUST_MS = 150_000;
+
+    /**
+     * Whether the pairing page of the launch accepted at {@code launchAt} (elapsedRealtime) may still trust the cable
+     * without a proof at {@code now}: only within PAIR_TRUST_MS. After it a bare HEAD answer counts for nothing - it
+     * could come from any app that took the port once the PC's adb reverse rule went away.
+     */
+    static boolean pairTrustOpen(long launchAt, long now) {
+        return launchAt >= 0 && now >= launchAt && now - launchAt < PAIR_TRUST_MS;
+    }
+
+    /**
+     * Without a key of the page's own, whether a request to the cable may go out for the shown document: only for the
+     * page of EmberDeck's own pairing launch within its window (pairTrustOpen), bound to the cable's origin (RA I-1).
+     */
+    static boolean cableRequestWithoutKey(String boundOrigin, boolean pairingPage) {
+        return pairingPage && isCableOrigin(boundOrigin);
+    }
+
+    /**
+     * True for the script fetch of a service worker registration or update: the Service Worker spec sends it with the
+     * request header "Service-Worker: script" (review RA I-3: the app refuses every service worker).
+     */
+    static boolean serviceWorkerScript(java.util.Map<String, String> headers) {
+        if (headers == null) {
+            return false;
+        }
+        for (String name : headers.keySet()) {
+            if ("service-worker".equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** True only for http addresses of the profile's two origins (cable and Wi-Fi), compared exactly. */
     static boolean allowedNavigation(Profile p, String url) {
         if (p == null || url == null || !url.startsWith("http://")) {
@@ -170,7 +253,7 @@ final class Connection {
             }
         }
         String authority = url.substring("http://".length(), end);
-        if (authority.equals("localhost:" + p.port()) || authority.equals("127.0.0.1:" + p.port())) {
+        if (authority.equals("127.0.0.1:" + p.port())) {
             return true;
         }
         if (p.lan() == null) {

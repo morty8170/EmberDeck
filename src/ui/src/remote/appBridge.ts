@@ -20,7 +20,8 @@ export interface RawAppBridge {
   setOrientation?(mode: AppOrientation): void;
   /** 0…1, or -1 for the system's brightness. */
   setBrightness?(level: number): void;
-  /** JSON `{device,key}` (credentials.ts) or "" when none is stored. */
+  /** JSON `{device,key}` (credentials.ts), "pending" while the app holds a key for this page that it cannot hand over
+   * yet (credentials.ts `keyPendingAnswer`, review RA M-4), or "" when none is stored or this page may not have it. */
   loadKey?(): string;
   saveKey?(json: string): boolean;
   clearKey?(): void;

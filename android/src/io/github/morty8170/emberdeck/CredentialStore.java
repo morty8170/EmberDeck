@@ -29,6 +29,13 @@ final class CredentialStore {
     /** The last process restart after a gap (SystemClock.elapsedRealtime) and the wait set then (RestartBackoff). */
     private static final String RESTART_AT = "restart.at";
     private static final String RESTART_WAIT = "restart.wait";
+    /** A pairing launch that met a cable gap in a used process: its address and launch time, for the restarted process. */
+    private static final String PENDING_PAIR = "pairing.pending";
+    private static final String PENDING_PAIR_AT = "pairing.pending.at";
+
+    /** A pairing launch kept across a restart: the address and when it was accepted (elapsedRealtime). */
+    record PendingPair(String url, long at) {
+    }
 
     private final SharedPreferences prefs;
 
@@ -104,25 +111,52 @@ final class CredentialStore {
     }
 
     /**
-     * True the first time this pairing address (with its one-time #pair code) comes in, false for any repeat: a launch
-     * replayed by Android (Recents, a restored task) or sent again never starts a pairing a second time. Only a SHA-256
-     * of the address is kept.
+     * True when the pairing page of this address (with its one-time #pair code) was already loaded: a launch replayed by
+     * Android (Recents, a restored task) or sent again then never starts a pairing a second time. A launch whose page
+     * never loaded (its first cable check failed) stays unused, so the PC's one re-send can still pair (review RA M-3).
+     * True as well when the address cannot be hashed (never a pairing then). Only a SHA-256 of the address is kept.
      */
-    synchronized boolean firstUseOfPairing(String url) {
-        String hash;
+    synchronized boolean pairingUsed(String url) {
+        String hash = hash(url);
+        return hash == null || hash.equals(prefs.getString(PAIRING_USED, null));
+    }
+
+    /**
+     * Review FRA-M2: a pairing launch that meets a cable gap in a process that used the cable restarts the process first;
+     * its address (only ever from the .OpenFromPc entrance) goes across the restart here, written to disk at once.
+     */
+    synchronized void savePendingPair(String url, long at) {
+        prefs.edit().putString(PENDING_PAIR, url).putLong(PENDING_PAIR_AT, at).commit();
+    }
+
+    /** The pairing launch kept across a restart, or null; taken once (removed right away). */
+    synchronized PendingPair takePendingPair() {
+        String url = prefs.getString(PENDING_PAIR, null);
+        long at = prefs.getLong(PENDING_PAIR_AT, -1);
+        if (url != null) {
+            prefs.edit().remove(PENDING_PAIR).remove(PENDING_PAIR_AT).commit();
+        }
+        return url == null ? null : new PendingPair(url, at);
+    }
+
+    /** The pairing page of this address is loading now (MainActivity.navigate): it is never loaded again. */
+    synchronized void markPairingUsed(String url) {
+        String hash = hash(url);
+        if (hash != null) {
+            prefs.edit().putString(PAIRING_USED, hash).commit();
+        }
+    }
+
+    private static String hash(String url) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(url.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder(64);
             for (byte b : digest) {
                 hex.append(String.format("%02x", b & 0xff));
             }
-            hash = hex.toString();
+            return hex.toString();
         } catch (NoSuchAlgorithmException e) {
-            return false;
+            return null;
         }
-        if (hash.equals(prefs.getString(PAIRING_USED, null))) {
-            return false;
-        }
-        return prefs.edit().putString(PAIRING_USED, hash).commit();
     }
 }

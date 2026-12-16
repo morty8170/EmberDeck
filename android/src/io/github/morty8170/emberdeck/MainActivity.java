@@ -28,6 +28,9 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
+import android.webkit.ServiceWorkerWebSettings;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -118,6 +121,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private final SecureRandom random = new SecureRandom();
     private final Runnable tick = this::tick;
     private final Runnable blankRetry = this::blankRetry;
+    private final Runnable releaseAwake = this::releaseAwake;
+    /** When the reconnect screen appeared (elapsedRealtime): it keeps the display on only for a short while (I-2). */
+    private long reconnectSince = ScreenAwake.NOT_STARTED;
+    /** The page the app loaded last failed to load (main frame); such a load does not end the reconnect window (M-4). */
+    private boolean mainFrameFailed;
     /** The first main-frame request after a fresh pairing launch needs no cable proof (EmberDeck just set the cable up). */
     private final AtomicBoolean exemptOnce = new AtomicBoolean();
     /** connect()'s own proof covers exactly the one page load it starts (its origin, a few seconds), then it is used up. */
@@ -151,6 +159,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /** The address to load once about:blank has replaced the previous document. */
     private String pendingLoad;
     private int pendingTrust;
+    /** When the PC sent the launch whose pairing page is shown (elapsedRealtime; -1: none): its keyless trust window. */
+    private volatile long pairLaunchAt = -1;
     private boolean needsConnect = true;
     private int generation;
     private int failures;
@@ -223,6 +233,14 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
         watchNetwork();
         watchUsb();
+        // A pairing launch that met a cable gap in the previous process (FRA-M2): taken once, only while still fresh.
+        CredentialStore.PendingPair carried = store.takePendingPair();
+        if (carried != null && Connection.carriedPairUsable(carried.url(), carried.at(), SystemClock.elapsedRealtime(), PAIR_VALID_MS)
+                && !store.pairingUsed(carried.url())) {
+            pendingPair = carried.url();
+            pendingPairAt = carried.at();
+            trace("pairing launch carried across the restart");
+        }
         // A restored activity (process killed, task reopened from Recents) replays its old intent: never read again.
         handleIntent(getIntent(), state == null);
     }
@@ -265,6 +283,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         if (backTimeout != null) {
             ui.removeCallbacks(backTimeout);
         }
+        ui.removeCallbacks(releaseAwake);
         if (networkCallback != null) {
             try {
                 getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback);
@@ -386,6 +405,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             trace("launch values refused");
             return;
         }
+        // The app's cable is always http://127.0.0.1:port, also when the PC's launch says localhost (loopback split).
+        url = Connection.canonicalCableUrl(url);
         Profile next = Connection.fromLaunch(url, lan, profile);
         if (!next.equals(profile)) {
             profile = next;
@@ -399,22 +420,29 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         if (gapped && cableUsed) {
             // EmberDeck has set the cable up again, but this process may keep connections from the gap: it restarts
             // first. The profile is kept (prefs); a pairing code stays unused, so the PC can send the same launch again.
-            // A restart never counts as a launch from the PC.
+            // A restart never counts as a launch from the PC. A pairing launch goes across the restart in the prefs
+            // (FRA-M2: the PC sends it once more at most, which may be this one): the new process loads it if it is
+            // still fresh, bound to this launch's time.
+            if (url.contains("#pair=") && !store.pairingUsed(url)) {
+                store.savePendingPair(url, url.equals(waiting) ? waitingAt : SystemClock.elapsedRealtime());
+            }
             trace("launch during a cable gap: restart first, pairing code not used");
             restartAfterGap("launch from the PC");
             return;
         }
-        if (url.contains("#pair=") && store.firstUseOfPairing(url)) {
-            pendingPair = url;
-            pendingPairAt = SystemClock.elapsedRealtime();
+        // The address is marked used only when its pairing page loads (navigate): a first cable check that failed does not
+        // spend the launch, the PC's re-send can still pair (review RA M-3).
+        if (url.equals(shownPair) && (pendingLoad != null ? pendingTrust : trust) == TRUST_PAIR) {
+            needsConnect = false;
+            trace("launch repeated: the pairing page stays");
+            return;
         } else if (url.equals(waiting)) {
             pendingPair = waiting;
             pendingPairAt = waitingAt;
             trace("launch repeated: the pairing still waits");
-        } else if (url.equals(shownPair) && (pendingLoad != null ? pendingTrust : trust) == TRUST_PAIR) {
-            needsConnect = false;
-            trace("launch repeated: the pairing page stays");
-            return;
+        } else if (url.contains("#pair=") && !store.pairingUsed(url)) {
+            pendingPair = url;
+            pendingPairAt = SystemClock.elapsedRealtime();
         }
         trace("launch accepted, pairing " + (pendingPair != null));
     }
@@ -437,8 +465,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     /**
-     * Chooses the way: the cable when it answers (once paired: and proves to be this PC; not needed for EmberDeck's own
-     * pairing launch), else the Wi-Fi address; neither: the reconnect screen.
+     * Chooses the way: the cable when it answers and proves to be this PC (not needed for EmberDeck's own pairing launch;
+     * without a key and without a pairing launch the cable is never tried, review RA I-1), else the Wi-Fi address;
+     * neither: the reconnect screen (no key and no Wi-Fi address: the set-up screen).
      */
     private void connect() {
         if (web == null || screenKind == WEBVIEW_OLD || restarting) {
@@ -453,19 +482,30 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             pendingPair = null;
         }
         String[] key = pendingPair == null ? store.loadKey() : null;
+        boolean pairing = pendingPair != null;
+        // Review RA I-1: without a key the cable is only for EmberDeck's own pairing launch; otherwise the Wi-Fi address.
+        boolean tryCable = Connection.cableAllowed(key != null, pairing);
+        // A new generation first: a choice still on its way from an earlier connect() never lands on the set-up screen.
         int gen = ++generation;
+        if (Connection.needsSetup(p, key != null, pairing)) {
+            trace("no key and no Wi-Fi address: the cable only for a pairing launch from the PC");
+            showSetup(null);
+            return;
+        }
         probes.execute(() -> {
             // A good proof overtaken by a failure recorded meanwhile (another thread) does not count: asked once more.
-            int result;
-            boolean counts;
-            int attempts = 0;
-            do {
-                long ticket = cableTrust.begin();
-                result = checkCable(p.port(), key);
-                counts = noteProof(ticket, key, result);
-            } while (result == PROOF_OK && !counts && ++attempts < 2);
-            if (result != PROOF_OK) {
-                markGap("connect: cable check " + result);
+            int result = PROOF_GONE;
+            boolean counts = false;
+            if (tryCable) {
+                int attempts = 0;
+                do {
+                    long ticket = cableTrust.begin();
+                    result = checkCable(p.port(), key);
+                    counts = noteProof(ticket, key, result);
+                } while (result == PROOF_OK && !counts && ++attempts < 2);
+                if (result != PROOF_OK) {
+                    markGap("connect: cable check " + result);
+                }
             }
             boolean cable = result == PROOF_OK && counts;
             // Still overtaken: the cable answered, but no proof counts yet - like a busy PC.
@@ -498,10 +538,14 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             url = pendingPair;
             level = TRUST_PAIR;
         } else if (cable && !proven) {
-            // Not paired yet: nothing to protect, the page may only store a first key.
+            // Not reached (review RA I-1: without a key the cable is tried only for a pairing launch); never any trust.
             level = TRUST_NONE;
         }
-        // A pairing launch is good for the first choice after it only.
+        // A pairing launch is good for the first choice after it only; its page is trusted without a key only within the
+        // window of that launch (FRA-I1).
+        if (level == TRUST_PAIR) {
+            pairLaunchAt = pendingPairAt;
+        }
         pendingPair = null;
         shownPair = level == TRUST_PAIR ? url : null;
         if (target == null) {
@@ -659,6 +703,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         return trust == TRUST_PAIR && !keySavedHere ? null : store.loadKey();
     }
 
+    /**
+     * Review FRA-I1: the shown page is a pairing launch's page and still within that launch's window (pairTrustOpen,
+     * 150 s): only then does a bare HEAD answer count for a page without a key of its own - no proof is possible, and
+     * after the PC's pairing window anything could answer (the PC's adb reverse rule may have gone without a USB event).
+     */
+    private boolean keylessPairTrust() {
+        return trust == TRUST_PAIR && Connection.pairTrustOpen(pairLaunchAt, SystemClock.elapsedRealtime());
+    }
+
     /** The shown document is on the cable and has a key to lose (only such a document is doubted when the cable fails). */
     private boolean protectsKey() {
         return Connection.isCableOrigin(origin) && proofKey() != null;
@@ -726,9 +779,16 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         keySavedHere = false;
         navigation++;
         exemptOnce.set(level == TRUST_PAIR);
-        // A pairing launch's cable (EmberDeck just set it up) and an unpaired phone count as this PC; a proven load was
-        // marked by its proof (noteProof).
-        if (Connection.isCableOrigin(origin) && (level == TRUST_PAIR || !store.hasKey())) {
+        mainFrameFailed = false;
+        if (level == TRUST_PAIR) {
+            store.markPairingUsed(url);
+        }
+        // A page shows again: the display stays on, the page keeps it or lets it go through setKeepAwake (I-2).
+        ui.removeCallbacks(releaseAwake);
+        keepAwake(true);
+        // A pairing launch's cable (EmberDeck just set it up) counts as this PC; a proven load was marked by its proof
+        // (noteProof). An unpaired phone never loads the cable otherwise (review RA I-1).
+        if (Connection.isCableOrigin(origin) && level == TRUST_PAIR) {
             cableTrust.exempt();
         }
         web.loadUrl(url);
@@ -770,18 +830,29 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         // A pairing page proves the cable once it stored its own key (an older stored key may belong to a pairing the PC
         // has forgotten and would fail while the new pairing runs).
         String[] key = proofKey();
+        // Review RA I-1: without a key only the pairing launch's page uses the cable; a page on the Wi-Fi address is
+        // never pulled over to whatever answers on localhost.
+        // FRA-I1: and only within its launch's window; after it the page is replaced (Wi-Fi way or set-up screen).
+        boolean tryCable = Connection.cableAllowed(key != null, onCable && keylessPairTrust());
         probes.execute(() -> {
-            long ticket = cableTrust.begin();
-            int proof = checkCable(p.port(), key);
-            boolean counts = noteProof(ticket, key, proof);
-            if (proof != PROOF_OK) {
-                markGap("check: cable " + proof);
+            int result = PROOF_GONE;
+            boolean good = false;
+            if (tryCable) {
+                long ticket = cableTrust.begin();
+                int proof = checkCable(p.port(), key);
+                good = noteProof(ticket, key, proof);
+                if (proof != PROOF_OK) {
+                    markGap("check: cable " + proof);
+                }
+                // A page without a proof to lose (a pairing launch's page before it stored its own key) gets back what
+                // navigate() gave it as soon as the cable answers: it is never left unproven for good.
+                if (key == null && onCable && proof == PROOF_OK) {
+                    cableTrust.ok(ticket, SystemClock.elapsedRealtime());
+                }
+                result = proof;
             }
-            // A page without a proof to lose (a pairing launch's page before it stored its own key, a phone without a key)
-            // gets back what navigate() gave it as soon as the cable answers: it is never left unproven for good.
-            if (key == null && onCable && proof == PROOF_OK) {
-                cableTrust.ok(ticket, SystemClock.elapsedRealtime());
-            }
+            final int proof = result;
+            final boolean counts = good;
             boolean cable = proof == PROOF_OK && counts;
             boolean shown = onCable ? cable : probe(current + "/");
             trace("check cable=" + onCable + " proof=" + proof + " counts=" + counts);
@@ -999,6 +1070,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.addJavascriptInterface(new AppBridge(this), "EmberDeckApp");
         web.setWebViewClient(new Client());
+        refuseServiceWorkers();
         web.setVisibility(View.INVISIBLE);
         root.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -1034,6 +1106,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
          */
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            if (Connection.serviceWorkerScript(request.getRequestHeaders())) {
+                // Review RA I-3: no service worker is ever registered (refuseServiceWorkers).
+                return refused(403, "Forbidden");
+            }
             String scheme = request.getUrl().getScheme();
             String url = request.getUrl().toString();
             if (("http".equals(scheme) || "https".equals(scheme)) && !Connection.allowedNavigation(profile, url)) {
@@ -1058,8 +1134,14 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 String[] key = store.loadKey();
                 Profile p = profile;
                 if (key == null || p == null) {
-                    cableUsed = true;
-                    return null;
+                    // Review RA I-1: without a key only the pairing launch's page loads from the cable (a reload of it).
+                    if (Connection.cableRequestWithoutKey(origin, keylessPairTrust())) {
+                        cableUsed = true;
+                        return null;
+                    }
+                    trust = TRUST_NONE;
+                    proofRefusal = PROOF_FOREIGN;
+                    return refused(403, "Forbidden");
                 }
                 if (token != null && target.equals(token.origin()) && SystemClock.elapsedRealtime() - token.at() < PROOF_TOKEN_MS) {
                     cableUsed = true;
@@ -1086,6 +1168,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             if (!cableProven() && store.hasKey()) {
                 return refused(503, "Busy");
             }
+            if (proofKey() == null && !Connection.cableRequestWithoutKey(origin, keylessPairTrust())) {
+                // Review RA I-1, FRA-I1: no key to prove with (none stored, or a pairing page before its own) and no
+                // pairing page within its launch's window: nothing proves who listens on the cable's port.
+                return refused(503, "Busy");
+            }
             cableUsed = true;
             return null;
         }
@@ -1103,6 +1190,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         public void onPageFinished(WebView view, String url) {
             if (url != null && url.startsWith("about:") && pendingLoad != null) {
                 ui.post(MainActivity.this::continueAfterBlank);
+            } else if (url != null && !url.startsWith("about:") && !mainFrameFailed && String.valueOf(origin).equals(Connection.originOf(url))) {
+                // A page really loaded: the next reconnect screen starts a new keep-on window (FRA-M4).
+                reconnectSince = ScreenAwake.NOT_STARTED;
             }
         }
 
@@ -1112,6 +1202,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             boolean cableRequest = Connection.isCableOrigin(Connection.originOf(request.getUrl().toString()));
             String description = String.valueOf(error.getDescription());
             if (request.isForMainFrame()) {
+                mainFrameFailed = true;
                 trace("main frame error " + error.getErrorCode() + " " + description + " for " + request.getUrl());
                 if (cableRequest) {
                     // A cable page that failed: its port may be free for another program.
@@ -1145,6 +1236,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         @Override
         public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
             if (request.isForMainFrame()) {
+                mainFrameFailed = true;
                 int proof = proofRefusal;
                 proofRefusal = -1;
                 int status = response.getStatusCode();
@@ -1171,6 +1263,29 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
     }
 
+    /**
+     * Review RA I-3: a service worker answers navigations and requests of its origin itself, and in the WebView such
+     * answers never reach Client.shouldInterceptRequest - no main-frame proof, no 503 during a gap, no 403 origin filter.
+     * EmberDeck's page uses none (CSP worker-src 'none'); a foreign page on a profile origin must not leave one either.
+     * Every request a service worker makes (its script, imports, fetches) is refused here and its network loads are
+     * blocked, so no worker can be registered or update itself; the page's own client refuses a registration's script
+     * fetch as well (Connection.serviceWorkerScript). Process-wide setting, set again with every new WebView.
+     */
+    private static void refuseServiceWorkers() {
+        ServiceWorkerController controller = ServiceWorkerController.getInstance();
+        controller.setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                return refused(403, "Forbidden");
+            }
+        });
+        ServiceWorkerWebSettings settings = controller.getServiceWorkerWebSettings();
+        settings.setBlockNetworkLoads(true);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccess(false);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+    }
+
     private void pageFailed(String code, int status) {
         if (web == null) {
             return;
@@ -1182,28 +1297,39 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /* ---------------- screens ---------------- */
 
     private void showSetup(String error) {
-        origin = null;
-        trust = TRUST_NONE;
+        blankPage();
         show(NativeScreen.setup(this, this, error), SETUP, null);
     }
 
     private void showUnreachable(String code, int status) {
         trace("screen " + code + " " + status);
+        blankPage();
+        noteOnce(code);
+        if (screenKind != UNREACHABLE || !code.equals(screenCode)) {
+            show(NativeScreen.unreachable(this, this, code, status), UNREACHABLE, code);
+        }
+    }
+
+    /**
+     * No page behind an own screen (review FRA-I2): the shown document ends - no hidden page that keeps a WebSocket to
+     * the PC, finishes a pairing nobody sees or talks to the bridge - and nothing waits to be loaded; the next way found
+     * loads the page afresh.
+     */
+    private void blankPage() {
         origin = null;
         trust = TRUST_NONE;
         navigation++;
         pendingLoad = null;
         provenLoad.set(null);
-        noteOnce(code);
-        if (screenKind != UNREACHABLE || !code.equals(screenCode)) {
-            // The page behind the screen stops (no hidden page that reconnects on its own and talks to the bridge);
-            // the next way found loads it fresh.
-            if (web != null) {
-                web.stopLoading();
-                web.loadUrl("about:blank");
-            }
-            show(NativeScreen.unreachable(this, this, code, status), UNREACHABLE, code);
+        if (web != null) {
+            web.stopLoading();
+            web.loadUrl("about:blank");
         }
+    }
+
+    /** A page of the app's own choice is shown (no own screen over it): only then do the bridge's window calls count. */
+    boolean pageShown() {
+        return origin != null && screenKind == NONE;
     }
 
     /** Notes a code for the PC once per outage (until a way is found again), not on every retry. */
@@ -1229,6 +1355,37 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (web != null) {
             web.setVisibility(View.INVISIBLE);
+        }
+        ownScreenAwake(kind);
+    }
+
+    /**
+     * Review RA I-2: an own screen has no standby, saver or dimming of the page (they went with it, and React cleanups do
+     * not run on unload). The page's window brightness goes back to the system's; the display stays on only on the
+     * reconnect screen and only for ScreenAwake.RETRY_WINDOW_MS after it first appeared (set-up, WebView too old: not at
+     * all). The window starts once and ends only with a page that really loaded (onPageFinished), not with each load in
+     * between that fails again (FRA-M4). The next page takes the display again (navigate) and keeps it through
+     * setKeepAwake.
+     */
+    private void ownScreenAwake(int kind) {
+        ui.removeCallbacks(releaseAwake);
+        brightness(-1);
+        long now = SystemClock.elapsedRealtime();
+        if (kind == UNREACHABLE) {
+            reconnectSince = ScreenAwake.windowStart(reconnectSince, now);
+        }
+        long left = kind == UNREACHABLE ? ScreenAwake.retryLeft(reconnectSince, now) : 0;
+        keepAwake(left > 0);
+        if (left > 0) {
+            ui.postDelayed(releaseAwake, left);
+        }
+    }
+
+    /** The reconnect screen's retry window is over: the display may go off (the system's screen timeout). */
+    private void releaseAwake() {
+        if (screenKind != NONE) {
+            trace("own screen: the display may go off");
+            keepAwake(false);
         }
     }
 
@@ -1361,12 +1518,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /**
      * The document a key write belongs to (a positive number), or -1 when the shown page may not store or clear the key:
-     * allowed for a proven page, a pairing launch's page, or any page while none is stored (never for a doubted page,
-     * never on the cable during a gap). The write itself still proves the cable with the old key (writeProven).
+     * allowed for a proven page (the profile's Wi-Fi page included, which pairs with the short code) and a pairing
+     * launch's page; never for an untrusted page, not even a first key (review RA I-1), never for a doubted page, never on
+     * the cable during a gap. The write itself still proves the cable with the old key (writeProven).
      */
     int keyWriteToken() {
         int document = navigation;
-        return boundAndCurrent() && !gapBlocksKey() && !cableTrust.doubted(document) && (trust != TRUST_NONE || !store.hasKey()) ? document : -1;
+        return boundAndCurrent() && !gapBlocksKey() && !cableTrust.doubted(document) && trust != TRUST_NONE ? document : -1;
     }
 
     /**
@@ -1391,6 +1549,14 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             trace("key access refused: cable proof " + proof);
             if (proof != PROOF_OK) {
                 markGap("key access: cable proof " + proof);
+            } else {
+                // A good proof overtaken by a failure: this page did not get its key either; like a failed proof it is
+                // loaded afresh once the cable proves again, so a page waiting for its key never stays without (RA M-4).
+                // Only the page still shown, and no new failure: the overtaking one already took the proof away, and a
+                // late doubt about an older page must not clear a newer page's mark (FRA-M3).
+                if (document == navigation) {
+                    cableTrust.doubt(document);
+                }
             }
             checkSoon();
             return false;
@@ -1400,12 +1566,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /**
      * Proof on access for a key write or clear: replacing or clearing a stored key on the cable needs a fresh proof with
-     * that old key. A first key needs none (the existing exemption: EmberDeck's own pairing launch before its page stored
-     * a key of its own - an older key may belong to a pairing the PC has forgotten -, or a phone without a key).
+     * that old key. A first key needs none (EmberDeck's own pairing launch before its page stored a key of its own - an
+     * older key may belong to a pairing the PC has forgotten -, or the profile's Wi-Fi page); on the cable only within
+     * the pairing launch's window (FRA-I1), never from a cable page whose key was cleared.
      */
     boolean writeProven(int document) {
         String[] old = proofKey();
-        return old == null ? document == navigation : provenForKey(document, old);
+        return old == null ? document == navigation && (!Connection.isCableOrigin(origin) || keylessPairTrust()) : provenForKey(document, old);
     }
 
     /** prove() with a deadline for the bridge thread: a proof that takes longer than KEY_PROOF_MS counts as busy. */
@@ -1428,6 +1595,20 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         } catch (ExecutionException e) {
             return PROOF_GONE;
         }
+    }
+
+    /**
+     * Review RA M-4: a key is stored and the shown page would get it (one of the profile's origins; proven, or the pairing
+     * launch's page with the key it stored itself), but a key read was refused right now - the cable is not proven, a
+     * gap is marked or the page lived through a failed check. The app loads such a page afresh once the cable proves
+     * again (or takes the Wi-Fi way); meanwhile the page waits ("pending") instead of offering a new pairing, which would
+     * leave a second device on the PC whose key the app refuses.
+     */
+    boolean keyPending() {
+        String bound = origin;
+        int level = trust;
+        return bound != null && Connection.allowedNavigation(profile, bound + "/") && store.hasKey()
+                && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere));
     }
 
     /** A key was stored for document {@code token} (AppBridge.saveKey); it counts only if that page is still shown. */

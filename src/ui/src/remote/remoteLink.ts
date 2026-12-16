@@ -5,7 +5,7 @@
 import type { RemoteTierName } from "../commands";
 import type { HostTransport, TransportState } from "../transportTypes";
 import { sendBootLog } from "./bootLog";
-import { clearCredentials, loadCredentials, saveCredentials, type Credentials } from "./credentials";
+import { clearCredentials, loadCredentialsState, saveCredentials, type Credentials } from "./credentials";
 import { phoneReportFrame } from "./diagnostics";
 import { CloseCode } from "./protocol";
 import { createDeviceTransport, type FetchLike } from "./httpTransport";
@@ -137,15 +137,22 @@ export interface SocketLinkOptions {
   now?: () => number;
 }
 
+/** How often a page asks the app again for a key it holds but cannot hand over yet (review RA M-4). */
+const keyRetryMs = 5000;
+
 /** A phone or tablet: the socket to the PC (HTTP when Safari's socket hangs, createDeviceTransport), with the key kept
  * on this device (credentials.ts). */
 export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const now = options.now ?? Date.now;
-  const credentials = loadCredentials();
+  const loaded = loadCredentialsState();
+  const credentials = loaded.credentials;
+  // The app holds a key for this page but cannot hand it over yet (review RA M-4): "connecting", never the pairing screen.
+  let keyPending = !credentials && loaded.pending;
+  const known = !!credentials || keyPending;
   const s = store({
-    role: "remote", state: credentials ? "connecting" : "unpaired", paired: !!credentials, pairing: false, compare: null, problem: null,
+    role: "remote", state: known ? "connecting" : "unpaired", paired: known, pairing: false, compare: null, problem: null,
     scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null,
-    lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, awaySince: credentials ? now() : null, identify: null,
+    lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, awaySince: known ? now() : null, identify: null,
   });
   const seen = () => { const time = now(); writeSeen(time); return time; };
   // The transport checks a link that says it is open ("connecting" from "open", socketTransport's probe): a check that
@@ -183,6 +190,8 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     onControl: (frame) => { if (frame.t === "identify") s.set({ identify: { name: typeof frame.name === "string" ? frame.name : "", at: now() } }); },
   });
   transport.onState((state) => {
+    // Without a key yet the transport idles as "unpaired": the page still waits for the app's key (RA M-4).
+    if (keyPending && state === "unpaired") return;
     const before = s.get().state;
     if (before === "open" && state === "connecting") checking = true;
     const failed = before === "connecting" && state === "closed" && !checking;
@@ -195,15 +204,27 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       ...(before === "open" && state !== "open" ? { lastConnected: seen() } : {}),
     });
   });
+  // The app's key is asked for again (cheap while the app still doubts this page; it loads the page afresh once the cable
+  // proves again) until it comes or the app says there is none.
+  const askForKey = () => {
+    if (!keyPending) return;
+    const next = loadCredentialsState();
+    if (next.credentials) { keyPending = false; transport.setCredentials(next.credentials); }
+    else if (next.pending) setTimeout(askForKey, keyRetryMs);
+    else { keyPending = false; s.set({ state: "unpaired", paired: false, awaySince: null }); }
+  };
+  if (keyPending) setTimeout(askForKey, keyRetryMs);
   return {
     transport,
     get: s.get,
     subscribe: s.subscribe,
     pair(secret, name) {
+      keyPending = false;
       s.set({ pairing: true, compare: null, problem: null });
       transport.setCredentials({ pairSecret: secret, name });
     },
     forget() {
+      keyPending = false;
       unsaved = null;
       clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: null, pairReason: null });
