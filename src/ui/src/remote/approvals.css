@@ -16,16 +16,11 @@
 .device-approval small { color: var(--muted); overflow-wrap: anywhere; font-size: calc(12px * var(--font-scale)); }
 .device-approval-where, .device-approval-files { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
 .device-approval .device-approval-warning { color: var(--warning, #f5a524); }
-/* The answers never reach past the card: the row wraps where its buttons do not fit side by side (FX1, a card below its
-   minimum), and on a narrow card the opener of the whole text shows its symbol alone (its text stays its name and
-   tooltip, DeviceApprovals.tsx), so "Ablehnen" and "Zulassen" keep their room. */
+/* The answers never reach past the card: the row wraps where its buttons do not fit side by side (FX1: on a card below
+   its minimum "Ganzen Text zeigen" was cut on the right). */
 .device-approval-actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; }
 .device-approval-actions button { flex: 1 1 auto; min-width: 0; min-height: 44px; justify-content: center; }
 .device-approval-actions button[aria-disabled="true"] { opacity: .6; }
-@container deck-widget (max-width: 300px) {
-  .device-approval-actions .device-approval-opener { flex: none; min-width: 44px; }
-  .device-approval-opener-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
 .device-approvals-pager { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .device-approvals-pager button { min-width: 44px; min-height: 44px; }
 /* The whole text of a request: a modal sheet above the page (it may scroll, the card never does), clear of the Home

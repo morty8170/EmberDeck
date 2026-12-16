@@ -198,10 +198,8 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
         </button>;
       })}
       {/* Stays after the text was seen: the person may read it again before allowing. */}
-      {/* On a narrow card only its symbol shows (approvals.css); the text stays its name and its tooltip. */}
-      {needsWhole && request.choices.includes("accept") && <button ref={opener} type="button" className="secondary-button device-approval-opener"
-        title={t("Ganzen Text zeigen")} onClick={() => setSheet(true)}>
-        <TextSearch size={16} aria-hidden="true" /><span className="device-approval-opener-text">{t("Ganzen Text zeigen")}</span>
+      {needsWhole && request.choices.includes("accept") && <button ref={opener} type="button" className="secondary-button" onClick={() => setSheet(true)}>
+        <TextSearch size={16} aria-hidden="true" />{t("Ganzen Text zeigen")}
       </button>}
     </div>}
     {sheet && <WholeText request={request} onClose={closeSheet} returnTo={opener} />}

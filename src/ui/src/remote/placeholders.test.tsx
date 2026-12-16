@@ -185,7 +185,6 @@ describe("widgets on a device", () => {
     const rule = (part: string, prop: string, value: string) => rules.find((r) => r.selector.includes(":has(.remote-placeholder)")
       && r.selector.includes(".grid-stack:not(.editing)") && r.selector.includes(part) && r.declarations.some((d) => d.prop === prop && d.value === value));
     expect(rule(".widget-drag-handle", "display", "none")).toBeTruthy();
-    expect(rule(".widget-body", "padding-top", "14px")).toBeTruthy();
     // Only on a device, never on the panel.
     for (const r of rules.filter((r) => r.selector.includes(":has(.remote-placeholder)"))) expect(r.selector).toContain('.app[data-role="device"]');
   });

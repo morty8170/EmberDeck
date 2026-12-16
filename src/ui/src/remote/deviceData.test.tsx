@@ -306,22 +306,18 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
   });
 
   it("keeps “Ganzen Text zeigen” inside a narrow card", async () => {
-    // FX1: on a card below its minimum the opener reached past the card's right edge. The row now wraps, and on a narrow
-    // card the opener shows its symbol alone – its text stays its name and its tooltip.
+    // FX1: on a card below its minimum the opener reached past the card's right edge. The row now wraps: a button that
+    // does not fit beside the others goes to a row of its own (and may shrink to the width), never past the edge.
     open = [request({ detail: "npm test\nrm -rf ~/projekte" })];
     await card();
     await armed();
-    const opener = button("Ganzen Text zeigen")!;
-    expect(opener.title).toBe("Ganzen Text zeigen");
-    expect(opener.querySelector(".device-approval-opener-text")?.textContent).toBe("Ganzen Text zeigen");
+    expect(button("Ganzen Text zeigen")).toBeDefined();
     const rules = cssRules(readFileSync(join(__dirname, "approvals.css"), "utf8"));
     const row = rules.find((r) => !r.context.length && r.selector === ".device-approval-actions")!;
     expect(row.declarations).toContainEqual({ prop: "flex-wrap", value: "wrap", important: false });
     const buttons = rules.find((r) => !r.context.length && r.selector === ".device-approval-actions button")!;
     expect(buttons.declarations).toContainEqual({ prop: "min-width", value: "0", important: false });
-    const narrow = rules.filter((r) => r.context.some((c) => /^@container deck-widget \(max-width: \d+px\)$/.test(c)));
-    expect(narrow.find((r) => r.selector.includes(".device-approval-opener-text"))?.declarations.map((d) => d.prop)).toContain("clip-path");
-    expect(narrow.find((r) => r.selector.includes(".device-approval-opener") && !r.selector.includes("-text"))?.declarations).toContainEqual({ prop: "flex", value: "none", important: false });
+    expect(buttons.declarations).toContainEqual({ prop: "flex", value: "1 1 auto", important: false });
   });
 
   it("marks hidden characters in the folder as in the command, and shows the whole text first", async () => {
