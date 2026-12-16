@@ -4,8 +4,10 @@
 
    Row (flat and medium cards): cover | title and artist | previous, next.
    Tall cards: the cover large on top, below it previous | title | next.
-   Narrow cards: the previous/next buttons step out of sight (the swipe and the sheet do the same; keyboard and screen
-   readers still reach them, and a focused one shows). */
+   Narrow cards (below 300 px): previous/next get a visible row of their own under cover and title from 200 px high.
+   On flatter narrow cards there is no room beside or below the title without cutting it (cover + title + two 44 px
+   buttons need about 300 px across, a row below about 200 px high), so there they step out of sight: the swipe and the
+   sheet (which has them visibly) do the same, keyboard and screen readers still reach them, and a focused one shows. */
 .app .media-player.media-direct {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "cover text skips";
   align-items: center; align-content: center; column-gap: 12px; row-gap: 8px; height: 100%; min-height: 0;
@@ -17,7 +19,10 @@
 }
 .media-direct-cover img { width: 100%; height: 100%; object-fit: cover; transition: opacity .18s ease; }
 .media-direct-cover:not([data-playing]) img { opacity: .58; }
-.media-direct-cover:disabled { cursor: default; }
+/* A player without play/pause: the cover stays a button that says why when tapped; its mark is dimmed. */
+.media-direct-cover[aria-disabled="true"] { cursor: default; }
+.media-direct-cover[aria-disabled="true"] .media-direct-state { opacity: .4; }
+.media-sheet-gate { display: contents; }
 /* The state at once: paused = a large play mark in the middle, playing = a small pause mark in the corner. */
 .media-direct-state { position: absolute; display: grid; place-items: center; border-radius: 50%; pointer-events: none; }
 .media-direct-cover:not([data-playing]) .media-direct-state { inset: 50% auto auto 50%; translate: -50% -50%; width: 40px; height: 40px;
@@ -51,6 +56,13 @@
   .media-direct-skips:not(:focus-within) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .media-direct-skips:focus-within { padding: 2px; border-radius: 12px; background: var(--card, #241a20); }
 }
+/* Narrow cards with room below (from 200 px high): previous/next visible in a row of their own. */
+@container deck-widget (max-width: 299px) and (min-height: 200px) {
+  .app .media-player.media-direct { grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "cover text" "skips skips"; }
+  .media-direct-cover { width: max(44px, min(calc(100cqh - 124px), 38cqw, 128px)); }
+  .app .media-direct .media-direct-skips { position: static; translate: none; width: auto; height: auto; overflow: visible; clip-path: none;
+    white-space: normal; padding: 0; background: none; justify-self: center; gap: 28px; }
+}
 /* Tall cards: the cover large on top, previous | title | next below it. */
 @container deck-widget (min-height: 230px) {
   .app .media-player.media-direct { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto;
@@ -63,7 +75,8 @@
   .media-direct-skip:last-child { grid-area: next; }
 }
 @container deck-widget (min-height: 230px) and (max-width: 299px) {
-  .app .media-player.media-direct { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cover" "text"; }
+  .app .media-player.media-direct { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas: "cover" "text" "skips"; }
   .media-direct-skips { display: flex; }
 }
 
