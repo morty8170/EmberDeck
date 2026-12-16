@@ -197,6 +197,29 @@ describe("Discord with the direct controls on a phone", () => {
     expect(document.querySelector(".remote-call-count")).not.toBeNull();
   });
 
+  it("lets the count and the hint yield before the head's two 44 px buttons, never the channel (text 1.4, fit FF2)", async () => {
+    // At text 1.4 the full count ("5 in voice channel") or the hint pushed 🎧 and the leave button 21–29 px out of the card
+    // and squeezed the channel's name away (FIT report). Now the slot after the name takes only the room left (basis 0, so
+    // the name keeps its text first): the short count (symbol and number) where it fits, else nothing (its name stays).
+    await card();
+    const head = document.querySelector<HTMLElement>(".remote-call-head")!;
+    expect([...head.children].slice(1).map((e) => e.className)).toEqual(["remote-call-name", "hint-chip", "direct-call-actions"]);
+    const rules = cssRules(readFileSync(join(__dirname, "discordCallDirect.css"), "utf8"));
+    const decl = (selector: string, context: string[] = []) =>
+      rules.find((r) => r.selector === selector && JSON.stringify(r.context) === JSON.stringify(context))?.declarations.map((d) => `${d.prop}: ${d.value}`) ?? [];
+    expect(decl(".remote-call[data-direct] .remote-call-head > :is(.remote-call-count,.hint-chip)"))
+      .toEqual(["flex: 9 1 0", "min-width: 0", "overflow: hidden", "container-type: inline-size"]);
+    expect(decl(".direct-call-actions")).toContain("flex: none");
+    expect(decl(".remote-call[data-direct] .remote-call-count-full")).toEqual(["display: none"]);
+    expect(decl(".remote-call[data-direct] .remote-call-count-short")).toEqual(["display: inline-flex"]);
+    // The slot's own width decides (em: its text size, so text 1.4 counts): nothing below 2.6em.
+    expect(decl(".remote-call[data-direct] :is(.remote-call-count-short,.hint-chip-pill)", ["@container (width < 2.6em)"])).toEqual(["visibility: hidden"]);
+    // The count keeps its whole sentence as its name.
+    await click(getByRole("button", "Tippe auf dich, um dein Mikrofon stummzuschalten."));
+    await click(getByRole("button", "Tippe auf eine andere Person, um sie für dich stummzuschalten."));
+    expect(head.querySelector(".remote-call-count")?.getAttribute("aria-label")).toBe("3 im Sprachkanal");
+  });
+
   it("shows everything in the device centre's preview but never sends", async () => {
     await card({ role: "preview" });
     await click(getByRole("button", "Alex für dich stummschalten"));

@@ -51,11 +51,13 @@ export function DiscordControls({ discord }: { discord: DiscordState | undefined
   };
   return <div className="discord-controls" role="group" aria-label={t("Discord am PC bedienen")}>
     <div className="discord-controls-switches">
-      <button disabled={busy || !audio} aria-pressed={audio?.mute ?? false} onClick={() => void act("mute")}>
+      {/* The name also as aria-label and title: a narrow switch shows its symbol alone (discordControls.css). */}
+      <button disabled={busy || !audio} aria-pressed={audio?.mute ?? false} aria-label={t("Mikro stumm")} title={t("Mikro stumm")} onClick={() => void act("mute")}>
         {audio?.mute ? <MicOff aria-hidden="true" /> : <Mic aria-hidden="true" />}<span>{t("Mikro stumm")}</span></button>
-      <button disabled={busy || !audio} aria-pressed={audio?.deaf ?? false} onClick={() => void act("deafen")}>
+      <button disabled={busy || !audio} aria-pressed={audio?.deaf ?? false} aria-label={t("Ton aus")} title={t("Ton aus")} onClick={() => void act("deafen")}>
         {audio?.deaf ? <HeadphoneOff aria-hidden="true" /> : <Headphones aria-hidden="true" />}<span>{t("Ton aus")}</span></button>
-      {inCall && <button disabled={busy} onClick={() => void act("leave")}><PhoneOff aria-hidden="true" /><span>{t("Gespräch verlassen")}</span></button>}
+      {inCall && <button disabled={busy} aria-label={t("Gespräch verlassen")} title={t("Gespräch verlassen")} onClick={() => void act("leave")}>
+        <PhoneOff aria-hidden="true" /><span>{t("Gespräch verlassen")}</span></button>}
     </div>
     {!inCall && favorites === "failed" && <div className="discord-controls-join">
       <button onClick={() => { setFavorites(null); setAttempt((n) => n + 1); }}><span>{t("Favoriten nicht geladen – erneut versuchen")}</span></button>
