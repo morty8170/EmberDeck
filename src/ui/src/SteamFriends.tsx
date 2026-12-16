@@ -13,6 +13,8 @@ import { startPolling } from "./polling";
 import { hostRole } from "./transport";
 import { DeviceLaunchContext, useWidgetArgs } from "./widgetContext";
 import { useLinkState } from "./remote/useLink";
+import { lazyPart } from "./lazyPart";
+import { useControlStyle } from "./widgets/direct/controlStyle";
 
 export type Friend = { id: string; name: string; state: "online" | "busy" | "away" | "snooze" | "offline"; game?: string | null; gameId?: string | null; lastOnline?: number | null; visible: boolean; avatar?: string | null };
 export type FriendsResult = { ready: boolean; error?: string | null; friends: Friend[]; at?: number; stale?: string; partial?: boolean };
@@ -49,7 +51,7 @@ function useMayOpenSteam() {
   const scopes = useLinkState()?.scopes;
   return hostRole() === "panel" || (launch && (!scopes || scopes.includes("games")));
 }
-const stateLabel = (f: Friend) => f.game ? t("Spielt {game}", { game: f.game }) : ({ online: t("Online"), busy: t("Beschäftigt"), away: t("Abwesend"), snooze: t("Abwesend"), offline: t("Offline") } as Record<string, string>)[f.state];
+export const stateLabel = (f: Friend) => f.game ? t("Spielt {game}", { game: f.game }) : ({ online: t("Online"), busy: t("Beschäftigt"), away: t("Abwesend"), snooze: t("Abwesend"), offline: t("Offline") } as Record<string, string>)[f.state];
 const rank = (f: Friend) => f.game ? 0 : f.state === "online" || f.state === "busy" ? 1 : f.state === "away" || f.state === "snooze" ? 2 : 3;
 export const openSettings = (section: string) => window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: section }));
 
@@ -58,6 +60,12 @@ function Avatar({ friend }: { friend: Friend }) {
     {friend.avatar ? <img src={friend.avatar} alt="" draggable={false} /> : <UserRound size={20} />}
   </span>;
 }
+export const FriendAvatar = Avatar;
+/** What the friends list needs in a card on a device (CSS px at text size 1, widgets/direct/README.md). A first value, to
+ * be measured with the phone fit bench. */
+export const friendsNormalSize = { width: 260, height: 200 } as const;
+/** The direct controls on a phone or tablet (widgets/listDirect.tsx, lane L9l): loaded only where a card uses them. */
+const FriendsDirect = lazyPart(() => import("./widgets/listDirect").then((m) => m.FriendsDirect));
 
 export function FriendRow({ friend, favorite, onFavorite, narrow = false }: { friend: Friend; favorite: boolean; onFavorite?: () => void; narrow?: boolean }) {
   const { run } = useDeckActions();
@@ -82,6 +90,8 @@ export function FriendsWidget({ widget }: { widget: Widget }) {
   const edit = useWidgetEdit(widget.id);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
+  // On a phone or tablet whose card is too small: every friend a button with the details, "+N" (lane L9l).
+  const direct = useControlStyle("friends", root, friendsNormalSize) === "direct";
   const favorites = widget.config.friendFavorites ?? [];
   const filter = widget.config.friendsFilter ?? "online";
   if (!data) return <div ref={root} className="friends-widget"><Empty icon={LoaderCircle} title={t("Steam-Freunde werden geladen …")} /></div>;
@@ -102,6 +112,11 @@ export function FriendsWidget({ widget }: { widget: Widget }) {
   const note = friendsNote(data);
   const noteLine = note && <small className={`friends-note ${data.stale ? "stale" : ""}`} role="status"><TriangleAlert size={13} />{note}</small>;
   const small = !narrow && size.width > 0 && (size.width < 230 || size.height < 150);
+  if (direct && shown.length) return <div ref={root} className="friends-widget">
+    <span className="friends-summary">{t("{online} online · {playing} im Spiel", { online, playing })}</span>
+    {noteLine}
+    <FriendsDirect friends={shown} />
+  </div>;
   if (narrow) return <div ref={root} className="friends-widget">
     <span className="friends-summary">{t("{online} online · {playing} im Spiel", { online, playing })}</span>
     {noteLine}

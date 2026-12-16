@@ -308,11 +308,18 @@ export function TimerWidget({ widget }: { widget: Widget }) {
 /* ---------- Calendar (Home Assistant) ---------- */
 export type CalendarEvent = { calendar: string; title: string; start: string; end: string; allDay: boolean; location?: string };
 export type CalendarResult = { events: CalendarEvent[]; failed: string[] };
-const dayLabel = (date: Date) => {
+export const dayLabel = (date: Date) => {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const diff = Math.round((new Date(date).setHours(0, 0, 0, 0) - today.getTime()) / 86_400_000);
   return diff === 0 ? t("Heute") : diff === 1 ? t("Morgen") : date.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "short" });
 };
+/** What the calendar's normal list needs in a card on a device (CSS px at text size 1, widgets/direct/README.md): the
+ * next appointment and a few entries. A first value, to be measured with the phone fit bench. */
+export const calendarNormalSize = { width: 280, height: 220 } as const;
+/** The direct controls of the calendar and the window switcher on a phone or tablet (widgets/listDirect.tsx, lane L9l):
+ * loaded only where a card uses them, never on the panel. */
+const CalendarDirect = lazyPart(() => import("./widgets/listDirect").then((m) => m.CalendarDirect));
+const WindowsDirect = lazyPart(() => import("./widgets/listDirect").then((m) => m.WindowsDirect));
 export function CalendarWidget() {
   const { run } = useDeckActions();
   // On a phone the host fixes the days itself and only for a calendar on the device's dashboard.
@@ -346,6 +353,9 @@ export function CalendarWidget() {
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => { live = false; stop(); clearInterval(tick); };
   }, [connected, calendars, run, deviceArgs]);
+  // On a phone or tablet whose card is too small for the list: every appointment a button with its details (lane L9l).
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("calendar", root, calendarNormalSize) === "direct";
   if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")}
     action={hostRole() === "panel" ? () => openGuidePage("ha") : undefined} />;
   if (!calendars) return <Empty icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;
@@ -362,7 +372,8 @@ export function CalendarWidget() {
   const minutes = next ? Math.round((eventTime(next.start, false) - now) / 60_000) : null;
   const groups = new Map<string, CalendarEvent[]>();
   for (const e of upcoming.slice(0, 12)) { const key = dayLabel(new Date(eventTime(e.start, e.allDay))); groups.set(key, [...(groups.get(key) ?? []), e]); }
-  return <div className="calendar-widget">
+  if (direct) return <div ref={root} className="direct-list-card"><CalendarDirect events={upcoming} />{missing}</div>;
+  return <div ref={root} className="calendar-widget">
     {next && minutes !== null && <div className={`calendar-next ${minutes <= 15 ? "soon" : ""}`}>
       <small>{minutes <= 0 ? t("Läuft gerade") : minutes < 60 ? t("In {minutes} Min.", { minutes }) : minutes < 1440 ? t("In {hours} Std. {minutes} Min.", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : dayLabel(new Date(eventTime(next.start, false)))}</small>
       <strong>{next.title || t("Termin")}</strong>
@@ -381,6 +392,9 @@ export function CalendarWidget() {
 
 /* ---------- Window switcher ---------- */
 export type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
+/** What the window switcher's normal list needs in a card on a device (CSS px at text size 1): about three windows. A
+ * first value, to be measured with the phone fit bench. */
+export const windowsNormalSize = { width: 260, height: 180 } as const;
 /** The open windows of the PC; a touch brings one to the front. On a phone or tablet (right "PC-Steuerung", data area
  * "Fenster") the windows come as handles of its session and the PC shows who brought one forward; moving a window to
  * another monitor stays on the PC. */
@@ -405,19 +419,26 @@ export function WindowsWidget() {
   }, [run]);
   const monitors = panel ? snapshot.monitors ?? [] : [];
   const other = monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
-  const focus = (w: WindowEntry) => void Promise.resolve(run("windows.focus", args({ id: w.id }, ["id"]))).then((done) => {
+  // True when the PC brought it forward (the direct controls' "+N" sheet closes only then).
+  const focus = (w: WindowEntry) => Promise.resolve(run("windows.focus", args({ id: w.id }, ["id"]))).then((done) => {
     if (done === true && !panel) toast(t("„{title}“ am PC nach vorne geholt.", { title: w.title }));
+    return done === true;
   });
   // A phone or tablet shows the windows that fit and the rest behind "+N" (its cards never scroll inside); the panel's
   // list scrolls as before.
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const capacity = useGridCapacity(panel ? null : list, 58);
   const [all, setAll] = useState(false);
+  // On a phone or tablet whose card is too small for the list: tap a window = to the front, the rest behind "+N" with a
+  // sheet (lane L9l).
+  const direct = useControlStyle("windows", { current: list }, windowsNormalSize) === "direct";
   if (windows === null) return failed
     ? <Empty icon={AppWindow} title={t("Fensterliste nicht verfügbar")} detail={t("Windows hat die offenen Fenster nicht geliefert. Neuer Versuch läuft.")} />
     : <Empty icon={LoaderCircle} title={t("Fenster werden gesucht …")} />;
   if (!windows.length) return <Empty icon={AppWindow} title={failed ? t("Fensterliste nicht verfügbar") : t("Keine offenen Fenster")} />;
-  const tile = (w: WindowEntry) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
+  if (direct) return <div ref={setList} className="direct-list-card"><WindowsDirect windows={windows} focus={focus} />
+    {failed && <small className="widget-stale-note" role="status">{t("Liste nicht aktualisiert")}</small>}</div>;
+  const tile =(w: WindowEntry) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
     <button className="window-focus" onClick={() => { setAll(false); focus(w); }} aria-label={t("{title} nach vorne holen", { title: w.title })}>
       <span className="window-icon">{w.icon ? <img src={w.icon} alt="" /> : <AppWindow size={22} />}</span>
       <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
