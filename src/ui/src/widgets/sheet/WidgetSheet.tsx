@@ -22,6 +22,8 @@
 //   <WidgetSheet title subtitle? icon? headerExtra? returnFocus? className? onClose>{children}</WidgetSheet>
 //   sheetPlacement(width, height): "bottom" | "side"
 //   SHEET_BACK_EVENT
+//   useInSheet(): boolean   true inside a sheet's body – values dragged there go sideways (axis "x"), the body scrolls
+//                           up and down; on a card (never scrolls) a value may go up and down (decision of fix round 1)
 //
 // Example ("+5" of the Discord card, widgets/direct/README.md):
 //   const [open, setOpen] = useState(false);
@@ -29,7 +31,7 @@
 //   <button ref={more} onClick={() => setOpen(true)} aria-label={moreLabel}>+5</button>
 //   {open && <WidgetSheet title={channel} subtitle={countText} returnFocus={more} onClose={() => setOpen(false)}>…</WidgetSheet>}
 //   (Safari does not focus a tapped button: pass `returnFocus` so the focus still goes back to "+5".)
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { t } from "../../i18n";
@@ -49,6 +51,11 @@ export const sheetPlacement = (width: number, height: number): SheetPlacement =>
   viewportForm(width, height) === "tablet" && width > height ? "side" : "bottom";
 
 const placementNow = () => sheetPlacement(window.innerWidth, window.innerHeight);
+
+const InSheet = createContext(false);
+/** True inside a sheet's body. The sheet scrolls up and down, so a value dragged there goes sideways
+ * (useDirectGesture `drag.axis: useInSheet() ? "x" : "y"`); on the card, which never scrolls, it may go up and down. */
+export const useInSheet = () => useContext(InSheet);
 /** The first moment after opening in which a tap beside the sheet does not close it (ms). */
 const OPEN_GUARD_MS = 450;
 
@@ -154,7 +161,7 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, returnFocus, c
           {headerExtra}
           <button type="button" className="widget-sheet-close" aria-label={t("Schließen")} onClick={() => close.current()}><X size={20} aria-hidden="true" /></button>
         </header>
-        <div className="widget-sheet-body">{children}</div>
+        <div className="widget-sheet-body"><InSheet.Provider value={true}>{children}</InSheet.Provider></div>
       </section>
     </div>,
     host,

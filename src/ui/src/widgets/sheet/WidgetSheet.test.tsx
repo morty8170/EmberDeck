@@ -9,12 +9,8 @@ import { act, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cssRules } from "../../test/cssRules";
 import { cleanup, click, getByRole, queryByRole, render } from "../../test/dom";
-import { setTransport, type HostRole } from "../../transport";
-import { SHEET_BACK_EVENT, sheetPlacement, WidgetSheet } from "./WidgetSheet";
-
-const roles: Record<HostRole, string> = { panel: "webview", remote: "socket", preview: "preview" };
-const asRole = (role: HostRole) => setTransport({ kind: roles[role] as never, send: () => undefined, onMessage: () => undefined, ready: () => true,
-  onState: (fn) => { fn("open"); return () => undefined; } }, role);
+import { asRole } from "../../test/roles";
+import { SHEET_BACK_EVENT, sheetPlacement, useInSheet, WidgetSheet } from "./WidgetSheet";
 
 let onCardClick = vi.fn();
 let closed = vi.fn();
@@ -175,6 +171,15 @@ describe("WidgetSheet", () => {
     const again = new Event(SHEET_BACK_EVENT, { cancelable: true });
     window.dispatchEvent(again);
     expect(again.defaultPrevented).toBe(false);
+  });
+});
+
+describe("values inside a sheet", () => {
+  it("say so (useInSheet): a value dragged there goes sideways, since the sheet scrolls up and down", async () => {
+    function Axis({ name }: { name: string }) { return <span className="axis" data-name={name}>{useInSheet() ? "x" : "y"}</span>; }
+    await render(<><Axis name="card" /><WidgetSheet title="Alle" onClose={() => undefined}><Axis name="sheet" /></WidgetSheet></>);
+    const axis = (name: string) => document.querySelector(`.axis[data-name="${name}"]`)?.textContent;
+    expect([axis("card"), axis("sheet")]).toEqual(["y", "x"]);
   });
 });
 
