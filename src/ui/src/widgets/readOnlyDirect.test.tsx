@@ -11,6 +11,7 @@ import { newDeviceLayout } from "../deviceLayouts";
 import { defaultProfile } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
 import { fakeDeck } from "../test/fakeDeck";
+import { cssRules } from "../test/cssRules";
 import { allByRole, cleanup, click, getByRole, key, queryByRole, render } from "../test/dom";
 import { pendingSheetFrame } from "./InfoCover";
 import { asRole } from "../test/roles";
@@ -312,6 +313,21 @@ describe("the buttons over the network and weather cards (fix round 1)", () => {
   it("weather: the card shows it can be tapped, is a finger's size and takes the focus", async () => {
     await card(widget("weather"), { role: "remote" });
     checkCovers(1);
+  });
+
+  it("network: each button stays inside its own value and its chevron beside the text (re-review L9i1)", async () => {
+    await card(widget("network"), { role: "remote" });
+    // The button fills its box (no centring that reached a few px over the neighbouring value) ...
+    for (const cover of document.querySelectorAll<HTMLElement>(".info-cover"))
+      expect([cover.style.top, cover.style.right, cover.style.bottom, cover.style.left, cover.style.transform]).toEqual(["0px", "0px", "0px", "0px", ""]);
+    // ... and the device page makes each box a finger high and keeps room for the chevron at its right edge.
+    const rules = cssRules(readFileSync(join(__dirname, "../remote/remote.css"), "utf8"));
+    const rule = (box: string, prop: string) => rules.find((r) => r.selector.includes('.app[data-role="device"]') && r.selector.includes(box)
+      && r.selector.replace(/\s+/g, "").includes(":has(>.info-cover)") && r.declarations.some((d) => d.prop === prop))?.declarations.find((d) => d.prop === prop)?.value;
+    expect(rule(".net-rate", "min-height")).toBe("44px");
+    expect(rule(".net-ping-row", "min-height")).toBe("44px");
+    expect(parseFloat(rule(".net-rate", "padding-right") ?? "0")).toBeGreaterThanOrEqual(22);
+    expect(parseFloat(rule(".net-ping-row", "padding-right") ?? "0")).toBeGreaterThanOrEqual(20);
   });
 
   it("the device page's stylesheet shows a press and the keyboard focus on them", () => {

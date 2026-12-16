@@ -17,8 +17,9 @@ export function pendingSheetFrame(content: ReactNode, state: PartState): ReactNo
   return createPortal(<div className="info-sheet-pending" style={pendingStyle}>{content}</div>, document.querySelector(".app") ?? document.body);
 }
 
-/** Over the whole value, centred, never smaller than a finger (a low row gets a taller target). */
-const coverStyle: CSSProperties = { position: "absolute", left: 0, right: 0, top: "50%", transform: "translateY(-50%)", height: "100%",
+/** Over the whole value and only over it, never smaller than a finger: the device page makes each box that holds a cover
+ * at least 44 px high (remote.css), so the button never reaches over a neighbouring value. */
+const coverStyle: CSSProperties = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
   minWidth: 44, minHeight: 44, zIndex: 1, padding: 0, border: 0, borderRadius: "inherit" };
 /** The chevron: in the top corner of a box, or at the end of a row. */
 const cueStyles: Record<"corner" | "end", CSSProperties> = {

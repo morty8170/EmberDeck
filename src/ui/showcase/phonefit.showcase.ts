@@ -465,6 +465,25 @@ function measure(): Measured[] {
       const x = Math.max(clip.left - r.left, r.right - clip.right), y = Math.max(clip.top - r.top, r.bottom - clip.bottom);
       if (x > 1 || y > 1) add("control cut", `${name(el)} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(Math.max(x, y))} px outside`, x > y ? "x" : "y");
     }
+    // A value that opens a sheet (widgets/InfoCover.tsx: network, weather): its button stays inside its own value (never
+    // over a neighbouring one) and its chevron sits beside the value's text, never on it.
+    for (const cover of card.querySelectorAll<HTMLElement>(".info-cover")) {
+      const box = cover.parentElement;
+      if (!box || !shown(cover) || offscreen(cover, card)) continue;
+      const r = cover.getBoundingClientRect(), b = box.getBoundingClientRect();
+      const over = Math.max(b.left - r.left, r.right - b.right, b.top - r.top, r.bottom - b.bottom);
+      if (over > 1) add("cover overlaps", `${name(box)} button ${Math.round(over)} px outside its value`, r.right - b.right > r.bottom - b.bottom ? "x" : "y");
+      const cue = cover.querySelector(".info-cue")?.getBoundingClientRect();
+      if (!cue || cue.width < 1) continue;
+      const texts = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        if (!node.textContent?.trim() || !node.parentElement || cover.contains(node) || offscreen(node.parentElement, card)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const hit = [...range.getClientRects()].find((t) => t.width > 1 && t.left < cue.right - 1 && cue.left + 1 < t.right && t.top < cue.bottom - 1 && cue.top + 1 < t.bottom);
+        if (hit) { add("cover overlaps", `${name(box)} chevron on "${node.textContent.trim().slice(0, 30)}"`, "x"); break; }
+      }
+    }
     // Text the page hid because it was still cut off at the smallest level (fitLevel.ts hideCutEntries): it fits only
     // by leaving it out, so the card is too small for it.
     for (const el of card.querySelectorAll<HTMLElement>("[data-device-cut]"))
