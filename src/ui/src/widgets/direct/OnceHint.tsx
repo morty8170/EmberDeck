@@ -18,7 +18,7 @@
 //   dismissHint(id)    the gesture was used: never show it again (also hides a shown chip)
 //   hintSeen(id)       whether it was closed or used on this device
 //   hintKey(id)        its storage key
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore, type SyntheticEvent } from "react";
 import { Info } from "lucide-react";
 import { hostRole } from "../../transport";
 import "./hintChip.css";
@@ -56,9 +56,14 @@ export function useOnceHint(id: string, enabled = true): { visible: boolean; dis
   return { visible: enabled && hostRole() === "remote" && !hintSeen(id), dismiss };
 }
 
-/** The hint in the widget's own slot: a button that closes it, the whole sentence as its name. */
+/** The hint in the widget's own slot: a button that closes it, the whole sentence as its name. It is its own control
+ * also inside a gesture surface (a title line that is a tap or long-press surface): its press, hold and tap end at the
+ * chip and never tap or hold the surface around it. */
 export function HintChip({ text, onDismiss }: { text: string; onDismiss: () => void }) {
-  return <button type="button" className="hint-chip" aria-label={text} title={text} onClick={onDismiss}>
+  const own = (event: SyntheticEvent) => event.stopPropagation();
+  return <button type="button" className="hint-chip" aria-label={text} title={text}
+    onClick={(event) => { event.stopPropagation(); onDismiss(); }} onPointerDown={own}
+    onContextMenu={(event) => { event.stopPropagation(); event.preventDefault(); }}>
     <span className="hint-chip-pill"><Info size={14} aria-hidden="true" /><span className="hint-chip-text">{text}</span></span>
   </button>;
 }

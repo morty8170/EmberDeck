@@ -11,6 +11,7 @@ import { cssRules } from "../../test/cssRules";
 import { cleanup, click, getByRole, queryByRole, render } from "../../test/dom";
 import { asRole } from "../../test/roles";
 import { dismissHint, forgetHintsForTests, HintChip, hintKey, useOnceHint } from "./OnceHint";
+import { useDirectGesture } from "./useDirectGesture";
 
 const text = "Tippe auf dich, um dein Mikrofon stummzuschalten.";
 
@@ -80,6 +81,28 @@ describe("useOnceHint and HintChip", () => {
     cleanup();
     await render(<Head />);
     expect(chip()).toBeNull();
+  });
+
+  it("is its own control inside a gesture surface: tapping or holding the chip never taps or holds the surface", async () => {
+    const surfaceTap = vi.fn(), surfaceHold = vi.fn();
+    function Title() {
+      const hint = useOnceHint("media-cover");
+      const g = useDirectGesture({ onTap: surfaceTap, onLongPress: surfaceHold, label: "Titel" });
+      return <div className="title" {...g.surface}><strong>Song</strong>{hint.visible ? <HintChip text={text} onDismiss={hint.dismiss} /> : <small>Band</small>}</div>;
+    }
+    await render(<Title />);
+    vi.useFakeTimers();
+    const touch = (type: string) => act(async () => { chip()!.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 4, isPrimary: true, pointerType: "touch", button: 0 })); });
+    await touch("pointerdown");
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    await touch("pointerup");
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    await act(async () => { chip()!.dispatchEvent(menu); });
+    expect(surfaceHold).not.toHaveBeenCalled();
+    await act(async () => { chip()!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
+    expect(surfaceTap).not.toHaveBeenCalled();
+    expect(chip()).toBeNull();
+    vi.useRealTimers();
   });
 });
 
