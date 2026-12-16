@@ -203,6 +203,24 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     const rows = rules.find((r) => r.selector.includes(".discord-controls-switches"))?.declarations ?? [];
     expect(rows).toEqual(expect.arrayContaining([{ prop: "flex-wrap", value: "nowrap", important: false }, { prop: "overflow", value: "hidden", important: false }]));
   });
+
+  it("drop a narrow switch's visible name instead of leaving „…“, its name stays the button's name (fit FF2)", async () => {
+    // At ~90 px a switch kept only "…" of „Mikro stumm“ (FIT report, request 3): below about 7 times its text size (about
+    // 110 px at text 1.0) the switch shows its symbol alone. The favourites keep their names (the only thing telling them apart).
+    await controls({ ...signedIn, voice: { id: "hA1", name: "Lounge", voice_states: [] } });
+    const switches = [...document.querySelectorAll<HTMLButtonElement>(".discord-controls-switches > button")];
+    expect(switches.map((b) => [b.getAttribute("aria-label"), b.getAttribute("title")])).toEqual([
+      ["Mikro stumm", "Mikro stumm"], ["Ton aus", "Ton aus"], ["Gespräch verlassen", "Gespräch verlassen"]]);
+    const rules = cssRules(readFileSync(join(__dirname, "discordControls.css"), "utf8"));
+    // The measured row is the stretched slot (never content-sized: the switches' own width would follow their names), its
+    // em the switches' text size; 7em per switch and 8 px between them.
+    expect(rules.find((r) => r.selector === ".remote-call-controls:has( > .discord-controls)")?.declarations).toEqual([
+      { prop: "container-type", value: "inline-size", important: false }, { prop: "font-size", value: "calc(14px * var(--font-scale, 1))", important: false }]);
+    const hide = rules.filter((r) => r.declarations.some((d) => d.prop === "display" && d.value === "none") && r.selector.endsWith(" span"));
+    expect(hide.map((r) => [r.context, r.selector])).toEqual([
+      [["@container (width < 22em)"], ".discord-controls-switches:has( > :nth-child(3)) span"],
+      [["@container (width < 15em)"], ".discord-controls-switches span"]]);
+  });
 });
 
 describe("Discord in a call fits its card on a device (A3, E8)", () => {
