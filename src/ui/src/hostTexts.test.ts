@@ -30,6 +30,10 @@ const internal = new Set([
   "System proxy", // log entry "safe-http" when a system proxy is in use
   "FPS-Messung nach dem Standby neu gestartet.", // log entry "resume-fps"
   "Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen.",
+  // AdbServerProtocol: caught at once, the adb call comes back as "adb server not reachable" (never shown as such).
+  "request too long",
+  "not an adb status",
+  "bad length",
 ]);
 
 describe("host texts", () => {

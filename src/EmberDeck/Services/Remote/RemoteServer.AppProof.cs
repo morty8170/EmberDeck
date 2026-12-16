@@ -6,7 +6,7 @@ namespace EmberDeck.Services.Remote;
 
 /// <summary>
 /// The cable proof of the EmberDeck app (ruling R17): before the app hands its key to the page it loads from
-/// http://localhost:&lt;port&gt;/, it makes sure that this localhost is the PC (adb reverse) and not another app on the phone
+/// http://127.0.0.1:&lt;port&gt;/, it makes sure that this 127.0.0.1 is the PC (adb reverse) and not another app on the phone
 /// that took the port. <c>POST /api/app/proof</c> with <c>{"device":"&lt;device id&gt;","nonce":"&lt;base64url of 32
 /// bytes&gt;"}</c> answers <c>{"mac":"&lt;base64url&gt;"}</c> = HMAC-SHA256(device key, UTF-8 of "emberdeck-cable-proof\n" +
 /// the nonce exactly as sent) – the app checks it with the key it holds; the key itself never leaves.

@@ -257,6 +257,10 @@ public sealed class RemoteDiagnosisTests
         Assert.Equal(RemoteCheckCodes.ReverseMissing, Run(RemoteCheckIds.UsbReverse, Context(noReverse)).Code);
         var reverse = Status(usb: RemoteUsbInfo.Of(true, true, null, new UsbStatus("ok", "path", [new UsbDevice("ser1", "device", null, true)], true)));
         Assert.Equal(RemoteCheckStates.Ok, Run(RemoteCheckIds.UsbReverse, Context(reverse)).State);
+        // H-I1: a rule on every address of the phone (its adb could not set the loopback rule) works, but the help says so.
+        var wide = Status(usb: RemoteUsbInfo.Of(true, true, null, new UsbStatus("ok", "path", [new UsbDevice("ser1", "device", null, true), new UsbDevice("ser2", "device", null, true, Wide: true)], true)));
+        var wideCheck = Run(RemoteCheckIds.UsbReverse, Context(wide));
+        Assert.Equal((RemoteCheckStates.Warn, RemoteCheckCodes.ReverseWide), (wideCheck.State, wideCheck.Code));
         var busy = Status(usb: RemoteUsbInfo.Of(true, false, RemoteReasons.PortInUse, UsbStatus.Unknown));
         Assert.Equal(("loopback", RemoteCheckCodes.PortInUse), (Run(RemoteCheckIds.PortFree, Context(busy)).Params![RemoteCheckParams.Listener], Run(RemoteCheckIds.PortFree, Context(busy)).Code));
     }

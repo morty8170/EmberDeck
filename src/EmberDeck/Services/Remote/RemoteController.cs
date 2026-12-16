@@ -541,7 +541,7 @@ public sealed partial class RemoteController : IDisposable
 
     /// <summary>"remote.usb.open": the assistant's step "Seite am Handy öffnen". Opens a pairing window with a one-time
     /// secret for the cable (RemotePairing, valid 120 s, once, loopback only) and lets adb open
-    /// http://localhost:&lt;port&gt;/#pair=… in the browser of the device with this serial; the pairing is then confirmed on
+    /// http://127.0.0.1:&lt;port&gt;/#pair=… in the browser of the device with this serial; the pairing is then confirmed on
     /// the PC as always. "am start" ending with 0 proves nothing (the browser may show a refusal or never ask): the state
     /// is "opening" until the loopback listener serves the page ("confirmed") or refuses it ("refused" with its code), and
     /// "noResponse" when no request came within <see cref="OpenWindow"/> – then the adb rule is read back and set again.
@@ -570,7 +570,7 @@ public sealed partial class RemoteController : IDisposable
         var loopback = _server?.LoopbackBinding;
         if (_server is null || loopback is null || bridge is not { Running: true })
             throw new InvalidOperationException("Per USB ist gerade nichts bereit. Den Grund zeigt der Abschnitt „Per USB (Android)“.");
-        // Ready and forwarded: EmberDeck's own rule stands for exactly this device (else its localhost may be another app's).
+        // Ready and forwarded: EmberDeck's own rule stands for exactly this device (else its 127.0.0.1 may be another app's).
         var device = bridge.Status.Devices.FirstOrDefault(d => d.Serial == serial && d.State == "device" && d.Reversed)
             ?? throw new InvalidOperationException("Dieses Gerät ist gerade nicht per USB bereit.");
         var pairing = _server.Pairing;
@@ -1001,10 +1001,12 @@ public sealed partial class RemoteController : IDisposable
     }
 
     /// <summary>The address a phone opens: the server's address and port, the QR secret in the fragment (never sent to
-    /// the server). Over the cable (loopback) the phone opens its own localhost, which adb reverse brings to the PC.</summary>
+    /// the server). Over the cable (loopback) the phone opens its own 127.0.0.1, which adb reverse brings to the PC – the
+    /// literal, never the name "localhost" (ruling R44: the rule listens on the phone's 127.0.0.1 only, and a browser may
+    /// resolve "localhost" to ::1 first, where another app on the phone could listen).</summary>
     internal static string PairUrl(RemoteBinding binding, string secret)
     {
-        var host = binding.Loopback ? "localhost"
+        var host = binding.Loopback ? "127.0.0.1"
             : binding.Address.AddressFamily == AddressFamily.InterNetworkV6 ? "[" + binding.Address + "]" : binding.Address.ToString();
         return "http://" + host + ":" + binding.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/#pair=" + secret;
     }

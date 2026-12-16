@@ -343,7 +343,7 @@ export const enRemotePc: Record<string, string> = {
   "Öffnet die Seite am Handy …": "Opening the page on the phone …",
   "Das Handy hat die Kopplung gestartet. Prüfe, dass der PC denselben Vergleichscode zeigt wie dein Handy, und bestätige erst dann.":
     "The phone started the pairing. Check that the PC shows the same comparison code as your phone, and only then confirm.",
-  "Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.": "The phone did not open the page. Type http://localhost:{port} on the phone and pair on the localhost page with the short code, not with the QR code.",
+  "Das Handy hat die Seite nicht geöffnet. Am Handy http://127.0.0.1:{port} eintippen und auf dieser Seite mit dem kurzen Code koppeln, nicht per QR.": "The phone did not open the page. Type http://127.0.0.1:{port} on the phone and pair on that page with the short code, not with the QR code.",
   "Erneut am Handy öffnen": "Open on the phone again",
   "Wartet auf die Weiterleitung zum Handy …": "Waiting for the forwarding to the phone …",
   "Die Vorschau ließ sich nicht starten.": "The preview could not start.",
@@ -360,7 +360,7 @@ export const enRemotePc: Record<string, string> = {
   "Nur per USB-Kabel.": "USB cable only.",
   "Weiterleitung aktiv.": "Forwarding active.",
   "Keine Weiterleitung aktiv.": "No forwarding active.",
-  "Per USB-Kabel (Android): am Handy http://localhost:{port} öffnen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.": "Over a USB cable (Android): open http://localhost:{port} on the phone and pair on the localhost page with the short code, not with the QR code.",
+  "Per USB-Kabel (Android): am Handy http://127.0.0.1:{port} öffnen und auf dieser Seite mit dem kurzen Code koppeln, nicht per QR.": "Over a USB cable (Android): open http://127.0.0.1:{port} on the phone and pair on that page with the short code, not with the QR code.",
   "USB-Debugging nach Gebrauch abschalten.": "Turn USB debugging off after use.",
   "Manche Banking-Apps starten nicht, solange USB-Debugging an ist.": "Some banking apps do not start while USB debugging is on.",
   // ---- „Bedienung“ of a device (devices/ControlModeChoice.tsx, lane L9a). Its label is tIn("device", "Bedienung"):

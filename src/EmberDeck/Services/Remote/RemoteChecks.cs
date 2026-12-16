@@ -123,6 +123,8 @@ public static class RemoteChecks
         const string id = RemoteCheckIds.UsbReverse;
         var usb = c.Status.Usb;
         if (usb is not { Enabled: true }) return R(id, Unknown, C.Off);
+        // A rule on every address of the phone (its adb could not limit it to the phone's 127.0.0.1, H-I1) works, but is said.
+        if (usb.Devices.Any(d => d.Reversed && d.Wide)) return R(id, Warn, C.ReverseWide);
         if (usb.Reverse) return R(id, Ok, C.Ok);
         return usb.Listening && usb.Devices.Any(d => d.State == "device") ? R(id, Fail, C.ReverseMissing) : R(id, Unknown, C.NotRun);
     }

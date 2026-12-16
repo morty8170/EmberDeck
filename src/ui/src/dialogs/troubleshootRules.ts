@@ -180,6 +180,9 @@ const STEPS = {
     msg("Das Handy ist per kabellosem Debugging verbunden. EmberDeck nutzt dafür nur das Kabel: Datenkabel einstecken.")),
   usbReverse: (r: number) => s("usb-reverse", r, msg("USB-Weiterleitung fehlt"),
     msg("Die Weiterleitung vom Handy zum PC steht nicht. EmberDeck richtet sie von selbst neu ein; hilft das nicht, das Kabel kurz trennen und wieder einstecken."), { action: "retry" }),
+  // H-I1: the phone's adb could not limit the rule to the phone itself (UsbDevice.wide).
+  usbReverseWide: (r: number) => s("usb-reverse-wide", r, msg("USB-Weiterleitung auch im WLAN des Handys erreichbar"),
+    msg("Das Android-Werkzeug des Handys kann die Weiterleitung nicht auf das Handy selbst beschränken. Solange das Kabel steckt, erreichen Geräte im WLAN des Handys den Anschluss von EmberDeck. Gekoppelte Geräte bleiben durch ihren Schlüssel geschützt, aber Kopplungsversuche und Prüfungen können gebremst werden. Das Handy auf eine neuere Android-Version aktualisieren oder sein WLAN ausschalten, solange es per Kabel verbunden ist.")),
   usbNoResponse: (r: number) => s("usb-no-response", r, msg("Vom Handy kam nichts an"),
     msg("Vielleicht blockiert der Browser den Aufruf, oder eine andere App hat den Link geöffnet. Die Seite erneut am Handy öffnen oder die Adresse von Hand eintippen."), { action: "usb-open" }),
   usbOpenFailed: (r: number) => s("usb-open-failed", r, msg("Das Handy hat die Seite nicht geöffnet"),
@@ -381,6 +384,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
     if (is("usb-device", "device-offline")) add(STEPS.usbOffline(13));
     if (is("usb-device", "device-wireless")) add(STEPS.usbWireless(14));
     if (is("usb-reverse", "reverse-missing")) add(STEPS.usbReverse(15));
+    if (is("usb-reverse", "reverse-wide")) add(STEPS.usbReverseWide(16));
     const opened = usb?.opened?.state;
     if (opened === "noResponse") add(STEPS.usbNoResponse(31));
     if (opened === "failed") add(STEPS.usbOpenFailed(31));

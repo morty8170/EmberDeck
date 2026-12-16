@@ -175,6 +175,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Do not disturb switched by the kitchen timer** is an automatic change and no longer appears as an undo step.
 - **USB assistant: the app first.** On an Android phone the assistant's fourth step is the EmberDeck app; the page in
   the browser stays a choice. The switch in its last step is now **Start programs and shortcuts**.
+- **USB cable in the browser: the address is now `http://127.0.0.1:47823`** instead of `http://localhost:47823` (see
+  Security). **A phone paired in the browser over the USB cable before must pair once more:** for the browser the new
+  address is a new page, and EmberDeck no longer loads the old one. Under **Settings → Phone & tablet → Over USB
+  (Android)** use **Open the page on the phone and pair** (*Seite am Handy öffnen und koppeln*) or type
+  `http://127.0.0.1:47823` on the phone, then remove the old device under **Devices & layouts → device → Remove device**
+  (*Gerät entfernen*). The EmberDeck app and the Wi-Fi way are not affected.
 - **Settings reopen where you left them:** closing and opening the settings again shows the last section (on small
   panels also the overview of tiles) at the same scroll position, instead of starting at the top each time. A touch or
   key while it scrolls back stops it, so nothing moves under your finger. It lasts until EmberDeck is closed. The tour,
@@ -215,6 +221,14 @@ behaviour; a patch version (0.x.y) only fixes things.
   page, refuses every service worker, and Safe Browsing lookups and WebView metrics are off. Its own screens let the display go off: **PC not
   reachable** (*PC nicht erreichbar*) keeps it on for 3 minutes, then the phone's screen timeout applies (a tap wakes it
   and the app connects again); the set-up screen and **Android System WebView is too old** never keep it on.
+- **The USB forwarding listens on the phone itself only:** EmberDeck's `adb reverse` rule now listens on the phone's own
+  `127.0.0.1`, so while the cable is in, other devices in the phone's Wi-Fi can no longer reach EmberDeck through the
+  phone (before, they could, and could use up EmberDeck's limits for pairing attempts and the app's cable check; paired
+  devices stayed protected by their keys). The browser on the cable uses `127.0.0.1` as well, so no other app on the
+  phone can catch it on `localhost`. If a phone's Android tools cannot limit the forwarding this way, EmberDeck uses the
+  ordinary forwarding and **Not working?** (*Es klappt nicht?*) says so: **USB forwarding also reachable from the
+  phone's Wi-Fi** (*USB-Weiterleitung auch im WLAN des Handys erreichbar*). Tried in the Android emulator, not yet on a
+  real phone.
 - **The PC signs its greeting:** the phone page now trusts the PC's ready frame only with a code made with the device's
   key, and a bare "removed" or "wrong key" from the connection no longer deletes the pairing on the device unless the PC
   proved itself in that connection. A phone that meets an older EmberDeck reloads that PC's own page instead of trying

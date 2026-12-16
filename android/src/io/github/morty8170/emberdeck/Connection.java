@@ -13,8 +13,9 @@ import java.util.regex.Pattern;
  * <p>Why 127.0.0.1 and never "localhost" (review FRA, loopback split): an older adbd lets adb reverse listen on IPv4
  * loopback only, while the WebView resolves "localhost" itself with ::1 first. Another app listening on [::1]:port would
  * then get the WebView's pages while every cable proof (HttpURLConnection, 127.0.0.1) reaches the PC. With the address
- * literal the WebView and the proofs always reach the same listener. The PC's launch may still say localhost
- * (canonicalCableUrl).
+ * literal the WebView and the proofs always reach the same listener. Since ruling R44 the PC's launch says 127.0.0.1
+ * itself (and its reverse rule listens on the phone's 127.0.0.1 only); an older EmberDeck may still say localhost, which
+ * canonicalCableUrl rewrites.
  */
 final class Connection {
     /** EmberDeck's default port for phones and tablets (RemoteConfig on the PC). */

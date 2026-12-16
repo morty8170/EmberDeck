@@ -289,7 +289,7 @@ export const demoRemote = () => ({
     // Restricted to looking ("Nur ansehen"), with the calendar among its data areas.
     { id: "demo-device-ipad", name: "Demo-iPad", form: "tablet", tier: "view", scopes: [...defaultScopes, "calendar"], ...nothingMore, layoutId: null as string | null,
       viewport: { w: 1180, h: 820, dpr: 2 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 9, seenMinutesAgo: 0, lastClient: null as string | null },
-    // The EmberDeck app on the USB cable (its own localhost page): connected and secure, "Programme und Shortcuts
+    // The EmberDeck app on the USB cable (its own 127.0.0.1 page): connected and secure, "Programme und Shortcuts
     // starten" off.
     { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "control", scopes: allScopes, ...everything, layoutId: null as string | null,
       viewport: { w: 412, h: 915, dpr: 2.625 }, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0, lastClient: "app 1.0.0 · WebView 140" as string | null },

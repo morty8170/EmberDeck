@@ -34,7 +34,7 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
   link: RemoteLink; secret: string | null; device: DeviceInfo;
   /** The QR secret went to the PC: the page drops it (single-use; a new screen must not offer it again). */
   onSecretUsed?: () => void;
-  /** Opened over the USB cable (localhost): EmberDeck's assistant put the one-time secret there, so it pairs at once. */
+  /** Opened over the USB cable (127.0.0.1): EmberDeck's assistant put the one-time secret there, so it pairs at once. */
   cable?: boolean;
 }) {
   const state = useLinkState();

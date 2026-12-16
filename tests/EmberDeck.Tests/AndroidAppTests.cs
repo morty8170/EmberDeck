@@ -14,7 +14,7 @@ public sealed class AndroidAppTests : IDisposable
 {
     private const int Port = 47823;
     private const string Folder = @"C:\Tools\platform-tools";
-    private const string PairUrl = "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv";
+    private const string PairUrl = "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv";
     private static readonly DateTimeOffset T0 = new(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "emberdeck-android-app-" + Guid.NewGuid().ToString("N"));
@@ -200,12 +200,14 @@ public sealed class AndroidAppTests : IDisposable
 
     [Theory]
     [InlineData("http://evil.example/")]
-    [InlineData("http://localhost:47823/")]
-    [InlineData("http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
-    [InlineData("http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv;reboot")]
-    [InlineData("http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv\n")]
-    [InlineData("http://localhost:47823/#pair=AbCd EfGhIjKlMnOpQrSt")]
-    [InlineData("http://a@localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
+    [InlineData("http://127.0.0.1:47823/")]
+    // Ruling R44: the name "localhost" never, also not in the old form the app still accepts from an older PC.
+    [InlineData("http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
+    [InlineData("http://[::1]:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
+    [InlineData("http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv;reboot")]
+    [InlineData("http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv\n")]
+    [InlineData("http://127.0.0.1:47823/#pair=AbCd EfGhIjKlMnOpQrSt")]
+    [InlineData("http://a@127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
     public void OpenArgsRejectForeignUrl(string url)
     {
         Assert.ThrowsAny<ArgumentException>(() => AndroidApp.OpenArgs("TEST0001", url, null));
@@ -373,7 +375,7 @@ public sealed class AndroidAppTests : IDisposable
         var bridge = new AdbBridge(new AdbLocator(new FakeEnv()), null, Port, adb.Run, () => _now);
         await bridge.PollAsync();
         Assert.Null(bridge.App);
-        Assert.Equal(["devices -l", $"-s TEST0001 reverse tcp:{Port} tcp:{Port}"], adb.Taken());
+        Assert.Equal(["devices -l", $"-s TEST0001 reverse tcp:localhost:{Port} tcp:{Port}"], adb.Taken());
         Assert.Null(Assert.Single(bridge.Status.Devices).App);
     }
 

@@ -23,7 +23,7 @@ function runBoot(without?: string, hostname = "192.0.2.20", page: { hash?: strin
   const add = window.addEventListener.bind(window);
   const spy = vi.spyOn(window, "addEventListener").mockImplementation((type, listener, options) => { added.push([type, listener, options]); add(type, listener, options); });
   // `without`: a global the script sees missing (an older engine); happy-dom itself keeps it. `hostname`: the address
-  // the page was opened at (the PC's Wi-Fi address, or localhost over the cable). `page.hash`: its fragment.
+  // the page was opened at (the PC's Wi-Fi address, or 127.0.0.1 over the cable). `page.hash`: its fragment.
   let hash = page.hash ?? "";
   const where = {
     hostname, pathname: "/", search: page.search ?? "", protocol: "http:", host: hostname,
@@ -163,7 +163,7 @@ describe("boot.js", () => {
   });
 
   it("asks about the USB cable instead of the Wi-Fi when the page came over the cable", () => {
-    runBoot(undefined, "localhost");
+    runBoot(undefined, "127.0.0.1");
     vi.advanceTimersByTime(BOOT_TIMEOUT_MS + 100);
     expect(notice()?.textContent).toContain("Steckt das USB-Kabel noch?");
     expect(notice()?.textContent).not.toContain("WLAN");
@@ -243,7 +243,7 @@ describe("boot.js", () => {
     expect(hashReads).toBe(1);
 
     // E-BROWSER-OLD and E-BOOT-ERROR alike.
-    for (const run of [() => runBoot("structuredClone", "192.0.2.20", secret), () => { runBoot(undefined, "localhost", secret); window.dispatchEvent(new ErrorEvent("error", { message: "x" })); }]) {
+    for (const run of [() => runBoot("structuredClone", "192.0.2.20", secret), () => { runBoot(undefined, "127.0.0.1", secret); window.dispatchEvent(new ErrorEvent("error", { message: "x" })); }]) {
       document.body.innerHTML = body;
       document.documentElement.removeAttribute("data-boot");
       for (const [type, listener, options] of added.splice(0)) window.removeEventListener(type, listener, options);
@@ -311,7 +311,7 @@ describe("boot.js", () => {
 
   it("says when the PC's socket does not answer in the diagnosis view", () => {
     vi.stubGlobal("WebSocket", class { onopen = null; onerror = null; onclose = null; close() { /* nothing */ } });
-    runBoot(undefined, "localhost", { hash: "#diag" });
+    runBoot(undefined, "127.0.0.1", { hash: "#diag" });
     expect(document.querySelector("#root main")?.textContent).toContain("USB-Kabel");
     vi.advanceTimersByTime(5100);
     expect(document.querySelector("#root main")?.textContent).toContain("nicht erreichbar");

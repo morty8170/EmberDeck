@@ -37,7 +37,7 @@ public sealed record PairDecision(RemoteDefaults Grants, string? LayoutChoice);
 /// <summary>
 /// The local server for phones and tablets (E4–E6, E9, E12; protocol v1): Kestrel on one private LAN address
 /// (<see cref="StartAsync"/>) and, for the USB mode, beside it on 127.0.0.1 of the same port
-/// (<see cref="StartLoopbackAsync"/>, no firewall rule needed; adb reverse brings the phone's localhost there). Each
+/// (<see cref="StartLoopbackAsync"/>, no firewall rule needed; adb reverse brings the phone's 127.0.0.1 there). Each
 /// listener runs and stops on its own; sessions over loopback are secure (<c>ready.secure</c>, RemoteSession.Secure),
 /// those over the LAN never. Plain HTTP/1.1, set up without the ASP.NET host (no configuration files, environment
 /// variables or logging of addresses). Endpoints: <c>GET /</c> (remote.html), the build files, manifest and icons of
@@ -45,12 +45,12 @@ public sealed record PairDecision(RemoteDefaults Grants, string? LayoutChoice);
 /// <see cref="RemotePictures"/>), <c>GET /ws</c> (the WebSocket) and the HTTP fallback <c>POST /api/*</c> for Safari's
 /// stuck WebSockets (RemoteServer.Http.cs; its sessions belong to their listener like the WebSocket's); everything else
 /// 404, other methods 405 without any CORS header.
-/// <para>Every request first passes the Host check (exactly the bound address and port, on loopback also localhost and
-/// [::1]: missing 400, other 421, against DNS rebinding), then Sec-Fetch-Site and Origin when the browser sends them
+/// <para>Every request first passes the Host check (exactly the bound address and port, on loopback 127.0.0.1 and [::1],
+/// never "localhost" (ruling R44): missing 400, other 421, against DNS rebinding), then Sec-Fetch-Site and Origin when the browser sends them
 /// (403; another site only for a real top-level navigation to "/", <see cref="RemoteSecurity.IsAllowedFetch"/>, so the
 /// page Android opens through adb or a camera QR code loads; a 403 to a document navigation gets the fixed help page of
 /// <see cref="RemoteForbiddenPage"/>, everything else stays empty); the WebSocket and /api/* also need the exact
-/// Origin and, when sent, Sec-Fetch-Site "same-origin". Browsers send Sec-Fetch-* only to secure origins (localhost,
+/// Origin and, when sent, Sec-Fetch-Site "same-origin". Browsers send Sec-Fetch-* only to secure origins (127.0.0.1,
 /// HTTPS), so over WLAN-HTTP the Host and Origin checks carry the protection. The security headers
 /// (<see cref="RemoteSecurity.Headers"/>) go on every answer the server writes, with the checked Host or, before it
 /// passed, the server's own address; there is no Server header.</para>

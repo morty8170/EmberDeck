@@ -118,7 +118,7 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   // The start went through: the PC hears "ready" once (its diagnosis, check phone-boot).
   const linkOpen = state?.state === "open";
   useEffect(() => { if (phone && ready && linkOpen) link.reportReady?.(); }, [phone, ready, linkOpen, link]);
-  // Over USB (a secure localhost link) the screen stays on by itself; in the Android app also over Wi-Fi (appBridge).
+  // Over USB (a secure 127.0.0.1 link) the screen stays on by itself; in the Android app also over Wi-Fi (appBridge).
   const wake = useWakeLock(phone && (state?.secure === true || appBridge() !== null));
   const [sheet, setSheet] = useState(false);
   const opener = useRef<HTMLElement | null>(null);

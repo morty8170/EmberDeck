@@ -59,7 +59,7 @@ public sealed class RemotePairingTests : IDisposable
     [Fact]
     public void The_cable_secret_works_once_only_over_the_cable_and_runs_out()
     {
-        // Ruling R37: the USB assistant opens http://localhost:<port>/#pair=<cable secret> on the phone through adb.
+        // Ruling R37 (R44: 127.0.0.1): the USB assistant opens http://127.0.0.1:<port>/#pair=<cable secret> on the phone through adb.
         var pairing = new RemotePairing();
         Assert.Null(pairing.Start(T0).CableSecretB64);
         var offer = pairing.Start(T0, cable: true, cableName: "Testmodell");

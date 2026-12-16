@@ -33,7 +33,7 @@ export interface LinkState {
   pairReason?: PairReason | null;
   /** Data areas of this device (null: not known). */
   scopes: readonly Scope[] | null;
-  /** False: the link is unencrypted (WLAN over HTTP); true: USB (localhost). */
+  /** False: the link is unencrypted (WLAN over HTTP); true: USB (127.0.0.1). */
   secure: boolean | null;
   /** The device's tier as the PC said in `ready` (null: not known). */
   tier: RemoteTierName | null;

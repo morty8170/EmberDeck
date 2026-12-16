@@ -37,16 +37,16 @@ describe("remote credentials", () => {
     const storage = memoryStorage();
     vi.stubGlobal("localStorage", storage);
     const app = fakeApp();
-    expect(loadCredentials("http://localhost:47823")).toBeNull();
-    expect(saveCredentials({ device: "d1", key }, "http://localhost:47823")).toBe(true);
+    expect(loadCredentials("http://127.0.0.1:47823")).toBeNull();
+    expect(saveCredentials({ device: "d1", key }, "http://127.0.0.1:47823")).toBe(true);
     expect(JSON.parse(app.stored)).toEqual({ device: "d1", key });
     // The same device over Wi-Fi (another origin) finds the same key.
     expect(loadCredentials("http://192.0.2.5:47823")).toEqual({ device: "d1", key });
     // Nothing in the page's own storage: a key there would be a second device.
-    expect(storage.getItem("emberdeck.remote.http://localhost:47823")).toBeNull();
+    expect(storage.getItem("emberdeck.remote.http://127.0.0.1:47823")).toBeNull();
     clearCredentials("http://192.0.2.5:47823");
     expect(app.clearKey).toHaveBeenCalled();
-    expect(loadCredentials("http://localhost:47823")).toBeNull();
+    expect(loadCredentials("http://127.0.0.1:47823")).toBeNull();
   });
 
   it("credentialsUseBridgeWhenPresent: a key the app does not accept is not kept in the page's storage; rubbish counts as unpaired", () => {
@@ -71,21 +71,21 @@ describe("remote credentials", () => {
     // Nothing of the app ever wrote one (the app is new); a copy there can only be planted or left from a browser test.
     const storage = memoryStorage();
     vi.stubGlobal("localStorage", storage);
-    storage.setItem("emberdeck.remote.http://localhost:47823", JSON.stringify({ device: "old", key }));
+    storage.setItem("emberdeck.remote.http://127.0.0.1:47823", JSON.stringify({ device: "old", key }));
     const app = fakeApp();
-    expect(loadCredentials("http://localhost:47823")).toBeNull();
+    expect(loadCredentials("http://127.0.0.1:47823")).toBeNull();
     expect(app.saveKey).not.toHaveBeenCalled();
-    expect(storage.getItem("emberdeck.remote.http://localhost:47823")).toBeNull();
+    expect(storage.getItem("emberdeck.remote.http://127.0.0.1:47823")).toBeNull();
     // Forgetting empties both.
-    storage.setItem("emberdeck.remote.http://localhost:47823", JSON.stringify({ device: "old", key }));
-    clearCredentials("http://localhost:47823");
-    expect(storage.getItem("emberdeck.remote.http://localhost:47823")).toBeNull();
+    storage.setItem("emberdeck.remote.http://127.0.0.1:47823", JSON.stringify({ device: "old", key }));
+    clearCredentials("http://127.0.0.1:47823");
+    expect(storage.getItem("emberdeck.remote.http://127.0.0.1:47823")).toBeNull();
     expect(app.clearKey).toHaveBeenCalled();
     // The app's own key is read once per call (the page reads it once per load: remoteLink.ts) and wins.
     app.stored = JSON.stringify({ device: "app", key });
-    storage.setItem("emberdeck.remote.http://localhost:47823", JSON.stringify({ device: "old", key: "B".repeat(43) }));
+    storage.setItem("emberdeck.remote.http://127.0.0.1:47823", JSON.stringify({ device: "old", key: "B".repeat(43) }));
     app.loadKey.mockClear();
-    expect(loadCredentials("http://localhost:47823")).toEqual({ device: "app", key });
+    expect(loadCredentials("http://127.0.0.1:47823")).toEqual({ device: "app", key });
     expect(app.loadKey).toHaveBeenCalledTimes(1);
     expect(app.saveKey).not.toHaveBeenCalled();
   });

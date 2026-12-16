@@ -16,8 +16,10 @@
    3. Set-up screen: first start without a PC.
    4. Debug host of this working copy with its own temporary data folder, --inspect-ui=<HostPort> and
       --remote-loopback-test=<RemotePort> (Debug builds only: 127.0.0.1 listener, the host confirms a pairing itself,
-      no adb of its own). The cable: "adb reverse" to a local pass-through (proof-proxy) in front of the host, which
-      passes everything on, the app's cable proof included. Only with -FakeProof (a host without /api/app/proof yet)
+      no adb of its own). The cable: a reverse rule to a local pass-through (proof-proxy) in front of the host, which
+      passes everything on, the app's cable proof included. Like EmberDeck's own (H-I1, ruling R44) the rule listens on
+      the phone's 127.0.0.1 only (android-cdp.mjs reverse, through the adb server's protocol; adb's client refuses that
+      spec); the bench checks the listener (netstat/ss of the adb shell) after it is set and after the cable is back. Only with -FakeProof (a host without /api/app/proof yet)
       does the pass-through answer the proof itself with the test device's key.
    5. The app opened through its entrance .OpenFromPc with the pairing address as the string extra "url" (as EmberDeck
       does; as the task's first intent, --activity-clear-task); paired without a dialog; the test device gets no data
@@ -203,6 +205,27 @@ function Free-Port([int]$wanted) {
         } catch { }
     }
     throw "Kein freier Port für einen Helfer (gewünscht $wanted)"
+}
+
+# The bench's own cable as EmberDeck sets it (H-I1, ruling R44): the phone side on the phone's own 127.0.0.1 only, which
+# adb's client refuses - android-cdp.mjs sends it through the adb server's protocol. A rule that stands already (the port
+# "busy") is only pointed elsewhere by adb's own call, which keeps its listener (adb names the loopback rule "tcp:<port>"
+# as well); squatters use the same way, so the port's listener stays where EmberDeck puts it.
+function Point-Cable([int]$target) {
+    $ErrorActionPreference = 'Continue'
+    $out = (& $nodeExe $helper reverse --serial $serial --remote "$RemotePort" --local "$target" 2>&1 | ForEach-Object { "$_" }) -join ' '
+    $code = $LASTEXITCODE
+    if ($code -eq 3) { Adb @('reverse', "tcp:$RemotePort", "tcp:$target") | Out-Null; return }
+    if ($code -ne 0) { throw "Kabel-Regel (127.0.0.1) nicht gesetzt: $out" }
+}
+function Set-Cable { Point-Cable $ProofPort }
+
+# Where the phone listens for the cable's port (netstat and ss of the adb shell): 127.0.0.1 only, never every address.
+function Check-CableListener([string]$name) {
+    $listen = (Adb @('shell', "netstat -ltn 2>/dev/null | grep LISTEN | grep ':$RemotePort '; ss -ltn 2>/dev/null | grep LISTEN | grep ':$RemotePort '; true") -Quiet) -join ' '
+    $loopback = $listen -match "127\.0\.0\.1:$RemotePort\s"
+    $wide = $listen -match "(\[::\]|\*|0\.0\.0\.0|::):$RemotePort\s"
+    Check $name ($loopback -and -not $wide) (($listen -replace '\s+', ' ').Trim())
 }
 
 function Host-Call([string]$method, [string]$argsJson = '{}') {
@@ -431,7 +454,7 @@ function Check-KeyWindow($squat, [switch]$Gap) {
     $synced = Wait-AfterCheck
     # -Gap: the cable's port is free for a moment first (adb reverse removed), then the squatter has it.
     if ($Gap) { Adb @('reverse', '--remove', "tcp:$RemotePort") | Out-Null }
-    Adb @('reverse', "tcp:$RemotePort", "tcp:$($squat.port)") | Out-Null
+    Point-Cable $squat.port
     $at = Get-Date
     try { $w = Page $windowExpression '127.0.0.1' } catch { $w = $null }
     $name = "Übernahme zwischen zwei Prüfungen ($($squat.mode), zuerst $($squat.first)$(if ($Gap) { ', nach einer Lücke' }))"
@@ -463,7 +486,7 @@ function Check-GapRestart {
     Adb @('logcat', '-c') -Quiet | Out-Null
     Check-KeyWindow $squat -Gap | Out-Null
     $atRestore = @(Squatter-Requests $squat).Count
-    Adb $cable | Out-Null
+    Set-Cable
     $after = $null
     $until = (Get-Date).AddSeconds(45)
     while ((Get-Date) -lt $until -and -not $after) {
@@ -496,7 +519,7 @@ function Check-GapRestart {
 function Check-QuickTakeover {
     $squat = Start-Squatter 'wrong' ($SquatPort + 3) 'save'
     Check-KeyWindow $squat | Out-Null
-    Adb $cable | Out-Null
+    Set-Cable
     Stop-Squatter $squat
     # A script left behind in that page waits for the real PC: as long as the affected page is shown (across the app's next
     # check), its key reads stay refused although every new proof is good again.
@@ -561,7 +584,7 @@ function Check-BusySquatter([string]$mode, [int]$port, [string]$first) {
     $later = @(Squatter-Requests $squat | Select-Object -Skip $window.requests)
     Check "Kabel beschäftigt ($mode): nach dem Fenster lieferte der fremde Dienst nichts mehr" (-not @($later | Where-Object method -eq 'GET').Count) "$($later.Count) Anfragen danach: $((@($later | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
     Stop-Squatter $squat
-    Adb $cable | Out-Null
+    Set-Cable
     $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' -and $s.keyForPage } 60 '127.0.0.1'
     Check "Kabel beschäftigt ($mode): echter PC zurück, Dashboard mit Schlüssel" ([bool]$state)
 }
@@ -580,7 +603,7 @@ function Wait-ScreenCode([string[]]$codes, [int]$seconds) {
 # (E-APP-CABLE-PROOF, or the Wi-Fi way), never "PC unreachable"; no page from it.
 function Check-ResetSquatter {
     $squat = Start-Squatter 'reset' ($SquatPort + 4) 'load'
-    Adb @('reverse', "tcp:$RemotePort", "tcp:$($squat.port)") | Out-Null
+    Point-Cable $squat.port
     if ($Wifi) {
         $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 45 $WifiHost
         $ok = [bool]($state -and $state.info.via -eq 'wifi')
@@ -593,7 +616,7 @@ function Check-ResetSquatter {
     $documents = @(Squatter-Requests $squat | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/' }).Count
     Check 'Nachweis-Verbindung abgebrochen (HEAD 200): E-APP-CABLE-PROOF statt E-APP-UNREACHABLE, keine Seite vom fremden Dienst' ($ok -and $documents -eq 0) "$what, Seitenabrufe $documents"
     Stop-Squatter $squat
-    Adb $cable | Out-Null
+    Set-Cable
     $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' -and $s.keyForPage } 60 '127.0.0.1'
     Check 'Nach dem Abbruch: echter PC zurück, Dashboard mit Schlüssel' ([bool]$state)
     Save-Trace 'steps-6-to-8'
@@ -616,7 +639,7 @@ function Check-Squatter([string]$name, [string]$squatLog) {
 function Get-HostProofStatus {
     try {
         $request = [Net.HttpWebRequest]::Create("http://127.0.0.1:$RemotePort/api/app/proof")
-        $request.Method = 'POST'; $request.Host = "localhost:$RemotePort"; $request.ContentType = 'application/json'; $request.Timeout = 5000
+        $request.Method = 'POST'; $request.Host = "127.0.0.1:$RemotePort"; $request.ContentType = 'application/json'; $request.Timeout = 5000
         $json = ConvertTo-Json -Compress @{ device = (New-RandomSecret).Substring(0, 22); nonce = New-RandomSecret }
         $body = [Text.Encoding]::ASCII.GetBytes($json); $request.ContentLength = $body.Length
         $stream = $request.GetRequestStream(); $stream.Write($body, 0, $body.Length); $stream.Close()
@@ -799,7 +822,7 @@ function Check-KeylessSquatter {
 # The Debug host's remote.pair.start, sent to the app's entrance as EmberDeck does (no Wi-Fi address); the address.
 function Start-PairingLaunch {
     $url = [string](Host-Call 'remote.pair.start').pairing.url
-    if ($url -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine Kopplungsadresse' }
+    if ($url -notmatch '^http://127\.0\.0\.1:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine Kopplungsadresse' }
     Adb @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$url'") | Out-Null
     return $url
 }
@@ -825,7 +848,7 @@ $swExpression = @'
 function Check-ServiceWorker {
     $squat = Start-Squatter 'sw' ($SquatPort + 9) 'load'
     Adb @('reverse', '--remove-all') | Out-Null
-    Adb @('reverse', "tcp:$RemotePort", "tcp:$($squat.port)") | Out-Null
+    Point-Cable $squat.port
     Adb @('shell', 'pm', 'clear', $AndroidPackage) | Out-Null
     Adb @('logcat', '-c') -Quiet | Out-Null
     # A pairing address of the right form that no PC made (the program on the port answers it).
@@ -845,7 +868,7 @@ function Check-ServiceWorker {
     # that page would hold the real pairing code (location.hash; compared by SHA-256, the code never leaves the page).
     $before = @(Squatter-Requests $squat | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/' }).Count
     $paired = @(Devices).Count
-    Adb $cable | Out-Null
+    Set-Cable
     $realUrl = Start-PairingLaunch
     $codeHash = Get-Sha256 ('#pair=' + ($realUrl -split '#pair=')[1])
     $leakExpression = '(async () => ({ squatter: !!document.querySelector("p.squatter"), ours: !!document.querySelector(".remote-pair, .remote-hold"), hash: [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(location.hash)))].map((b) => b.toString(16).padStart(2, "0")).join("") }))()'
@@ -982,7 +1005,7 @@ try {
         Start-Helper $proxyArgs | Out-Null
         Say "Host auf einen fremden Kabel-Nachweis: HTTP $proofStatus. $(if ($FakeProof) { '-FakeProof: der Durchreicher beantwortet den Kabel-Nachweis mit dem Testschlüssel dieses Laufs' } else { 'Der Kabel-Nachweis kommt vom Host selbst' })"
         $cable = @('reverse', "tcp:$RemotePort", "tcp:$ProofPort")
-        Adb $cable | Out-Null
+        Set-Cable
     }
     if ($Wifi) { $WifiPort = Free-Port $WifiPort }
     $proxyLan = "http://${WifiHost}:$WifiPort/"
@@ -1008,7 +1031,7 @@ try {
     } else {
         $pairing = Host-Call 'remote.pair.start'
         $pairUrl = [string]$pairing.pairing.url
-        if ($pairUrl -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine Kopplungsadresse' }
+        if ($pairUrl -notmatch '^http://127\.0\.0\.1:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine Kopplungsadresse' }
         # As EmberDeck starts it (string extras url and lan), and as the first intent of a new task (the set-up screen's
         # task is removed first): Recents replays exactly this intent later (step 8).
         foreach ($task in [regex]::Matches((Adb @('shell', 'am', 'stack', 'list') -Quiet), "taskId=(\d+): $([regex]::Escape($AndroidPackage))/")) {
@@ -1057,10 +1080,10 @@ try {
     }
     Shot 'dashboard'
     Check 'KEEP_SCREEN_ON gesetzt' (Keep-ScreenOn)
-    # Loopback split (review FRA): no second listener can sit on [::1]:<port> beside adb reverse, and the app loads the
-    # cable as the address 127.0.0.1, never by the name localhost (the WebView would resolve that itself, ::1 first).
-    $v6 = (Adb @('shell', "timeout 2 nc -6 -l -s ::1 -p $RemotePort 2>&1; true") -Quiet) -join ' '
-    Check 'Kabel-Port auch auf [::1] belegt (kein Zuhörer neben adb reverse)' ($v6 -match 'in use') "nc: $v6"
+    # H-I1 (ruling R44): the cable's listener on the phone is its own 127.0.0.1 only - never every address ([::], *,
+    # 0.0.0.0), where devices in the phone's Wi-Fi would reach it - and the app loads the cable as the address 127.0.0.1,
+    # never by the name localhost (the WebView would resolve that itself, ::1 first, which the rule leaves free).
+    Check-CableListener 'Kabel-Port am Handy nur auf 127.0.0.1 (nicht auf allen Adressen, nicht aus dem WLAN des Handys)'
     Check 'App lädt das Kabel als 127.0.0.1' ((App-Trace) -match 'load http://127\.0\.0\.1:\d+/') ''
     try {
         Page 'window.EmberDeckApp.setOrientation("landscape"); true' '127.0.0.1' | Out-Null
@@ -1128,9 +1151,10 @@ try {
         Check 'USB-Modus wieder an: der Host setzt seine Regel erneut' ([bool]$usb)
         Say 'Kabel wieder verbunden (USB-Modus des Hosts an)'
     } else {
-        Adb $cable | Out-Null
+        Set-Cable
         Say 'Kabel wieder verbunden'
     }
+    Check-CableListener 'Kabel zurück: Port am Handy wieder nur auf 127.0.0.1'
     $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' } 60 '127.0.0.1'
     Check 'Kabel zurück: Dashboard über 127.0.0.1 nach dem Kabel-Nachweis' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin), link $($state.link), via $($state.info.via)" } else { 'keine Seite' })
     Check 'Kabel zurück: die Seite bekommt den Schlüssel' ([bool]($state -and $state.keyForPage))
@@ -1152,7 +1176,7 @@ try {
         $squatLog = Join-Path $run 'squatter.jsonl'
         $SquatPort = Free-Port $SquatPort
         $squatter = Start-Helper @('squatter', '--listen', "$SquatPort", '--log', "`"$squatLog`"")
-        Adb @('reverse', "tcp:$RemotePort", "tcp:$SquatPort") | Out-Null
+        Point-Cable $SquatPort
         Say 'Kabel-Port zeigt jetzt auf einen fremden Dienst'
         if ($Wifi) {
             $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 45 $WifiHost
@@ -1196,7 +1220,7 @@ try {
         Check 'Alte Kopplungsadresse erneut: mit Verlauf-Flag ignoriert, ohne nur einmal gültig' ($history -and $again) "Verlauf-Flag ignoriert $history, Code verbraucht $again"
         Check-Squatter 'Alte Kopplungsadresse erneut: Kabel-Nachweis verlangt' $squatLog
         if (-not $squatter.HasExited) { Stop-Process -Id $squatter.Id -Force }
-        Adb $cable | Out-Null
+        Set-Cable
         $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' } 60 '127.0.0.1'
         Check 'Echter PC wieder am Kabel: Dashboard' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
 
@@ -1221,7 +1245,7 @@ try {
         # ---------- 10. pairing again while the phone holds a key: a failed cable request does not strand the page ----------
         $repair = Host-Call 'remote.pair.start'
         $repairUrl = [string]$repair.pairing.url
-        if ($repairUrl -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine zweite Kopplungsadresse' }
+        if ($repairUrl -notmatch '^http://127\.0\.0\.1:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine zweite Kopplungsadresse' }
         Adb @('logcat', '-c') -Quiet | Out-Null
         $intent = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$repairUrl'")
         if ($Wifi) { $intent += @('--es', 'lan', "'$proxyLan'") }

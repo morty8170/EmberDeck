@@ -144,7 +144,7 @@ public sealed partial class AndroidApp
 
     /// <param name="shipped">The APK of this build, or null (none, or its checksum did not match).</param>
     /// <param name="ready">The serial is listed by adb right now, on the cable, in state "device".</param>
-    /// <param name="forwarded">Ready, and EmberDeck's own adb reverse rule stands for it (the app's localhost is EmberDeck).</param>
+    /// <param name="forwarded">Ready, and EmberDeck's own adb reverse rule stands for it (the app's 127.0.0.1 is EmberDeck).</param>
     /// <param name="call">One adb call through the adb side (null: adb could not run it; <see cref="TimeoutException"/>: no
     /// answer in time).</param>
     /// <param name="now">The clock (tests).</param>
@@ -561,7 +561,7 @@ public sealed partial class AndroidApp
         return run is null ? NotRun : InstallCode(run);
     }
 
-    /// <summary>Opens the app on a device ready on the cable whose adb reverse rule stands (only then is its localhost
+    /// <summary>Opens the app on a device ready on the cable whose adb reverse rule stands (only then is its 127.0.0.1
     /// EmberDeck's), with EmberDeck's pairing address and, when given, its Wi-Fi address (<see cref="OpenArgs"/>). False
     /// when the device is not there, an address is not EmberDeck's own form (nothing runs), the call failed or Android said
     /// it could not ("Error: …", for example the app is not installed). True only means Android took the intent.</summary>

@@ -21,7 +21,7 @@ public sealed partial class RemoteController
 
     /// <summary>"remote.app.open": "Öffnen und koppeln" – opens the app on the device with this serial like
     /// <see cref="OpenOnPhone"/> opens the browser: a pairing window with the one-time cable secret (named "app"), the app
-    /// started by its explicit component with http://localhost:&lt;port&gt;/#pair=… and the server's Wi-Fi address when
+    /// started by its explicit component with http://127.0.0.1:&lt;port&gt;/#pair=… and the server's Wi-Fi address when
     /// it listens on a private one; the status follows the opening ("opening", "loaded", "confirmed", "noResponse").
     /// <c>{ ok }</c>: Android took the intent (false: not, for example the app is not installed).</summary>
     /// <exception cref="InvalidOperationException">The USB mode is not ready or the device is not (German message).</exception>

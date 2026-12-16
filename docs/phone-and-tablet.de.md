@@ -546,7 +546,7 @@ Layouts…**. **Einrichtung erneut starten** umfasst die Wahl.
 ## Bildschirm wach halten
 
 Ein Handy, das dunkel wird, ist kein Dashboard. Über WLAN kann eine Webseite den Bildschirm **nicht** wach halten (die
-Wake-Lock-Funktion des Browsers braucht eine sichere Verbindung oder `localhost`). EmberDeck tut nicht so, als ginge es;
+Wake-Lock-Funktion des Browsers braucht eine sichere Verbindung oder eine Loopback-Adresse wie `127.0.0.1`). EmberDeck tut nicht so, als ginge es;
 nutze die Einstellungen des Handys. Der Einrichtungsschritt **Wach halten** und das Geräte-Blatt zeigen dieselben
 Hinweise für das Gerät.
 
@@ -686,11 +686,17 @@ klappt nicht?**):
 **Einstellungen → Handy & Tablet → Per USB (Android)** verbindet ein Android-Handy oder -Tablet über ein USB-Kabel statt
 über das WLAN. Wie die ganze Handy- und Tablet-Anzeige ist das **freiwillig und standardmäßig aus**.
 
-Mit dem Kabel öffnet EmberDeck einen privaten Weg vom Handy zum PC (`adb reverse`). Das Handy öffnet dann
-`http://localhost:47823`, was der Browser als sicheren Kontext behandelt: Die Seite hält den Bildschirm von selbst wach,
-die Verbindung nutzt dein WLAN gar nicht, und Programme lassen sich per Kachel starten, sobald du das für das Gerät
-erlaubst. (Der Browser bleibt bei `localhost`; die freiwillige EmberDeck-App öffnet dieselbe Seite als
-`http://127.0.0.1:47823`.) **Das gilt nur für Android: Ein iPhone lässt sich nicht per Kabel anbinden, nur per WLAN.**
+Mit dem Kabel öffnet EmberDeck einen privaten Weg vom Handy zum PC (`adb reverse`, nur am Handy selbst erreichbar).
+Das Handy öffnet dann `http://127.0.0.1:47823`, was der Browser als sicheren Kontext behandelt: Die Seite hält den
+Bildschirm von selbst wach, die Verbindung nutzt dein WLAN gar nicht, und Programme lassen sich per Kachel starten,
+sobald du das für das Gerät erlaubst. Browser und freiwillige EmberDeck-App nutzen dieselbe Adresse. **Das gilt nur für
+Android: Ein iPhone lässt sich nicht per Kabel anbinden, nur per WLAN.**
+
+**Schon früher im Browser per USB gekoppelt?** Der Browser-Weg nutzte bisher `http://localhost:47823`; jetzt öffnet er
+`http://127.0.0.1:47823`, und die alte Adresse lädt EmberDeck nicht mehr. Für den Browser ist das eine neue Seite, das
+Handy koppelt sich also einmal neu: unten **Seite am Handy öffnen und koppeln** wählen (oder die neue Adresse eintippen)
+und danach das alte Gerät unter **Geräte & Layouts → Gerät → Gerät entfernen** löschen. Die EmberDeck-App betrifft das
+nicht.
 
 **Der Assistent.** Schalte unter **Einstellungen → Handy & Tablet → Per USB (Android)** oder in der Gerätezentrale unter
 **Gerät koppeln → Per USB-Kabel (Android)** den Schalter **USB-Verbindung erlauben** ein. Das ist der eine Klick am PC;
@@ -719,8 +725,8 @@ danach geht eine Live-Checkliste von selbst weiter:
    **Stattdessen im Browser öffnen** wechselt zum Browser-Schritt unten, **Stattdessen die EmberDeck-App verwenden**
    zurück.
 
-   **Seite am Handy öffnen und koppeln** (der Browser-Weg): EmberDeck leitet `localhost` des Handys an den PC weiter und
-   öffnet `http://localhost:47823` selbst im Browser des Handys, mit einem Einmal-Code zum Koppeln (2 Minuten gültig,
+   **Seite am Handy öffnen und koppeln** (der Browser-Weg): EmberDeck leitet `127.0.0.1` des Handys an den PC weiter und
+   öffnet `http://127.0.0.1:47823` selbst im Browser des Handys, mit einem Einmal-Code zum Koppeln (2 Minuten gültig,
    einmal, nur über das Kabel). Das Handy koppelt ohne Eintippen; den Vergleichscode bestätigst du wie immer am PC. Der
    Schritt sagt, was wirklich passiert ist:
    - **Die Seite ist am Handy aufgerufen. Warte, bis sie den PC erreicht …**: Android hat den Link angenommen; EmberDeck
@@ -745,15 +751,15 @@ danach geht eine Live-Checkliste von selbst weiter:
      innerhalb von 15 Sekunden zurückkommt (eine neue Kopplung würde das Handy ein zweites Mal hinzufügen). **Erneut am
      Handy öffnen** öffnet sie sofort.
 
-   Adresse von Hand: am Handy `http://localhost:47823` öffnen und **auf der localhost-Seite mit dem kurzen Code
-   koppeln, nicht per QR** (ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln). **Gerät koppeln** geht auch,
+   Adresse von Hand: am Handy `http://127.0.0.1:47823` öffnen und **auf dieser Seite mit dem kurzen Code koppeln, nicht
+   per QR** (ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln). **Gerät koppeln** geht auch,
    wenn nur das Kabel bereit ist. **Es klappt nicht? Hilfe für das USB-Kabel** unter der Checkliste öffnet
    [Es klappt nicht?](#es-klappt-nicht) für das Kabel.
 5. **Fertig**: Das Gerät ist per USB verbunden. Im Browser die Seite am Handy auf den Startbildschirm legen
    (Chrome-Menü → **Zum Startbildschirm hinzufügen**); die App braucht keine Verknüpfung. Der Schalter **Programme und
    Shortcuts starten** lässt sich gleich dort ändern.
 
-Im Browser ist die Seite auf `localhost` für das Handy eine neue Adresse: Es koppelt sich noch einmal und erscheint in
+Im Browser ist die Seite auf `127.0.0.1` für das Handy eine neue Adresse: Es koppelt sich noch einmal und erscheint in
 der Gerätezentrale als eigenes Gerät; die EmberDeck-App ist ein Gerät für Kabel und WLAN. Unter den Schritten erscheint
 **App automatisch aktualisieren**, sobald ein Handy am Kabel die App nehmen kann. Der Abschnitt listet außerdem jedes
 Gerät, das `adb` sieht – **verbunden**, **Am Handy erlauben**, **offline**, **Nur per USB-Kabel.** (ein über das Netz
@@ -775,8 +781,14 @@ Bitte beachten:
 - **„Wireless Debugging“ wird nicht unterstützt.** Für drahtloses Debugging gekoppelte (oder mit `adb connect`
   verbundene) Geräte stehen als **Nur per USB-Kabel.** in der Liste und bekommen nie die Weiterleitung, also nie eine
   sichere Verbindung. Ein Android-Emulator auf demselben PC zählt wie das Kabel.
+- **Die Weiterleitung ist nur am Handy selbst erreichbar.** EmberDeck setzt seine `adb reverse`-Regel für `127.0.0.1`
+  des Handys; solange das Kabel steckt, erreichen andere Geräte im WLAN des Handys den PC darüber nicht. Kann das
+  Android-Werkzeug eines Handys das nicht, nimmt EmberDeck die gewöhnliche Weiterleitung (auf allen Adressen des Handys)
+  und **Es klappt nicht?** sagt es: **USB-Weiterleitung auch im WLAN des Handys erreichbar**. Gekoppelte Geräte bleiben
+  durch ihren Schlüssel geschützt, aber jemand in diesem WLAN könnte Kopplungsversuche und die Kabelprüfung der App
+  bremsen; dann das WLAN des Handys ausschalten, solange es am Kabel hängt, oder sein Android aktualisieren.
 - **Browser-Weg:** Solange keine Weiterleitung steht (Kabel ab, USB-Modus aus), könnte eine andere App auf dem Handy
-  unter `http://localhost:47823` eine eigene Seite ausliefern, den dort im Browser gespeicherten Geräteschlüssel lesen
+  unter `http://127.0.0.1:47823` eine eigene Seite ausliefern, den dort im Browser gespeicherten Geräteschlüssel lesen
   und sich später über das Kabel als dieses Gerät anmelden. Sie kann dann, was das Gerät darf – mit allen Rechten also
   auch Shortcuts und Skripte starten, PC-Aktionen, PC-Steuerung, Discord und KI-Freigaben, immer mit Mitteilung am PC
   und nur bei entsperrtem PC. Schränke die Rechte eines Browser-Geräts am Kabel ein, und entferne ein Gerät, dem du

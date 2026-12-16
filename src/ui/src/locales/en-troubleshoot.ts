@@ -129,6 +129,9 @@ export const enTroubleshoot: Record<string, string> = {
   "USB-Weiterleitung fehlt": "USB forwarding missing",
   "Die Weiterleitung vom Handy zum PC steht nicht. EmberDeck richtet sie von selbst neu ein; hilft das nicht, das Kabel kurz trennen und wieder einstecken.":
     "The forwarding from the phone to the PC is not in place. EmberDeck sets it up again by itself; if that does not help, unplug the cable briefly and plug it in again.",
+  "USB-Weiterleitung auch im WLAN des Handys erreichbar": "USB forwarding also reachable from the phone's Wi-Fi",
+  "Das Android-Werkzeug des Handys kann die Weiterleitung nicht auf das Handy selbst beschränken. Solange das Kabel steckt, erreichen Geräte im WLAN des Handys den Anschluss von EmberDeck. Gekoppelte Geräte bleiben durch ihren Schlüssel geschützt, aber Kopplungsversuche und Prüfungen können gebremst werden. Das Handy auf eine neuere Android-Version aktualisieren oder sein WLAN ausschalten, solange es per Kabel verbunden ist.":
+    "The phone's Android tools cannot limit the forwarding to the phone itself. While the cable is plugged in, devices in the phone's Wi-Fi reach EmberDeck's port. Paired devices stay protected by their key, but pairing attempts and checks can be slowed down. Update the phone to a newer Android version, or switch its Wi-Fi off while it is connected by cable.",
   "Vom Handy kam nichts an": "Nothing arrived from the phone",
   "Vielleicht blockiert der Browser den Aufruf, oder eine andere App hat den Link geöffnet. Die Seite erneut am Handy öffnen oder die Adresse von Hand eintippen.":
     "Perhaps the browser blocks the call, or another app opened the link. Open the page on the phone again or type the address by hand.",

@@ -1,6 +1,6 @@
 // Einstellungen → Handy & Tablet → "Per USB (Android)" and the device centre's pairing ("Per USB-Kabel (Android)"): the
 // USB assistant (rulings R25, R30, R37). An Android phone on the cable reaches EmberDeck through adb reverse on its own
-// localhost, without the Wi-Fi (host: AdbBridge, the 127.0.0.1 listener). Switching "USB-Verbindung erlauben" on is the
+// 127.0.0.1, without the Wi-Fi (host: AdbBridge, the 127.0.0.1 listener). Switching "USB-Verbindung erlauben" on is the
 // person's one click: with no adb found the host loads Google's platform-tools (checked: manifest checksum, signature,
 // pinned; AdbDownloader). Everything after that runs by itself and the live checklist follows the host's status:
 // the tool, the phone on the cable (vendor hints, a driver hint after 20 s without a device), "zulassen" on the phone,
@@ -109,13 +109,14 @@ const refusalOther = msg("Tippe die Adresse von Hand ein und kopple mit dem kurz
 /** What came of the page opened over the cable (a host without `state`: Android's answer alone). */
 const openStateOf = (opened: NonNullable<RemoteUsbStatus["opened"]>): RemoteUsbOpenState => opened.state ?? (opened.ok ? "confirmed" : "failed");
 
-/** The address to type on the phone (its own localhost, without the one-time secret) and the short code. */
+/** The address to type on the phone (its own 127.0.0.1, never the name localhost, without the one-time secret) and the
+ * short code. */
 function ManualAddress({ status }: { status: RemoteStatus }) {
   // Two calm groups: the address large enough to type off the screen, the short code set apart below it.
   return <div className="usb-manual">
     <div className="usb-manual-group">
       <p className="usb-manual-label">{t("Am Handy in die Adresszeile des Browsers eintippen:")}</p>
-      <p className="device-pair-address">{`http://localhost:${status.port}`}</p>
+      <p className="device-pair-address">{`http://127.0.0.1:${status.port}`}</p>
     </div>
     {status.pairing ? <div className="usb-manual-group usb-manual-code">
       <p className="usb-manual-label">{t("Dann auf der Seite mit diesem kurzen Code koppeln, nicht per QR:")}</p>
@@ -152,7 +153,7 @@ function OpenResult({ sending, opened, status, showAddress, onShowAddress, sever
     </>}
   </div>;
   if (state === "failed") return <div className="info-box usb-open-problem" role="note">
-    <p>{t("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>
+    <p>{t("Das Handy hat die Seite nicht geöffnet. Am Handy http://127.0.0.1:{port} eintippen und auf dieser Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>
     {status.pairing && <p className="device-pair-code">{status.pairing.code}</p>}
   </div>;
   return <div className="info-box usb-open-problem" role="alert">
@@ -190,7 +191,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   const toolReady = usb.adb === "ok";
   const onCable = usb.devices.filter((d) => d.state !== "wireless");
   const ready = onCable.find((d) => d.state === "device");
-  // Ready and forwarded: EmberDeck's own rule stands for exactly this phone (else its localhost may be another app's).
+  // Ready and forwarded: EmberDeck's own rule stands for exactly this phone (else its 127.0.0.1 may be another app's).
   const forwarded = onCable.find((d) => d.state === "device" && d.reversed);
   const asking = onCable.some((d) => d.state === "unauthorized");
   const done = status.devices.find((d) => d.connected && d.secure);
@@ -206,7 +207,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   // The phone was connected over USB and is not any more (disconnected on the PC or the phone): the last result is old.
   const [gone, setGone] = useState(false);
   const wasDone = useRef(false);
-  // The devices connected over the cable while the assistant is open: their page lives on the phone's localhost and
+  // The devices connected over the cable while the assistant is open: their page lives on the phone's 127.0.0.1 and
   // signs in again by itself (a disconnected device does not say over which way it was paired, so only these count).
   const [cableIds, setCableIds] = useState<readonly string[]>([]);
   // The phone whose page the assistant waits for after it came back (RECONNECT_GRACE_MS), instead of opening a new one.

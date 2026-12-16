@@ -7,7 +7,7 @@
 
 /** What `info()` answers, as JSON. `api`: the bridge's level (android/version.properties `bridgeApi`); `version`/`code`:
  * the app's versionName/versionCode; `webview`: the WebView's major version; `via`: whether the page came over the cable
- * (adb reverse to localhost) or Wi-Fi. */
+ * (adb reverse to 127.0.0.1) or Wi-Fi. */
 export interface AppBridgeInfo { api: number; version: string; code: number; webview: string; via: "cable" | "wifi" }
 
 /** The orientations `setOrientation` takes. */

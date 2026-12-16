@@ -494,8 +494,10 @@ export interface RemoteUsbStatus {
   /** Devices adb lists with their state (an emulator on this PC counts like the cable). "wireless": a transport through
    * the network (Wi-Fi debugging, an mDNS service) – listed, never forwarded, so it can never open a secure session
    * ("Nur per USB-Kabel."). `model`: adb's model name, cleaned (the name suggested for the pairing). `reversed`:
-   * EmberDeck's adb reverse rule stands for exactly this device (only then is the pairing page opened on it). */
-  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless"; model?: string | null; reversed?: boolean;
+   * EmberDeck's adb reverse rule stands for exactly this device (only then is the pairing page opened on it). `wide`: that
+   * rule listens on every address of the phone, not only on its own 127.0.0.1 – the phone's adb could not set the
+   * loopback rule (H-I1); the diagnosis then warns with usb-reverse "reverse-wide". */
+  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless"; model?: string | null; reversed?: boolean; wide?: boolean;
     /** The EmberDeck app on this device (cable devices only; null: not looked at). */
     app?: RemoteAppState | null }[];
   /** At least one device reaches EmberDeck (adb reverse holds). */
