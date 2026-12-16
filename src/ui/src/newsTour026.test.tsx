@@ -101,6 +101,9 @@ describe("tour of what's new in 0.26", () => {
         expect(steps).toHaveLength(8);
         for (const [index, step] of steps.entries()) {
           await later(300); // the step's action ran; the tour looks for its target every 200 ms
+          // A step that opens the settings window waits for it to load (lazyPart.tsx, shell/PanelDialogs.tsx).
+          for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
+          await later(300);
           const tourCard = document.querySelector(".tour-card")!;
           expect(tourCard.querySelector("h2")?.textContent).toBe(step.title);
           expect(document.querySelector(step.target!), `${step.title}: ${step.target}`).not.toBeNull();

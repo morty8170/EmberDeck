@@ -59,6 +59,13 @@ describe("start budget", () => {
     expect(entryBudgets.index).toBe(startBudget);
   });
 
+  it("keeps the phone page's budget near its measured build (lane BUD, all lanes merged: JS 1,651,343, CSS 570,751)", () => {
+    // The CSS was raised for the direct controls' stylesheets only (bundleBudget.ts); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(1_700_000);
+    expect(remoteBudget.css).toBeLessThanOrEqual(572_000);
+    expect(entryBudgets.remote).toMatchObject(remoteBudget);
+  });
+
   it("checks each page against its own budget: the panel's start, the phone page with the interface it loads at once", () => {
     const named = (fileName: string, name: string, bytes: number, imports: string[] = [], dynamicImports: string[] = [], css: string[] = []): BuiltFile =>
       ({ type: "chunk", fileName, name, code: "x".repeat(bytes), isEntry: name === "index" || name === "remote", imports, dynamicImports, viteMetadata: { importedCss: new Set(css) } });
@@ -103,6 +110,46 @@ describe("start budget", () => {
       expect(readFileSync(join(root, part), "utf8")).toMatch(new RegExp(`^import "(\\.\\./|\\./)styles/${css.replace(".", "\\.")}";$`, "m"));
     }
     expect(readFileSync(join(root, "onboarding", "setup.css"), "utf8")).not.toMatch(/\.security-/);
+  });
+
+  it("keeps the settings window out of both starts: it loads when it opens, never on a phone (lane BUD)", () => {
+    // The settings window and the sections only it shows (about 200 kB) are the PC's: a device never opens the
+    // settings. PanelDialogs loads it through notOnPhone; nothing else imports it statically (tests import it directly).
+    const root = __dirname;
+    const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === "test" ? [] : sources(path);
+      return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+    const staticUse = sources(root).filter((file) => {
+      const text = readFileSync(file, "utf8");
+      return /^import (?!type )[^;]*from "[./]+(?:dialogs\/)?SettingsDialog";/m.test(text) || /^export \{[^}]*\bSettingsDialog\b[^}]*\} from/m.test(text)
+        || /^import \{[^}]*\bSettingsDialog\b[^}]*\} from "[./]+dialogs";/m.test(text);
+    });
+    expect(staticUse.map((file) => relative(root, file))).toEqual([]);
+    expect(readFileSync(join(root, "shell", "PanelDialogs.tsx"), "utf8"))
+      .toContain('notOnPhone("dialogs/SettingsDialog.tsx", () => import("../dialogs/SettingsDialog")');
+    expect(notOnPhoneParts.map((p) => p.module)).toContain("dialogs/SettingsDialog.tsx");
+    // Its "Hilfe & Info" content (PanelDialogs hands it to the window) loads the same way.
+    expect(sources(root).filter((file) => /^import (?!type )[^;]*from "[./]+(?:onboarding\/)?HelpPanel";/m.test(readFileSync(file, "utf8")))
+      .map((file) => relative(root, file))).toEqual([]);
+    expect(readFileSync(join(root, "shell", "PanelDialogs.tsx"), "utf8"))
+      .toContain('notOnPhone("onboarding/HelpPanel.tsx", () => import("../onboarding/HelpPanel")');
+  });
+
+  it("loads the setup steps' styles with the setup, not at start; the setup's layer, tour and hint cards stay (lane BUD)", () => {
+    // onboarding/setup-steps.css holds the rules that only apply inside the setup's own steps; App.tsx keeps setup.css
+    // for the layer shown while the setup loads and for the tour, hint cards, help and toasts it also styles.
+    const root = __dirname;
+    expect(readFileSync(join(root, "onboarding", "Setup.tsx"), "utf8")).toMatch(/^import "\.\/setup-steps\.css";$/m);
+    expect(readFileSync(join(root, "App.tsx"), "utf8")).not.toContain("setup-steps.css");
+    const start = readFileSync(join(root, "onboarding", "setup.css"), "utf8");
+    const steps = readFileSync(join(root, "onboarding", "setup-steps.css"), "utf8");
+    for (const selector of [".setup-frame {", ".connections-grid {", ".pair-step {"]) {
+      expect(start).not.toContain(selector);
+      expect(steps).toContain(selector);
+    }
+    for (const selector of [".setup.setup-pending {", ".tour-card {", ".hint-card {"]) expect(start).toContain(selector);
   });
 
   it("is checked by every build", () => {

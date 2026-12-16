@@ -12,7 +12,7 @@ import { cleanup, click, getByRole, render, type } from "./test/dom";
 import { emptySnapshot } from "./snapshotStore";
 import { defaultProfile, newWidget } from "./profile";
 import { t } from "./i18n";
-import { SettingsDialog } from "./dialogs";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { findLabel } from "./dialogs/searchHit";
 import { openWidgetSettingsEvent } from "./dialogs/WidgetSettings";
 import { HelpPanel } from "./onboarding/HelpPanel";

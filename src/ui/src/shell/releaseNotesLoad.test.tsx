@@ -21,7 +21,7 @@ vi.mock("../onboarding/releaseNotes", async (original) => {
 });
 
 import { useProfile } from "../DeckContext";
-import { SettingsDialog } from "../dialogs";
+import { SettingsDialog } from "../dialogs/SettingsDialog";
 import { partsLoading } from "../lazyPart";
 import { releaseNotes } from "../onboarding/releaseNotes";
 import { defaultProfile } from "../profile";

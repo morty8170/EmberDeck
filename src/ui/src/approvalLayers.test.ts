@@ -23,7 +23,7 @@ describe("approval dialog guard", () => {
 });
 
 describe("layers", () => {
-  const css = readStyles() + readFileSync(join(__dirname, "onboarding", "setup.css"), "utf8");
+  const css = readStyles() + readFileSync(join(__dirname, "onboarding", "setup.css"), "utf8") + readFileSync(join(__dirname, "onboarding", "setup-steps.css"), "utf8");
   const layer = (name: string) => Number(css.match(new RegExp(`--z-${name}:\\s*(\\d+)`))?.[1]);
   const rule = (selector: string) => css.slice(css.indexOf(selector)).split("}")[0];
   it("keeps banners and hint cards below dialogs and approvals above every other dialog", () => {
