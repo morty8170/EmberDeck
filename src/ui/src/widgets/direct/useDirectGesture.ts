@@ -172,11 +172,12 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
     return {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
         const o = latest.current;
-        if (o.disabled || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0) || outside(event)) return;
+        if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0) || outside(event)) return;
         stopTimer();
         swallowAt.current = 0;
         // A surface inside this one took the touch first (events bubble from the inside): it is that surface's gesture.
-        if (!first(event)) { touch.current = null; return; }
+        // A disabled surface still claims it, so the surface around it does not start its own long press through it.
+        if (!first(event) || o.disabled) { touch.current = null; return; }
         const box = event.currentTarget.getBoundingClientRect();
         const value = o.drag?.value ?? 0;
         const t: Touch = { id: event.pointerId, x: event.clientX, y: event.clientY, mode: "pending", size: o.drag?.axis === "x" ? box.width : box.height, start: value, last: value };
@@ -250,7 +251,9 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
         // Never the browser's own menu on a direct control (Android offers "save picture" on an avatar).
         event.preventDefault();
         const o = latest.current;
-        if (o.disabled || !o.onLongPress || !first(event)) return;
+        // Claimed first, also by a surface without a long press (a tap-only avatar on a card with one): a hold on it
+        // never opens the long press of the surface around it.
+        if (!first(event) || o.disabled || !o.onLongPress) return;
         const t = touch.current;
         if (t && t.mode === "done") return; // the hold already fired
         if (t) { stopTimer(); t.mode = "done"; }

@@ -161,6 +161,44 @@ describe("one hook per surface; a surface inside another", () => {
   });
 });
 
+describe("a tap-only surface inside a long-press surface", () => {
+  it("claims its holds: Android's hold, a right click or the menu key on it never open the outer long press", async () => {
+    const outerHold = vi.fn();
+    function Nested() {
+      const o = useDirectGesture({ onLongPress: outerHold, label: "Karte" });
+      const i = useDirectGesture({ onTap: spies.onTap, label: "Nur tippen" });
+      return <div className="outer" {...o.surface}><button className="tile" {...i.surface} {...i.button}>A</button></div>;
+    }
+    await render(<Nested />);
+    vi.useFakeTimers();
+    await pointer("pointerdown", 50, 50);
+    await act(async () => { vi.advanceTimersByTime(LONG_PRESS_MS * 2); });
+    await pointer("pointerup", 50, 50);
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    await act(async () => { tile().dispatchEvent(menu); });
+    expect(outerHold).not.toHaveBeenCalled();
+    expect(menu.defaultPrevented).toBe(true);
+    // Beside the inner surface the outer long press still works.
+    await act(async () => { document.querySelector(".outer")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    expect(outerHold).toHaveBeenCalledTimes(1);
+  });
+
+  it("claims them also while it is disabled (no outer long press through a greyed-out control)", async () => {
+    const outerHold = vi.fn();
+    function Nested() {
+      const o = useDirectGesture({ onLongPress: outerHold, label: "Karte" });
+      const i = useDirectGesture({ onTap: spies.onTap, label: "Gesperrt", disabled: true });
+      return <div className="outer" {...o.surface}><span className="tile" {...i.surface}>A</span></div>;
+    }
+    await render(<Nested />);
+    vi.useFakeTimers();
+    await pointer("pointerdown", 50, 50);
+    await act(async () => { vi.advanceTimersByTime(LONG_PRESS_MS * 2); });
+    await act(async () => { tile().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    expect(outerHold).not.toHaveBeenCalled();
+  });
+});
+
 describe("portals inside a surface (React passes their events up the component tree)", () => {
   /** A long-press surface whose child is drawn elsewhere in the page: a plain portal or the widget sheet. */
   function Holder({ sheet }: { sheet: boolean }) {
