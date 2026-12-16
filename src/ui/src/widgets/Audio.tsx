@@ -40,9 +40,12 @@ export function nameWords(text: string) {
 /** Output or input devices as large buttons; tapping one makes it the Windows default (all roles). The name takes at
  * most two lines and ends with "…" (the full name is the button's name and tooltip), never cut in the middle of a word. */
 export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; label?: string }) {
-  const { run } = useDeckActions();
+  const { run, toast } = useDeckActions();
   const audio = useSnapshot((s) => s.audio);
   const [pending, setPending] = useState("");
+  // A phone or tablet with "Nur ansehen" is told where to allow it instead of sending (the panel may always switch).
+  const mayControl = useMayControl();
+  const hint = useControlHint();
   const devices = audio?.devices.filter((d) => d.flow === flow) ?? [];
   if (!devices.length) return <p className="muted">{flow === "Render" ? t("Kein Ausgabegerät gefunden.") : t("Kein Mikrofon gefunden.")}</p>;
   return <div className="audio-devices" role="radiogroup" aria-label={label ?? (flow === "Render" ? t("Ausgabegerät") : t("Mikrofon"))}>
@@ -51,7 +54,7 @@ export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; labe
       const { main, detail } = deviceNameParts(device.name);
       return <button key={device.id} role="radio" aria-checked={active} className={active ? "active" : ""} disabled={!!pending}
         aria-label={device.name} title={device.name}
-        onClick={async () => { if (device.active) return; setPending(device.id); try { await run("audio.default", { deviceId: device.id }); } finally { setPending(""); } }}>
+        onClick={async () => { if (device.active) return; if (!mayControl) { toast(hint); return; } setPending(device.id); try { await run("audio.default", { deviceId: device.id }); } finally { setPending(""); } }}>
         {flow === "Render" ? (/(head|kopf|ear)/i.test(device.name) ? <Headphones size={22} /> : <Volume2 size={22} />) : <Mic size={22} />}
         <span><span className="audio-device-name">{nameWords(main)}</span><small>{detail ?? (active ? t("Aktiv") : "")}</small></span>
         {active && <span className="status-dot" aria-hidden="true" />}
