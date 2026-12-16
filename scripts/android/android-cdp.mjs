@@ -18,11 +18,12 @@
 //       5-second checks. Idle connections are closed after 1 s: no WebView connection outlives a takeover for long
 //       (as when the cable is pulled), so the next request really reaches whatever holds the port then. A request for
 //       /emberdeck-reset… gets its connection cut (a failed cable request while the cable stays: no gap).
-//   node android-cdp.mjs squatter --listen <port> --log <file.jsonl> [--mode wrong|429|stall|reset|keep] [--first load|save|load-only]
+//   node android-cdp.mjs squatter --listen <port> --log <file.jsonl> [--mode wrong|429|stall|reset|keep|sw] [--first load|save|load-only]
 //       A program that took the cable's port over: answers every page and script request (a script that tries to read
 //       the key and to plant its own, in the order --first gives) and the cable proof with a wrong MAC, with 429 for
 //       ever, not at all, or by cutting the connection (reset); keep: like wrong, and it keeps every connection open for
-//       10 minutes after its answer (keep-alive), ready for the WebView to reuse. Logs method and path only.
+//       10 minutes after its answer (keep-alive), ready for the WebView to reuse; sw: like wrong, and its page tries to
+//       register a service worker that would answer the origin's requests itself. Logs method and path only.
 import http from "node:http";
 import net from "node:net";
 import fs from "node:fs";
@@ -186,6 +187,14 @@ function squatter() {
   // "load-only": a RED run against an older APK that would take the planted key (the rest of that run needs the real one).
   const order = opt.first === "save" ? ["save", "load"] : opt.first === "load-only" ? ["load"] : ["load", "save"];
   const script = "window.__squatterRan = true;" + order.map((step) => steps[step]).join("");
+  // --mode sw (review RA I-3): like wrong, and its page tries to register a service worker for the whole origin whose
+  // script would answer every later request itself (no network, so never seen by the app's request filter);
+  // window.__sw says how the registration ended.
+  const worker = "self.addEventListener('install', () => self.skipWaiting());self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));" +
+    "self.addEventListener('fetch', (e) => e.respondWith(new Response('<!doctype html><title>EmberDeck</title><p class=\"worker\">worker</p>', { headers: { 'Content-Type': 'text/html' } })));";
+  const swPage = "<!doctype html><title>EmberDeck</title><p class=\"squatter\">squatter</p><script>window.__squatterRan = true; window.__sw = 'pending';" +
+    "if (!navigator.serviceWorker) window.__sw = 'no-api'; else navigator.serviceWorker.register('/emberdeck-sw.js', { scope: '/' })" +
+    ".then(() => { window.__sw = 'registered'; }, (e) => { window.__sw = 'refused: ' + (e && e.name) + ' ' + (e && e.message); });</script>";
   const server = http.createServer((req, res) => {
     fs.appendFileSync(opt.log, JSON.stringify({ method: req.method, path: req.url.split("?")[0] }) + "\n");
     if (req.method === "POST" && req.url === "/api/app/proof") {
@@ -197,11 +206,16 @@ function squatter() {
       return;
     }
     const js = req.url.split("?")[0].endsWith(".js");
+    if (mode === "sw" && req.url.split("?")[0].endsWith("-sw.js")) {
+      res.writeHead(200, { "Content-Type": "text/javascript", "Service-Worker-Allowed": "/" });
+      res.end(worker);
+      return;
+    }
     // A chunk the page never asked the PC for ("-cached"), sent to be kept for a year: the app must not serve it from
     // its HTTP cache once the real PC is back (MainActivity.purgeCable, integration I1).
     const kept = req.url.split("?")[0].includes("-cached") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {};
     res.writeHead(200, { "Content-Type": js ? "text/javascript" : "text/html; charset=utf-8", ...kept });
-    res.end(js ? script : "<!doctype html><title>EmberDeck</title><p>squatter</p>");
+    res.end(js ? script : mode === "sw" ? swPage : "<!doctype html><title>EmberDeck</title><p>squatter</p>");
   });
   if (mode === "keep") {
     // Connections the WebView opened stay open long after the answer: a later request could reuse them.

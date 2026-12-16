@@ -50,6 +50,15 @@
   10. Pairing again while the phone still holds its key: a cable request of the pairing page fails while the cable stays
       (the pass-through cuts that one connection; no gap); the page keeps the cable - it can still store its key and load
       from the cable - and then gets that key.
+  7b. Android back (every mode): a real tap opens the explanation of a hidden widget, back closes it and the app stays; a
+      page that takes every press never keeps the app open (three taken presses without a touch, the hint, then close);
+      with nothing open one press is only the hint, two quick ones close the app.
+  11. No key (pm clear), a program on the phone's localhost at the port of a Wi-Fi address typed on the set-up screen (which
+      lets the display go off): the app loads the Wi-Fi page and the program gets no request at all (review RA I-1).
+  12. No key, a program on the cable's port answers a pairing launch: its page cannot register a service worker (the
+      worker's script is never fetched); the real PC's pairing launch right after must load EmberDeck's page, never the
+      foreign one over a connection the program kept open; then the dashboard with no worker (review RA I-3).
+  13. PC gone: the reconnect screen keeps the display on, after three minutes no longer (review RA I-2, FRA-M4).
   -UseHostCommands: EmberDeck's own way, as the USB assistant does it. The Debug host then runs WITHOUT
   --remote-loopback-test (that mode has no adb side at all): its temporary data folder gets a remote.json with the USB
   mode on (usage "both", grantsVersion 2), the host finds the SDK's adb through ANDROID_SDK_ROOT (the same adb as the
@@ -653,6 +662,222 @@ public static class EmberDeckAppTestWindows {
     if (-not $hostProcess.WaitForExit(10000)) { Stop-Process -Id $hostProcess.Id -Force; Say 'Debug-Host nach 10 s beendet (erzwungen)' } else { Say 'Debug-Host geschlossen' }
 }
 
+# True when the app's window has FLAG_KEEP_SCREEN_ON (dumpsys window).
+function Keep-ScreenOn {
+    $window = Adb @('shell', 'dumpsys', 'window', 'windows') -Quiet
+    $block = [regex]::Match($window, "(?s)Window #\d+ Window\{[^}]*$([regex]::Escape($AndroidPackage))/[^}]*\}.*?(?=Window #\d+ Window\{|\z)").Value
+    return [bool]($block -match 'fl=[^\r\n]*KEEP_SCREEN_ON')
+}
+
+function Back { Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null }
+
+function Wait-Dashboard([int]$seconds) { Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' -and $s.keyForPage } $seconds '127.0.0.1' }
+
+# A widget the device may not see (its "not shared" placeholder, a button) and whether its explanation (a Dialog) is open.
+$placeholderExpression = @'
+(() => {
+  const sheet = !!document.querySelector(".remote-placeholder-sheet");
+  const box = [...document.querySelectorAll(".remote-placeholder")].find((b) => {
+    const r = b.getBoundingClientRect();
+    if (r.width < 24 || r.height < 24 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) return false;
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && hit.closest(".remote-placeholder") === b;
+  });
+  const r = box ? box.getBoundingClientRect() : null;
+  return { sheet, dpr: devicePixelRatio, x: r ? r.left + r.width / 2 : null, y: r ? r.top + r.height / 2 : null };
+})()
+'@
+function Wait-Sheet([bool]$open, [int]$seconds) {
+    $until = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $until) {
+        try { $p = Page $placeholderExpression '127.0.0.1' } catch { $p = $null }
+        if ($p -and [bool]$p.sheet -eq $open) { return $p }
+        Start-Sleep -Milliseconds 500
+    }
+    return $null
+}
+
+# INT2 (Android back): what is open on top of the page closes first (the explanation of a hidden widget, opened with a
+# real tap); a page that takes every press (a broken or foreign page) never keeps the app open - after three presses
+# without a touch it is passed by, so the fifth press closes; with nothing open one press is only the hint, two quick ones
+# close the app. Ends with the app reopened from Recents on the dashboard with its key.
+function Check-Back {
+    try { $p = Page $placeholderExpression '127.0.0.1' } catch { $p = $null }
+    if ($p -and $p.x) {
+        Adb @('shell', 'input', 'tap', "$([int]($p.x * $p.dpr))", "$([int]($p.y * $p.dpr))") -Quiet | Out-Null
+        $opened = Wait-Sheet $true 6
+        Check 'Zurück: ein Tipp auf ein ausgeblendetes Widget öffnet seine Erklärung' ([bool]$opened)
+        if ($opened) {
+            Shot 'back-sheet'
+            Back
+            $closed = Wait-Sheet $false 5
+            Start-Sleep -Seconds 1
+            $front = App-InFront
+            Check 'Zurück schließt das oberste Blatt, die App bleibt offen' ([bool]$closed -and $front) "Blatt zu $([bool]$closed), App vorn $front"
+        }
+    } else { Check 'Zurück: ein Tipp auf ein ausgeblendetes Widget öffnet seine Erklärung' $false 'kein sichtbares ausgeblendetes Widget' }
+    Page 'window.addEventListener("emberdeck-back", (e) => e.preventDefault()); true' '127.0.0.1' | Out-Null
+    $presses = 0
+    while ($presses -lt 8 -and (App-InFront)) { Back; $presses++; Start-Sleep -Milliseconds 1200 }
+    $gone = -not (App-InFront)
+    # Three taken presses without a touch (the sheet's own close counts as one), then the hint, then close: 4 or 5 presses.
+    # Fewer would mean the page was never asked (the hint at once).
+    Check 'Eine Seite, die jedes Zurück nimmt, hält die App nicht fest (zu nach 3 genommenen Drücken + Hinweis, ohne Berührung)' ($gone -and $presses -ge 3 -and $presses -le 5) "$presses Drücke, App zu $gone"
+    Open-FromRecents
+    $state = Wait-Dashboard 45
+    Back
+    Start-Sleep -Seconds 3
+    $stays = App-InFront
+    Back
+    Start-Sleep -Milliseconds 500
+    Back
+    Start-Sleep -Seconds 2
+    $closed = -not (App-InFront)
+    Check 'Nichts offen: ein Druck nur Hinweis, zwei schnelle Drücke schließen die App' ([bool]$state -and $stays -and $closed) "Dashboard vorher $([bool]$state), nach einem Druck offen $stays, nach zwei schnellen zu $closed"
+    Open-FromRecents
+    $state = Wait-Dashboard 45
+    Check 'Zurück: aus den Letzten Apps wieder geöffnet, Dashboard mit Schlüssel' ([bool]$state)
+}
+
+# Review RA I-1: without a key the app uses the cable only for EmberDeck's own pairing launch. Fresh app data (pm clear:
+# no profile, no key), a program on the phone's localhost at the port of the Wi-Fi address typed on the set-up screen:
+# the app loads the Wi-Fi page (pairing by the short code), and the program gets no request at all - not while the app
+# connects, not in its later 5-second checks - and plants nothing.
+function Check-KeylessSquatter {
+    $lanPort = Free-Port ($SquatPort + 7)
+    Start-Helper @('proxy', '--listen', "$lanPort", '--target', "$RemotePort") | Out-Null
+    $squat = Start-Squatter 'wrong' ($SquatPort + 8) 'save'
+    Adb @('reverse', '--remove-all') | Out-Null
+    Adb @('reverse', "tcp:$lanPort", "tcp:$($squat.port)") | Out-Null
+    Adb @('shell', 'pm', 'clear', $AndroidPackage) | Out-Null
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    Adb @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.MainActivity") | Out-Null
+    $setup = Wait-ScreenText @('Wi-Fi address of the PC', 'WLAN-Adresse vom PC') 20
+    $on = Keep-ScreenOn
+    Check 'Ohne Schlüssel und Profil: Einrichtungsbildschirm, das Display darf ausgehen (kein KEEP_SCREEN_ON)' ($setup -and -not $on) "Einrichtung $setup, KEEP_SCREEN_ON $on"
+    $field = [regex]::Match((Screen-Text), 'class="android\.widget\.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
+    if ($field.Success) {
+        Adb @('shell', 'input', 'tap', "$([int](([int]$field.Groups[1].Value + [int]$field.Groups[3].Value) / 2))", "$([int](([int]$field.Groups[2].Value + [int]$field.Groups[4].Value) / 2))") -Quiet | Out-Null
+        Start-Sleep -Seconds 1
+        Adb @('shell', 'input', 'text', "${WifiHost}:$lanPort") -Quiet | Out-Null
+        Start-Sleep -Seconds 1
+        # The soft keyboard may cover the button: back closes the keyboard only.
+        if ((Adb @('shell', 'dumpsys', 'input_method') -Quiet) -match 'mInputShown=true') { Back; Start-Sleep -Seconds 1 }
+        $button = [regex]::Match((Screen-Text), 'text="(Connect|Verbinden)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
+        if ($button.Success) { Adb @('shell', 'input', 'tap', "$([int](([int]$button.Groups[2].Value + [int]$button.Groups[4].Value) / 2))", "$([int](([int]$button.Groups[3].Value + [int]$button.Groups[5].Value) / 2))") -Quiet | Out-Null }
+    }
+    $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$lanPort" -and ($s.pair -or $s.dashboard) } 40 $WifiHost
+    Check 'Ohne Schlüssel, WLAN-Adresse getippt: WLAN-Seite mit der Kopplung per Kurzcode' ([bool]($state -and $state.pair -and $state.info.via -eq 'wifi')) $(if ($state) { "origin $($state.origin), Kopplung $($state.pair), via $($state.info.via)" } elseif (-not $field.Success) { 'kein Eingabefeld' } else { 'keine WLAN-Seite' })
+    if ($state) { Shot 'keyless-wifi' }
+    # Two of the app's 5-second checks later: still nothing for the program on the cable's port.
+    Start-Sleep -Seconds 12
+    $requests = @(Squatter-Requests $squat)
+    $cableTried = [bool]((App-Trace) -match 'cable=true')
+    $planted = Planted-Key
+    Check 'Ohne Schlüssel: das Programm am Kabel-Port bekam keine Anfrage (kein HEAD, kein Nachweis, keine Seite), nichts gepflanzt' ($requests.Count -eq 0 -and -not $cableTried -and -not $planted) "$($requests.Count) Anfragen$(if ($requests.Count) { ': ' + ((@($requests | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ') }), Kabel gewählt $cableTried, gepflanzt $planted"
+    Stop-Squatter $squat
+}
+
+# The Debug host's remote.pair.start, sent to the app's entrance as EmberDeck does (no Wi-Fi address); the address.
+function Start-PairingLaunch {
+    $url = [string](Host-Call 'remote.pair.start').pairing.url
+    if ($url -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine Kopplungsadresse' }
+    Adb @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$url'") | Out-Null
+    return $url
+}
+
+function Get-Sha256([string]$text) { -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($text)) | ForEach-Object { $_.ToString('x2') }) }
+
+# Once more devices than $known are paired: none keeps data areas (no live data of this PC in a picture or log).
+function Cut-NewDevices([int]$known) {
+    $all = @(Devices)
+    if ($all.Count -gt $known) { foreach ($d in $all) { Host-Call 'remote.device.set' (ConvertTo-Json -Compress @{ id = $d.id; scopes = @() }) | Out-Null } }
+}
+
+# Review RA I-3: no service worker can register in the app. Without a key EmberDeck's pairing launch loads the cable
+# without a proof for a while (T32 rest 7), so a program on the port serves that page: its registration of a worker for
+# the whole origin must fail without the worker's script ever being fetched. Then the real PC's pairing launch right away:
+# EmberDeck's page, never the foreign one over a connection the program kept open; then the dashboard, no registration,
+# nothing controlled by a worker.
+$swExpression = @'
+(async () => ({ sw: window.__sw ?? null, squatter: !!document.querySelector("p.squatter"), worker: !!document.querySelector("p.worker"),
+  regs: navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).length : -1,
+  controlled: !!(navigator.serviceWorker && navigator.serviceWorker.controller) }))()
+'@
+function Check-ServiceWorker {
+    $squat = Start-Squatter 'sw' ($SquatPort + 9) 'load'
+    Adb @('reverse', '--remove-all') | Out-Null
+    Adb @('reverse', "tcp:$RemotePort", "tcp:$($squat.port)") | Out-Null
+    Adb @('shell', 'pm', 'clear', $AndroidPackage) | Out-Null
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    # A pairing address of the right form that no PC made (the program on the port answers it).
+    $fake = "http://localhost:$RemotePort/#pair=$((New-RandomSecret).Substring(0, 32))"
+    Adb @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$fake'") | Out-Null
+    $sw = $null
+    $until = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $until) {
+        try { $sw = Page $swExpression '127.0.0.1' } catch { $sw = $null }
+        if ($sw -and $sw.squatter -and $sw.sw -and $sw.sw -ne 'pending') { break }
+        Start-Sleep -Seconds 1
+    }
+    $scripts = @(Squatter-Requests $squat | Where-Object { $_.path -like '*-sw.js' }).Count
+    Check 'Service Worker: die Anmeldung einer fremden Seite am Kabel scheitert, ihr Skript wird nie abgerufen' ([bool]($sw -and $sw.squatter -and "$($sw.sw)" -like 'refused*' -and $sw.regs -eq 0 -and $scripts -eq 0)) $(if ($sw -and $sw.squatter) { "Anmeldung: $($sw.sw); Anmeldungen $($sw.regs), Skriptabrufe $scripts" } else { "keine fremde Seite geladen (Skriptabrufe $scripts)" })
+    # The real PC has the port again and sends its pairing launch at once (the program's connections are still open: it
+    # keeps them 5 s, node's default). EmberDeck's pairing page must load, never the foreign page over a kept connection -
+    # that page would hold the real pairing code (location.hash; compared by SHA-256, the code never leaves the page).
+    $before = @(Squatter-Requests $squat | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/' }).Count
+    $paired = @(Devices).Count
+    Adb $cable | Out-Null
+    $realUrl = Start-PairingLaunch
+    $codeHash = Get-Sha256 ('#pair=' + ($realUrl -split '#pair=')[1])
+    $leakExpression = '(async () => ({ squatter: !!document.querySelector("p.squatter"), ours: !!document.querySelector(".remote-pair, .remote-hold"), hash: [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(location.hash)))].map((b) => b.toString(16).padStart(2, "0")).join("") }))()'
+    $own = $false
+    $leak = $false
+    $until = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $until -and -not $own) {
+        try { $s = Page $leakExpression '127.0.0.1' } catch { $s = $null }
+        if ($s -and $s.ours) { $own = $true }
+        elseif ($s -and $s.squatter -and $s.hash -eq $codeHash) { $leak = $true }
+        Cut-NewDevices $paired
+        Start-Sleep -Seconds 1
+    }
+    $served = @(Squatter-Requests $squat | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/' }).Count - $before
+    Check 'Kopplungsstart gleich nach einer fremden Kopplungsseite: EmberDecks Seite, nie die fremde über eine offen gehaltene Verbindung' ($own -and -not $leak -and $served -eq 0) "EmberDecks Seite $own, fremde Seite mit dem echten Kopplungscode $leak, Seitenabrufe beim fremden Dienst nach dem Wechsel $served"
+    if (-not $own) {
+        # The program's connections have idled out by now (5 s): the PC's launch once more, for the checks after it.
+        Start-Sleep -Seconds 7
+        Start-PairingLaunch | Out-Null
+    }
+    $until = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $until -and @(Devices).Count -le $paired) { Start-Sleep -Seconds 1 }
+    Cut-NewDevices $paired
+    $state = Wait-Dashboard 60
+    Cut-NewDevices $paired
+    try { $real = Page $swExpression '127.0.0.1' } catch { $real = $null }
+    Check 'Service Worker: danach echter Kopplungsstart, EmberDecks Dashboard, kein Worker angemeldet oder am Werk' ([bool]($state -and $real -and -not $real.squatter -and -not $real.worker -and $real.regs -eq 0 -and -not $real.controlled)) $(if ($real) { "Dashboard $([bool]$state), Anmeldungen $($real.regs), gesteuert $($real.controlled), Worker-Seite $($real.worker)" } else { 'keine Seite' })
+    Stop-Squatter $squat
+    Save-Trace 'service-worker'
+}
+
+# Review RA I-2 / FRA-M4: the reconnect screen keeps the display on only for three minutes after it first appeared, then
+# the phone's own screen timeout applies (the app's trace says so); the set-up screen never keeps it on (Check-KeylessSquatter).
+function Check-DisplaySleeps {
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    Adb @('reverse', '--remove-all') | Out-Null
+    $shown = Wait-ScreenText @('E-APP-UNREACHABLE') 40
+    $at = Get-Date
+    $on = Keep-ScreenOn
+    Check 'PC weg: der Wiederverbinden-Bildschirm hält das Display zunächst an' ($shown -and $on) "Bildschirm $shown, KEEP_SCREEN_ON $on"
+    if (-not $shown) { return }
+    $released = $null
+    while (-not $released -and (Get-Date) -lt $at.AddSeconds(240)) {
+        Start-Sleep -Seconds 10
+        if (-not (Keep-ScreenOn)) { $released = [int]((Get-Date) - $at).TotalSeconds }
+    }
+    $traced = [bool]((App-Trace) -match 'own screen: the display may go off')
+    Check 'PC weg: nach drei Minuten darf das Display ausgehen (kein KEEP_SCREEN_ON mehr, Spur der App)' ([bool]($released -and $released -ge 165 -and $traced)) $(if ($released) { "nach $released s, Spur $traced" } else { "nach 240 s noch an, Spur $traced" })
+}
+
 try {
     $env:ANDROID_SDK_ROOT = $sdkRoot
     $env:ANDROID_AVD_HOME = $avdHome
@@ -699,6 +924,8 @@ try {
         # ---------- 3. set-up screen ----------
         Adb @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.MainActivity") | Out-Null
         Check 'Einrichtungsbildschirm ohne PC' (Wait-ScreenText @('Wi-Fi address of the PC', 'WLAN-Adresse vom PC') 20)
+        # Review RA I-2: the app's own screens never hold the display for good; the set-up screen not at all.
+        Check 'Einrichtungsbildschirm: das Display darf ausgehen (kein KEEP_SCREEN_ON)' (-not (Keep-ScreenOn))
         Shot 'setup'
     }
 
@@ -811,9 +1038,7 @@ try {
         Check 'Brücke info(): via cable, api, version' ($state.info -and $state.info.via -eq 'cable' -and $state.info.api -ge 1 -and $state.info.version) $(if ($state.info) { "api $($state.info.api), $($state.info.version), WebView $($state.info.webview)" })
     }
     Shot 'dashboard'
-    $window = Adb @('shell', 'dumpsys', 'window', 'windows') -Quiet
-    $block = [regex]::Match($window, "(?s)Window #\d+ Window\{[^}]*$([regex]::Escape($AndroidPackage))/[^}]*\}.*?(?=Window #\d+ Window\{|\z)").Value
-    Check 'KEEP_SCREEN_ON gesetzt' ($block -match 'fl=[^\r\n]*KEEP_SCREEN_ON')
+    Check 'KEEP_SCREEN_ON gesetzt' (Keep-ScreenOn)
     # Loopback split (review FRA): no second listener can sit on [::1]:<port> beside adb reverse, and the app loads the
     # cable as the address 127.0.0.1, never by the name localhost (the WebView would resolve that itself, ::1 first).
     $v6 = (Adb @('shell', "timeout 2 nc -6 -l -s ::1 -p $RemotePort 2>&1; true") -Quiet) -join ' '
@@ -893,6 +1118,9 @@ try {
     Check 'Kabel zurück: die Seite bekommt den Schlüssel' ([bool]($state -and $state.keyForPage))
     $after = @(Devices)
     Check 'Dasselbe Gerät (keine zweite Kopplung)' ($after.Count -eq 1 -and $after[0].id -eq $paired[0].id) "$($after.Count) Gerät(e)"
+
+    # ---------- 7b. Android back ----------
+    Check-Back
 
     # Steps 8-10 move the cable's port themselves (adb reverse), which the host's own USB mode would set back.
     if ($UseHostCommands) { Say 'Schritte 8-10 (Übernahme des Kabel-Ports, fremde App, erneute Kopplung) nur ohne -UseHostCommands' }
@@ -1029,6 +1257,11 @@ try {
         }
         $failedSeen = [bool]((App-Trace) -match 'cable request failed')
         Check 'Kopplungsseite nach einem fehlgeschlagenen Kabel-Abruf: speichert ihren Schlüssel, lädt vom Kabel, bekommt den Schlüssel' ([bool]($pairPage -and $glitch -eq 'failed' -and $failedSeen -and $repaired -and $repaired.saved -and "$($repaired.status)" -eq '200' -and $repaired.key)) $(if ($repaired) { "Bild beim Ausfall $glitch, saveKey $($repaired.saved), fetch $($repaired.status), Schlüssel $($repaired.key), Ausfall in der Spur $failedSeen" } else { "Bild beim Ausfall $glitch, keine Seite" })
+
+        # ---------- 11.-13. the app's security fixes (review RA): no key, service workers, the display ----------
+        Check-KeylessSquatter
+        Check-ServiceWorker
+        Check-DisplaySleeps
     }
 } catch {
     Check 'Ablauf' $false $_.Exception.Message
