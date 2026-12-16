@@ -242,12 +242,17 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     const code = closeCode(ready);
     if (code !== null) { onClose(code); return null; }
     if (answer.response.status !== 200 || !ready || ready.t !== "ready" || typeof ready.session !== "string") throw new Error("sign-in refused");
+    const pageVersion = options.pageVersion ?? buildVersion();
     // Only the PC that holds this device's key answers with this MAC (protocol.ts readyMac): anything else is not trusted.
-    if (!sameMac(ready.mac, expected)) { sendBye(ready.session); throw new Error("sign-in not proven"); }
+    // An EmberDeck from before the MAC (no MAC and another version, review M-3): outdated, a reload loads its own page.
+    if (!sameMac(ready.mac, expected)) {
+      sendBye(ready.session);
+      if (ready.mac === undefined && pageVersion && ready.appVersion !== pageVersion) { outdated(); return null; }
+      throw new Error("sign-in not proven");
+    }
     // The session id stays in this transport: the page gets what the socket's ready frame carries.
     const { session: id, ...rest } = ready;
     const info = rest as ReadyInfo;
-    const pageVersion = options.pageVersion ?? buildVersion();
     if (pageVersion && info.appVersion !== pageVersion) { outdated(); return null; } // a reload loads the matching page
     session = { id: id as string, Ks, seq: 0 };
     return info;

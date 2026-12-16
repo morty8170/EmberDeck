@@ -216,13 +216,19 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   }
 
   function onReady(f: Record<string, unknown>) {
+    const pageVersion = options.pageVersion ?? buildVersion();
     // Only the PC that holds this device's key answers the sign-in with this MAC: anything else is not trusted – no open
-    // link, no data, no rights from it; the link is dropped and tried again later.
-    if (!sameMac(f.mac, expectedReady)) { expectedReady = null; dropLink(); return; }
+    // link, no data, no rights from it; the link is dropped and tried again later. An EmberDeck from before the MAC
+    // (review M-3: no MAC and another version) is the outdated case: a reload loads that PC's own page, nothing trusted.
+    if (!sameMac(f.mac, expectedReady)) {
+      expectedReady = null;
+      if (f.mac === undefined && pageVersion && f.appVersion !== pageVersion) { stopped = true; setState("outdated"); }
+      dropLink();
+      return;
+    }
     expectedReady = null;
     hostProven = true;
     const info = f as ReadyInfo;
-    const pageVersion = options.pageVersion ?? buildVersion();
     if (pageVersion && info.appVersion !== pageVersion) {
       stopped = true; // a reload loads the matching page; reconnecting would only repeat this
       setState("outdated");

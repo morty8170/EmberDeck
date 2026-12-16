@@ -154,6 +154,20 @@ describe("socket link", () => {
     expect(loadCredentials()).toBeNull();
   });
 
+  it("goes to the outdated reload for an EmberDeck from before the MAC, never trusting it (review M-3)", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    // An older PC: no MAC and another version than this page.
+    last().serverSend({ t: "ready", tier: "launch", scopes: "System", secure: false, layout: null, appVersion: "9.8.0", mac: undefined });
+    expect(link.get()).toMatchObject({ state: "outdated", tier: null, everOpen: false });
+    const sockets = FakeSocket.all.length;
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all.length).toBe(sockets);
+    expect(loadCredentials()).toEqual({ device: "dev-1", key: vector.deviceKey });
+  });
+
   it("never trusts a ready frame without the PC's MAC: no open link, no rights, tried again (integration B13)", async () => {
     saveCredentials({ device: "dev-1", key: vector.deviceKey });
     const link = createSocketLink(options);

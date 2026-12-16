@@ -328,7 +328,7 @@ describe("http transport", () => {
     // M-1) – a close frame put into the stream unsigned, or signed for another code, ends the session but keeps the key.
     const sessionOf = (h: FakeHost) => sessionKey(K, vector.nonceS, [...h.seen].reverse().find((x) => x.path === "/api/auth")!.body.nonceC as string);
     for (const [close, forget] of [
-      [(h: FakeHost) => ({ t: "close", code: 4403 }), false],
+      [(_h: FakeHost) => ({ t: "close", code: 4403 }), false],
       [(h: FakeHost) => ({ t: "close", code: 4403, mac: closeMac(sessionOf(h), 4401) }), false],
       [(h: FakeHost) => ({ t: "close", code: 4403, mac: closeMac(sessionOf(h), 4403) }), true],
     ] as const) {
@@ -341,6 +341,22 @@ describe("http transport", () => {
       await settle();
       expect(forgot).toEqual([[4403, forget]]);
     }
+  });
+
+  it("an EmberDeck from before the MAC is outdated over HTTP too, nothing trusted (review M-3)", async () => {
+    const host = new FakeHost();
+    host.auth = (body) => ({ status: 200, body: { ...host.ready(body), mac: undefined, appVersion: "9.8.0" } });
+    const ready: unknown[] = [];
+    const t = start(host, { onReady: (info: unknown) => ready.push(info) });
+    const states: TransportState[] = [];
+    t.onState((x) => states.push(x));
+    await settle();
+    expect(states.at(-1)).toBe("outdated");
+    expect(ready).toEqual([]);
+    expect(host.paths()).not.toContain("/api/stream");
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    expect(host.signIns()).toBe(1);
   });
 
   it("a refused sign-in carries the close code: 4401 is unpaired, 4408 tries again", async () => {
