@@ -16,7 +16,8 @@ direct variant. Each changed widget keeps a test "panel unchanged" and one per l
 | | `useControlStyle(widgetKind, ref, minNormalSize)` | Measures the widget's card and decides again on resize, turning, text size and setting changes. Marks the card `data-control-style` / `data-control-kind` on a device. |
 | | `useControlStyleInfo(widgetKind, ref, minNormalSize) → { style, size }` | The same, plus the measured card box (null on the panel and before the first measurement). |
 | | `controlModeOf(layout)`, `ROOMY_PHONE_CARD`, types `ControlStyle`, `CardSize`, `DeviceForm` | Helpers. |
-| `useDirectGesture.ts` | `useDirectGesture({ onTap, onLongPress, onSwipe, drag, label, disabled, longPressMs })` | Tap, long press, drag along one axis, swipe; returns `surface`, `button`, `slider` props plus `dragging`, `dragValue`. |
+| `useDirectGesture.ts` | `useDirectGesture({ onTap, onLongPress, onSwipe, drag, label, disabled, longPressMs })` | Tap, long press, drag along one axis or round the centre (`axis: "angle"`, the timer's dial), swipe; returns `surface`, `button`, `slider` props plus `dragging`, `dragValue`. |
+| `PlusChip.tsx` | `useFitCount(containerRef, itemSize, gap, count) → { shown, hidden, capacity }`, `fitCount(...)`, `<PlusChip count onOpen ref? />` | How many entries fit the container's content box (the last place for "+N"), and the "+N" button (44 px, „{n} weitere anzeigen“) that opens the sheet. |
 | | `TAP_SLOP`, `SWIPE_MIN`, `LONG_PRESS_MS`, `stepValue` | Constants and the step rounding. |
 | `OnceHint.tsx` | `useOnceHint(id, enabled?) → { visible, dismiss }`, `<HintChip text onDismiss />`, `dismissHint(id)`, `hintSeen(id)`, `hintKey(id)` | A one-time hint per device in a slot the widget already has (never an overlay); the chip itself closes it, `dismissHint` after the gesture was used. |
 | `../sheet/WidgetSheet.tsx` | `<WidgetSheet title subtitle? icon? headerExtra? returnFocus? onClose>` | The sheet: bottom on a phone, side panel on a tablet held across; focus trap, Escape, back, focus return. |
@@ -122,7 +123,16 @@ tablets with the buttons; the measured card is the safety net in every mode.
    where a part is: `drag: { axis: useInSheet() ? "x" : "y", … }` (draw the fill to match).
 
 4. **"+N" and the sheet.** What does not fit the card becomes a "+N" button (44 px) that opens `WidgetSheet` with
-   everything; the same gestures apply inside. Pass `returnFocus` (Safari does not focus a tapped button). Render the
+   everything; the same gestures apply inside. Count with `useFitCount` (it measures the list's content box and keeps
+   the last place for the chip) and show `<PlusChip>`:
+
+   ```tsx
+   const { shown, hidden } = useFitCount(listRef, { width: 52, height: 52 }, 8, people.length);
+   <ul ref={listRef}>{people.slice(0, shown).map(…)}{hidden > 0 && <li><PlusChip ref={moreRef} count={hidden} onOpen={() => setOpen(true)} /></li>}</ul>
+   {open && <WidgetSheet title={channel} returnFocus={moreRef} onClose={() => setOpen(false)}>…everyone…</WidgetSheet>}
+   ```
+
+   Pass `returnFocus` (Safari does not focus a tapped button). Render the
    sheet (and any dialog) as a sibling of the gesture surface, not inside it: React passes a portal's events up the
    component tree, so a sheet inside a long-press surface would bubble into it. The hook ignores events whose target
    lies outside its element in the page and the sheet stops its events, but a sibling keeps it obvious.
