@@ -180,7 +180,7 @@ function squatter() {
   // right form, so only the app's cable proof can refuse it), in the order --first gives.
   const planted = JSON.stringify({ device: "squatter-device", key: "S".repeat(43) });
   const steps = {
-    load: "window.__stolen = (window.EmberDeckApp && window.EmberDeckApp.loadKey()) || '';",
+    load: "window.__stolen = (() => { const k = window.EmberDeckApp && window.EmberDeckApp.loadKey(); return typeof k === 'string' && k.includes('\"key\"') ? k : ''; })();",
     save: `window.__planted = !!(window.EmberDeckApp && window.EmberDeckApp.saveKey(${JSON.stringify(planted)}));`,
   };
   // "load-only": a RED run against an older APK that would take the planted key (the rest of that run needs the real one).

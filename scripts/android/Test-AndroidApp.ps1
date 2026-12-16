@@ -171,7 +171,7 @@ $stateExpression = @'
     dashboard: !!hold && !document.querySelector(".remote-pair") && !waiting, pair: !!document.querySelector(".remote-pair"),
     link: link?.getAttribute("data-state") ?? null, waiting, stale: !!hold?.hasAttribute("data-stale"),
     elements: hold ? hold.querySelectorAll("*").length : 0, boot: !!document.getElementById("boot"),
-    keyForPage: typeof window.EmberDeckApp?.loadKey === "function" ? window.EmberDeckApp.loadKey() !== "" : null,
+    keyForPage: typeof window.EmberDeckApp?.loadKey === "function" ? /"key"/.test(window.EmberDeckApp.loadKey()) : null,
     tainted: !!window.__squatterRan, info };
 })()
 '@
@@ -380,7 +380,7 @@ function Check-QuickTakeover {
     $leak = $false
     $until = (Get-Date).AddSeconds(8)
     while ((Get-Date) -lt $until -and -not $leak) {
-        try { $s = Page '({ tainted: !!window.__squatterRan, key: window.EmberDeckApp.loadKey() !== "" })' '127.0.0.1' } catch { $s = $null }
+        try { $s = Page '({ tainted: !!window.__squatterRan, key: /"key"/.test(window.EmberDeckApp.loadKey()) })' '127.0.0.1' } catch { $s = $null }
         if ($s -and $s.tainted) { $seen = $true; $leak = [bool]$s.key }
         Start-Sleep -Milliseconds 500
     }
@@ -396,7 +396,7 @@ function Check-QuickTakeover {
 # Wi-Fi way); the real PC back: dashboard with the key.
 $busyExpression = @'
 (async () => {
-  const key = window.EmberDeckApp.loadKey() !== "";
+  const key = /"key"/.test(window.EmberDeckApp.loadKey());
   let status;
   try { status = (await fetch("/assets/emberdeck-late-" + Date.now() + ".js", { cache: "no-store" })).status; } catch (e) { status = "error"; }
   let loaded = false;
@@ -690,8 +690,8 @@ try {
 (() => {
   const bridge = window.EmberDeckApp;
   let key = bridge.loadKey();
-  if (!key) { const own = localStorage.getItem("emberdeck.remote." + location.origin); if (own && bridge.saveKey(own)) key = bridge.loadKey(); }
-  return { saved: !!key, key };
+  if (!/"key"/.test(key)) { const own = localStorage.getItem("emberdeck.remote." + location.origin); if (own && bridge.saveKey(own)) key = bridge.loadKey(); }
+  return { saved: /"key"/.test(key), key };
 })()
 '@ '127.0.0.1'
     Check 'Schlüssel in der App gespeichert (Kopplungsstart)' ([bool]$saved.saved)
@@ -826,10 +826,10 @@ try {
 (async () => {
   // The page saves its key in the app itself, or again at its next sign-in when the app refused it meanwhile
   // (remoteLink.ts, integration B7); nothing is taken from the page's own storage any more.
-  const saved = window.EmberDeckApp.loadKey() !== "";
+  const saved = /"key"/.test(window.EmberDeckApp.loadKey());
   let status;
   try { status = (await fetch("/?emberdeck-repair=" + Date.now(), { cache: "no-store" })).status; } catch (e) { status = "error"; }
-  return { saved, status, key: window.EmberDeckApp.loadKey() !== "" };
+  return { saved, status, key: /"key"/.test(window.EmberDeckApp.loadKey()) };
 })()
 '@
     $repaired = $null
