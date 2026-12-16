@@ -140,7 +140,10 @@ export function useControlStyleInfo(widgetKind: WidgetKind, ref: RefObject<HTMLE
   }, [role, card, textKey]);
 
   const scale = measured?.scale ?? 1;
-  const style = role === "panel" ? "normal"
+  // The phone fit bench measures the normal controls' size (Test-Fit.ps1 -Target phone -NormalSizes): with
+  // data-control-normal on the page's root a device shows them on every card, also below the constant.
+  const benchNormal = role !== "panel" && document.documentElement.hasAttribute("data-control-normal");
+  const style = role === "panel" || benchNormal ? "normal"
     : controlStyle(role, layout!.form, layout!.controlMode, measured, { width: minNormalSize.width * scale, height: minNormalSize.height * scale });
 
   // The card says which style it shows (stylesheets, the phone fit bench, tests); never on the panel, and only from the

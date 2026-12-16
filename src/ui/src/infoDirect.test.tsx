@@ -205,7 +205,7 @@ describe("usage limits", () => {
     expect(card().dataset.controlStyle).toBeUndefined();
   });
   it("open their reset times and forecast with a tap on a phone", async () => {
-    await mount(widget("limits", { limitsAgent: "codex" }), { snapshot: agentSnapshot });
+    await mount(widget("limits", { limitsAgent: "codex" }), { snapshot: agentSnapshot, width: 140, height: 90 });
     await click(getByRole("button", "Codex Nutzungslimits – Details"));
     expect(sheet()?.querySelector("h2")?.textContent).toBe("Codex Nutzungslimits");
     expect(allByRole("group", sheet()!).map((g) => g.getAttribute("aria-label"))).toEqual(["5 Stunden: 40 Prozent genutzt", "Woche: 10 Prozent genutzt"]);
@@ -303,7 +303,7 @@ describe("games", () => {
     expect(rows(sheet()!)).toHaveLength(3);
   });
   it("only show the library without the tier “Programme starten”", async () => {
-    await mount(widget("game"), { height: 400, tier: "control" });
+    await mount(widget("game"), { width: 200, height: 400, tier: "control" });
     expect(rows().map((r) => r.tagName)).toEqual(["DIV", "DIV", "DIV"]);
   });
   it("open the game being played with a tap on a phone", async () => {
@@ -323,13 +323,21 @@ describe("the picture frame", () => {
     expect(document.querySelector(".info-open")).toBeNull();
   });
   it("shows the picture large with a tap on a phone; the arrows stay", async () => {
-    await mount(w());
+    await mount(w(), { width: 100, height: 50 });
     const name = document.querySelector<HTMLImageElement>(".photo-layer.entering")!.alt;
     await click(getByRole("button", `Bild „${name}“ groß zeigen`));
     expect(sheet()?.querySelector("h2")?.textContent).toBe(name);
     expect(sheet()?.querySelector("img")?.getAttribute("alt")).toBe(name);
     expect(getByRole("button", "Nächstes Bild")).toBeTruthy();
   });
+  it("keeps the one row and its “+N” inside a list lower than a row (phone fit bench: markets 127 × 66 px)", () => {
+    // rowsThatFit always shows one row; in a list lower than 52 px the row (and the chip at its end) reached past the
+    // card. The row now takes the list's height at most (still 44 px for the finger, .direct-row min-height).
+    const css = readFileSync(join(__dirname, "widgets", "infoDirect.css"), "utf8");
+    expect(css).toMatch(/\.direct-rows > li\s*\{[^}]*max-height:\s*100%/);
+    expect(css).toMatch(/\.direct-row\s*\{[^}]*min-height:\s*44px/);
+  });
+
   it("leaves the frame's arrows above the picture's button and visible on a device (the stylesheet)", () => {
     // The test page applies no stylesheet: the rule itself is checked.
     const css = readFileSync(join(__dirname, "widgets", "infoDirect.css"), "utf8");

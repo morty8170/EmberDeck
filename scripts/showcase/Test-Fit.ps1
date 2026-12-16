@@ -12,11 +12,18 @@
 #   -Only matrix-all,preset-balanced   (-Target phone) only these targets (id prefix)
 #   -MinSizes   (-Target phone) instead: the smallest size of every kind per form, turned and upright (min-sizes.json,
 #               the values of src/ui/src/deviceLayouts.ts phoneMinimums)
+#   -NormalSizes   (-Target phone) instead: the smallest card that shows each direct-control widget's normal controls
+#               whole (normal-sizes.json: box and box / --font-scale, the values of the *NormalSize constants,
+#               src/ui/src/widgets/direct/README.md step 1); -Only media,discord limits it to these entries; with
+#               $env:EMBERDECK_PHONEFIT_NORMAL_TEXT = '1.4' at the largest text size (the constants take the larger value)
 #   -Shards 2   that many hosts (ports -Port, -Port+1, ...) check their share of the templates and views at the same time
 #               (fit.showcase.ts, EMBERDECK_FIT_SHARD); together exactly what one host checks. 1 = one host as before.
 param([switch]$SkipBuild, [switch]$Quick, [string]$Only, [int]$Port = 9232, [ValidateSet('en', 'de', 'both')][string]$Language = 'en', [ValidateRange(1, 4)][int]$Shards = 2,
-    [ValidateSet('panel', 'phone')][string]$Target = 'panel', [switch]$MinSizes)
+    [ValidateSet('panel', 'phone')][string]$Target = 'panel', [switch]$MinSizes, [switch]$NormalSizes)
 if ($MinSizes -and $Target -ne 'phone') { throw '-MinSizes belongs to -Target phone.' }
+if ($NormalSizes -and $Target -ne 'phone') { throw '-NormalSizes belongs to -Target phone.' }
+# One host measures every entry in turn (the search is not split into shares).
+if ($NormalSizes) { $Shards = 1 }
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 Push-Location -LiteralPath $root
@@ -64,6 +71,7 @@ try {
                 if ($Quick) { $env:EMBERDECK_FIT_QUICK = '1' } else { Remove-Item Env:EMBERDECK_FIT_QUICK -ErrorAction SilentlyContinue }
                 if ($Only) { $env:EMBERDECK_FIT_ONLY = $Only } else { Remove-Item Env:EMBERDECK_FIT_ONLY -ErrorAction SilentlyContinue }
                 if ($MinSizes) { $env:EMBERDECK_PHONEFIT_SEARCH = '1' } else { Remove-Item Env:EMBERDECK_PHONEFIT_SEARCH -ErrorAction SilentlyContinue }
+                if ($NormalSizes) { $env:EMBERDECK_PHONEFIT_NORMAL = '1' } else { Remove-Item Env:EMBERDECK_PHONEFIT_NORMAL -ErrorAction SilentlyContinue }
                 $command = "npx playwright test -c playwright.showcase.config.ts $spec --output ../../artifacts/showcase/test-results-$kind-$lang-$($h.shard) > `"$($h.log)`" 2>&1"
                 $h.run = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/d', '/c', $command -WorkingDirectory (Join-Path $root 'src/ui') -WindowStyle Hidden -PassThru
                 $null = $h.run.Handle   # keeps the exit code readable after the process ended (Windows PowerShell 5.1)
@@ -82,7 +90,7 @@ try {
                 if (Test-Path -LiteralPath $part) { foreach ($finding in ([IO.File]::ReadAllText($part) | ConvertFrom-Json)) { $finding } } else { $failed = $true }
             })
             $screens = (Get-Content -LiteralPath (Join-Path $qa 'shard-1/summary.txt') -TotalCount 1 -ErrorAction SilentlyContinue)
-            foreach ($h in $hosts) { Get-ChildItem (Join-Path $qa "shard-$($h.shard)") -Include *.png, min-sizes.json, debug.json -Recurse -ErrorAction SilentlyContinue | Move-Item -Destination $qa -Force }
+            foreach ($h in $hosts) { Get-ChildItem (Join-Path $qa "shard-$($h.shard)") -Include *.png, min-sizes.json, normal-sizes.json, debug.json -Recurse -ErrorAction SilentlyContinue | Move-Item -Destination $qa -Force }
             $utf8 = New-Object Text.UTF8Encoding($false)
             [IO.File]::WriteAllText((Join-Path $qa 'report.json'), (ConvertTo-Json -InputObject @($all) -Depth 4), $utf8)
             # The phone check counts by widget kind (its targets are layouts of many kinds) and keeps each share's lines
@@ -106,7 +114,7 @@ try {
                 & (Join-Path $PSScriptRoot 'Remove-HostData.ps1') -Path $data
                 Remove-Item -LiteralPath $h.log -ErrorAction SilentlyContinue
             }
-            Remove-Item Env:EMBERDECK_SHOWCASE_PORT, Env:EMBERDECK_SHOWCASE_LANG, Env:EMBERDECK_FIT_QUICK, Env:EMBERDECK_FIT_ONLY, Env:EMBERDECK_FIT_SHARD, Env:EMBERDECK_QA_OUT, Env:EMBERDECK_PHONEFIT_SEARCH -ErrorAction SilentlyContinue
+            Remove-Item Env:EMBERDECK_SHOWCASE_PORT, Env:EMBERDECK_SHOWCASE_LANG, Env:EMBERDECK_FIT_QUICK, Env:EMBERDECK_FIT_ONLY, Env:EMBERDECK_FIT_SHARD, Env:EMBERDECK_QA_OUT, Env:EMBERDECK_PHONEFIT_SEARCH, Env:EMBERDECK_PHONEFIT_NORMAL -ErrorAction SilentlyContinue
         }
     }
 } finally { Pop-Location }

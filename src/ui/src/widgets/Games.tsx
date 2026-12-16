@@ -18,7 +18,7 @@ import { useDeviceStart } from "./deviceStart";
 import { GameOpen, GamesDirect } from "./infoDirectParts";
 
 /** What the library's tiles need in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
-export const gameNormalSize = { width: 300, height: 220 } as const;
+export const gameNormalSize = { width: 150, height: 210 } as const;
 
 export type LibraryGame = { id: string; title: string; source: string; lastPlayed?: number | null };
 const playedAgo = (seconds: number) => {

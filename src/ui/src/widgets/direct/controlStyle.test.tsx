@@ -150,6 +150,23 @@ describe("useControlStyle (the hook)", () => {
     act(() => root.unmount());
   });
 
+  it("the phone fit bench's measurement (data-control-normal on the page's root): the normal controls at any size", async () => {
+    // Test-Fit.ps1 -Target phone -NormalSizes searches the smallest card that shows a widget's normal controls whole; for
+    // that it needs them on cards smaller than the widget's constant says.
+    asRole("remote");
+    fakeDeck.reset({ profile: profileWith({ form: "phone", controlMode: "direct" }) });
+    document.documentElement.setAttribute("data-control-normal", "");
+    try {
+      const { card, root, style } = await renderCard({ width: 120, height: 80 });
+      expect(style()).toBe("normal");
+      expect(card.dataset.controlStyle).toBe("normal");
+      act(() => root.unmount());
+    } finally { document.documentElement.removeAttribute("data-control-normal"); }
+    const { root, style } = await renderCard({ width: 120, height: 80 });
+    expect(style()).toBe("direct");
+    act(() => root.unmount());
+  });
+
   it("panel: the normal controls, nothing measured, the card left as it is", async () => {
     asRole("panel");
     fakeDeck.reset({ profile: profileWith({ form: "phone", controlMode: "direct" }) });

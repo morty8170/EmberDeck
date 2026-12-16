@@ -12,7 +12,7 @@ import { useControlStyle } from "./direct/controlStyle";
 import { LimitsOpen } from "./infoDirectParts";
 
 /** What the limit rings need in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
-export const limitsNormalSize = { width: 260, height: 150 } as const;
+export const limitsNormalSize = { width: 97, height: 63 } as const;
 
 export const stepLabel = (step: string | undefined) =>
   step

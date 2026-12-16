@@ -22,7 +22,7 @@ import { WeatherWidget } from "./Weather";
 
 /** What the normal player needs in a card (box of the whole card at --font-scale 1, widgets/direct/README.md): cover,
  * title and previous/play/next in one row. A first value; the phone fit bench measures it. */
-export const mediaNormalSize = { width: 290, height: 150 } as const;
+export const mediaNormalSize = { width: 285, height: 73 } as const;
 /** The direct controls of a phone or tablet (lane L9m): loaded only on a device that uses them, never on the panel. */
 const MediaDirect = lazyPart(() => import("./MediaDirect").then((m) => m.MediaDirect));
 /** Timeline of the large media card. The position ticks only here (small cards have no timeline), once per second. */

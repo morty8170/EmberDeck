@@ -18,7 +18,7 @@ import { useControlStyle } from "./widgets/direct/controlStyle";
 import { MarketsDirect, NewsDirect } from "./widgets/infoDirectParts";
 
 /** What the panel's lists need in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
-export const newsNormalSize = { width: 300, height: 220 } as const, marketsNormalSize = { width: 280, height: 190 } as const;
+export const newsNormalSize = { width: 338, height: 304 } as const, marketsNormalSize = { width: 285, height: 240 } as const;
 
 /* ===================================== News ===================================== */
 type NewsItem = { id: string; feedId: string; title: string; link?: string | null; summary?: string | null; image?: string | null; imagePending?: boolean; published: number };

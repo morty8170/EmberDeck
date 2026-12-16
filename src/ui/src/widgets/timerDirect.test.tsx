@@ -136,7 +136,7 @@ describe("the kitchen timer with the direct controls on a phone", () => {
 
 describe("the kitchen timer with the normal controls on a device", () => {
   it("keeps a tablet card with room as on the PC, and switches a too small one to the dial (the safety net)", async () => {
-    await timer({ role: "remote", form: "tablet", width: 400, height: 260 });
+    await timer({ role: "remote", form: "tablet", width: 400, height: 460 });
     expect(card().dataset.controlStyle).toBe("normal");
     expect(dial()).toBeNull();
     expect(document.querySelector(".timer-widget")).not.toBeNull();

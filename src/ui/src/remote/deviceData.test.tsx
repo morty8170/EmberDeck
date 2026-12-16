@@ -2,12 +2,15 @@
 // is live with its data area or right; the device asks the host itself (plain commands over its own connection, so the
 // same works in Safari on an iPhone or iPad without the app), sends only the widget's id and handles, and never edits
 // anything of the PC's profile. The host is a stand-in (fakeDeck); invented data only.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
 import { act } from "react";
 import { emptySnapshot } from "../snapshotStore";
 import { cleanup, render, settle } from "../test/dom";
+import { cssRules } from "../test/cssRules";
 import { setTransport, webviewTransport } from "../transport";
 import type { Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
@@ -300,6 +303,21 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
       cleanup();
       open = [];
     }
+  });
+
+  it("keeps “Ganzen Text zeigen” inside a narrow card", async () => {
+    // FX1: on a card below its minimum the opener reached past the card's right edge. The row now wraps: a button that
+    // does not fit beside the others goes to a row of its own (and may shrink to the width), never past the edge.
+    open = [request({ detail: "npm test\nrm -rf ~/projekte" })];
+    await card();
+    await armed();
+    expect(button("Ganzen Text zeigen")).toBeDefined();
+    const rules = cssRules(readFileSync(join(__dirname, "approvals.css"), "utf8"));
+    const row = rules.find((r) => !r.context.length && r.selector === ".device-approval-actions")!;
+    expect(row.declarations).toContainEqual({ prop: "flex-wrap", value: "wrap", important: false });
+    const buttons = rules.find((r) => !r.context.length && r.selector === ".device-approval-actions button")!;
+    expect(buttons.declarations).toContainEqual({ prop: "min-width", value: "0", important: false });
+    expect(buttons.declarations).toContainEqual({ prop: "flex", value: "1 1 auto", important: false });
   });
 
   it("marks hidden characters in the folder as in the command, and shows the whole text first", async () => {

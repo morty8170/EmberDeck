@@ -16,8 +16,10 @@
 .device-approval small { color: var(--muted); overflow-wrap: anywhere; font-size: calc(12px * var(--font-scale)); }
 .device-approval-where, .device-approval-files { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
 .device-approval .device-approval-warning { color: var(--warning, #f5a524); }
-.device-approval-actions { margin-top: auto; display: flex; gap: 8px; }
-.device-approval-actions button { flex: 1; min-height: 44px; justify-content: center; }
+/* The answers never reach past the card: the row wraps where its buttons do not fit side by side (FX1: on a card below
+   its minimum "Ganzen Text zeigen" was cut on the right). */
+.device-approval-actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+.device-approval-actions button { flex: 1 1 auto; min-width: 0; min-height: 44px; justify-content: center; }
 .device-approval-actions button[aria-disabled="true"] { opacity: .6; }
 .device-approvals-pager { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .device-approvals-pager button { min-width: 44px; min-height: 44px; }

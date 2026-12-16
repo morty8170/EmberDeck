@@ -91,7 +91,7 @@ function HomeControlTile({ control, pending, onToggle, onOpen }: { control: HaCo
 /** What the switch tiles need in a card (lane L9h; CSS px at --font-scale 1, the card box with its title): two tiles of
  * 150 px side by side and two rows of 60 px (new-widgets.css). Smaller cards on a phone or tablet get the direct
  * controls (widgets/HomeDirect.tsx, loaded only there). */
-export const homeNormalSize = { width: 340, height: 200 } as const;
+export const homeNormalSize = { width: 229, height: 161 } as const;
 const HomeDirect = lazyPart(() => import("./widgets/HomeDirect").then((m) => m.HomeDirect), { frame: () => null });
 export function HomeControlsWidget({ widget }: { widget: Widget }) {
   const { run } = useDeckActions();
@@ -179,7 +179,9 @@ export function NetworkWidget() {
   const unit = profile.settings.rateUnit ?? "mbit";
   const rateUnit = rateUnitLabel(unit);
   const quality = ping == null ? "bad" : ping > 80 || (net.lossPercent ?? 0) > 5 ? "high" : "good";
-  const cover = (which: "down" | "up" | "ping", what: string, value: string, state?: string) => direct && <InfoCover tile={which} cue={which === "ping" ? "end" : "corner"}
+  // The chevron in the middle of the right edge, in the room remote.css keeps for it (a rate's label in its top row can
+  // reach the edge with large text).
+  const cover = (which: "down" | "up" | "ping", what: string, value: string, state?: string) => direct && <InfoCover tile={which} cue="end"
     name={state ? t("{what}: {value}, {state} – Details zeigen", { what, value, state }) : t("{what}: {value} – Details zeigen", { what, value })}
     onOpen={(button) => { opener.current = button; setSheet((open) => open === which ? null : which); }} />;
   return <div ref={root} className="net-view">
@@ -217,7 +219,7 @@ const DEVICE_TIMER_READ_MS = 3000;
 const RINGING_MS = 60_000;
 /** The whole card the timer's normal controls need on a device (ring, start, +1, reset), CSS px at text size 1; a
  * smaller card (and a phone by default) shows the ring as a dial instead (lane L9t, widgets/direct/README.md). */
-export const timerNormalSize = { width: 260, height: 170 } as const;
+export const timerNormalSize = { width: 289, height: 433 } as const;
 /** The dial (widgets/TimerDirect.tsx): loaded only on a device that uses it, never on the panel. */
 const TimerDial = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.TimerDial), { frame: () => null });
 /**
@@ -343,7 +345,7 @@ export const dayLabel = (date: Date) => {
 };
 /** What the calendar's normal list needs in a card on a device (CSS px at text size 1, widgets/direct/README.md): the
  * next appointment and a few entries. A first value, to be measured with the phone fit bench. */
-export const calendarNormalSize = { width: 280, height: 220 } as const;
+export const calendarNormalSize = { width: 112, height: 384 } as const;
 /** The direct controls of the calendar and the window switcher on a phone or tablet (widgets/listDirect.tsx, lane L9l):
  * loaded only where a card uses them, never on the panel. */
 const CalendarDirect = lazyPart(() => import("./widgets/listDirect").then((m) => m.CalendarDirect));
@@ -422,7 +424,7 @@ export function CalendarWidget() {
 export type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
 /** What the window switcher's normal list needs in a card on a device (CSS px at text size 1): about three windows. A
  * first value, to be measured with the phone fit bench. */
-export const windowsNormalSize = { width: 260, height: 180 } as const;
+export const windowsNormalSize = { width: 74, height: 157 } as const;
 /** The open windows of the PC; a touch brings one to the front. On a phone or tablet (right "PC-Steuerung", data area
  * "Fenster") the windows come as handles of its session and the PC shows who brought one forward; moving a window to
  * another monitor stays on the PC. */

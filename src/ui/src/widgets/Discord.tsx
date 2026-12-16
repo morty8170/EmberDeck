@@ -60,7 +60,7 @@ const memberName = (m: DiscordVoiceMember) => m.nick || m.user.global_name || m.
 /** What the device's normal Discord controls need in a card (CSS px at --font-scale 1): the head line, the row of
  * buttons (remote/DiscordControls.tsx) and one row of people. A first value; lane L9's Discord part measures it with
  * the phone fit bench. */
-export const discordNormalSize = { width: 300, height: 170 } as const;
+export const discordNormalSize = { width: 187, height: 150 } as const;
 /** The own avatar as the microphone switch with the direct controls (DiscordDirect.tsx): loaded only on a device that
  * uses them, never on the panel (its start stays as it was). Until it is there the avatar shows as before. */
 const SelfMuteButton = lazyPart(() => import("./DiscordDirect").then((m) => m.SelfMuteButton), { frame: () => null });

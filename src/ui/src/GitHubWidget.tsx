@@ -26,7 +26,7 @@ import { useControlStyle } from "./widgets/direct/controlStyle";
 import { GitHubDirect } from "./widgets/infoDirectParts";
 
 /** What the panel's repository list needs in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
-export const githubNormalSize = { width: 280, height: 190 } as const;
+export const githubNormalSize = { width: 342, height: 372 } as const;
 
 type Run = { name?: string; status?: string; conclusion?: string | null; branch?: string; at?: number; url?: string };
 export type RepoSummary = {

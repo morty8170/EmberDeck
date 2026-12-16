@@ -14,8 +14,8 @@ import { useControlStyle } from "./widgets/direct/controlStyle";
 
 /** What the normal views need in a card on a device (CSS px at text size 1, the cards' own "small" limits below); a
  * smaller card, and a phone by default, shows the direct controls of lane L9t (widgets/NotesDirect.tsx). */
-export const notesNormalSize = { width: 300, height: 190 } as const;
-export const checklistNormalSize = { width: 290, height: 200 } as const;
+export const notesNormalSize = { width: 150, height: 191 } as const;
+export const checklistNormalSize = { width: 304, height: 248 } as const;
 /** Loaded only on a device that uses them, never on the panel. */
 const NotesDirect = lazyPart(() => import("./widgets/NotesDirect").then((m) => m.NotesDirect), { frame: () => null });
 const ChecklistDirect = lazyPart(() => import("./widgets/NotesDirect").then((m) => m.ChecklistDirect), { frame: () => null });

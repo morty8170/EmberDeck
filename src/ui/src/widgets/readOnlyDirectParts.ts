@@ -14,12 +14,12 @@ export const NetworkSheet = lazyPart(() => load().then((m) => m.NetworkSheet), {
 export const WeatherSheet = lazyPart(() => load().then((m) => m.WeatherSheet), { frame: pendingSheetFrame });
 
 /** What the normal look of each card needs (CSS px at --font-scale 1, the whole card box; widgets/direct/README.md):
- * a phone card smaller than 1.5 times this and a tablet card smaller than this show the direct controls. First values
- * from the panel's smallest cards that show every value without cutting; lane L9's phone fit bench measures them again. */
+ * a phone card smaller than 1.5 times this and a tablet card smaller than this show the direct controls. Measured on the
+ * phone fit bench (Test-Fit.ps1 -Target phone -NormalSizes): the smallest card that shows every value of a roomy card. */
 export const infoNormalSize = {
-  sensors: { width: 260, height: 150 },
-  weather: { width: 240, height: 140 },
-  network: { width: 240, height: 130 },
-  storage: { width: 260, height: 120 },
-  batteries: { width: 240, height: 120 },
+  sensors: { width: 451, height: 100 },
+  weather: { width: 248, height: 285 },
+  network: { width: 285, height: 146 },
+  storage: { width: 104, height: 236 },
+  batteries: { width: 240, height: 259 },
 } as const;

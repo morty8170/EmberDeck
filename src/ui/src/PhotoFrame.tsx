@@ -14,7 +14,7 @@ import { useControlStyle } from "./widgets/direct/controlStyle";
 import { PhotoOpen } from "./widgets/infoDirectParts";
 
 /** What the frame's arrows need in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
-export const photosNormalSize = { width: 260, height: 190 } as const;
+export const photosNormalSize = { width: 74, height: 36 } as const;
 
 /** exists: the folder is still there; unsupported: pictures in formats the frame does not show (HEIC, TIFF …);
  * truncated: the folder holds more pictures than the frame lists. */

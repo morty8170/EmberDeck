@@ -63,7 +63,7 @@ function Avatar({ friend }: { friend: Friend }) {
 export const FriendAvatar = Avatar;
 /** What the friends list needs in a card on a device (CSS px at text size 1, widgets/direct/README.md). A first value, to
  * be measured with the phone fit bench. */
-export const friendsNormalSize = { width: 260, height: 200 } as const;
+export const friendsNormalSize = { width: 104, height: 259 } as const;
 /** The direct controls on a phone or tablet (widgets/listDirect.tsx, lane L9l): loaded only where a card uses them. */
 const FriendsDirect = lazyPart(() => import("./widgets/listDirect").then((m) => m.FriendsDirect));
 
