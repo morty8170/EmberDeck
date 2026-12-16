@@ -208,6 +208,19 @@ final class ConnectionTest {
         check(!Connection.pairTrustOpen(launch, launch - 1), "a clock before the launch");
     }
 
+    void testAPairingLaunchCarriedAcrossARestartCountsOnlyWhileFresh() {
+        // Review FRA-M2: a launch that meets a cable gap in a used process is kept in the app's prefs across the restart;
+        // the new process takes it only as EmberDeck's own pairing address and only within the launch's reach time.
+        long at = 10_000;
+        String pair = "http://127.0.0.1:47823/#pair=AbCd";
+        check(Connection.carriedPairUsable(pair, at, at + 1000, 60_000), "fresh");
+        check(!Connection.carriedPairUsable(pair, at, at + 60_000, 60_000), "too old");
+        check(!Connection.carriedPairUsable(pair, at, at - 1, 60_000), "a clock before the launch");
+        check(!Connection.carriedPairUsable("http://127.0.0.1:47823/", at, at, 60_000), "no pairing code");
+        check(!Connection.carriedPairUsable("http://evil.example/#pair=AbCd", at, at, 60_000), "not EmberDeck's address");
+        check(!Connection.carriedPairUsable(null, at, at, 60_000), "nothing carried");
+    }
+
     private static void check(boolean condition, String what) {
         if (!condition) {
             throw new AssertionError(what);

@@ -29,6 +29,13 @@ final class CredentialStore {
     /** The last process restart after a gap (SystemClock.elapsedRealtime) and the wait set then (RestartBackoff). */
     private static final String RESTART_AT = "restart.at";
     private static final String RESTART_WAIT = "restart.wait";
+    /** A pairing launch that met a cable gap in a used process: its address and launch time, for the restarted process. */
+    private static final String PENDING_PAIR = "pairing.pending";
+    private static final String PENDING_PAIR_AT = "pairing.pending.at";
+
+    /** A pairing launch kept across a restart: the address and when it was accepted (elapsedRealtime). */
+    record PendingPair(String url, long at) {
+    }
 
     private final SharedPreferences prefs;
 
@@ -112,6 +119,24 @@ final class CredentialStore {
     synchronized boolean pairingUsed(String url) {
         String hash = hash(url);
         return hash == null || hash.equals(prefs.getString(PAIRING_USED, null));
+    }
+
+    /**
+     * Review FRA-M2: a pairing launch that meets a cable gap in a process that used the cable restarts the process first;
+     * its address (only ever from the .OpenFromPc entrance) goes across the restart here, written to disk at once.
+     */
+    synchronized void savePendingPair(String url, long at) {
+        prefs.edit().putString(PENDING_PAIR, url).putLong(PENDING_PAIR_AT, at).commit();
+    }
+
+    /** The pairing launch kept across a restart, or null; taken once (removed right away). */
+    synchronized PendingPair takePendingPair() {
+        String url = prefs.getString(PENDING_PAIR, null);
+        long at = prefs.getLong(PENDING_PAIR_AT, -1);
+        if (url != null) {
+            prefs.edit().remove(PENDING_PAIR).remove(PENDING_PAIR_AT).commit();
+        }
+        return url == null ? null : new PendingPair(url, at);
     }
 
     /** The pairing page of this address is loading now (MainActivity.navigate): it is never loaded again. */

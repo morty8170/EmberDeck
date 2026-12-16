@@ -192,6 +192,15 @@ final class Connection {
     }
 
     /**
+     * Whether a pairing launch kept in the prefs across a restart after a cable gap (review FRA-M2) may be loaded by the
+     * new process: EmberDeck's own pairing address (validCableUrl with #pair=), accepted at {@code at} (elapsedRealtime,
+     * the same clock across processes) and younger than {@code validMs}.
+     */
+    static boolean carriedPairUsable(String url, long at, long now, long validMs) {
+        return validCableUrl(url) && url.contains("#pair=") && at >= 0 && now >= at && now - at < validMs;
+    }
+
+    /**
      * How long the page of a pairing launch is trusted without a key of its own (review FRA-I1): the PC's one-time cable
      * secret lives 120 s from before the launch (RemotePairing.QrLifetime), plus 30 s for a pairing that started in time.
      */

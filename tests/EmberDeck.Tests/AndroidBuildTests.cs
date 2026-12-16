@@ -310,6 +310,24 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void A_pairing_launch_survives_the_restart_after_a_cable_gap()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var store = Repository.Read("android/src/io/github/morty8170/emberdeck/CredentialStore.java");
+        // Review FRA-M2: a launch that meets a gap in a process that used the cable restarts first; its pairing address
+        // goes across the restart in the app's prefs (never in the intent) and is taken once by the new process.
+        var handle = code.IndexOf("private void handleIntent(", StringComparison.Ordinal);
+        var gap = code.IndexOf("if (gapped && cableUsed) {", handle, StringComparison.Ordinal);
+        var carry = code.IndexOf("store.savePendingPair(", gap, StringComparison.Ordinal);
+        Assert.True(carry > gap && carry < code.IndexOf("restartAfterGap(\"launch from the PC\");", gap, StringComparison.Ordinal));
+        var create = code.IndexOf("protected void onCreate(", StringComparison.Ordinal);
+        var taken = code.IndexOf("store.takePendingPair()", create, StringComparison.Ordinal);
+        Assert.True(taken > create && taken < code.IndexOf("handleIntent(getIntent(), state == null);", create, StringComparison.Ordinal));
+        Assert.Contains("Connection.carriedPairUsable(", code);
+        Assert.Matches(@"synchronized void savePendingPair\(String url, long at\) \{\s*prefs\.edit\(\)[^;]*\.commit\(\);", store);
+    }
+
+    [Fact]
     public void Every_own_screen_leaves_no_page_running_behind_it()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");

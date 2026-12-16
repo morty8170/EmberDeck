@@ -230,6 +230,14 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
         watchNetwork();
         watchUsb();
+        // A pairing launch that met a cable gap in the previous process (FRA-M2): taken once, only while still fresh.
+        CredentialStore.PendingPair carried = store.takePendingPair();
+        if (carried != null && Connection.carriedPairUsable(carried.url(), carried.at(), SystemClock.elapsedRealtime(), PAIR_VALID_MS)
+                && !store.pairingUsed(carried.url())) {
+            pendingPair = carried.url();
+            pendingPairAt = carried.at();
+            trace("pairing launch carried across the restart");
+        }
         // A restored activity (process killed, task reopened from Recents) replays its old intent: never read again.
         handleIntent(getIntent(), state == null);
     }
@@ -370,7 +378,12 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         if (gapped && cableUsed) {
             // EmberDeck has set the cable up again, but this process may keep connections from the gap: it restarts
             // first. The profile is kept (prefs); a pairing code stays unused, so the PC can send the same launch again.
-            // A restart never counts as a launch from the PC.
+            // A restart never counts as a launch from the PC. A pairing launch goes across the restart in the prefs
+            // (FRA-M2: the PC sends it once more at most, which may be this one): the new process loads it if it is
+            // still fresh, bound to this launch's time.
+            if (url.contains("#pair=") && !store.pairingUsed(url)) {
+                store.savePendingPair(url, url.equals(waiting) ? waitingAt : SystemClock.elapsedRealtime());
+            }
             trace("launch during a cable gap: restart first, pairing code not used");
             restartAfterGap("launch from the PC");
             return;
