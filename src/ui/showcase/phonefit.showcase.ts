@@ -388,6 +388,21 @@ function measure(): Measured[] {
     const outer = past.find((e) => !past.some((o) => o !== e && o.contains(e)));
     found.push({ kind: "-", problem: "page scroll", detail: `${doc.scrollWidth}x${doc.scrollHeight} > ${vw}x${vh}${outer ? ` (${name(outer)})` : ""}` });
   }
+  // The page clips itself (remote.css: .app overflow clip), so the document cannot scroll even when the page is larger
+  // than the screen: the page and its workspace must not be larger than themselves either.
+  for (const selector of [".app", ".workspace"]) {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (!el || (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)) continue;
+    // The outermost part that reaches past it, to name the cause (pseudo elements count for their element).
+    const eb = el.getBoundingClientRect();
+    const past = [...el.querySelectorAll("*")].filter((e) => {
+      const b = e.getBoundingClientRect();
+      const reach = Math.max(0, ...["::before", "::after"].map((p) => { const s = getComputedStyle(e, p); return s.content && s.content !== "none" && s.position === "absolute" ? -(parseFloat(s.bottom) || 0) : 0; }));
+      return b.width > 0 && (b.bottom + reach > eb.bottom + 1 || b.right > eb.right + 1);
+    });
+    const outer = past.find((e) => !past.some((o) => o !== e && o.contains(e)));
+    found.push({ kind: "-", problem: "page larger than screen", detail: `${selector} ${el.scrollWidth}x${el.scrollHeight} > ${el.clientWidth}x${el.clientHeight}${outer ? ` (${name(outer)})` : ""}` });
+  }
   // A widget the page could not place ("Ein Widget passt auf diesem Gerät nicht – am PC anordnen.").
   const note = document.querySelector(".grid-device-note");
   if (note && shown(note)) found.push({ kind: "-", problem: "widget not shown", detail: note.textContent ?? "" });
