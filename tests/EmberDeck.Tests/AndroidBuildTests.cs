@@ -223,6 +223,30 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void No_service_worker_can_get_past_the_request_filter()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        // Review RA I-3: a service worker would answer navigations and requests of its origin itself, past
+        // shouldInterceptRequest (main-frame proof, 503 during a gap, 403 origin filter). Every request of a service
+        // worker (script, imports, fetches) is refused and its network loads are blocked, so none can register.
+        var guard = code.IndexOf("private static void refuseServiceWorkers() {", StringComparison.Ordinal);
+        Assert.True(guard >= 0);
+        var body = code.Substring(guard, code.IndexOf("\n    }\n", guard, StringComparison.Ordinal) - guard);
+        Assert.Contains("ServiceWorkerController.getInstance()", body);
+        Assert.Matches(@"setServiceWorkerClient\(new ServiceWorkerClient\(\) \{[\s\S]*?return refused\(403, ""Forbidden""\);", body);
+        Assert.Contains("setBlockNetworkLoads(true);", body);
+        Assert.Contains("setAllowContentAccess(false);", body);
+        Assert.Contains("setAllowFileAccess(false);", body);
+        var create = code.IndexOf("private void createWebView() {", StringComparison.Ordinal);
+        Assert.Contains("refuseServiceWorkers();", code.Substring(create, code.IndexOf("\n    }\n", create, StringComparison.Ordinal) - create));
+        // A registration's script fetch that reaches the page's own client is refused there too, before anything else.
+        Assert.Matches(@"public WebResourceResponse shouldInterceptRequest\(WebView view, WebResourceRequest request\) \{\s*if \(Connection\.serviceWorkerScript\(request\.getRequestHeaders\(\)\)\) \{\s*(//[^\n]*\s*)?return refused\(403, ""Forbidden""\);", code);
+        // The page's client stays the first shouldInterceptRequest in the file (the other tests read its body).
+        Assert.True(code.IndexOf("public WebResourceResponse shouldInterceptRequest(WebView view", StringComparison.Ordinal)
+            == code.IndexOf("public WebResourceResponse shouldInterceptRequest(", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void After_a_cable_gap_the_app_restarts_its_process_before_it_uses_the_cable_again()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");

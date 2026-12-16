@@ -26,6 +26,9 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
+import android.webkit.ServiceWorkerWebSettings;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -985,6 +988,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.addJavascriptInterface(new AppBridge(this), "EmberDeckApp");
         web.setWebViewClient(new Client());
+        refuseServiceWorkers();
         web.setVisibility(View.INVISIBLE);
         root.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -1020,6 +1024,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
          */
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            if (Connection.serviceWorkerScript(request.getRequestHeaders())) {
+                // Review RA I-3: no service worker is ever registered (refuseServiceWorkers).
+                return refused(403, "Forbidden");
+            }
             String scheme = request.getUrl().getScheme();
             String url = request.getUrl().toString();
             if (("http".equals(scheme) || "https".equals(scheme)) && !Connection.allowedNavigation(profile, url)) {
@@ -1165,6 +1173,29 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             }
             return true;
         }
+    }
+
+    /**
+     * Review RA I-3: a service worker answers navigations and requests of its origin itself, and in the WebView such
+     * answers never reach Client.shouldInterceptRequest - no main-frame proof, no 503 during a gap, no 403 origin filter.
+     * EmberDeck's page uses none (CSP worker-src 'none'); a foreign page on a profile origin must not leave one either.
+     * Every request a service worker makes (its script, imports, fetches) is refused here and its network loads are
+     * blocked, so no worker can be registered or update itself; the page's own client refuses a registration's script
+     * fetch as well (Connection.serviceWorkerScript). Process-wide setting, set again with every new WebView.
+     */
+    private static void refuseServiceWorkers() {
+        ServiceWorkerController controller = ServiceWorkerController.getInstance();
+        controller.setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                return refused(403, "Forbidden");
+            }
+        });
+        ServiceWorkerWebSettings settings = controller.getServiceWorkerWebSettings();
+        settings.setBlockNetworkLoads(true);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccess(false);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
     }
 
     private void pageFailed(String code, int status) {

@@ -172,6 +172,15 @@ final class ConnectionTest {
         check(!Connection.cableRequestWithoutKey(null, true), "no page bound");
     }
 
+    void testAServiceWorkerScriptRequestIsRecognized() {
+        // Review RA I-3: the script fetch of a service worker registration carries "Service-Worker: script" (spec).
+        check(Connection.serviceWorkerScript(java.util.Map.of("Service-Worker", "script")), "the spec's header");
+        check(Connection.serviceWorkerScript(java.util.Map.of("service-worker", "script")), "any case of the name");
+        check(Connection.serviceWorkerScript(java.util.Map.of("Service-Worker", "")), "any value");
+        check(!Connection.serviceWorkerScript(java.util.Map.of("Accept", "*/*")), "an ordinary request");
+        check(!Connection.serviceWorkerScript(null), "no headers");
+    }
+
     private static void check(boolean condition, String what) {
         if (!condition) {
             throw new AssertionError(what);

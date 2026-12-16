@@ -182,6 +182,22 @@ final class Connection {
         return pairingPage && isCableOrigin(boundOrigin);
     }
 
+    /**
+     * True for the script fetch of a service worker registration or update: the Service Worker spec sends it with the
+     * request header "Service-Worker: script" (review RA I-3: the app refuses every service worker).
+     */
+    static boolean serviceWorkerScript(java.util.Map<String, String> headers) {
+        if (headers == null) {
+            return false;
+        }
+        for (String name : headers.keySet()) {
+            if ("service-worker".equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** True only for http addresses of the profile's two origins (cable and Wi-Fi), compared exactly. */
     static boolean allowedNavigation(Profile p, String url) {
         if (p == null || url == null || !url.startsWith("http://")) {
