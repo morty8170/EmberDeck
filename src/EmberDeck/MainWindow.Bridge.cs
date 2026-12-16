@@ -40,6 +40,8 @@ public partial class MainWindow
         { "remote.adb.cancel", _ => RemoteAdbCancel() },
         { "remote.usb.open", async args => await RemoteUsbOpen(args) },
         { "remote.diagnose", args => RemoteDiagnose(args) },
+        // The rights of newly paired devices (MainWindow.RemoteDefaults.cs; never on a device's command table).
+        { "remote.defaults", async args => await RemoteDefaultsCommand(args) },
         { "project.pick", _ => PickProject() },
         { "icon.pick", args => PickIcon(args) },
         { "file.pick", args => PickFile(args) },

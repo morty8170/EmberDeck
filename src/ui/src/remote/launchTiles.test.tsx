@@ -68,7 +68,7 @@ describe("launch tiles on a device", () => {
     for (const [secure, tier] of [[true, "control"], [false, "view"], [null, null]] as const) {
       await onPhone("shortcuts", secure, tier);
       expect(placeholder()?.dataset.kind, `${secure} ${tier}`).toBe("not-shared");
-      expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme starten freigeben.");
+      expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme und Shortcuts starten freigeben.");
       expect(document.querySelectorAll(".shortcut-button")).toHaveLength(0);
       cleanup();
     }

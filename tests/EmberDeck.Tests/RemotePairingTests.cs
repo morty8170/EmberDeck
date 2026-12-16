@@ -293,14 +293,14 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Empty(store.All);
         Assert.Empty(NewStore().All);
         // A pending pairing is answered once: a late "Zulassen" for the declined one stores nothing (its key is wiped).
-        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteTier.View, null), "phone", null, store, T0.AddSeconds(6)));
+        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteDefaults.Conservative, null), "phone", null, store, T0.AddSeconds(6)));
         Assert.Empty(store.All);
 
-        // "Zulassen": stored with the chosen tier and layout, default data areas, and the derived key.
+        // "Zulassen": stored with the chosen rights and layout, and the derived key.
         offer = pairing.Start(T0.AddMinutes(1));
         Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, Pair(Qr(offer), nonceS, "Evil‮gnp.exe", nonceC), T0.AddMinutes(1), out pending));
         var key = pending!.Key.ToArray();
-        var device = pairing.Confirm(pending, (RemoteTier.Control, "layout-kitchen"), "tablet", new Viewport(1024, 1366, 2), store, T0.AddMinutes(2));
+        var device = pairing.Confirm(pending, (RemoteDefaults.Conservative with { Tier = RemoteTier.Control }, "layout-kitchen"), "tablet", new Viewport(1024, 1366, 2), store, T0.AddMinutes(2));
         Assert.NotNull(device);
         var stored = Assert.Single(store.All);
         Assert.Equal(device.Id, stored.Id);
@@ -310,8 +310,8 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal(RemoteTier.Control, stored.Tier);
         Assert.Equal(RemoteScopes.Default, stored.Scopes);
         Assert.False(stored.HaScripts);
-        // "PC-Aktionen" is never part of a pairing: only the device centre turns it on (R42).
-        Assert.False(stored.PcActions);
+        // Only the rights the PC answered with: here "Bedienen" without a right of its own.
+        Assert.False(stored.PcActions || stored.PcControl || stored.DiscordControl || stored.AgentApprovals);
         Assert.Equal("layout-kitchen", stored.LayoutId);
         Assert.Equal(new Viewport(1024, 1366, 2), stored.LastViewport);
         Assert.Equal(key, stored.Key);
@@ -319,7 +319,7 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal(T0.AddMinutes(2), stored.LastSeen);
         // The pending key is wiped once it is stored, and the pairing cannot be confirmed a second time.
         Assert.All(pending.Key, b => Assert.Equal(0, b));
-        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteTier.View, null), "phone", null, store, T0.AddMinutes(3)));
+        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteDefaults.Conservative, null), "phone", null, store, T0.AddMinutes(3)));
         Assert.Single(store.All);
     }
 
@@ -346,12 +346,18 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Contains("Flur[U+202E]", choices[2].Label);
         Assert.Single(RemotePairPrompt.LayoutChoices(null));
 
-        // Only "Zulassen" pairs; "Nur ansehen" unless "Bedienen" was chosen; a layout only from the offered list.
-        Assert.Null(RemotePairPrompt.Result(null, true, 1, choices));
-        Assert.Null(RemotePairPrompt.Result(false, true, 1, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, 0, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.Control, "layout-a"), RemotePairPrompt.Result(true, true, 1, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, 7, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, -1, choices));
+        // Only "Zulassen" pairs; the rights are the ticked ones ("Nur ansehen" when none is); a layout only from the offered
+        // list.
+        var control = new HashSet<string>(["control"]);
+        var none = new HashSet<string>();
+        var asView = RemoteDefaults.Conservative;
+        Assert.Null(RemotePairPrompt.Result(null, control, asView, 1, choices));
+        Assert.Null(RemotePairPrompt.Result(false, control, asView, 1, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, none, asView, 0, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView with { Tier = RemoteTier.Control }, "layout-a"), RemotePairPrompt.Result(true, control, asView, 1, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, none, asView, 7, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, none, asView, -1, choices));
+        // A token that is no right is ignored, never guessed.
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, new HashSet<string>(["root"]), asView, 0, choices));
     }
 }

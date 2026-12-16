@@ -1,16 +1,18 @@
 // Phones and tablets as an EmberDeck screen in the settings (decisions A4): at the top of Einstellungen → Anzeige &
 // Geräte the switch "EmberDeck zeigen auf" (second screen, phone & tablet, or both; takes effect at once), and the area
 // Einstellungen → Handy & Tablet with the switch, the status and its reason, the address, pairing, the paired devices,
-// the firewall rule, "Per USB (Android)" (RemoteUsb.tsx) and port and network adapter under "Erweitert". The host
-// keeps all of it (remote.json and remote-devices.bin, never the profile); every remote.* command answers with the
-// status after the change, and the "remote" event brings changes made elsewhere (devices/useRemoteStatus.ts). Pairing
-// and the device centre open through their window events (devices/openDeviceCenter.ts).
+// the "Standardrechte für neue Geräte" (what the pairing dialog on the PC ticks first; remote.defaults), the firewall
+// rule, "Per USB (Android)" (RemoteUsb.tsx) and port and network adapter under "Erweitert". The host keeps all of it
+// (remote.json and remote-devices.bin, never the profile); every remote.* command answers with the status after the
+// change, and the "remote" event brings changes made elsewhere (devices/useRemoteStatus.ts). Pairing and the device
+// centre open through their window events (devices/openDeviceCenter.ts).
 import "../locales/en-remote-pc";
 import { useEffect, useId, useState } from "react";
 import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletSmartphone, Trash2, Wifi } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
-import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsageName } from "../commands";
+import type { DeviceDefaults, RemoteDeviceInfo, RemoteStatus, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
+import { RightsList, rightsSummary, ScopesList, type RightsChange } from "../devices/RightsPart";
 import { canPair, notListeningReason, remoteStatusLine } from "../devices/statusLine";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -33,7 +35,6 @@ const usageChoices: { value: RemoteUsageName; label: string; detail: string; don
     detail: msg("Das Panel bleibt wie bisher, zusätzlich startet der lokale Server für Handy und Tablet. Die Gerätezentrale öffnet sich als Dialog."),
     done: msg("Beides eingestellt. Das Panel bleibt, zusätzlich startet der Server für Handy und Tablet.") },
 ];
-const tierNames: Record<RemoteTierName, string> = { view: msg("Nur ansehen"), control: msg("Bedienen"), launch: msg("Programme starten") };
 
 /** The actions of both places; each takes the status the host answers with. `declined`: the last "Freigeben" came back
  * without a rule although the host reported no error, i.e. the Windows prompt (UAC) was declined or closed
@@ -181,10 +182,41 @@ function DeviceRow({ device, paused, onRemove }: { device: RemoteDeviceInfo; pau
     <span className={`remote-device-icon ${device.connected && !paused ? "connected" : ""}`} aria-hidden="true"><Icon size={22} /></span>
     <span className="remote-device-text">
       <strong>{device.name}</strong>
-      <small>{[device.form === "tablet" ? t("Tablet") : t("Handy"), state, t(tierNames[device.tier] ?? tierNames.view)].join(" · ")}</small>
+      <small>{[device.form === "tablet" ? t("Tablet") : t("Handy"), state, rightsSummary(device)].join(" · ")}</small>
     </span>
     <button className="icon-button" aria-label={t("{name} entfernen", { name: device.name })} onClick={onRemove}><Trash2 size={18} aria-hidden="true" /></button>
   </li>;
+}
+
+/** "Standardrechte für neue Geräte": the same list as a device's "Rechte" in the device centre (devices/RightsPart.tsx),
+ * for what the pairing dialog on the PC ticks first. Read once from the host, each change saved there as a whole
+ * (remote.defaults set; the host keeps it normalized) – never sent to a paired device. Nothing while it is not read. */
+function DefaultsSection() {
+  const { run } = useDeckActions();
+  const [defaults, setDefaults] = useState<DeviceDefaults | null>(null);
+  const headingId = useId();
+  useEffect(() => {
+    let live = true;
+    void run("remote.defaults", {}).then((read) => { if (live && read) setDefaults(read); });
+    return () => { live = false; };
+  }, [run]);
+  if (!defaults) return null;
+  const save = async (change: RightsChange) => {
+    const before = defaults;
+    const next: DeviceDefaults = { ...defaults, ...change, scopes: change.scopes ?? defaults.scopes };
+    setDefaults(next);
+    const saved = await run("remote.defaults", { set: next });
+    if (saved) { setDefaults(saved); return; }
+    // Refused (its message is out already, e.g. while the one-time raise is pending): show what the host keeps, never
+    // the change as if it were saved (review M2).
+    setDefaults((await run("remote.defaults", {})) ?? before);
+  };
+  return <section className="remote-defaults" aria-labelledby={headingId}>
+    <h3 id={headingId}>{t("Standardrechte für neue Geräte")}</h3>
+    <p className="muted">{t("Das Kopplungsfenster am PC hakt diese Rechte vor; dort lässt sich vor dem Zulassen noch etwas abwählen. Gekoppelte Geräte änderst du unter Geräte & Layouts → Gerät → Rechte.")}</p>
+    <RightsList rights={defaults} title={t("Was darf ein neues Gerät?")} onChange={(change) => void save(change)} />
+    <ScopesList scopes={defaults.scopes} onChange={(scopes) => void save({ scopes })} />
+  </section>;
 }
 
 /** Port and network adapter (folded away: rarely needed). Opens by itself when the port is the reason. */
@@ -286,6 +318,9 @@ export function RemoteSettings() {
         {devices.length > 1 && <button className="text-button" onClick={() => setRemoving("all")}>{t("Alle Geräte entfernen")}</button>}
       </> : <p className="muted">{t("Noch kein Gerät gekoppelt.")}</p>}
     </div>
+
+    <div className="section-divider" />
+    <DefaultsSection />
 
     <div className="section-divider" />
     <h3>{t("Firewall-Freigabe")}</h3>

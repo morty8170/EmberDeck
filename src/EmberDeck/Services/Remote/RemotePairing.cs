@@ -202,13 +202,13 @@ public sealed class RemotePairing
 
     /// <summary>
     /// The host's answer to a right proof (RemotePairPrompt.Ask). Null answer ("Abbrechen"): nothing is stored. Otherwise
-    /// the device is stored with a new id, the cleaned name, the chosen tier and layout (null = a new automatic layout is
-    /// still to be assigned), the default data areas and no Home Assistant scripts. The pending key is wiped either way;
-    /// a pending pairing can be answered only once.
+    /// the device is stored with a new id, the cleaned name, the chosen rights (tier, data areas and each right of its
+    /// own, normalized; the dialog preselects the device defaults) and layout (null = a new automatic layout is still to
+    /// be assigned). The pending key is wiped either way; a pending pairing can be answered only once.
     /// </summary>
     /// <returns>The stored device, or null when the host declined.</returns>
     /// <exception cref="ArgumentException">The pending pairing was answered already.</exception>
-    public RemoteDevice? Confirm(PendingPair pending, (RemoteTier Tier, string? LayoutChoice)? answer, string? form, Viewport? viewport,
+    public RemoteDevice? Confirm(PendingPair pending, (RemoteDefaults Grants, string? LayoutChoice)? answer, string? form, Viewport? viewport,
         RemoteDeviceStore store, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(pending);
@@ -219,8 +219,8 @@ public sealed class RemotePairing
             if (answer is not { } yes) return null;
             var kind = form == "tablet" ? "tablet" : "phone";
             var id = RemoteCrypto.B64Url(_random(16));
-            store.Add(new RemoteDevice(id, RemoteDeviceStore.CleanName(pending.Name, RemoteDeviceStore.DefaultName(kind)), kind, yes.Tier,
-                RemoteScopes.Default, false, yes.LayoutChoice, viewport, pending.Key, now, now));
+            store.Add(yes.Grants.ApplyTo(new RemoteDevice(id, RemoteDeviceStore.CleanName(pending.Name, RemoteDeviceStore.DefaultName(kind)), kind, RemoteTier.View,
+                RemoteScopes.Default, false, yes.LayoutChoice, viewport, pending.Key, now, now)));
             return store.Find(id);
         }
         finally { CryptographicOperations.ZeroMemory(pending.Key); }

@@ -10,7 +10,7 @@ import { clearRefused, markRefused, WidgetFrame, WidgetGateContext } from "../wi
 import { cleanup, render } from "../test/dom";
 import { emptySnapshot } from "../snapshotStore";
 import { setLanguage } from "../i18n";
-import { pcOnlyReasons } from "./grants";
+import { pcOnlyReason } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { remoteKinds, rightFor } from "./remoteSupport";
 import { RemoteGate } from "./RemoteWidgets";
@@ -36,30 +36,30 @@ afterEach(() => cleanup());
 describe("widgets on a device", () => {
   it("pc-only widget shows calm placeholder with its reason", async () => {
     await onPhone(widget("oled"), ["system", "media"]);
-    // It names the widget that is missing here, says briefly why, and its accessible name says all of it.
+    // It names the widget that is missing here, says briefly why, and its accessible name says all of it. DEVELOPMENT
+    // MARKER (Android app plan): OLED protection comes with "PC-Steuerung" (lane L8a); until then it says so.
     expect(placeholder()?.querySelector("strong")?.textContent).toBe("OLED-Schutz");
     expect(placeholder()?.querySelector("span")?.textContent).toBe("Auf dem PC verfügbar");
-    expect(way()).toBe("Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
-    expect(placeholder()?.getAttribute("aria-label")).toBe("OLED-Schutz – Auf dem PC verfügbar. Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
+    expect(way()).toBe("Kommt mit diesem Update.");
+    expect(placeholder()?.getAttribute("aria-label")).toBe("OLED-Schutz – Auf dem PC verfügbar. Kommt mit diesem Update.");
     expect(placeholder()?.dataset.kind).toBe("pc-only");
     // Nothing of the widget itself.
     expect(document.querySelectorAll("button")).toHaveLength(0);
     cleanup();
     await onPhone(widget("custom", {}), null);
-    expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarEigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.");
-    cleanup();
-    // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed.
-    await onPhone(widget("notifications"), ["system", "notifications"]);
-    expect(way()).toBe("Mitteilungen bleiben in dieser Version am PC, weil sie Persönliches enthalten können.");
+    expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarKommt mit diesem Update.");
   });
 
   it("every PC-only kind says why it stays on the PC", () => {
+    // Since the rights model every dashboard widget works on a device behind its own switch or data area (E10): a kind
+    // that is "pc-only" without a right is one whose device side a lane still builds, and says so; anything else that
+    // stays on the PC says it briefly.
     const pcOnly = remoteKinds().filter(([name, entry]) => entry.support === "pc-only" && !rightFor(widget(name as WidgetKind))).map(([name]) => name);
-    expect(pcOnly.length).toBeGreaterThan(5);
-    expect(pcOnly.filter((kind) => !pcOnlyReasons[kind as WidgetKind])).toEqual([]);
+    expect(pcOnly.filter((kind) => pcOnlyReason(widget(kind as WidgetKind)) !== "Kommt mit diesem Update.")).toEqual([]);
+    expect(pcOnlyReason({ ...widget("clock"), kind: "nonsense" as WidgetKind })).toBe("Dieser Teil bleibt am PC.");
     // A kind a right makes live names the way instead.
-    expect(Object.keys(pcOnlyReasons)).not.toContain("power");
-    expect(Object.keys(pcOnlyReasons)).not.toContain("shortcuts");
+    expect(rightFor(widget("power"))).toBe("pcActions");
+    expect(rightFor(widget("shortcuts"))).toBe("launch");
   });
 
   it("scope off shows not-shared placeholder with the way to the switch on the PC (R43)", async () => {
@@ -93,7 +93,7 @@ describe("widgets on a device", () => {
     expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Bedienen, PC-Aktionen freigeben.");
     cleanup();
     await onPhone(widget("shortcuts"), ["system"], { name: "Testgerät", tier: "control" });
-    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme starten freigeben.");
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme und Shortcuts starten freigeben.");
     expect(document.querySelectorAll(".shortcut-button")).toHaveLength(0);
   });
 

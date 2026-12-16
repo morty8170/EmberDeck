@@ -7,6 +7,8 @@ export const enHost: Record<string, string> = {
   "Es sind schon 32 Geräte gekoppelt. Entferne zuerst ein Gerät.": "32 devices are paired already. Remove a device first.",
   "Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.": "Too many wrong pairing attempts. Please wait up to 15 minutes.",
   "Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.": "The list of paired devices cannot be read right now. Please try again in a moment.",
+  // The one-time raise of the device rights is still pending (RemoteController.Defaults.cs, lane L5a).
+  "Die Rechte der Geräte werden gerade aktualisiert. Bitte versuche es gleich noch einmal.": "The devices' rights are being updated right now. Please try again in a moment.",
   "Der Port muss zwischen 1024 und 65535 liegen.": "The port must be between 1024 and 65535.",
   "Nur am PC möglich.": "Only possible on the PC.",
   // Same text as the preview's refusal in en-remote.ts; keep the English in step.

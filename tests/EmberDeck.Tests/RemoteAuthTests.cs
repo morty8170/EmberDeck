@@ -271,7 +271,7 @@ public sealed class RemoteAuthTests : IDisposable
         Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, pair, T0, out var pending));
         Assert.Equal(v.Text("deviceKey"), RemoteCrypto.B64Url(pending!.Key));
         Assert.Equal(v.Text("compareCode"), pending.Compare);
-        var device = pairing.Confirm(pending, (RemoteTier.Control, null), "phone", null, _store, T0)!;
+        var device = pairing.Confirm(pending, (RemoteDefaults.Conservative with { Tier = RemoteTier.Control }, null), "phone", null, _store, T0)!;
 
         var auth = new RemoteAuth();
         Assert.Equal(nonceS, auth.NewChallenge(nonceS));

@@ -1265,7 +1265,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Pairing_end_to_end_with_confirmation()
     {
         PairRequest? asked = null;
-        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteTier.Control, null)); });
+        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteDefaults.Conservative with { Tier = RemoteTier.Control }, null)); });
         var (client, nonceS, nonceC, secret) = await SendPair(server);
 
         var wait = (await client.Next())!;
@@ -1313,7 +1313,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         {
             using var registration = request.Cancelled.Register(() => cancelled.TrySetResult());
             await Task.Delay(Timeout.Infinite, request.Cancelled);
-            return new PairDecision(RemoteTier.Control, null);
+            return new PairDecision(RemoteDefaults.Conservative with { Tier = RemoteTier.Control }, null);
         });
         var (client, _, _, _) = await SendPair(server);
         Assert.Equal("pairWait", (await client.Next())!["t"]!.GetValue<string>());
@@ -1350,7 +1350,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Cable_secret_pairs_over_the_loopback_listener_only_and_once()
     {
         PairRequest? asked = null;
-        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteTier.View, null)); });
+        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteDefaults.Conservative, null)); });
         Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
         var usbHost = "localhost:" + server.LoopbackBinding!.Port;
         var offer = server.Pairing.Start(DateTimeOffset.UtcNow, cable: true, cableName: "Testgerät USB");

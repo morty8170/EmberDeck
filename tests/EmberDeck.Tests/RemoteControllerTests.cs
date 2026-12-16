@@ -9,7 +9,7 @@ namespace EmberDeck.Tests;
 /// <summary>The phone and tablet display on the PC (RemoteController): the server runs only by usage, switch, a private
 /// network and the firewall rule; it stops with the reason when the network becomes public or the address changes
 /// (Review Focus 2); device changes never leave a live session with old rights.</summary>
-public sealed class RemoteControllerTests : IDisposable
+public sealed partial class RemoteControllerTests : IDisposable
 {
     private const string Exe = @"C:\Program Files\EmberDeck\EmberDeck.exe";
     private static readonly DateTimeOffset T0 = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);

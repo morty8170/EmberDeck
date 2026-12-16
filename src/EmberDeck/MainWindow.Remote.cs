@@ -49,6 +49,7 @@ public partial class MainWindow
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
         _remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));
+        _remote.GrantsRaised += count => Dispatcher.BeginInvoke(() => NoticeGrantsRaised(count));
         // Sessions come and go, a device shows the dashboard or not: the status, the tray and the update's pace follow.
         _remoteHub.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; UpdateDeckVisibility(); RemoteChanged(); });
     }
@@ -86,6 +87,9 @@ public partial class MainWindow
     /// </summary>
     private async Task<PairDecision?> ConfirmPairingAsync(PairRequest request)
     {
+        // While the one-time raise of the device rights is pending a new device's rights could be lifted by it later:
+        // declined (RemoteController.TryRaisePending tries the raise first).
+        if (!_remote.TryRaisePending()) return null;
         var decision = await Dispatcher.InvokeAsync(() =>
         {
             if (_closed || request.Cancelled.IsCancellationRequested) return null;
@@ -93,10 +97,11 @@ public partial class MainWindow
 #if DEBUG
             if (_remoteLoopbackTest) return RemoteLoopbackTest.Confirm(layouts);
 #endif
-            var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, layouts, request.Cancelled);
+            // Every right preselected from the device defaults (remote.json "deviceDefaults"; after the update everything).
+            var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, _remote.Config.DeviceDefaults, layouts, request.Cancelled);
             if (answer is not { } yes) return null;
             // Only a layout that is there; anything else means a new automatic one.
-            return new PairDecision(yes.Tier, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
+            return new PairDecision(yes.Grants, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
         }).Task;
         if (decision != null) _remote.PairingConfirmed();
         return decision;

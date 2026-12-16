@@ -104,6 +104,26 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
         return new RemoteDefaults(tier, scopes, Flag("haScripts"), Flag("pcActions"), Flag("pcControl"), Flag("discordControl"), Flag("agentApprovals")).Normalized();
     }
 
+    /// <summary>"remote.defaults" <c>set</c> from the PC's interface (settings, setup), read strictly: an object with a
+    /// tier, a list of at most 32 data area names and each right as a flag (a missing right is off); anything else is an
+    /// invalid request (<see cref="Arg.Invalid"/>), never a quiet guess. Normalized.</summary>
+    /// <exception cref="InvalidDataException">Not such an object.</exception>
+    public static RemoteDefaults Read(JsonNode? node)
+    {
+        if (node is not JsonObject json) throw Arg.Invalid("set");
+        var tier = json["tier"] is JsonValue tierValue && tierValue.TryGetValue<string>(out var tierText) && RemoteStatusView.ParseTier(tierText) is { } known
+            ? known : throw Arg.Invalid("tier");
+        if (json["scopes"] is not JsonArray { Count: <= 32 } list) throw Arg.Invalid("scopes");
+        var scopes = RemoteStatusView.ParseScopes(list.Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null)) ?? throw Arg.Invalid("scopes");
+        bool Flag(string key) => json[key] switch
+        {
+            null => false,
+            JsonValue value when value.TryGetValue<bool>(out var on) => on,
+            _ => throw Arg.Invalid(key),
+        };
+        return new RemoteDefaults(tier, scopes, Flag("haScripts"), Flag("pcActions"), Flag("pcControl"), Flag("discordControl"), Flag("agentApprovals")).Normalized();
+    }
+
     /// <summary><paramref name="device"/> with these defaults' tier, data areas and rights (normalized); its name, form,
     /// layout, key and times stay.</summary>
     public RemoteDevice ApplyTo(RemoteDevice device)

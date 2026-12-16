@@ -194,7 +194,8 @@ public sealed class RemoteDefaultsTests : IDisposable
         Assert.Contains("\"grantsVersion\": 2", text);
         Assert.Contains("\"appAutoUpdate\": false", text);
         Assert.Contains("\"deviceDefaults\"", text);
-        // A damaged value falls back on its own.
+        // A damaged value falls back on its own (remote.json alone: the rights' own file would keep the version).
+        File.Delete(Path.Combine(_dir, RemoteConfig.GrantsFileName));
         File.WriteAllText(File_, """{"grantsVersion":"two","deviceDefaults":{"tier":"root"},"appAutoUpdate":"no"}""");
         var damaged = RemoteConfig.Load(File_);
         Assert.Equal((1, RemoteDefaults.Conservative, true), (damaged.GrantsVersion, damaged.DeviceDefaults, damaged.AppAutoUpdate));
@@ -236,6 +237,40 @@ public sealed class RemoteDefaultsTests : IDisposable
         var viewOnly = new RemoteDeviceStore(path).Find("dev-AAAAAAAAAAAAAAAAAAAA")!;
         Assert.Equal((false, false, false), (viewOnly.PcControl, viewOnly.DiscordControl, viewOnly.AgentApprovals));
         Assert.Equal((false, false, false), (store.Find("dev-AAAAAAAAAAAAAAAAAAAA")!.PcControl, store.Find("dev-AAAAAAAAAAAAAAAAAAAA")!.DiscordControl, store.Find("dev-AAAAAAAAAAAAAAAAAAAA")!.AgentApprovals));
+    }
+
+    [Fact]
+    public void NewDeviceGetsConfiguredDefaults()
+    {
+        // A pairing the PC allowed stores the rights the dialog answered with – preselected from "deviceDefaults" – instead
+        // of a fixed "Nur ansehen"; normalized ("Nur ansehen" carries no right).
+        var store = new RemoteDeviceStore(Path.Combine(_dir, RemoteDeviceStore.FileName));
+        RemoteDevice Paired(RemoteDefaults grants, string? layout = null)
+        {
+            var pairing = new RemotePairing();
+            var offer = pairing.Start(DateTimeOffset.UnixEpoch);
+            var secret = RemoteCrypto.FromB64Url(offer.QrSecretB64);
+            var nonceS = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+            var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+            var proof = new JsonObject
+            {
+                ["t"] = "pair", ["nonceC"] = nonceC, ["name"] = "Demo-Pixel",
+                ["proof"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(secret, "pair", nonceS, nonceC, "Demo-Pixel")),
+            };
+            Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, proof, DateTimeOffset.UnixEpoch, out var pending));
+            return pairing.Confirm(pending!, (grants, layout), "phone", null, store, DateTimeOffset.UnixEpoch)!;
+        }
+        static (RemoteTier, RemoteScopes, bool, bool, bool, bool, bool) Rights(RemoteDevice d) =>
+            (d.Tier, d.Scopes, d.HaScripts, d.PcActions, d.PcControl, d.DiscordControl, d.AgentApprovals);
+        static (RemoteTier, RemoteScopes, bool, bool, bool, bool, bool) Of(RemoteDefaults r) =>
+            (r.Tier, r.Scopes, r.HaScripts, r.PcActions, r.PcControl, r.DiscordControl, r.AgentApprovals);
+
+        Assert.Equal(Of(RemoteDefaults.Everything), Rights(Paired(RemoteDefaults.Everything, "layout-1")));
+        var some = new RemoteDefaults(RemoteTier.Control, RemoteScopes.System | RemoteScopes.Friends, true, false, true, false, true);
+        Assert.Equal(Of(some), Rights(Paired(some)));
+        Assert.Equal(Of(RemoteDefaults.Conservative with { Scopes = RemoteScopes.All }), Rights(Paired(RemoteDefaults.Everything with { Tier = RemoteTier.View })));
+        Assert.Equal(3, store.All.Count);
+        Assert.Equal("layout-1", store.All.Single(d => d.Tier == RemoteTier.Launch).LayoutId);
     }
 
     [Fact]

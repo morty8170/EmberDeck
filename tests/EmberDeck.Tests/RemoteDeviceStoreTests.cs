@@ -240,6 +240,83 @@ public sealed class RemoteDeviceStoreTests : IDisposable
     }
 
     [Fact]
+    public void ViewOnlyStillTurnsEverythingOff()
+    {
+        // Every right of its own counts only from "Bedienen" on (GrantsApply): "Nur ansehen" stores all five off, however it
+        // is asked for (added, updated, changed all at once), and a later "Bedienen" never brings one back by itself.
+        var store = new RemoteDeviceStore(File_);
+        var everything = RemoteDefaults.Everything.ApplyTo(Device());
+        store.Add(everything with { Tier = RemoteTier.View });
+        static (bool, bool, bool, bool, bool) Rights(RemoteDevice d) => (d.HaScripts, d.PcActions, d.PcControl, d.DiscordControl, d.AgentApprovals);
+        Assert.Equal((false, false, false, false, false), Rights(store.Find(Device().Id)!));
+        Assert.True(store.Update(everything));
+        Assert.Equal((true, true, true, true, true), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
+        Assert.Equal(1, store.ChangeAll(d => d with { Tier = RemoteTier.View }));
+        Assert.Equal((false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
+        Assert.True(store.Update(store.Find(Device().Id)! with { Tier = RemoteTier.Control }));
+        Assert.Equal((false, false, false, false, false), Rights(new RemoteDeviceStore(File_).Find(Device().Id)!));
+        Assert.True(RemoteDeviceStore.GrantsApply(RemoteTier.Control) && RemoteDeviceStore.GrantsApply(RemoteTier.Launch) && !RemoteDeviceStore.GrantsApply(RemoteTier.View));
+    }
+
+    [Fact]
+    public void ChangeAll_writes_every_device_at_once_and_counts_the_changed_rights()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device("dev-a-AAAAAAAAAAAAAAAAAA"));
+        store.Add(RemoteDefaults.Everything.ApplyTo(Device("dev-b-AAAAAAAAAAAAAAAAAA", fill: 0x43)));
+        // One already has everything: only the other one counts; both are read back raised, the rest of each stays.
+        Assert.Equal(1, store.ChangeAll(RemoteDefaults.Everything.ApplyTo));
+        Assert.All(new RemoteDeviceStore(File_).All, d => Assert.True(RemoteDeviceStore.SameRights(d, RemoteDefaults.Everything.ApplyTo(d)), d.Id));
+        Assert.Equal(new Viewport(390, 844, 3), new RemoteDeviceStore(File_).Find("dev-a-AAAAAAAAAAAAAAAAAA")!.LastViewport);
+        // Nothing to change: nothing written.
+        var before = File.GetLastWriteTimeUtc(File_);
+        Assert.Equal(0, store.ChangeAll(RemoteDefaults.Everything.ApplyTo));
+        Assert.Equal(before, File.GetLastWriteTimeUtc(File_));
+        // A change may not touch a device's id; a failed write changes nothing (all or none).
+        Assert.Throws<ArgumentException>(() => store.ChangeAll(d => d with { Id = "dev-z-AAAAAAAAAAAAAAAAAA" }));
+        var blocker = Directory.CreateDirectory(File_ + ".tmp");
+        Assert.ThrowsAny<Exception>(() => store.ChangeAll(d => d with { Tier = RemoteTier.View }));
+        blocker.Delete();
+        Assert.All(store.All, d => Assert.Equal(RemoteTier.Launch, d.Tier));
+        Assert.All(new RemoteDeviceStore(File_).All, d => Assert.Equal(RemoteTier.Launch, d.Tier));
+    }
+
+    [Fact]
+    public void Last_client_is_kept_cleaned_and_only_for_display()
+    {
+        // What the device last said it runs as (its hello, lane L2): kept with the device, cleaned to
+        // [A-Za-z0-9 .·-], at most 40 characters; a browser sends none (null).
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device());
+        store.Touch(Device().Id, T0.AddMinutes(1), null, "app 1.0.0 · WebView 124");
+        Assert.Equal("app 1.0.0 · WebView 124", new RemoteDeviceStore(File_).Find(Device().Id)!.LastClient);
+        store.Touch(Device().Id, T0.AddMinutes(2), null, "app‮ 1.0<script>" + new string('x', 80));
+        var odd = new RemoteDeviceStore(File_).Find(Device().Id)!.LastClient!;
+        Assert.True(odd.Length <= 40);
+        Assert.Matches("^[A-Za-z0-9 .·-]*$", odd);
+        Assert.StartsWith("app 1.0script", odd, StringComparison.Ordinal);
+        // A sign-in without a client line keeps it (a write-back of the hello is never lost to a later sign-in) …
+        store.Update(store.Find(Device().Id)! with { LastClient = "app 1.0.0" });
+        store.Touch(Device().Id, T0.AddMinutes(3));
+        Assert.Equal("app 1.0.0", new RemoteDeviceStore(File_).Find(Device().Id)!.LastClient);
+        // … a browser's hello (no client) clears it.
+        store.Touch(Device().Id, T0.AddMinutes(4), null, null);
+        Assert.Null(new RemoteDeviceStore(File_).Find(Device().Id)!.LastClient);
+        Assert.Null(RemoteDeviceStore.CleanClient("  \u0007 "));
+        // Kept and cleaned through every write (Update, ChangeAll), and a record of an older version has none.
+        store.Update(store.Find(Device().Id)! with { LastClient = "app 2.0.0 · WebView 130\u0000" });
+        Assert.Equal("app 2.0.0 · WebView 130", new RemoteDeviceStore(File_).Find(Device().Id)!.LastClient);
+        store.ChangeAll(RemoteDefaults.Everything.ApplyTo);
+        Assert.Equal("app 2.0.0 · WebView 130", new RemoteDeviceStore(File_).Find(Device().Id)!.LastClient);
+        var key = RemoteCrypto.B64Url(Enumerable.Repeat((byte)0x42, 32).ToArray());
+        var old = System.Text.Json.Nodes.JsonNode.Parse($$"""{"version":1,"devices":[{"id":"dev-old-AAAAAAAAAAAAAAAA","name":"Demo-Pixel","form":"phone","tier":"view","scopes":63,"haScripts":false,"pcActions":false,"layoutId":null,"lastViewport":null,"key":"{{key}}","pairedAt":"2026-12-13T12:00:00+00:00","lastSeen":"2026-12-13T12:00:00+00:00"}]}""")!;
+        File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(old.ToJsonString()), RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser));
+        Assert.Null(Assert.Single(new RemoteDeviceStore(File_).All).LastClient);
+        // It never changes the rights.
+        Assert.True(RemoteDeviceStore.SameRights(Device(), Device() with { LastClient = "app 9" }));
+    }
+
+    [Fact]
     public void Handed_out_records_carry_their_own_key()
     {
         var store = new RemoteDeviceStore(File_);

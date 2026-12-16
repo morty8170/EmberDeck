@@ -169,7 +169,6 @@ export const enRemote: Record<string, string> = {
   // Side panel: layout, hidden widgets, display, standby, rights, data areas
   "Rechte": "Rights",
   "Was das Gerät darf": "What the device may do",
-  "Home-Assistant-Skripte": "Home Assistant scripts",
   "Datenbereiche": "Data areas",
   "Fotos": "Photos",
   "Discord-Sprachkanal": "Discord voice channel",
