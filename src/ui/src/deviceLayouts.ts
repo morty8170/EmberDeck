@@ -62,23 +62,19 @@ export const phoneMinimums: Readonly<Record<Form, Readonly<Record<"landscape" | 
   // Measured 2026-12-16, review round (Test-Fit.ps1 -Target phone -MinSizes, de: with the Discord buttons, the Wi-Fi chip,
   // control cut, text hidden to fit and the legibility floor); kinds not named keep the catalogue's minimum.
   phone: {
-    landscape: { agents: { w: 6, h: 6 }, audiodevices: { w: 12, h: 5 }, batteries: { w: 2, h: 3 },
-      calendar: { w: 3, h: 3 }, checklist: { w: 3, h: 6 }, clock: { w: 3, h: 6 }, discord: { w: 4, h: 3 },
-      game: { w: 6, h: 6 }, github: { w: 2, h: 3 }, homecontrols: { w: 4, h: 3 }, markets: { w: 2, h: 3 },
-      media: { w: 3, h: 5 }, mixer: { w: 6, h: 6 }, network: { w: 3, h: 4 }, news: { w: 4, h: 3 },
-      notes: { w: 3, h: 3 }, sensors: { w: 12, h: 3 }, shortcuts: { w: 3, h: 3 }, volume: { w: 2, h: 4 },
-      weather: { w: 4, h: 6 } },
-    portrait: { agents: { w: 4, h: 6 }, audiodevices: { w: 6, h: 3 }, checklist: { w: 3, h: 5 }, clock: { w: 2, h: 3 },
-      discord: { w: 4, h: 3 }, game: { w: 3, h: 7 }, github: { w: 2, h: 3 }, homecontrols: { w: 4, h: 3 },
-      markets: { w: 2, h: 3 }, media: { w: 3, h: 4 }, mixer: { w: 4, h: 4 }, network: { w: 3, h: 3 },
-      news: { w: 3, h: 3 }, notes: { w: 3, h: 3 }, sensors: { w: 4, h: 2 }, shortcuts: { w: 3, h: 3 },
+    landscape: { agents: { w: 6, h: 6 }, audiodevices: { w: 12, h: 4 }, batteries: { w: 2, h: 3 },
+      checklist: { w: 3, h: 6 }, clock: { w: 3, h: 6 }, discord: { w: 4, h: 3 }, game: { w: 4, h: 6 },
+      homecontrols: { w: 3, h: 3 }, media: { w: 3, h: 5 }, mixer: { w: 3, h: 3 }, network: { w: 3, h: 4 },
+      news: { w: 12, h: 2 }, notes: { w: 3, h: 3 }, sensors: { w: 12, h: 3 }, shortcuts: { w: 3, h: 3 },
       volume: { w: 2, h: 3 }, weather: { w: 3, h: 6 } },
+    portrait: { agents: { w: 4, h: 6 }, audiodevices: { w: 6, h: 4 }, checklist: { w: 3, h: 5 }, clock: { w: 2, h: 3 },
+      discord: { w: 4, h: 3 }, game: { w: 3, h: 5 }, media: { w: 3, h: 4 }, mixer: { w: 3, h: 3 },
+      network: { w: 3, h: 3 }, news: { w: 6, h: 2 }, notes: { w: 3, h: 3 }, sensors: { w: 4, h: 2 },
+      shortcuts: { w: 3, h: 2 }, volume: { w: 2, h: 3 }, weather: { w: 3, h: 4 } },
   },
   tablet: {
-    landscape: { calendar: { w: 3, h: 4 }, game: { w: 3, h: 4 }, markets: { w: 2, h: 3 }, mixer: { w: 4, h: 6 },
-      news: { w: 3, h: 3 }, shortcuts: { w: 3, h: 2 }, weather: { w: 2, h: 3 } },
-    portrait: { calendar: { w: 3, h: 3 }, game: { w: 3, h: 3 }, github: { w: 2, h: 3 }, shortcuts: { w: 3, h: 2 },
-      weather: { w: 2, h: 3 } },
+    landscape: { calendar: { w: 3, h: 3 }, news: { w: 3, h: 2 }, weather: { w: 2, h: 3 } },
+    portrait: { calendar: { w: 3, h: 3 }, checklist: { w: 2, h: 3 }, shortcuts: { w: 3, h: 2 } },
   },
 };
 
