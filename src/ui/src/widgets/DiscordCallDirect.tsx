@@ -253,7 +253,9 @@ export function DirectVoiceRoom({ discord, speaking, count }: { discord: Discord
  * tap joins, "+N" shows all in the sheet. */
 export function DirectIdleControls({ discord }: { discord: DiscordState }) {
   const { run } = useDeckActions();
-  const [favorites, setFavorites] = useState<DiscordFavorite[] | null>(null);
+  // "failed": the PC did not answer – said as such, never as "no favourites" (a tap reads them again).
+  const [favorites, setFavorites] = useState<DiscordFavorite[] | null | "failed">(null);
+  const [attempt, setAttempt] = useState(0);
   const chipsRef = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -263,10 +265,10 @@ export function DirectIdleControls({ discord }: { discord: DiscordState }) {
     if (hostRole() !== "remote") return;
     let live = true;
     void run("discord.action", { action: "favorites" }, { quiet: true })
-      .then((answer) => { if (live) setFavorites(Array.isArray(answer?.channels) ? answer.channels : []); });
+      .then((answer) => { if (live) setFavorites(Array.isArray(answer?.channels) ? answer.channels : "failed"); });
     return () => { live = false; };
-  }, [run]);
-  const list = favorites ?? [];
+  }, [run, attempt]);
+  const list = Array.isArray(favorites) ? favorites : [];
   const { shown, hidden } = useFitCount(chipsRef, CHIP, 8, list.length);
   const join = (channel: DiscordFavorite) => { if (hostRole() === "remote") void run("discord.action", { action: "join", id: channel.id }); };
   const chip = (channel: DiscordFavorite, inSheet = false) => {
@@ -282,7 +284,9 @@ export function DirectIdleControls({ discord }: { discord: DiscordState }) {
         {sound.deaf ? <HeadphoneOff size={20} aria-hidden="true" /> : <Headphones size={20} aria-hidden="true" />}</button>
     </div>
     <div ref={chipsRef} className="direct-chips">
-      {favorites !== null && !list.length && <small title={t("Favoriten zum Beitreten merkst du am PC im Discord-Widget (lange auf einen Sprachkanal drücken).")}>{t("Favoriten merkst du am PC.")}</small>}
+      {favorites === "failed" && <button type="button" className="direct-retry" onClick={() => { setFavorites(null); setAttempt((n) => n + 1); }}>
+        {t("Favoriten nicht geladen – erneut versuchen")}</button>}
+      {Array.isArray(favorites) && !list.length && <small title={t("Favoriten zum Beitreten merkst du am PC im Discord-Widget (lange auf einen Sprachkanal drücken).")}>{t("Favoriten merkst du am PC.")}</small>}
       {list.slice(0, shown).map((channel) => chip(channel))}
       {hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />}
     </div>

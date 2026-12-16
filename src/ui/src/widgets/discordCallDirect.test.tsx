@@ -197,6 +197,17 @@ describe("Discord with the direct controls on a phone", () => {
     expect(getByRole("button", "Mikro stumm").getAttribute("aria-pressed")).toBe("false");
     expect(getByRole("button", "Ton aus")).not.toBeNull();
   });
+
+  it("says calmly when the favourites could not be read – never „Favoriten merkst du am PC.“ – and reads them again", async () => {
+    await card({ discord: idle, width: 300, height: 44, answers: { favorites: undefined } });
+    expect(document.querySelector(".direct-chips small")).toBeNull();
+    const channels = [{ id: "hf0", name: "Lounge", guildName: "Demo-Server" }];
+    fakeDeck.actions.run.mockImplementation(async (_method: string, args?: unknown) =>
+      (args as { action: string }).action === "favorites" ? { channels } : undefined);
+    await click(getByRole("button", "Favoriten nicht geladen – erneut versuchen"));
+    expect(getByRole("button", "Lounge auf Demo-Server beitreten")).not.toBeNull();
+    expect(queryByRole("button", "Favoriten nicht geladen – erneut versuchen")).toBeNull();
+  });
 });
 
 describe("Discord with the normal controls on a device", () => {
