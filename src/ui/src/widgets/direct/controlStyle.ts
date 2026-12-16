@@ -23,7 +23,8 @@
 //     the hook looks for it after every render); the card is its .grid-stack-item-content (or .mode-card). The hook
 //     measures that card (ResizeObserver), listens to window resize/orientationchange and to the text size (--font-scale
 //     in the style of the page's root, .app), reads the device's form and setting from the shown device layout
-//     (deviceLayouts.ts shownDeviceLayout) and decides again on every change – no reload. On the panel it measures
+//     (deviceLayouts.ts shownDeviceLayout; without a layout of its own: the form of its screen and "auto", see ownForm)
+//     and decides again on every change – no reload. On the panel it measures
 //     nothing and returns "normal". On a device it marks the card with data-control-style="normal|direct" and
 //     data-control-kind="<widgetKind>" (for stylesheets, the phone fit bench and tests).
 //   Size unit: the card box as clientWidth × clientHeight of the card (its padding and title line included), in CSS px
@@ -70,8 +71,11 @@ export function controlStyle(role: HostRole, deviceForm: DeviceForm, setting: Co
   return known && holds(ROOMY_PHONE_CARD) ? "normal" : "direct";
 }
 
-/** The form of a device without a layout of its own: on the device the one it reported at pairing (remote/device.ts),
- * in the preview the shown size. */
+/** The form when the device has no layout of its own (R24). With a layout the form is the layout's, which the PC made for
+ * the form it stored for the device (pairing, "Welches Gerät?" in the setup). Without one the page only knows its own
+ * screen: on the device the form of the screen now (remote/device.ts currentDevice – iPhone and iPad by the browser,
+ * Android by the short side, 600 CSS px and more a tablet; the same rule the page used when it paired, but it may differ
+ * from what the PC stored), in the preview the shown size. */
 const ownForm = (role: HostRole): DeviceForm =>
   role === "remote" ? currentDevice().form : viewportForm(window.innerWidth, window.innerHeight);
 

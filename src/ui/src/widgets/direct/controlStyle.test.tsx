@@ -211,7 +211,7 @@ describe("useControlStyle (the hook)", () => {
     act(() => root.unmount());
   });
 
-  it("without a layout of its own, a device follows the form it reported at pairing (here: by its screen)", async () => {
+  it("without a layout of its own, a device follows the form of its screen (the PC's stored form comes only with a layout)", async () => {
     asRole("remote");
     fakeDeck.reset({ profile: profileWith() });
     const width = window.innerWidth, height = window.innerHeight;
