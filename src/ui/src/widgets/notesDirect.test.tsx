@@ -15,7 +15,7 @@ import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../te
 import { asRole } from "../test/roles";
 import type { HostRole } from "../transport";
 import type { DeviceLayout, Widget } from "../types";
-import { WidgetContent } from "../widgets";
+import { ChecklistWidget, NotesWidget } from "../NotesWidgets";
 import { WidgetFrame, WidgetGateContext } from "../widgetContext";
 
 const notesWidget = (count = 1): Widget => ({ id: "w-notes", kind: "notes", x: 0, y: 0, w: 4, h: 2, config: {
@@ -42,7 +42,7 @@ async function show(w: Widget, { role, form = "phone", width = 180, height = 160
   fakeDeck.reset({ profile });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
-  const content = <WidgetFrame widget={w}><WidgetContent widget={w} /></WidgetFrame>;
+  const content = <WidgetFrame widget={w}>{w.kind === "notes" ? <NotesWidget widget={w} /> : <ChecklistWidget widget={w} />}</WidgetFrame>;
   await render(<div className="app"><div className="grid-stack-item-content">
     {role === "panel" ? content : <RemoteLinkContext.Provider value={link()}><WidgetGateContext.Provider value={RemoteGate}>{content}</WidgetGateContext.Provider></RemoteLinkContext.Provider>}
   </div></div>);
