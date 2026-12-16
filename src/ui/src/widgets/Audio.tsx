@@ -12,7 +12,7 @@ import type { AudioDevice, AudioSession, Widget } from "../types";
 import { t } from "../i18n";
 import { MixerDirect, mixerNormalSize } from "./audioDirectParts";
 import { Empty } from "./Basics";
-import { useControlStyle } from "./direct/controlStyle";
+import { levelZoom, useControlStyle } from "./direct/controlStyle";
 import { VolumeSlider } from "./VolumeSlider";
 
 /** A Windows endpoint name such as "Lautsprecher (Demo Headset)" as its name and its device; the brackets at the end may
@@ -253,8 +253,9 @@ export function MixerWidget({
     if (!widget || !el) return;
     const measure = () => {
       const gap = parseFloat(getComputedStyle(el).columnGap) || 8;
-      // A strip needs about 80 px; never fewer than two.
-      setCapacity(Math.max(2, Math.floor((el.clientWidth + gap) / (80 + gap))));
+      // A strip needs about 80 px; never fewer than two. On a smaller level of a device card's body in screen px, so
+      // every level shows the same strips (levelZoom).
+      setCapacity(Math.max(2, Math.floor((el.clientWidth * levelZoom(el) + gap) / (80 + gap))));
     };
     measure();
     const observer = new ResizeObserver(measure); observer.observe(el);

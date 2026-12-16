@@ -111,6 +111,25 @@ describe("the mixer card", () => {
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 
+  it("counts its strips in screen pixels on a smaller level of the card's body, so every level shows the same (fit fix FF4)", async () => {
+    // remote.css draws the level z70 at zoom .7: 378 CSS px of strips are 265 px on the screen. Counted in CSS px the
+    // level had room for a strip more and stayed (phone fit bench: mixer 289 × 364 "fits only at zoom .7").
+    onDevice("remote");
+    const strips = (el: HTMLElement) => el.classList.contains("mix-strips");
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return strips(this) ? 378 : 0; });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return strips(this) ? 378 : 0; });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return strips(this) ? { x: 0, y: 0, left: 0, top: 0, width: 265, height: 200, right: 265, bottom: 200, toJSON: () => ({}) } as DOMRect : rect.call(this);
+    });
+    try {
+      await render(onPage(fakeLink("control"), <div className="widget-body" data-fit="z70"><WidgetContent widget={widget("mixer")} onOpen={onOpen} /></div>));
+      // 265 px: three places – output and microphone, the rest behind "+4" (as at the full level; CSS px gave four).
+      expect([...document.querySelectorAll(".mix-strip .mix-title")].map((n) => n.textContent)).toEqual(["Ausgabe", "Mikro"]);
+      getByRole("button", "4 weitere im Mixer öffnen");
+    } finally { vi.restoreAllMocks(); }
+  });
+
   it("with “Nur ansehen” the sheet and the card show the levels read-only and say where to allow it", async () => {
     onDevice("remote");
     await show("mixer", "view");

@@ -4,9 +4,12 @@
 // it the default. The PC's panel is unchanged; a tablet card with room keeps the normal controls; a tablet card that is
 // too small switches (the safety net). Without "Bedienen" a touch names the way to it; the preview never sends.
 // Invented devices and apps, handles like the host's.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+import { cssRules } from "../test/cssRules";
 import type { RemoteTierName } from "../commands";
 import { newDeviceLayout } from "../deviceLayouts";
 import { defaultProfile } from "../profile";
@@ -201,6 +204,24 @@ describe("the mixer with the direct controls on a phone", () => {
     expect([...last.querySelectorAll(".mix-tile-name")].map((n) => n.textContent)).toEqual(["Ausgabe"]);
     expect(last.querySelector(".plus-chip")?.getAttribute("aria-label")).toBe("5 weitere anzeigen");
     expect(document.querySelectorAll(".mix-tiles > li")).toHaveLength(1);
+  });
+
+  it("a flat card's tiles shrink to its height: the name yields before the 44 px mute button (fit fix FF4)", async () => {
+    // Phone fit bench: a mixer card 152 × 108 px (a phone turned in a browser, text 1.4) has 86 px for its tiles; the rows
+    // stayed 96 px and the mute button reached 2 px out at zoom .7. One output tile and "+N" still share the place.
+    await show("mixer", { width: 150, height: 86, controlMode: "direct" });
+    const last = document.querySelector(".mix-tiles > .mix-tiles-last")!;
+    expect([...last.querySelectorAll(".mix-tile-name")].map((n) => n.textContent)).toEqual(["Ausgabe"]);
+    const rules = cssRules(readFileSync(join(__dirname, "../widgets/audioDirect.css"), "utf8"));
+    const own = (selector: string, prop: string, query?: string) => rules.find((r) => r.selector === selector
+      && (query ? r.context.some((c) => c.includes(query)) : !r.context.length) && r.declarations.some((d) => d.prop === prop))?.declarations.find((d) => d.prop === prop)?.value;
+    // Rows of 96 px, or the whole height when the card is lower.
+    expect(own(".mix-tiles", "grid-auto-rows")).toBe("minmax(min(100%, 96px), 1fr)");
+    // Each card place measures itself; below 96 px the name goes (the symbol, the tooltip and the names stay) and the
+    // padding gets smaller, so value, mute button and fill keep the tile.
+    expect(own(".mix-tiles > li", "container")).toBe("mix-tile / size");
+    expect(own(".mix-tile-name", "display", "mix-tile (max-height: 95px)")).toBe("none");
+    expect(own(".mix-tile", "padding", "mix-tile (max-height: 95px)")).toBe("4px");
   });
 
   it("never sends from the preview", async () => {
