@@ -705,8 +705,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /**
      * Review FRA-I1: the shown page is a pairing launch's page and still within that launch's window (pairTrustOpen,
-     * 250 s, the PC's whole pairing): only then does a bare HEAD answer count for a page without a key of its own - no proof is possible, and
-     * after the PC's pairing window anything could answer (the PC's adb reverse rule may have gone without a USB event).
+     * 250 s, the PC's whole pairing): only then does a bare HEAD answer count for a page without a key of its own - no
+     * proof is possible, and after the PC's pairing window anything could answer (the PC's adb reverse rule may have
+     * gone without a USB event).
      */
     private boolean keylessPairTrust() {
         return trust == TRUST_PAIR && Connection.pairTrustOpen(pairLaunchAt, SystemClock.elapsedRealtime());
@@ -834,7 +835,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         // has forgotten and would fail while the new pairing runs).
         String[] key = proofKey();
         // Review RA I-1: without a key only the pairing launch's page uses the cable; a page on the Wi-Fi address is
-        // never pulled over to whatever answers on localhost.
+        // never pulled over to whatever answers on the loopback port.
         // FRA-I1: and only within its launch's window; after it the page is replaced (Wi-Fi way or set-up screen).
         boolean tryCable = Connection.cableAllowed(key != null, onCable && keylessPairTrust());
         probes.execute(() -> {
@@ -926,7 +927,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     /**
-     * The cable proof (CableProof) against http://localhost:port: PROOF_OK only for EmberDeck holding this device's key;
+     * The cable proof (CableProof) against http://127.0.0.1:port: PROOF_OK only for EmberDeck holding this device's key;
      * PROOF_BUSY for 429, 503 or a timeout; PROOF_FOREIGN for a wrong MAC, 404 or any other answer; PROOF_GONE when
      * nothing answers.
      */

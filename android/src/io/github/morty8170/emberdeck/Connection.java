@@ -176,7 +176,7 @@ final class Connection {
     /**
      * Whether the app may try the cable way at all (review RA I-1): with a stored key (the cable proof then decides) or
      * for EmberDeck's own pairing launch (the PC opens it only with its adb reverse rule in place). Without a key any app
-     * on the phone could be listening on localhost:port and nothing tells it apart from the PC: such a phone takes the
+     * on the phone could be listening on the loopback port and nothing tells it apart from the PC: such a phone takes the
      * Wi-Fi address (short-code pairing) and is never pulled over to the cable.
      */
     static boolean cableAllowed(boolean keyStored, boolean pairingLaunch) {

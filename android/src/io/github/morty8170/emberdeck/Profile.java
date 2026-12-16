@@ -1,7 +1,7 @@
 package io.github.morty8170.emberdeck;
 
 /**
- * The PC this app talks to: the port of EmberDeck's phone page (the same on the cable way, http://localhost:port/
+ * The PC this app talks to: the port of EmberDeck's phone page (the same on the cable way, http://127.0.0.1:port/
  * through adb reverse, and on the PC's Wi-Fi address) and the Wi-Fi address itself (http://private-IPv4:port/) or
  * null when there is no Wi-Fi way.
  */
