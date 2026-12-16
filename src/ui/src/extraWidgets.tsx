@@ -24,7 +24,8 @@ import { remoteHaDomains } from "./remote/haDomains";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
 import { useControlStyle } from "./widgets/direct/controlStyle";
-import { coverStyle, infoNormalSize, NetworkSheet } from "./widgets/infoDirectParts";
+import { InfoCover } from "./widgets/InfoCover";
+import { infoNormalSize, NetworkSheet } from "./widgets/infoDirectParts";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -161,9 +162,8 @@ export function NetworkWidget() {
   const unit = profile.settings.rateUnit ?? "mbit";
   const rateUnit = rateUnitLabel(unit);
   const quality = ping == null ? "bad" : ping > 80 || (net.lossPercent ?? 0) > 5 ? "high" : "good";
-  const cover = (which: "down" | "up" | "ping", what: string, value: string) => direct && <button type="button" className="info-cover" data-tile={which}
-    aria-haspopup="dialog" aria-label={t("{what}: {value} – Details zeigen", { what, value })} style={coverStyle}
-    onClick={(event) => { opener.current = event.currentTarget; setSheet(which); }} />;
+  const cover = (which: "down" | "up" | "ping", what: string, value: string) => direct && <InfoCover tile={which} cue={which === "ping" ? "end" : "corner"}
+    name={t("{what}: {value} – Details zeigen", { what, value })} onOpen={(button) => { opener.current = button; setSheet(which); }} />;
   return <div ref={root} className="net-view">
     <div className="net-rates">
       <div className="net-rate down" aria-label={`Download ${rate(net.downBytes, unit)} ${rateUnit}`}>

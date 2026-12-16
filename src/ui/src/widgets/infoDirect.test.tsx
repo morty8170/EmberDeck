@@ -2,6 +2,8 @@
 // (and a tablet card too small for the normal look) every value is a button that opens a sheet with its large history or
 // details, what does not fit the card becomes "+N" (a sheet with everything), nothing is cut. The PC's panel and a tablet
 // card with room keep the normal look. Invented data.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
@@ -235,6 +237,37 @@ describe("hardware values that are old, missing or failing (fix round 1)", () =>
     await click(getByRole("button", "Die Sensoren antworten nicht. · Details"));
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(sheet()).toBeNull();
+  });
+});
+
+describe("the buttons over the network and weather cards (fix round 1)", () => {
+  /** Each button: a visible chevron, at least 44 × 44 px, focusable with no focus ring taken away inline. */
+  const checkCovers = (count: number) => {
+    const covers = [...document.querySelectorAll<HTMLElement>(".info-cover")];
+    expect(covers).toHaveLength(count);
+    for (const cover of covers) {
+      expect(cover.querySelector(".info-cue svg")).not.toBeNull();
+      expect([cover.style.minWidth, cover.style.minHeight]).toEqual(["44px", "44px"]);
+      expect(cover.style.outline).toBe("");
+      cover.focus();
+      expect(document.activeElement).toBe(cover);
+    }
+  };
+
+  it("network: download, upload and ping show they can be tapped, are a finger's size and take the focus", async () => {
+    await card(widget("network"), { role: "remote" });
+    checkCovers(3);
+  });
+
+  it("weather: the card shows it can be tapped, is a finger's size and takes the focus", async () => {
+    await card(widget("weather"), { role: "remote" });
+    checkCovers(1);
+  });
+
+  it("the device page's stylesheet shows a press and the keyboard focus on them", () => {
+    const css = readFileSync(join(__dirname, "../remote/remote.css"), "utf8");
+    expect(css).toMatch(/\.info-cover:active\s*\{[^}]*background/);
+    expect(css).toMatch(/\.info-cover:focus-visible\s*\{[^}]*outline:\s*2px/);
   });
 });
 

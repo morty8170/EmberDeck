@@ -8,7 +8,8 @@ import { locale, t } from "../i18n";
 import { useWidgetArgs } from "../widgetContext";
 import { Empty } from "./Basics";
 import { useControlStyle } from "./direct/controlStyle";
-import { coverStyle, infoNormalSize, WeatherSheet } from "./infoDirectParts";
+import { InfoCover } from "./InfoCover";
+import { infoNormalSize, WeatherSheet } from "./infoDirectParts";
 
 export function weatherLabel(code: number) {
   return t(weatherCondition(code).label);
@@ -114,8 +115,7 @@ export function WeatherWidget() {
       {staleNote && <small className="weather-stale" role="status" title={weather.stale ? t(weather.stale) : undefined}>{staleNote}</small>}
       <small className="attribution" aria-hidden="true">{t("Open-Meteo · CC BY 4.0")}</small>
       <p className="sr-only">{source}</p>
-      {direct && <button ref={opener} type="button" className="info-cover" aria-haspopup="dialog" aria-label={t("Wetter: Stunden und nächste Tage")}
-        onClick={() => setSheet(true)} style={coverStyle} />}
+      {direct && <InfoCover ref={opener} name={t("Wetter: Stunden und nächste Tage")} onOpen={() => setSheet(true)} />}
       {direct && sheet && <WeatherSheet weather={weather} place={t(config.name)} start={start} staleNote={staleNote} returnFocus={opener} onClose={() => setSheet(false)} />}
     </div>
   );
