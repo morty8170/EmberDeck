@@ -219,7 +219,7 @@ const DEVICE_TIMER_READ_MS = 3000;
 const RINGING_MS = 60_000;
 /** The whole card the timer's normal controls need on a device (ring, start, +1, reset), CSS px at text size 1; a
  * smaller card (and a phone by default) shows the ring as a dial instead (lane L9t, widgets/direct/README.md). */
-export const timerNormalSize = { width: 108, height: 146 } as const;
+export const timerNormalSize = { width: 289, height: 433 } as const;
 /** The dial (widgets/TimerDirect.tsx): loaded only on a device that uses it, never on the panel. */
 const TimerDial = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.TimerDial), { frame: () => null });
 /**

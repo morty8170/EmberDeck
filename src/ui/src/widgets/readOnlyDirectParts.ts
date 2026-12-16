@@ -20,6 +20,6 @@ export const infoNormalSize = {
   sensors: { width: 451, height: 100 },
   weather: { width: 248, height: 285 },
   network: { width: 285, height: 146 },
-  storage: { width: 104, height: 229 },
+  storage: { width: 104, height: 236 },
   batteries: { width: 240, height: 259 },
 } as const;
