@@ -7,7 +7,8 @@
   gap: calc(4px * var(--font-scale)); overflow: hidden; }
 /* One row is always shown: in a list lower than a row it takes the list's height (still 44 px, .direct-row), so the row
    and its "+N" never reach past the card. */
-.direct-rows > li { flex: 0 0 auto; height: calc(52px * var(--font-scale)); max-height: 100%; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.direct-rows > li { flex: 0 0 auto; height: calc(52px * var(--font-scale)); max-height: 100%; min-width: 0; display: flex; align-items: center; gap: 6px;
+  container-type: size; }
 .direct-rows.in-sheet { overflow: visible; }
 .direct-row { flex: 1 1 auto; min-width: 0; height: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px;
   padding: 4px 8px; border: 0; border-radius: 12px; background: #ffffff08; color: inherit; font: inherit; text-align: left; }
@@ -24,9 +25,17 @@ button.direct-row:focus-visible { outline: 2px solid var(--accent); outline-offs
 .direct-row-side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums;
   font-size: calc(13px * var(--font-scale)); white-space: nowrap; }
 .direct-row-side small { font-size: calc(12px * var(--font-scale)); }
+/* Small cards (phone fit bench): a row lower than its two lines keeps one – an outage's text rather than the name (the
+   row's name and tooltip keep both); a narrow card leaves the value at the row's end out (the row's name and sheet say
+   it), in the row with "+N" first; a flat card lends the list part of its padding. em: the text size. */
+@container (max-height: 2.9em) { .direct-row:not([data-warn]) .direct-row-text small, .direct-row[data-warn] .direct-row-text strong { display: none; } }
+@container deck-widget (max-width: 11.5em) { li:has(> .plus-chip) .direct-row-side { display: none; } }
+@container deck-widget (max-width: 8.5em) { .direct-row-side { display: none; } }
+@container deck-widget (max-height: 90px) { .info-direct { margin: -8px 0; height: calc(100% + 16px); } }
 
-/* Outages and notes stay visible (never look current): one line under the rows, the whole text in each sheet. */
-.direct-status { flex: 0 0 auto; min-width: 0; margin: 4px 0 0; display: flex; align-items: center; gap: 5px; line-height: 1.3;
+/* Outages and notes stay visible (never look current): one line under the rows, the whole text in each sheet. 2 px
+   below the rows (the widget's own gap is 8 px, styles/features.css), a tight line: a flat card keeps a row for it. */
+.direct-status { flex: 0 0 auto; min-width: 0; margin: -6px 0 0; display: flex; align-items: center; gap: 5px; line-height: 1.15;
   font-size: calc(12px * var(--font-scale)); color: var(--muted); }
 .direct-status[data-warn] { color: #f0b45c; }
 .direct-status svg { flex: 0 0 auto; }

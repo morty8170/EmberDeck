@@ -32,8 +32,10 @@ import "./infoDirect.css";
 
 /* ------------------------------------------------ lists ------------------------------------------------ */
 
-/** One row of a direct list. `label`: its accessible name (default: the title); `side`: a short value at the end. */
-export interface DirectRow { key: string; title: string; sub?: string; side?: ReactNode; icon?: ReactNode; label?: string; unread?: boolean }
+/** One row of a direct list. `label`: its accessible name (default: the title); `side`: a short value at the end; `warn`:
+ * `sub` is an outage (a symbol or repository that did not answer) – on a row too low for two lines it stays, the title
+ * yields (infoDirect.css). */
+export interface DirectRow { key: string; title: string; sub?: string; side?: ReactNode; icon?: ReactNode; label?: string; unread?: boolean; warn?: boolean }
 /** What a row's details sheet shows. */
 export interface DirectDetail { title: string; subtitle?: string; icon?: ReactNode; body: ReactNode }
 
@@ -41,23 +43,27 @@ export interface DirectDetail { title: string; subtitle?: string; icon?: ReactNo
 export const DIRECT_ROW = 52, DIRECT_ROW_GAP = 4;
 
 /** How many rows of `row` px (with `gap` px between them) fit `height` px: at least one; the last one carries "+N" when
- * not all fit. Not laid out yet (0): all of them, so the first frame is never empty. */
-export function rowsThatFit(height: number, row: number, gap: number, count: number): { shown: number; hidden: number } {
+ * not all fit. Not laid out yet (0): all of them, so the first frame is never empty. `zoom`: the body's level
+ * (remote.css zoom, remote/fitLevel.ts bodyLevels) – `height` is in its CSS px, the rows are counted as at the body's own
+ * size: a smaller level that counted its larger CSS px would show more rows, which the larger level then no longer
+ * holds, and the body would stay at the smallest level. */
+export function rowsThatFit(height: number, row: number, gap: number, count: number, zoom = 1): { shown: number; hidden: number } {
   if (!(height > 0) || !(row > 0)) return { shown: count, hidden: 0 };
-  const shown = Math.min(count, Math.max(1, Math.floor((height + gap) / (row + gap))));
+  const shown = Math.min(count, Math.max(1, Math.floor((height * zoom + gap) / (row + gap))));
   return { shown, hidden: count - shown };
 }
 
-/** The content height of a list and its --font-scale, measured again when it changes size. */
+/** The content height of a list, its --font-scale and its body's level (zoom), measured again when it changes size. */
 function useListBox(ref: RefObject<HTMLElement | null>) {
-  const [box, setBox] = useState({ height: 0, scale: 1 });
+  const [box, setBox] = useState({ height: 0, scale: 1, zoom: 1 });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const measure = () => {
       const s = getComputedStyle(el);
-      const next = { height: el.clientHeight - (parseFloat(s.paddingTop) || 0) - (parseFloat(s.paddingBottom) || 0), scale: parseFloat(s.getPropertyValue("--font-scale")) || 1 };
-      setBox((old) => (old.height === next.height && old.scale === next.scale ? old : next));
+      const next = { height: el.clientHeight - (parseFloat(s.paddingTop) || 0) - (parseFloat(s.paddingBottom) || 0), scale: parseFloat(s.getPropertyValue("--font-scale")) || 1,
+        zoom: parseFloat(getComputedStyle(el.closest(".widget-body") ?? el).zoom) || 1 };
+      setBox((old) => (old.height === next.height && old.scale === next.scale && old.zoom === next.zoom ? old : next));
     };
     measure();
     window.addEventListener("resize", measure);
@@ -75,8 +81,8 @@ function Row({ row, onPick }: { row: DirectRow; onPick?: (key: string, el: HTMLE
     {row.side && <span className="direct-row-side" aria-hidden="true">{row.side}</span>}
   </>;
   return onPick
-    ? <button type="button" className="direct-row" data-unread={row.unread || undefined} aria-label={row.label ?? row.title} title={row.title} onClick={(event) => onPick(row.key, event.currentTarget)}>{content}</button>
-    : <div className="direct-row" role="group" aria-label={row.label ?? row.title} title={row.title}>{content}</div>;
+    ? <button type="button" className="direct-row" data-unread={row.unread || undefined} data-warn={row.warn || undefined} aria-label={row.label ?? row.title} title={row.title} onClick={(event) => onPick(row.key, event.currentTarget)}>{content}</button>
+    : <div className="direct-row" role="group" data-warn={row.warn || undefined} aria-label={row.label ?? row.title} title={row.title}>{content}</div>;
 }
 
 /** What makes a widget's values old or incomplete (a failed refresh, an unreachable provider or feed, a rate limit, a
@@ -103,7 +109,7 @@ export function DirectList({ rows, title, icon, onPick, detail, status }: {
   const more = useRef<HTMLButtonElement>(null);
   const picked = useRef<HTMLElement | null>(null);
   const box = useListBox(list);
-  const { shown, hidden } = rowsThatFit(box.height, DIRECT_ROW * box.scale, DIRECT_ROW_GAP * box.scale, rows.length);
+  const { shown, hidden } = rowsThatFit(box.height, DIRECT_ROW * box.scale, DIRECT_ROW_GAP * box.scale, rows.length, box.zoom);
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const pick = onPick || detail ? (key: string, el: HTMLElement) => { picked.current = el; if (onPick) onPick(key); else setOpen(key); } : undefined;
@@ -198,10 +204,10 @@ export function MarketsDirect({ rows: prices, result, failed }: { rows: PriceRow
     const name = s.name ?? s.symbol;
     const meta = q?.error ? t(q.error) : [q?.ticker ?? s.symbol, q?.exchange].filter(Boolean).join(" · ");
     const facts = [q?.updated ? t("Stand {time}", { time: quoteTime(q.updated) }) : null, q?.source ?? null].filter((f): f is string => !!f);
-    return { key: s.id, name, meta, price: money(q?.price, q?.currency), change: percent(change), up: change == null ? null : change >= 0, chart: q?.chart, facts };
+    return { key: s.id, name, meta, warn: !!q?.error, price: money(q?.price, q?.currency), change: percent(change), up: change == null ? null : change >= 0, chart: q?.chart, facts };
   });
   const tone = (up: boolean | null) => `market-change ${up === null ? "" : up ? "up" : "down"}`;
-  const rows = entries.map((e): DirectRow => ({ key: e.key, title: e.name, sub: e.meta, label: `${e.name}: ${e.price}, ${e.change}`,
+  const rows = entries.map((e): DirectRow => ({ key: e.key, title: e.name, sub: e.meta, warn: e.warn, label: `${e.name}: ${e.price}, ${e.change}`,
     side: <><strong>{e.price}</strong><small className={tone(e.up)}>{e.change}</small></> }));
   const detail = (key: string): DirectDetail | null => {
     const e = entries.find((x) => x.key === key);
@@ -223,7 +229,7 @@ export function MarketsDirect({ rows: prices, result, failed }: { rows: PriceRow
 export function GitHubDirect({ list, result, onOpen }: { list: RepoSummary[]; result: ReposResult; onOpen: (repo: string) => void }) {
   const old = t("Zuletzt bekannter Stand");
   const rows = list.map((r): DirectRow => ({ key: r.repo, title: r.name ?? r.repo,
-    sub: r.ok ? (r.stale ? `${r.repo} · ${old}` : r.repo) : t(r.error ?? ""),
+    sub: r.ok ? (r.stale ? `${r.repo} · ${old}` : r.repo) : t(r.error ?? ""), warn: !r.ok,
     icon: r.avatar ? <img src={r.avatar} alt="" className="gh-avatar" draggable={false} /> : <GitBranch size={20} />,
     label: t("{repo}: {stars} Sterne, Details öffnen", { repo: r.repo, stars: r.stars ?? 0 }) + (r.stale ? ` · ${old}` : ""),
     side: r.ok ? <><strong><Star size={13} aria-hidden="true" /> {count(r.stars)}</strong><RunIcon run={r.actions} size={14} /></> : undefined }));
