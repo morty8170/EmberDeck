@@ -68,7 +68,9 @@
   opens it with remote.app.open; the host's pairing window ("Gerät koppeln?") is confirmed through UI Automation
   ("Zulassen"). Cable out/back is the USB mode off/on (remote.usb). Steps 8-10 need the bench's own adb reverse rule
   and run only without -UseHostCommands. Its LAN listener needs a firewall rule for the Debug program, which the bench
-  never adds, so -UseHostCommands -Wifi is not possible here (exit 2); the Wi-Fi way runs with -Wifi alone.
+  never adds, so -UseHostCommands -Wifi is not possible here (exit 2); the Wi-Fi way runs with -Wifi alone. Because the
+  host's USB mode acts on every phone adb lists, -UseHostCommands refuses to run (exit 2) while a device other than an
+  emulator is attached or while the installed EmberDeck runs (close it yourself first; the bench never does).
   Screenshots (-Shots <folder>): setup, dashboard, dashboard-landscape, reconnect, cable-proof (and wifi). Test values (temporary data folder,
   test device key, throwaway probe key) are made fresh per run and removed; pairing codes are never printed. Only
   processes this script started are ended.
@@ -126,6 +128,22 @@ if (-not (Test-Path -LiteralPath $HostExe)) { throw "Debug-Host fehlt: $HostExe 
 if ($UseHostCommands -and $Wifi) {
     Write-Host 'SKIPPED: -UseHostCommands -Wifi – der WLAN-Weg des Hosts braucht eine Firewall-Regel für das Debug-Programm, die der Prüfstand nie anlegt. Den WLAN-Weg prüft -Wifi allein.' -ForegroundColor Yellow
     exit 2
+}
+# -UseHostCommands turns on the Debug host's USB mode with app auto-update, which acts on EVERY phone adb lists (installs
+# and updates the app, sets its adb reverse rule), and the installed EmberDeck would share those phones and the adb server
+# with it (review H-M3): only with nothing but emulators attached and without the installed EmberDeck running.
+if ($UseHostCommands) {
+    $attached = @(Invoke-Tool $adbExe @('devices', '-l') -AllowFailure -Quiet | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^\S+\s+(device|unauthorized|offline|authorizing|connecting|recovery|rescue|sideload|bootloader|host|no permissions)\b' })
+    $phones = @($attached | Where-Object { $_ -notmatch '^emulator-\d+\s' } | ForEach-Object { ($_ -split '\s+')[0] })
+    if ($phones.Count) {
+        Write-Host "ABGELEHNT: -UseHostCommands – außer Emulatoren ist ein Gerät per adb verbunden ($($phones -join ', ')). Der Debug-Host würde im USB-Modus auch dort die App installieren und aktualisieren. Gerät trennen (oder USB-Debugging am Gerät aus), dann erneut." -ForegroundColor Yellow
+        exit 2
+    }
+    $installed = @(Get-CimInstance Win32_Process -Filter "Name='EmberDeck.exe'" -ErrorAction SilentlyContinue | Where-Object { -not $_.ExecutablePath -or $_.ExecutablePath -notmatch '\\src\\EmberDeck\\bin\\' })
+    if ($installed.Count) {
+        Write-Host "ABGELEHNT: -UseHostCommands, während die installierte EmberDeck läuft ($(@($installed | ForEach-Object { if ($_.ExecutablePath) { $_.ExecutablePath } else { "PID $($_.ProcessId)" } }) -join ', ')). Sie teilt sich adb und die Handys mit dem Debug-Host. EmberDeck selbst beenden (der Prüfstand schließt sie nie), dann erneut." -ForegroundColor Yellow
+        exit 2
+    }
 }
 # -UseHostCommands: the host installs the APK it ships itself (the build embedded its SHA-256; Build.ps1 does the same).
 $shippedApk = Join-Path (Split-Path -Parent $HostExe) 'android\EmberDeck.apk'
