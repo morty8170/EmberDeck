@@ -3,7 +3,7 @@
 // signed with a session key, so a command frame that is not from the paired device is dropped by the host.
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
-import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, readyMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, readyMac, sameMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
 
 /** Either a paired device (device id + key) or the secret of a pairing offer (QR code or manual code). */
@@ -218,7 +218,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   function onReady(f: Record<string, unknown>) {
     // Only the PC that holds this device's key answers the sign-in with this MAC: anything else is not trusted – no open
     // link, no data, no rights from it; the link is dropped and tried again later.
-    if (!expectedReady || f.mac !== expectedReady) { expectedReady = null; dropLink(); return; }
+    if (!sameMac(f.mac, expectedReady)) { expectedReady = null; dropLink(); return; }
     expectedReady = null;
     hostProven = true;
     const info = f as ReadyInfo;

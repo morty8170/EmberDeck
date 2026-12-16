@@ -10,7 +10,7 @@ import { msg } from "../i18n";
 import { timeoutFor } from "../layoutRules";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
-import { authMac, b64u, commandMac, fromB64u, randomBytes, readyMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { authMac, b64u, commandMac, fromB64u, randomBytes, readyMac, sameMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
 import { backoffMs, buildVersion, socketTransport, type ReadyInfo, type SocketCredentials, type SocketOptions, type SocketTransport } from "./socketTransport";
 
@@ -243,7 +243,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     if (code !== null) { onClose(code); return null; }
     if (answer.response.status !== 200 || !ready || ready.t !== "ready" || typeof ready.session !== "string") throw new Error("sign-in refused");
     // Only the PC that holds this device's key answers with this MAC (protocol.ts readyMac): anything else is not trusted.
-    if (ready.mac !== expected) { sendBye(ready.session); throw new Error("sign-in not proven"); }
+    if (!sameMac(ready.mac, expected)) { sendBye(ready.session); throw new Error("sign-in not proven"); }
     // The session id stays in this transport: the page gets what the socket's ready frame carries.
     const { session: id, ...rest } = ready;
     const info = rest as ReadyInfo;
