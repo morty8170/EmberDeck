@@ -40,7 +40,9 @@ export function askTexts(ask: DeviceAsk["ask"]): AskTexts {
 
 /** A row's value in pieces: plain printable ASCII, and the rest – any other character and every [U+XXXX] marker – to
  * be highlighted (LaunchConfirmation.Runs on the PC). */
-export function askSegments(value: string): { text: string; special: boolean }[] {
+export function askSegments(value: unknown): { text: string; special: boolean }[] {
+  // A value that is not text (an older or changed host) shows nothing rather than breaking the question.
+  if (typeof value !== "string") return [];
   const parts: { text: string; special: boolean }[] = [];
   let plain = "";
   const chars = [...value];
@@ -56,16 +58,19 @@ export function askSegments(value: string): { text: string; special: boolean }[]
   return parts;
 }
 
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
 function Row({ row }: { row: DeviceAskRow }) {
-  return <div className="device-ask-row" data-small={row.small || undefined}>
-    <dt>{row.label}</dt>
-    <dd data-exact={row.exact || undefined}>{row.exact ? askSegments(row.value).map((part, i) => part.special ? <mark key={i}>{part.text}</mark> : part.text) : row.value}</dd>
+  return <div className="device-ask-row" data-small={row.small === true || undefined}>
+    <dt>{text(row.label)}</dt>
+    <dd data-exact={row.exact === true || undefined}>{row.exact === true ? askSegments(row.value).map((part, i) => part.special ? <mark key={i}>{part.text}</mark> : part.text) : text(row.value)}</dd>
   </div>;
 }
 
 export function DeviceAskDialog({ ask, onAnswer }: { ask: DeviceAsk["ask"]; onAnswer: (yes: boolean) => void }) {
   const words = askTexts(ask);
-  const rows = ask.rows ?? [];
+  // Only rows that are objects (the host sends nothing else; an older or changed one never breaks the question).
+  const rows = Array.isArray(ask.rows) ? ask.rows.filter((row): row is DeviceAskRow => !!row && typeof row === "object") : [];
   return <Dialog title={words.title} subtitle={words.detail} className="device-ask" onClose={() => onAnswer(false)}>
     {rows.length > 0 && <>
       <p className="device-ask-note">{t("Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.")}</p>

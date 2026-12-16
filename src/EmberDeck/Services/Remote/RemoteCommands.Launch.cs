@@ -145,31 +145,49 @@ public sealed partial class RemoteCommandTable
     private readonly Dictionary<string, PendingAsk> _asks = new(StringComparer.Ordinal);
     /// <summary>How long a question can be answered.</summary>
     internal static readonly TimeSpan AskValid = TimeSpan.FromSeconds(60);
-    /// <summary>At most this many open questions (the oldest goes first).</summary>
-    private const int MaxAsks = 32;
+    /// <summary>At most this many open questions per session (its oldest goes first), so one device never pushes out the
+    /// questions of another; and at most this many in all (the oldest goes first).</summary>
+    internal const int MaxAsksPerSession = 8, MaxAsks = 32;
     /// <summary>The time the questions are measured in (a fake in the tests).</summary>
     internal Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.UtcNow;
 
     /// <summary>The answer instead of a start: the question with a new single-use token (128 random bits) that holds for
-    /// this session, <paramref name="key"/> and exactly <paramref name="entry"/> for <see cref="AskValid"/>.</summary>
+    /// this session, <paramref name="key"/> and exactly <paramref name="entry"/> for <see cref="AskValid"/>. A question
+    /// whose text the answers' last line would change (a file address, an address of the dashboard's own picture hosts:
+    /// <see cref="RemoteProjection.KeptInAnswers"/>) would show the device something other than the PC's rows: such an
+    /// entry stays on the PC.</summary>
     private JsonObject Ask(Call c, string key, JsonNode entry, JsonObject ask)
     {
+        if (!ReachesUnchanged(ask)) throw RemoteRefused.PcOnly();
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var now = Clock();
+        var session = c.Caller.SessionId;
         lock (_asks)
         {
             foreach (var gone in _asks.Where(a => a.Value.Until < now).Select(a => a.Key).ToList()) _asks.Remove(gone);
+            var own = _asks.Where(a => a.Value.Session == session).ToList();
+            if (own.Count >= MaxAsksPerSession) _asks.Remove(own.MinBy(a => a.Value.Until).Key);
             if (_asks.Count >= MaxAsks) _asks.Remove(_asks.MinBy(a => a.Value.Until).Key);
-            _asks[token] = new PendingAsk(c.Caller.SessionId, key, EntryHash(entry), now + AskValid);
+            _asks[token] = new PendingAsk(session, key, EntryHash(entry), now + AskValid);
         }
         ask["token"] = token;
         return new JsonObject { ["ask"] = ask };
     }
 
+    /// <summary>Every text of a question passes the answers' last line as it is.</summary>
+    private static bool ReachesUnchanged(JsonNode? node) => node switch
+    {
+        JsonObject o => o.All(p => ReachesUnchanged(p.Value)),
+        JsonArray a => a.All(ReachesUnchanged),
+        JsonValue v when v.TryGetValue<string>(out var text) => RemoteProjection.KeptInAnswers(text),
+        _ => true,
+    };
+
     /// <summary>Whether the device answered a question with "confirmed": false without it; with it only for a token this
     /// table handed out, unused, to the same session, for the same tile or block and the unchanged entry, in time – the
-    /// token is used up by any try. Anything else is refused (German like every host text a device gets). A compromised
-    /// paired device can still confirm: the question protects the person at the device, the right protects the PC.</summary>
+    /// token is used up by any try. Anything else is a refusal (RemoteRefused, not an error of the host; German like every
+    /// host text a device gets). A compromised paired device can still confirm: the question protects the person at the
+    /// device, the right protects the PC.</summary>
     private bool Confirmed(Call c, string key, JsonNode entry)
     {
         if (!Arg.Flag(c.Args, "confirmed")) return false;
@@ -177,7 +195,7 @@ public sealed partial class RemoteCommandTable
         PendingAsk? asked = null;
         lock (_asks) if (token != null && _asks.Remove(token, out var found)) asked = found;
         if (asked == null || asked.Session != c.Caller.SessionId || asked.Key != key || asked.Until < Clock() || asked.Hash != EntryHash(entry))
-            throw new InvalidOperationException("Die Rückfrage gilt nicht mehr. Bitte noch einmal tippen.");
+            throw new RemoteRefused("Die Rückfrage gilt nicht mehr. Bitte noch einmal tippen.");
         return true;
     }
 
@@ -362,7 +380,8 @@ public sealed partial class RemoteCommandTable
     /// may turn the PC's microphone on (the user's decision for this right). With the data area of the voice channel,
     /// never while Windows is locked, never without the notice on the PC (a table without
     /// <see cref="RemoteHostHooks.DiscordAction"/> keeps Discord on the PC), the notice before it runs; the device gets
-    /// "true", never Discord's answer. The only place that calls the host's "discord.action" (remoteContract.test.ts).</summary>
+    /// "true", never Discord's answer. The only place in RemoteCommands*.cs that calls the host's "discord.action"
+    /// (RemoteCommandsLaunchTests.The_hosts_discord_command_is_reached_only_after_the_right_and_the_notice).</summary>
     private async Task<JsonNode?> RunDiscord(Call c, string action, string? channel)
     {
         if (c.Caller.Tier < RemoteTier.Control || !c.Caller.Device.DiscordControl) throw RemoteRefused.NotGranted();

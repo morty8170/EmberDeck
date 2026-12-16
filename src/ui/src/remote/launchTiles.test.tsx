@@ -208,6 +208,21 @@ describe("launch tiles on a device", () => {
     expect(askSegments("C:\\Tools\\ed[U+200B]it.exe")).toEqual([{ text: "C:\\Tools\\ed", special: false }, { text: "[U+200B]", special: true }, { text: "it.exe", special: false }]);
     expect(askSegments("Musik\\Läufer")).toEqual([{ text: "Musik\\L", special: false }, { text: "ä", special: true }, { text: "ufer", special: false }]);
     expect(askSegments("plain --args")).toEqual([{ text: "plain --args", special: false }]);
+    // Not text (an older or changed host): nothing, never a crash.
+    expect(askSegments(null)).toEqual([]);
+    expect(askSegments(5)).toEqual([]);
+  });
+
+  it("shows a question with rows that are not all text without breaking", async () => {
+    await onPhone("shortcuts", false, "launch");
+    await click(getByRole("button", "Testordner"));
+    await answer({ result: { ask: { label: "Testordner", kind: "app", token: "tok-7", rows: [
+      { label: "Programm", value: null, exact: true, small: false }, null, "Zeile", { label: 3, value: "C:\\x.exe", exact: "ja", small: false },
+    ] } } });
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect([...dialog.querySelectorAll(".device-ask-row")].map((r) => [r.querySelector("dt")?.textContent, r.querySelector("dd")?.textContent]))
+      .toEqual([["Programm", ""], ["", "C:\\x.exe"]]);
+    expect(getByRole("button", "Ausführen")).not.toBeNull();
   });
 
   it("sends one start per tile while it is on its way (a double tap starts once)", async () => {

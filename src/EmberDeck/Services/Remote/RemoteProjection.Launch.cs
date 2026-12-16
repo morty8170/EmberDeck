@@ -15,6 +15,16 @@ public static partial class RemoteProjection
     /// <summary>At most this many blocks (custom.ts validCustom).</summary>
     private const int MaxBlocks = 12;
 
+    /// <summary>Whether the answers' last line (<see cref="Scrub"/>, <see cref="Clean"/>) leaves <paramref name="text"/> as
+    /// it is: no file address and no address of the dashboard's own hosts (those are rewritten or removed, whatever the
+    /// device's data areas). A device's question before a start must show exactly the PC's rows
+    /// (RemoteCommands.Launch.cs); one that would not stays on the PC.</summary>
+    internal static bool KeptInAnswers(string text) => ReferenceEquals(Clean(text, KeepCheck), text);
+
+    /// <summary>A context for <see cref="KeptInAnswers"/> only (every data area, so an allowed picture would be rewritten
+    /// too and counts as changed).</summary>
+    private static readonly Ctx KeepCheck = new(RemoteScopes.All, new RemoteHandles(), "m/check", null);
+
     /// <summary>A built widget ("custom") as a device gets it, or null when no block is left.</summary>
     private static JsonObject? BuiltWidget(JsonNode value, Ctx ctx)
     {
