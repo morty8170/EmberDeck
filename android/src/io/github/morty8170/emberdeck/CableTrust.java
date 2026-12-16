@@ -51,10 +51,21 @@ final class CableTrust {
         lastFailure = ++clock;
         proven = false;
         if (protects) {
+            doubt(document);
+        }
+        return true;
+    }
+
+    /**
+     * {@code document} did not get its key although it would have (an overtaken good proof, M-4): doubted like a document
+     * that lived through a failure, without recording a failure (the overtaking one already took the proof away). The
+     * mark only moves forward: a late report about an older document never clears a newer one's doubt (FRA-M3).
+     */
+    synchronized void doubt(int document) {
+        if (!anyDoubted || document > doubted) {
             anyDoubted = true;
             doubted = document;
         }
-        return true;
     }
 
     /** A new document whose cable needs no proof: proven, and results of proofs that began before are outdated. */

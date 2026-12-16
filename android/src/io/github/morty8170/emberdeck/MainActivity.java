@@ -1488,7 +1488,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             } else {
                 // A good proof overtaken by a failure: this page did not get its key either; like a failed proof it is
                 // loaded afresh once the cable proves again, so a page waiting for its key never stays without (RA M-4).
-                cableTrust.fail(cableTrust.begin(), document, true);
+                // Only the page still shown, and no new failure: the overtaking one already took the proof away, and a
+                // late doubt about an older page must not clear a newer page's mark (FRA-M3).
+                if (document == navigation) {
+                    cableTrust.doubt(document);
+                }
             }
             checkSoon();
             return false;

@@ -300,7 +300,9 @@ public sealed class AndroidBuildTests
         // cable proves again, so a waiting page never stays without its key.
         var at = code.IndexOf("boolean provenForKey(int document, String[] key) {", StringComparison.Ordinal);
         var body = code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
-        Assert.Contains("cableTrust.fail(cableTrust.begin(), document, true);", body);
+        // FRA-M3: only the page still shown, and without a new failure (no fresh ticket after a newer good proof).
+        Assert.Matches(@"if \(document == navigation\) \{\s*cableTrust\.doubt\(document\);", body);
+        Assert.DoesNotContain("cableTrust.fail(cableTrust.begin(), document, true);", body);
     }
 
     [Fact]
