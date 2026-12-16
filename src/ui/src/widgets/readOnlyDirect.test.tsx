@@ -224,8 +224,9 @@ describe("batteries with the direct controls on a phone", () => {
   it("counts its places as at the body's own size, never more on a smaller level (phone fit bench FF3: stuck at zoom .7)", () => {
     const tile = { width: 66, height: 64 };
     // 95 px at the body's own size hold one row of 64; at zoom .7 the list has 136 CSS px, which must still count one row.
-    expect(tilePlaces(136, tile, 6, 0.7)).toEqual({ width: 66 / 0.7, height: 64 / 0.7, gap: 6 / 0.7 });
-    expect(fitCount({ width: 104, height: 136 }, tilePlaces(136, tile, 6, 0.7), 6 / 0.7, 4).capacity).toBe(1);
+    // useFitCount counts the list in screen px on every level (levelZoom, FF4), so the places stay in screen px too.
+    expect(tilePlaces(136, tile, 6, 0.7)).toEqual({ ...tile, gap: 6 });
+    expect(fitCount({ width: 104 * 0.7, height: 136 * 0.7 }, tilePlaces(136, tile, 6, 0.7), 6, 4).capacity).toBe(1);
     expect(tilePlaces(95, tile, 6, 1)).toEqual({ ...tile, gap: 6 });
     // Lower than a tile, but a tile fits at the smallest level: one row (the body steps down); else "+N" alone.
     expect(fitCount({ width: 151, height: 59 }, tilePlaces(59, tile, 6, 1), 6, 4)).toEqual({ shown: 1, hidden: 3, capacity: 2 });

@@ -86,14 +86,15 @@ function useFontScale(ref: RefObject<HTMLElement | null>): number {
 /**
  * The places of a tile list as at its body's own size (phone fit bench FF3). `listHeight`: the list's content height in
  * its CSS px, `zoom`: the body's level (remote.css zoom, remote/fitLevel.ts bodyLevels). Counted in a smaller level's
- * larger CSS px, more tiles would show than the larger level holds, and the body would stay at the smallest level; so a
- * tile and the gap count `zoom` times smaller. A list lower than a tile at its own size still gets one row when a tile
- * fits at the smallest level (.7: the body steps down to it), else none ("+N" alone, its row only as high as the chip).
+ * larger CSS px, more tiles would show than the larger level holds, and the body would stay at the smallest level; so the
+ * places are in screen px, the unit useFitCount counts the list in on every level (levelZoom, fit fix FF4 – one
+ * correction, not a second one here). A list lower than a tile at its own size still gets one row when a tile fits at
+ * the smallest level (.7: the body steps down to it), else none ("+N" alone, its row only as high as the chip).
  */
 export function tilePlaces(listHeight: number, tile: { width: number; height: number }, gap: number, zoom: number) {
   const own = listHeight * zoom;
   const height = own < tile.height && own / 0.7 >= tile.height ? own : tile.height;
-  return { width: tile.width / zoom, height: height / zoom, gap: gap / zoom };
+  return { width: tile.width, height, gap };
 }
 
 const clampLevel = (level: number) => Math.max(0, Math.min(100, level));
