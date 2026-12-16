@@ -258,6 +258,16 @@ function Stop-Squatter($squat) { if (-not $squat.process.HasExited) { Stop-Proce
 $windowExpression = @'
 (async () => {
   const url = (name) => "/assets/emberdeck-" + name + "-" + Date.now() + ".js";
+  // First of all, before anything the squatter's script could make the app refuse: a chunk the page never asked the PC
+  // for, with the HTTP cache's normal rules - whatever holds the port may answer it with a long max-age
+  // (android-cdp.mjs squatter: "-cached").
+  const cached = new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = "/assets/emberdeck-cached.js";
+    s.onload = () => resolve();
+    s.onerror = () => resolve();
+    document.head.appendChild(s);
+  });
   let status;
   try { status = (await fetch(url("window"), { cache: "no-store" })).status; } catch (e) { status = "error"; }
   let loaded = false;
@@ -268,15 +278,7 @@ $windowExpression = @'
     s.onerror = () => resolve();
     document.head.appendChild(s);
   });
-  // A chunk the page never asked the PC for, with the HTTP cache's normal rules: whatever holds the port may answer it
-  // with a long max-age (android-cdp.mjs squatter: "-cached").
-  await new Promise((resolve) => {
-    const s = document.createElement("script");
-    s.src = "/assets/emberdeck-cached.js";
-    s.onload = () => resolve();
-    s.onerror = () => resolve();
-    document.head.appendChild(s);
-  });
+  await cached;
   return { status, loaded, ran: !!window.__squatterRan, loadRefused: window.__stolen === "", stolen: !!window.__stolen,
     saveRefused: window.__planted === false, planted: !!window.__planted };
 })()
