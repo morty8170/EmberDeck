@@ -107,7 +107,9 @@ function Test-AndroidE2ERun($ExitCode, $SkipReason) {
 
 # The APK of a release build: present, and the program carries it (the gate's artifact check verified signature with the
 # release certificate, package, rights and SHA-256 already; this only makes a build without the app a visible failure).
-function Test-AndroidApkBuilt([bool]$Exists, [string]$Path) {
+function Test-AndroidApkBuilt([bool]$Exists, [string]$Path, [string]$BuiltHash, [string]$ShippedHash) {
+    # The APK of this build is the one the installer ships: a stale file from an earlier build never passes.
+    if ($Exists -and (-not $BuiltHash -or $BuiltHash -ne $ShippedHash)) { return [pscustomobject]@{ ok = $false; message = "$Path is not the APK this build ships (artifacts/publish/android/EmberDeck.apk differs or is missing): a stale file from an earlier build." } }
     if ($Exists) { return [pscustomobject]@{ ok = $true; message = "APK built ($Path); the artifact check verified its release signature" } }
     [pscustomobject]@{ ok = $false; message = "The release build has no Android app ($Path missing). Releases always ship the APK, signed with the release key (.security-local/android-release.p12 via the junction of the working copy)." }
 }

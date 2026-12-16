@@ -162,8 +162,45 @@ public sealed class ReleaseChecksTests
         Assert.True(skipped["skipped"]!.GetValue<bool>());
         Assert.Contains("real phone", skipped["message"]!.GetValue<string>());
         Assert.False(Run("(Test-AndroidE2ERun 2 '  ').ok").GetValue<bool>()); // a reason is required
-        Assert.True(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk').ok").GetValue<bool>());
-        Assert.False(Run("(Test-AndroidApkBuilt $false 'artifacts/android/EmberDeck.apk').ok").GetValue<bool>());
+        Assert.True(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk' 'AB12' 'AB12').ok").GetValue<bool>());
+        Assert.False(Run("(Test-AndroidApkBuilt $false 'artifacts/android/EmberDeck.apk' '' '-').ok").GetValue<bool>());
+        // A stale APK of an earlier build (hash differs from the shipped one, or none shipped) never passes.
+        Assert.False(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk' 'AB12' 'CD34').ok").GetValue<bool>());
+        Assert.False(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk' 'AB12' '-').ok").GetValue<bool>());
+    }
+
+    /// <summary>The gate record is what Publish-Release.ps1 trusts. It may only exist after the gate AND every Android
+    /// check passed: parsed structurally (AST), the one call that writes it (besides -RecordGate) comes after each throw
+    /// of step 3b and outside the gate block, and an older record is removed before anything runs.</summary>
+    [Fact]
+    public void The_gate_record_is_written_only_after_the_android_checks_passed()
+    {
+        var script = Path.Combine(Repository.Root, "scripts", "release", "Prepare-Release.ps1");
+        var result = Run($$"""
+            & {
+            $e = $null; $t = $null
+            $ast = [Management.Automation.Language.Parser]::ParseFile('{{script}}', [ref]$t, [ref]$e)
+            function Ancestors($n) { $p = $n.Parent; while ($p) { $p; $p = $p.Parent } }
+            $calls = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Write-GateRecord' }, $true))
+            $writes = @($calls | Where-Object { -not (@(Ancestors $_) | Where-Object { $_ -is [Management.Automation.Language.IfStatementAst] -and $_.Clauses[0].Item1.Extent.Text -eq '$RecordGate' }) })
+            $throws = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.ThrowStatementAst] -and ($n.Extent.Text -match 'e2eRun|logicRun|apkBuilt') }, $true))
+            [pscustomobject]@{
+                errors = @($e).Count
+                writes = $writes.Count
+                firstWriteLine = $(if ($writes.Count) { $writes[0].Extent.StartLineNumber } else { 0 })
+                lastAndroidThrowLine = $(if ($throws.Count) { ($throws | ForEach-Object { $_.Extent.StartLineNumber } | Measure-Object -Maximum).Maximum } else { 0 })
+                throwCount = $throws.Count
+                inGateBlock = @($writes | Where-Object { @(Ancestors $_) | Where-Object { $_ -is [Management.Automation.Language.IfStatementAst] -and $_.Extent.Text -match 'Invoke-SecurityAudit' } }).Count
+            }
+            }
+            """);
+        Assert.Equal(0, result["errors"]!.GetValue<int>());
+        Assert.Equal(1, result["writes"]!.GetValue<int>());
+        Assert.Equal(3, result["throwCount"]!.GetValue<int>());      // APK, logic tests, emulator test
+        Assert.True(result["firstWriteLine"]!.GetValue<int>() > result["lastAndroidThrowLine"]!.GetValue<int>(), "gate record written before the Android checks finished");
+        Assert.Equal(0, result["inGateBlock"]!.GetValue<int>());
+        Assert.Contains("gate.txt\") -Force", Repository.Read("scripts/release/Prepare-Release.ps1")); // older record removed first
+        Assert.Contains("$gate.android", Repository.Read("scripts/release/Publish-Release.ps1"));
     }
 
     [Fact]

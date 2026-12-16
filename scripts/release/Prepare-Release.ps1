@@ -115,13 +115,13 @@ function Write-ReleaseNotes([string]$v) {
 
 # Records which version and which content (git tree of the staged state) passed the release gate. The version step stages
 # its files, so committing them ("Release <version>") yields exactly this tree; Publish-Release.ps1 compares it with HEAD.
-function Write-GateRecord([string]$v) {
+function Write-GateRecord([string]$v, [string]$androidExtra = '') {
     $report = Get-ChildItem (Join-Path $root 'artifacts/security') -Filter 'gate-release-*.md' | Sort-Object LastWriteTime | Select-Object -Last 1
     if (-not $report -or -not (Select-String -Path $report.FullName -Pattern '\*\*PASSED\*\*' -Quiet)) { throw 'No PASSED release gate report found.' }
     $dir = Join-Path $root 'artifacts/release-notes'
     New-Item -ItemType Directory -Force $dir | Out-Null
     $tree = (git write-tree).Trim()
-    [IO.File]::WriteAllText((Join-Path $dir "v$v.gate.txt"), "version=$v`ntree=$tree`nreport=$($report.Name)`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $dir "v$v.gate.txt"), "version=$v`ntree=$tree`nreport=$($report.Name)`n$androidExtra", $utf8)
 }
 
 if ($NotesOnly) { Write-Host "Release notes: $(Write-ReleaseNotes $Version)"; exit 0 }
@@ -194,6 +194,8 @@ Write-Host "newsTour.ts: $($tour.message)"
 }
 
 Step '3/5 Release security gate (tests, scans, installer build, artifact checks, SBOM)'
+# The gate record is written only after step 3b (Android) passed; an older record of this version never stays valid.
+if (-not $DryRun) { Remove-Item -LiteralPath (Join-Path $root "artifacts/release-notes/v$Version.gate.txt") -Force -ErrorAction SilentlyContinue }
 if ($SkipGate) { Write-Warning 'Gate skipped (-SkipGate). Do not publish this build.' }
 else {
     if (git status --porcelain -- . ':!src/EmberDeck/EmberDeck.csproj' ':!src/ui/package.json' ':!src/ui/package-lock.json' ':!CHANGELOG.md') {
@@ -205,7 +207,6 @@ else {
     if ($DryRun) { $gateArgs += '-DryRun' }
     powershell @gateArgs
     if ($LASTEXITCODE) { throw 'Release gate BLOCKED. Fix the failing checks (report in artifacts/security/) and run again.' }
-    if (-not $DryRun) { Write-GateRecord $Version }
 }
 
 Step '3b/5 Android app (APK, logic tests, emulator test)'
@@ -215,7 +216,11 @@ Step '3b/5 Android app (APK, logic tests, emulator test)'
 #   3. scripts/android/Test-AndroidLogic.ps1 green
 #   4. scripts/android/Test-AndroidApp.ps1 green on the emulator (or -SkipAndroidE2E "<reason>", never a silent pass)
 $apkPath = 'artifacts/android/EmberDeck.apk'
-$apkBuilt = Test-AndroidApkBuilt (Test-Path -LiteralPath (Join-Path $root $apkPath)) $apkPath
+$apkFile = Join-Path $root $apkPath
+$apkShipped = Join-Path $root 'artifacts/publish/android/EmberDeck.apk'
+$apkBuilt = Test-AndroidApkBuilt (Test-Path -LiteralPath $apkFile) $apkPath `
+    $(if (Test-Path -LiteralPath $apkFile) { (Get-FileHash -Algorithm SHA256 -LiteralPath $apkFile).Hash } else { '' }) `
+    $(if (Test-Path -LiteralPath $apkShipped) { (Get-FileHash -Algorithm SHA256 -LiteralPath $apkShipped).Hash } else { '-' })
 if ($SkipGate) { Write-Warning 'Android check 1 (APK build and signature) belongs to the gate, which was skipped.' }
 elseif (-not $apkBuilt.ok) { throw $apkBuilt.message }
 else { Write-Host "Android 1/4 APK: $($apkBuilt.message)" -ForegroundColor Green }
@@ -239,6 +244,13 @@ if ($e2eRun.skipped) {
         [IO.File]::WriteAllText((Join-Path $dir "v$Version.no-android-e2e.txt"), "version=$Version`nreason=$($SkipAndroidE2E.Trim())`n", $utf8)
     }
 } else { Write-Host "Android 4/4 emulator test: $($e2eRun.message)" -ForegroundColor Green }
+# Only now (gate passed and every Android check passed or was skipped with a reason) does the release get its gate record;
+# Publish-Release.ps1 shows the skip reason.
+if (-not $DryRun -and -not $SkipGate) {
+    $androidRecord = "android=$(if ($e2eRun.skipped) { 'e2e-skipped' } else { 'passed' })`n"
+    if ($e2eRun.skipped) { $androidRecord += "androidE2ESkipReason=$((("$SkipAndroidE2E".Trim()) -replace '[\r\n\\]+', ' '))`n" }
+    Write-GateRecord $Version $androidRecord
+}
 
 Step '4/5 Documentation and media'
 $docArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/release/Test-Docs.ps1')
