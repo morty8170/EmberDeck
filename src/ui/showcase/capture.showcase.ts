@@ -7,9 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
-import { defaultProfile, profileSchema } from "../src/profile";
+import { defaultProfile, newWidget, profileSchema } from "../src/profile";
 import { applyPreset, allCapabilities, presetById } from "../src/onboarding/presets";
-import type { Profile, Shortcut, Widget } from "../src/types";
+import type { DeviceLayout, Profile, Shortcut, Widget, WidgetKind } from "../src/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Folder, Gamepad2, Globe, Music2 } from "lucide-react";
@@ -601,6 +601,114 @@ test("phone and tablet", async () => {
   } finally {
     // Also after a failure: the following scenes start on the panel at the normal size. A failure here must not hide
     // the first one, so it is only ignored.
+    await viewport(1280, 720).catch(() => undefined);
+    await setRemote({ usage: "panel" }).catch(() => undefined);
+    await page.waitForTimeout(1500);
+  }
+});
+
+/** Demo-Pixel's own layout for the direct controls (EmberDeck app on the cable, "Bedienen" with every right of its own):
+ *  one page with the Discord call, the kitchen timer, the media card and the Home switches, placed for the phone turned
+ *  (12 × 6) and upright (6 × 12). "Bedienung" stays "Automatisch": a phone shows direct controls. */
+const pixelLayoutId = "demo-layout-pixel";
+const pixelTimerId = "demo-phone-timer";
+function pixelLayout(p: Profile): DeviceLayout {
+  type Place = { x: number; y: number; w: number; h: number };
+  const card = (kind: WidgetKind, id: string, land: Place, portrait: Place, config: Widget["config"] = {}): Widget =>
+    ({ ...newWidget(kind), id, ...land, portrait, config });
+  return {
+    id: pixelLayoutId, name: "Demo-Pixel", form: "phone", mode: "custom", hidden: [], columns: 12, orientation: "auto", autoViews: false,
+    seenPanelWidgets: Object.values(p.layouts).flat().flatMap((pg) => pg.widgets.map((w) => w.id)),
+    standby: { dimNight: false, saver: "off", saverMinutes: 60, shift: false },
+    pages: [{ id: "demo-pixel-page", name: "Home", widgets: [
+      card("discord", "demo-phone-discord", { x: 0, y: 0, w: 5, h: 3 }, { x: 0, y: 0, w: 6, h: 3 }),
+      card("timer", pixelTimerId, { x: 0, y: 3, w: 5, h: 3 }, { x: 3, y: 7, w: 3, h: 5 }),
+      card("media", "demo-phone-media", { x: 5, y: 0, w: 3, h: 6 }, { x: 0, y: 7, w: 3, h: 5 }),
+      // Tiles tall enough for their state line (the brightness while it is dragged), turned and upright.
+      card("homecontrols", "demo-phone-home", { x: 8, y: 0, w: 4, h: 6 }, { x: 0, y: 3, w: 6, h: 4 },
+        { haEntities: ["light.desk", "light.ceiling", "switch.fan", "scene.evening"] }),
+    ] }],
+  };
+}
+
+// The phone's direct controls ("Das Ding selbst ist der Knopf"): Demo-Pixel – the EmberDeck app on the cable, its full
+// screen in the device centre's live preview – with its own layout. Turned: the whole screen with the Discord call in its
+// direct form (the people are the buttons, a badge for who is muted, "+N" for the rest), then that "+N" sheet. Upright:
+// close-ups of the media card (the cover plays and pauses), the kitchen timer (turn the ring) and the dimmable floor lamp
+// while it is dragged. The preview shows the controls and never sends (its frame takes taps only for these pictures; the
+// sheet and the drag are the page's own, nothing reaches the PC or Home Assistant).
+const directScenes = ["phone-app-landscape", "phone-direct-discord", "phone-direct-media", "phone-direct-timer", "phone-direct-lamp"];
+test("phone direct controls", async () => {
+  test.skip(!directScenes.some(wanted), "not selected");
+  const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
+  const device = page.locator(".preview-device").first();
+  const frame = page.frameLocator(".preview-device iframe").first();
+  const previewReady = async () => {
+    await expect(device).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
+    await page.waitForTimeout(8000);
+  };
+  const wide = async () => { const box = await device.boundingBox(); return !!box && box.width > box.height; };
+  const turn = async (landscape: boolean) => {
+    if ((await wide()) !== landscape) await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
+    await previewReady();
+    if ((await wide()) !== landscape) throw new Error(`The phone preview did not turn to ${landscape ? "landscape" : "portrait"}.`);
+    // The preview is inert while nothing is edited in it; for these pictures it takes the taps and the drag (it still
+    // never sends). A new frame (another orientation) comes inert again.
+    await page.locator(".preview-device iframe").first().evaluate((el) => el.removeAttribute("inert"));
+  };
+  /** The card of a widget in the preview, with its direct controls drawn (data-control-style, controlStyle.ts). */
+  const cardOf = (kind: WidgetKind) => frame.locator(`.grid-stack-item[data-widget-kind="${kind}"]`).first();
+  const direct = async (kind: WidgetKind) => expect(cardOf(kind).locator('[data-control-style="direct"]')).toHaveCount(1, { timeout: 15_000 });
+  // Calm, as a new installation starts ("Bewegung reduzieren" on): no particles over the controls in the close-ups.
+  await useProfile(demoProfile("balanced", (p) => { p.deviceLayouts = [pixelLayout(p)]; p.settings.reducedMotion = true; }));
+  await page.waitForTimeout(3000);
+  try {
+    await page.evaluate(() => (window as any).__showcaseSetCrowd(true));
+    // The kitchen timer set to 15 minutes, not started (its ring shows the quarter hour).
+    await page.evaluate(({ id }) => (window as any).__showcaseSetTimers({ [id]: { duration: 900, end: null, remaining: 900, dndSet: false } }), { id: pixelTimerId });
+    await setRemote({ usage: "devices" });
+    await native("remote.device.set", { id: "demo-device-pixel", layoutId: pixelLayoutId });
+    await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+    await viewport(1920, 1200);
+    await page.getByRole("radio", { name: /^Demo-Pixel,/ }).click();
+    await turn(true);
+    await direct("discord");
+    if (wanted("phone-app-landscape")) await shotOf("phone-app-landscape", device);
+    if (wanted("phone-direct-discord")) {
+      await cardOf("discord").locator(".plus-chip").first().click();
+      const sheet = frame.getByRole("dialog").last();
+      await expect(sheet).toBeVisible({ timeout: 10_000 });
+      await page.waitForTimeout(900);
+      await shotOf("phone-direct-discord", device);
+      await page.keyboard.press("Escape");
+      await expect(frame.getByRole("dialog")).toHaveCount(0, { timeout: 10_000 });
+    }
+    if (["phone-direct-media", "phone-direct-timer", "phone-direct-lamp"].some(wanted)) {
+      await turn(false);
+      for (const kind of ["media", "timer", "homecontrols"] as const) await direct(kind);
+      if (wanted("phone-direct-media")) await shotOf("phone-direct-media", cardOf("media"));
+      if (wanted("phone-direct-timer")) await shotOf("phone-direct-timer", cardOf("timer"));
+      if (wanted("phone-direct-lamp")) {
+        // The floor lamp (65 %) dragged down to about a third: the fill and the percentage follow the finger.
+        const lamp = cardOf("homecontrols").locator(".home-tile", { hasText: "Floor lamp" }).first();
+        const box = await lamp.boundingBox();
+        if (!box) throw new Error("The floor lamp's tile is not on screen.");
+        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        try {
+          await page.mouse.move(x, y + box.height * .32, { steps: 16 });
+          await expect(lamp).toHaveAttribute("data-dragging", "true", { timeout: 5000 });
+          await page.waitForTimeout(400);
+          await shotOf("phone-direct-lamp", cardOf("homecontrols"));
+        } finally {
+          await page.mouse.up();
+        }
+      }
+    }
+  } finally {
+    await page.evaluate(() => { (window as any).__showcaseSetCrowd(false); (window as any).__showcaseSetTimers({}); }).catch(() => undefined);
     await viewport(1280, 720).catch(() => undefined);
     await setRemote({ usage: "panel" }).catch(() => undefined);
     await page.waitForTimeout(1500);
