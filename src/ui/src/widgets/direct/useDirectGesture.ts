@@ -34,6 +34,8 @@
 //
 //   tap (+ long press): one element
 //     <button className="voice-avatar" {...g.surface} {...g.button} aria-pressed={muted}>…</button>
+//   a dial (the timer's ring): drag: { axis: "angle", value, min, max, step?, turn?, center? } – the value follows the
+//   finger round the element's centre, clockwise up, `turn` per full turn; the same slider fallback and keys
 //   drag + its switch (the lamp): surface on a role-less wrapper, slider and button as siblings – never a button inside
 //   the role="slider" element
 //     <div className="lamp" {...g.surface}><div className="lamp-level" {...g.slider} /><button {...g.button}>An/Aus</button></div>
@@ -49,7 +51,14 @@ export const LONG_PRESS_MS = 500;
 const SWALLOW_MS = 1000;
 
 export interface DirectDrag {
-  axis: "x" | "y";
+  /** "x"/"y": along the element (up and right raise the value). "angle": round the element's centre like a dial (the
+   * timer's ring): clockwise raises the value by `turn` per full turn, as far as the finger turns – no jump at 12
+   * o'clock, more than one turn allowed. A dial takes every direction (touch-action "none"): not inside a sheet. */
+  axis: "x" | "y" | "angle";
+  /** "angle": the value of one full turn (default max − min). */
+  turn?: number;
+  /** "angle": the centre as fractions of the element's box (default { x: 0.5, y: 0.5 }). */
+  center?: { x: number; y: number };
   value: number;
   min: number;
   max: number;
@@ -106,7 +115,8 @@ export interface DirectSliderProps {
   "aria-valuemax": number;
   "aria-valuenow": number;
   "aria-valuetext"?: string;
-  "aria-orientation": "horizontal" | "vertical";
+  /** Missing for a dial (axis "angle"). */
+  "aria-orientation"?: "horizontal" | "vertical";
   "aria-disabled"?: true;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
@@ -130,7 +140,12 @@ export function stepValue(raw: number, min: number, max: number, step = 1): numb
 const handled = new WeakSet<Event>();
 
 type Mode = "pending" | "drag" | "swipe" | "cancel" | "done";
-interface Touch { id: number; x: number; y: number; mode: Mode; size: number; start: number; last: number }
+/** One press. `cx`/`cy`, `angle` and `turned`: a dial's centre, the finger's last angle and the degrees turned since
+ * the press (clockwise positive). */
+interface Touch { id: number; x: number; y: number; mode: Mode; size: number; start: number; last: number; cx: number; cy: number; angle: number; turned: number }
+
+/** The angle of a point round a centre in degrees: 0 at 12 o'clock, clockwise positive (−180 … 180). */
+const angleAt = (x: number, y: number, cx: number, cy: number) => Math.atan2(x - cx, cy - y) * 180 / Math.PI;
 
 export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
   const latest = useRef(options);
@@ -183,7 +198,10 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
         if (!first(event) || o.disabled) { touch.current = null; return; }
         const box = event.currentTarget.getBoundingClientRect();
         const value = o.drag?.value ?? 0;
-        const t: Touch = { id: event.pointerId, x: event.clientX, y: event.clientY, mode: "pending", size: o.drag?.axis === "x" ? box.width : box.height, start: value, last: value };
+        const center = o.drag?.center ?? { x: 0.5, y: 0.5 };
+        const cx = box.left + box.width * center.x, cy = box.top + box.height * center.y;
+        const t: Touch = { id: event.pointerId, x: event.clientX, y: event.clientY, mode: "pending", size: o.drag?.axis === "x" ? box.width : box.height,
+          start: value, last: value, cx, cy, angle: angleAt(event.clientX, event.clientY, cx, cy), turned: 0 };
         touch.current = t;
         if (o.onLongPress) timer.current = window.setTimeout(() => {
           if (touch.current !== t || t.mode !== "pending") return;
@@ -200,7 +218,8 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
           stopTimer();
           // Whatever it becomes, it is no tap any more.
           swallow();
-          if (o.drag) {
+          if (o.drag?.axis === "angle") t.mode = "drag"; // a dial turns in every direction
+          else if (o.drag) {
             const along = o.drag.axis === "x" ? dx : dy, across = o.drag.axis === "x" ? dy : dx;
             // A vertical value with a swipe: sideways first is the swipe. A horizontal value takes sideways itself.
             t.mode = Math.abs(along) >= Math.abs(across) ? "drag" : o.onSwipe && o.drag.axis === "y" ? "swipe" : "cancel";
@@ -211,8 +230,20 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
         }
         if (t.mode === "drag" && o.drag) {
           const { axis, min, max, step } = o.drag;
-          const way = axis === "x" ? dx : -dy;
-          const next = stepValue(t.start + (way / Math.max(1, t.size)) * (max - min), min, max, step);
+          let raw: number;
+          if (axis === "angle") {
+            // Add the turn since the last move (the shorter way round), so 12 o'clock is no jump.
+            const angle = angleAt(event.clientX, event.clientY, t.cx, t.cy);
+            let delta = angle - t.angle;
+            if (delta > 180) delta -= 360; else if (delta <= -180) delta += 360;
+            t.angle = angle;
+            t.turned += delta;
+            raw = t.start + (t.turned / 360) * (o.drag.turn ?? max - min);
+          } else {
+            const way = axis === "x" ? dx : -dy;
+            raw = t.start + (way / Math.max(1, t.size)) * (max - min);
+          }
+          const next = stepValue(raw, min, max, step);
           if (next !== t.last) { t.last = next; setDragValue(next); o.drag.onChange(next); }
         }
       },
@@ -279,9 +310,10 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
   }, []);
 
   const { drag, onSwipe, disabled, label } = options;
-  const sideways = drag?.axis === "x" || !!onSwipe;
-  // A vertical value with a swipe uses both directions: the browser pans neither way over it.
-  const touchAction = drag ? (drag.axis === "x" ? "pan-y" : onSwipe ? "none" : "pan-x") : onSwipe ? "pan-y" : "manipulation";
+  const sideways = drag?.axis === "x" || drag?.axis === "angle" || !!onSwipe;
+  // A vertical value with a swipe and a dial use both directions: the browser pans neither way over them.
+  const touchAction = drag ? (drag.axis === "angle" ? "none" : drag.axis === "x" ? "pan-y" : onSwipe ? "none" : "pan-x")
+    : onSwipe ? "pan-y" : "manipulation";
   const surface: DirectSurfaceProps = {
     onPointerDown: handlers.onPointerDown, onPointerMove: handlers.onPointerMove, onPointerUp: handlers.onPointerUp,
     onPointerCancel: handlers.onPointerCancel, onLostPointerCapture: handlers.onLostPointerCapture, onPointerLeave: handlers.onPointerLeave,
@@ -301,7 +333,7 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
     role: "slider", tabIndex: disabled ? -1 : 0, "aria-label": drag.label,
     "aria-valuemin": drag.min, "aria-valuemax": drag.max, "aria-valuenow": shown,
     ...(drag.valueText ? { "aria-valuetext": drag.valueText(shown) } : {}),
-    "aria-orientation": drag.axis === "x" ? "horizontal" : "vertical",
+    ...(drag.axis === "angle" ? {} : { "aria-orientation": drag.axis === "x" ? "horizontal" as const : "vertical" as const }),
     ...(disabled ? { "aria-disabled": true as const } : {}),
     onKeyDown: handlers.onKeyDown,
   } : null;

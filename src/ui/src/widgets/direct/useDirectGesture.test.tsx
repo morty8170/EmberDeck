@@ -377,6 +377,47 @@ describe("drag (a value along one axis)", () => {
   });
 });
 
+describe("drag around the centre (the timer's dial)", () => {
+  const dial = (value = 10) => (s: Spies, v: number) => ({ drag: { axis: "angle" as const, value: v === 40 ? value : v, min: 0, max: 120, turn: 60, label: "Minuten",
+    valueText: (m: number) => `${m} Minuten`, onChange: s.onChange, onCommit: s.onCommit } });
+
+  it("turns the value with the finger's angle around the element's centre – clockwise up, more than one turn, no jump at 12", async () => {
+    sized(200, 200);
+    await render(<Tile as="slider" options={dial(10)} />);
+    const slider = getByRole("slider", "Minuten");
+    expect(slider.getAttribute("aria-orientation")).toBeNull();
+    expect(slider.getAttribute("aria-valuetext")).toBe("10 Minuten");
+    expect(tile().style.touchAction).toBe("none");
+    expect(tile().dataset.directSideways).toBe("");
+    // From 12 o'clock clockwise round the centre (100, 100); 60 minutes per turn.
+    await pointer("pointerdown", 100, 0);
+    const path: [number, number, number][] = [[171, 29, 18], [200, 100, 25], [171, 171, 33], [100, 200, 40], [29, 171, 48], [0, 100, 55], [29, 29, 63], [100, 1, 70], [171, 29, 78]];
+    for (const [x, y, minutes] of path) {
+      await pointer("pointermove", x, y);
+      expect([x, y, spies.onChange.mock.calls.at(-1)?.[0]]).toEqual([x, y, minutes]);
+    }
+    // Back the other way.
+    await pointer("pointermove", 100, 1);
+    await pointer("pointermove", 29, 29);
+    expect(spies.onChange).toHaveBeenLastCalledWith(63);
+    await pointer("pointerup", 29, 29);
+    expect(spies.onCommit).toHaveBeenCalledWith(63);
+  });
+
+  it("stops at its ends and is a real slider for keys", async () => {
+    sized(200, 200);
+    await render(<Tile as="slider" options={dial(10)} />);
+    await pointer("pointerdown", 100, 0);
+    await pointer("pointermove", 29, 29);
+    await pointer("pointermove", 0, 100);
+    expect(spies.onChange).toHaveBeenLastCalledWith(0);
+    await pointer("pointerup", 0, 100);
+    const slider = getByRole("slider", "Minuten");
+    await act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); });
+    expect(spies.onCommit).toHaveBeenLastCalledWith(1);
+  });
+});
+
 describe("swipe (sideways)", () => {
   it("left is the next one, right the previous one; short or steep moves are none, and none of them is a tap", async () => {
     await render(<Tile options={(s) => ({ onTap: s.onTap, onSwipe: s.onSwipe })} />);
