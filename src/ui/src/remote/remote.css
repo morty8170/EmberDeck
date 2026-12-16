@@ -190,6 +190,13 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 @container deck-widget (max-height: 110px) {
   .app[data-role="device"] .widget .net-rate { flex-wrap: wrap; align-content: center; row-gap: 0; }
 }
+/* Narrow network cards on a device: value and unit get smaller with the box instead of reaching under the chevron. A
+   box's text room up to the chevron is about half the card less 43 px; --rate-chars is the longer value's length (both
+   set with the direct controls only, extraWidgets.tsx). The unit's own size is 11 px here (settings-panel.css: 2.6cqw). */
+@container deck-widget (max-width: 300px) and (min-height: 111px) {
+  .net-rates.direct strong { font-size: min(calc(clamp(22px, min(9cqw, 22cqh), 52px) * var(--font-scale)), calc((50cqw - 43px) / (.66 * var(--rate-chars)))); }
+  .net-rates.direct small { font-size: max(11px, min(calc(11px * var(--font-scale)), calc((50cqw - 43px) / 3))); }
+}
 
 /* The mixer card on a device: compact strips, centred beside "+N" (which opens the mixer sheet). On an iPhone a single
    strip filled half the card with an empty border around a wide fader (first test on an iPhone). The PC keeps its look. */

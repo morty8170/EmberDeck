@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import {
   AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, LayoutGrid, Lightbulb, LoaderCircle, MonitorUp,
   Pause, Play, Plus, RotateCcw, Router, Speaker, Thermometer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
@@ -184,8 +184,11 @@ export function NetworkWidget() {
   const cover = (which: "down" | "up" | "ping", what: string, value: string, state?: string) => direct && <InfoCover tile={which} cue="end"
     name={state ? t("{what}: {value}, {state} – Details zeigen", { what, value, state }) : t("{what}: {value} – Details zeigen", { what, value })}
     onOpen={(button) => { opener.current = button; setSheet((open) => open === which ? null : which); }} />;
+  // On a device the longer value's characters go to remote.css, which makes value and unit smaller in a narrow card
+  // instead of reaching under the chevron (fit fix FF4).
+  const chars = Math.max(rate(net.downBytes, unit).length, rate(net.upBytes, unit).length);
   return <div ref={root} className="net-view">
-    <div className="net-rates">
+    <div className={direct ? "net-rates direct" : "net-rates"} style={direct ? { "--rate-chars": chars } as CSSProperties : undefined}>
       <div className="net-rate down" aria-label={`Download ${rate(net.downBytes, unit)} ${rateUnit}`}>
         <RateGraph values={history.current.down} />
         <span className="net-rate-label"><ArrowDownToLine size={16} />{t("Download")}</span>
