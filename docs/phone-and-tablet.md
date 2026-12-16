@@ -3,14 +3,18 @@
 German version: [phone-and-tablet.de.md](phone-and-tablet.de.md).
 
 EmberDeck can show its dashboard on an iPhone, an iPad or an Android phone or tablet, instead of or next to a second
-monitor. This is **optional and off by default**. EmberDeck still runs on your Windows PC; the phone only displays
-the dashboard over your home network and, if you allow it, controls a few things. Everything is set up on the PC.
+monitor. This is **optional and off by default**. EmberDeck still runs on your Windows PC; the phone displays the
+dashboard over your home network or a USB cable and, with the rights you leave on, operates it like the panel.
+Everything is set up on the PC. On Android you can use the **EmberDeck app**, which EmberDeck installs over the USB
+cable; iPhone and iPad use the page as a Home Screen app.
 
 > [!IMPORTANT]
 > The connection over Wi-Fi is **not encrypted** (plain HTTP in your home network). It is meant for a network you
-> trust. Read [Rights and privacy](#rights-and-privacy) and [Limits](#limits) before you use it. So far a pre-release
-> build was tried on one iPhone, and the Android way in an Android emulator with Chrome; a real Android device has not
-> been tried yet, and everything else is checked with automated tests only.
+> trust. New devices may do **everything** by default (you untick what a device should not do), and with rights that
+> act on the PC someone who can read **and** change your Wi-Fi traffic could trigger them. Read
+> [Rights and privacy](#rights-and-privacy) and [Limits](#limits) before you use it. So far a pre-release build was
+> tried on one iPhone, and the Android way (browser and EmberDeck app) in an Android emulator; a real Android device has
+> not been tried yet, and everything else is checked with automated tests only.
 
 <p align="center"><img src="media/phone-portrait.webp" width="34%" alt="The EmberDeck dashboard on a phone in portrait, drawn in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, system values, mute mic and shortcut tiles in two columns (demo device with Launch programs), from invented demo data"></p>
 
@@ -24,6 +28,7 @@ the dashboard over your home network and, if you allow it, controls a few things
 - [Keeping the screen awake](#keeping-the-screen-awake)
 - [Kiosk mode](#kiosk-mode)
 - [OLED and battery](#oled-and-battery)
+- [The EmberDeck app (Android)](#the-emberdeck-app-android)
 - [Android over USB](#android-over-usb)
 - [Not working?](#not-working)
 - [Troubleshooting](#troubleshooting)
@@ -36,7 +41,7 @@ home network and on one port (default `47823`, changeable), and only while Windo
 You open a page on the phone, pair it once, and from then on the phone shows your dashboard and reconnects by itself.
 
 - The pairing record, rights, data areas and layouts per device are stored **on the PC**; the phone only keeps its own
-  device key (in the storage of that page in its browser).
+  device key (in the storage of that page in its browser, or in the EmberDeck app's own storage).
 - The phone shows a read-only copy of the data that the PC already reads. EmberDeck does not read your contacts, photos
   or files from the phone.
 - The hardware card shows the same on the phone as in the device centre's preview: processor, graphics card and memory
@@ -47,6 +52,12 @@ You open a page on the phone, pair it once, and from then on the phone shows you
   (**Bedienen**); with **View only** the tile and the mixer, also in the preview, show the levels with a lock, and a
   touch says where to allow it. The **Audio device** (**Audiogerät**) card shows only whole entries, each name on up to
   two lines; when not all fit, **+N more** (**+N weitere**) pages through them.
+- **Every widget fits its card.** On a phone or tablet nothing is cut off and nothing scrolls inside a card: lists show
+  whole entries page by page behind **+N** (shortcut tiles turn pages with dots under them), a flat card leaves out its
+  title row, and what still does not fit becomes a little more compact. The Discord card in a call shows one head line
+  and as many avatars as fit, with **+N** for the rest; a placeholder shows as much as fits, and a tap shows its whole
+  text. Each widget has a smallest size on a phone or tablet: the automatic layout moves what does not fit to the next
+  page, so a phone may have more pages than the PC.
 - If the PC is off or asleep, the phone says so calmly (for example **PC is asleep or off · last connected 22:14**)
   and keeps trying; when the PC is back it continues without you doing anything.
 - After an EmberDeck update, the phone reloads itself (**EmberDeck was updated – reloading in 5 s**).
@@ -61,12 +72,13 @@ You open a page on the phone, pair it once, and from then on the phone shows you
 | --- | --- |
 | **PC** | EmberDeck on Windows 10 (2004 or later) or Windows 11, connected to a home network (Wi-Fi or cable) that Windows calls **Private**. The PC must be on and not asleep. |
 | **iPhone / iPad** | iOS or iPadOS **17** or later (18.4 or later recommended). |
-| **Android** | Android 10 or later with Chrome **122** or later. |
+| **Android** | Android 10 or later with Chrome **122** or later. The [EmberDeck app](#the-emberdeck-app-android) needs Android 10 or later and Android System WebView **122** or later. |
 | **Same network** | Phone and PC in the same home network (same subnet). A guest network, a VPN or mobile data does not work (see [Troubleshooting](#troubleshooting)). |
 | **Firewall** | One Windows Firewall rule, **EmberDeck Remote Display**, for TCP port `47823`, private network and local subnet only, for EmberDeck's program only. The installer creates it when you install for all users and choose a phone or tablet; otherwise **Allow** (**Freigeben**) in EmberDeck creates it after one Windows prompt. |
-| **USB (Android, optional)** | A data cable and USB debugging on the phone. Google's Platform-Tools (`adb`) are found on the PC or loaded from Google on your click. See [Android over USB](#android-over-usb). |
+| **USB (Android, optional)** | A data cable and USB debugging on the phone. Google's Platform-Tools (`adb`) are found on the PC or loaded from Google on your click. See [Android over USB](#android-over-usb). The EmberDeck app is installed and updated this way only. |
 
-No account, no cloud service and no app from a store is needed on the phone.
+No account, no cloud service and no app from a store is needed on the phone. The EmberDeck app for Android comes with
+EmberDeck and is installed over the USB cable.
 
 ## Setup
 
@@ -85,6 +97,15 @@ users** and a phone or tablet choice, the installer also creates the firewall ru
 anyway). With **Just for me**, EmberDeck asks later through a Windows prompt, once. Updates do not ask again. The silent
 installer takes `/REMOTE=1` for the same effect.
 
+With **Phone & tablet** or **Both**, the next page asks **What may a phone or tablet do?** (**Was darf ein Handy oder
+Tablet?**): the rights of the [rights list](#rights-and-privacy) and **All data areas** (**Alle Datenbereiche**), all
+checked. Untick what a device should not do; without **Control** (**Bedienen**) a device can only look. The choice
+becomes the default for every device you pair and can be changed later (**Devices & layouts → device → Rights**, and
+**Settings → Phone & tablet → Default rights for new devices**). A silent installation takes
+`/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` with the rights you want (`view`
+for none of them); EmberDeck takes the value over on its first start. Only a new installation asks or uses it; an
+update keeps the rights as they are.
+
 ### First start
 
 The first-run setup takes over the choice. Its first step after the welcome is the same question, also with only one
@@ -97,25 +118,28 @@ For **Phone & tablet** the setup then has these steps:
 1. **Which device?** (**Welches Gerät?**): **Android phone or tablet** (**Android-Handy oder -Tablet**), **iPhone** or
    **iPad**. iPhone and iPad connect over the Wi-Fi only: Apple gives web pages like this one no connection over the USB
    cable. Without a choice the setup goes on with the Wi-Fi.
-2. **How to connect?** (**Wie verbinden?**, Android only): **Wi-Fi** (**WLAN**, recommended: no cable and no developer
-   options), **USB cable** (**USB-Kabel**: works without a shared Wi-Fi too, for example on a guest network, and needs
-   USB debugging on the phone) or **Both** (**Beides**: pair over the Wi-Fi first, then set up the cable as well).
-3. **Check the network** (**Netzwerk prüfen**, Wi-Fi way): green ticks, or clear help: the network is **Public**
+2. **What may the device do?** (**Was darf das Gerät?**): the rights every device you pair from now on gets, prefilled
+   from the installer's choice (otherwise everything allowed). Devices you already paired keep their rights.
+3. **How to connect?** (**Wie verbinden?**, Android only): **Wi-Fi** (**WLAN**, recommended: no cable and no developer
+   options), **USB cable** (**USB-Kabel**: works without a shared Wi-Fi too, for example on a guest network, needs USB
+   debugging on the phone, and brings the EmberDeck app) or **Both** (**Beides**: pair over the Wi-Fi first, then set up
+   the cable as well).
+4. **Check the network** (**Netzwerk prüfen**, Wi-Fi way): green ticks, or clear help: the network is **Public**
    (**Öffentlich**) with the button **Set to Private in Windows** (**In Windows auf Privat stellen**), the firewall rule
    is missing with the button **Allow** (**Freigeben**), or no Wi-Fi or LAN was found. **Continue anyway**
    (**Trotzdem weiter**) goes on without it.
-4. **Pair device** (**Gerät koppeln**, Wi-Fi way): a large QR code with the address and a short code below it, see
+5. **Pair device** (**Gerät koppeln**, Wi-Fi way): a large QR code with the address and a short code below it, see
    [Pairing a device](#pairing-a-device). **Pair later** (**Später koppeln**) skips it.
-5. **Connect by USB cable** (**Per USB-Kabel verbinden**, cable way): the assistant of
-   [Android over USB](#android-over-usb) inside the setup. A device it pairs counts as the device of this setup;
-   **Pair later** skips it.
-6. **This is how it looks** (**So sieht es aus**): a live preview in a drawn device frame, in the typical size of the
+6. **Connect by USB cable** (**Per USB-Kabel verbinden**, cable way): the assistant of
+   [Android over USB](#android-over-usb) inside the setup, with the EmberDeck app as its first choice. A device it pairs
+   counts as the device of this setup; **Pair later** skips it.
+7. **This is how it looks** (**So sieht es aus**): a live preview in a drawn device frame, in the typical size of the
    chosen kind until the device reports its own. Pick **Like my PC dashboard (automatic)** (**Wie mein PC-Dashboard
    (automatisch)**) or a template and turn the preview with **Rotate** (**Drehen**).
-7. **Keep awake** (**Wach halten**; **Quick setup** leaves it out for **Phone & tablet** alone): tips for the chosen
+8. **Keep awake** (**Wach halten**; **Quick setup** leaves it out for **Phone & tablet** alone): tips for the chosen
    kind of device, see [Keeping the screen awake](#keeping-the-screen-awake). Without a choice EmberDeck judges iPhone
    and iPad or Android by the name the device gave itself and shows both when the name says nothing.
-8. **All set** (**Alles bereit**): a summary, with **Device type** (**Gerätetyp**) and the way it connects. EmberDeck
+9. **All set** (**Alles bereit**): a summary, with **Device type** (**Gerätetyp**) and the way it connects. EmberDeck
    now runs in the notification area; the switch **Start with Windows (hidden in the notification area)** (**Mit
    Windows starten (unsichtbar im Infobereich)**) starts it with Windows, without a window.
 
@@ -123,7 +147,7 @@ While the network, pairing or cable step does not get on (the PC cannot be reach
 offers **Not working?** (**Es klappt nicht?**), see [Not working?](#not-working).
 
 With **Set up myself** the interests, the design and the connections follow as usual (the device's layout takes the
-place of the dashboard template). With **Both**, the screen step comes first, then steps 1 to 7. **Set up later**
+place of the dashboard template). With **Both**, the screen step comes first, then steps 1 to 8. **Set up later**
 (**Später einrichten**) still applies the choice from the installer and switches the server on; you pair a device
 later under **Settings → Phone & tablet**.
 
@@ -145,6 +169,19 @@ device, EmberDeck offers it when a device pairs). **Later** (**Später**) shows 
 **Later** on that card ends it; **Not interested** (**Kein Interesse**) hides it for good. **Settings → Phone & tablet**
 is always there.
 
+### Rights after updating to this version
+
+Phones and tablets may do everything by default from this version on, **also the ones you already paired**. On the
+first start after the update EmberDeck gives every paired device every right and every data area, once, and makes
+that the default for new devices. A Windows notification and a card in **Devices & layouts** (**Geräte & Layouts**)
+say so: **Phones and tablets may now do everything** (**Handys und Tablets dürfen jetzt alles**), with **Go to rights**
+(**Zu den Rechten**). Restrict a device under **Devices & layouts → device → Rights** (**Rechte**), and the default for
+new devices under **Settings → Phone & tablet → Default rights for new devices** (**Standardrechte für neue Geräte**).
+This happens only once: whatever you restrict afterwards stays, also after restarts and further updates. If EmberDeck
+could not finish it at the start (for example because the device list could not be read), changing rights, pairing and
+changing the defaults say **The devices' rights are being updated right now. Please try again in a moment.** until it
+is done; removing a device always works.
+
 ## Pairing a device
 
 Pairing connects one phone or tablet to this PC. You do it once per device.
@@ -153,7 +190,9 @@ Pairing connects one phone or tablet to this PC. You do it once per device.
 
 1. On the PC open **Settings → Phone & tablet** and choose **Pair device** (**Gerät koppeln**), or use **Pair a
    device…** in the menu of EmberDeck's icon next to the clock, or the same button in the device centre.
-2. **Android:** scan the QR code with the phone's camera and open the link. The QR code carries a one-time secret; it
+2. **Android with the EmberDeck app:** connect the phone by USB cable and use **Open and pair** in the USB assistant,
+   see [The EmberDeck app](#the-emberdeck-app-android). **Android in the browser:** scan the QR code with the phone's
+   camera and open the link. The QR code carries a one-time secret; it
    is valid for **120 seconds** (the dialog counts down) and works once; **Show a new code** (**Neuen Code zeigen**)
    makes a new one.
 3. **iPhone and iPad:** first add the page to the Home Screen. Open the address in Safari, choose **Share → Add to Home
@@ -162,11 +201,12 @@ Pairing connects one phone or tablet to this PC. You do it once per device.
    inside that Home Screen app with the **short code** that the PC shows; it is valid for **10 minutes**. Do not pair
    in Safari itself: the Home Screen app does not share the browser's data, so a pairing made there is not kept.
 4. The phone shows its name (you can change it) and a **comparison code**. The PC opens a Windows dialog **Pair this
-   device?** (**Gerät koppeln?**) with the device's name, its kind, how it pairs and the same code. Compare the codes,
-   choose the rights (**View only**, **Nur ansehen**, preselected, or **Control**, **Bedienen**: music, volume and smart
-   home from the device as well) and the layout (a **New automatic layout**, **Neues automatisches Layout**, or an
-   existing one), then choose **Allow** (**Zulassen**). **Cancel** (**Abbrechen**) is the default
-   button. Only after this confirmation the device is saved. What each level allows exactly is listed under
+   device?** (**Gerät koppeln?**) with the device's name, its kind, how it pairs (for example **EmberDeck app (USB
+   cable)**, **EmberDeck-App (USB-Kabel)**) and the same code. Compare the codes. Under **What may this device do?**
+   (**Was darf dieses Gerät?**) the dialog lists every right and **All data areas**, ticked from the default rights:
+   untick what this device should not do. Choose the layout (a **New automatic layout**, **Neues automatisches
+   Layout**, or an existing one), then **Allow** (**Zulassen**). **Cancel** (**Abbrechen**) is the default button.
+   Only after this confirmation the device is saved. What each right allows exactly is listed under
    [Rights and privacy](#rights-and-privacy).
 5. The phone then shows the dashboard. Rights, layout and data areas can be changed any time in the device centre.
 
@@ -183,7 +223,9 @@ menu).
 <p align="center"><img src="media/device-center.webp" width="88%" alt="Device centre on the PC: the device bar with Demo-iPhone, Demo-iPad and Demo-Pixel, the live preview of the phone page in the neutral frame of a paired device, and the chosen device's name, layout and hidden widgets"></p>
 
 - **Device bar:** every paired device with name, phone or tablet symbol, a connection dot and a badge **Automatic**
-  (**Automatisch**) or **Customised** (**Angepasst**). Next to it **Pair device** and **Preview without a device**
+  (**Automatisch**) or **Customised** (**Angepasst**); a connected device shows how it is connected, for example **over
+  USB (app)** (**per USB (App)**) or **Wi-Fi (app, unencrypted)** (**WLAN (App, unverschlüsselt)**) for the EmberDeck
+  app. Next to it **Pair device** and **Preview without a device**
   (**Vorschau ohne Gerät**), which shows a typical iPhone, large iPhone, Android phone, small Android phone, iPad, large
   iPad or Android tablet, so you can plan before a device is paired.
 - **Live preview:** the real phone page with real data in the real size, inside a drawn device frame. The frame is
@@ -208,6 +250,11 @@ menu).
     (**Seite**, adds a page), **Delete** (**Löschen**, the page shown) and **Done** (**Fertig**). **Edit in the
     preview** (**In der Vorschau bearbeiten**) starts editing again later. Your PC dashboard never changes. While the
     PC's own layout editor is open, the device centre's does not start, and opening the device centre ends the PC's.
+    Resizing stops at the smallest size a widget needs on this device (**“…” does not fit any smaller on this
+    device.**, **Kleiner passt „…“ auf diesem Gerät nicht.**). With **Phone & tablet** alone, **Settings → Customise
+    phone layout** (**Handy-Layout anpassen**) leads straight here (with several devices it asks which one); with
+    **Both**, **Customise layout …** (**Layout anpassen …**) asks **What do you want to customise?** (**Was möchtest
+    du anpassen?**): the PC screen or a device.
   - **Automatic again** (**Wieder automatisch**): first saves your profile as an automatic profile backup (named after
     the layout, "… own pages …", under **Settings → Pages & profiles**), then the device follows the PC's Home dashboard
     again; the message right after it offers **Undo**. Automatic backups rotate: only the newest five are kept.
@@ -235,72 +282,155 @@ pairing keys never are.
 
 ## Rights and privacy
 
-EmberDeck keeps this deliberately small.
+Every phone and tablet has its own rights and data areas. They are set **on the PC only**: in the pairing dialog, in
+the device centre under the device's **Rights** (**Rechte**) and **Data areas** (**Datenbereiche**), and for new devices
+under **Settings → Phone & tablet → Default rights for new devices** (**Standardrechte für neue Geräte**). A device can
+never change its own rights or the default.
 
 <p align="center"><img src="media/device-rights.webp" width="80%" alt="Device centre, Rights of the demo iPhone: Control chosen, Launch programs offered below it, Home Assistant scripts off, and PC actions switched on with the note that the Wi-Fi connection is unencrypted (demo values)"></p>
 
-- **What the device may do** (**Was das Gerät darf**, in the device's **Rights**, **Rechte**): a new device gets
-  **View only** (**Nur ansehen**): it shows the dashboard and operates nothing. **Control** (**Bedienen**), granted per
-  device, also allows exactly this: music (play, pause, skip, choosing the player, Spotify), volume and mute, switching
-  the audio device, the sleep timer, and Home Assistant lights, switches, input switches, fans, covers and media
-  players (also their brightness, speed or position). **Home Assistant scripts** (**Home-Assistant-Skripte**) is a
-  separate switch for scripts and scenes. **Launch programs** (**Programme starten**, off by default) adds exactly
-  this: saved shortcut tiles that start without a question on the PC, games, starting or resuming a music app and
-  opening Steam's window – over Wi-Fi as well as over the USB cable, never while Windows is locked, always with a
-  notice on the PC. Turning it on shows the warning **Over Wi-Fi the connection is unencrypted. Only turn this on in
-  your own home network.** (**Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.**).
-- **PC actions** (**PC-Aktionen**, a switch of its own under **Rights**, off by default, takes effect from **Control**
-  on): the device may then use the **PC actions** widget like the panel: lock, displays off, sleep, hibernate, sign out,
-  restart and shut down – over Wi-Fi too. Never more than Windows itself offers: while your Windows is locked, everything
-  but **Sign out** (the lock screen has no sign-out); while your session is not at the screen (someone else signed in
-  with fast user switching, a disconnected remote session) or its state cannot be read, only **Lock** and **Displays
-  off**. Anything else says **The PC is locked.** (**Der PC ist gesperrt.**). Every action except **Displays off** asks
-  first on the device, exactly as on the panel, and a Windows notification on the PC names the device (for example
-  "“Restart” – triggered from “iPhone”."); while the PC is locked or after it restarts, nobody sees that notice.
-  Without the switch the widget says where to turn it on. Going back to **View only** turns it (and **Home Assistant
-  scripts**) off; it stays off when you choose **Control** again.
-- **Never from a phone:** settings, credentials, AI agent approvals, updates, files, windows, and the rest of the PC's
-  own controls: the power plan, monitor brightness, OLED protection and do not disturb.
+**What may this device do?** (**Was darf dieses Gerät?**) The installer, the setup, the pairing dialog, the device
+centre and the settings list the same rights in this order:
+
+| Right | What it allows on the device |
+| --- | --- |
+| **Control** (**Bedienen**) | Music (play, pause, skip, choosing the player, Spotify), volume and mute, the audio device, the sleep timer, and Home Assistant lights, switches, input switches, fans, covers and media players (also their brightness, speed or position). Without it the device can only look: **View only** (**Nur ansehen**). |
+| **Home Assistant scripts and scenes** (**Home-Assistant-Skripte und Szenen**) | Scripts and scenes from the smart home tiles. |
+| **Start programs and shortcuts** (**Programme und Shortcuts starten**) | Every kind of saved shortcut tile, the blocks of built widgets, games, starting or resuming a music app, Steam's window and a Steam friend's chat or profile, see [Starting programs from the phone](#starting-programs-from-the-phone). |
+| **PC actions** (**PC-Aktionen**) | Lock, displays off, sleep, hibernate, sign out, restart and shut down, see below. |
+| **PC controls** (**PC-Steuerung**) | The brightness of the PC's monitors, **Do not disturb**, the power plan, OLED protection, the kitchen timer and bringing PC windows to the front. |
+| **Control Discord** (**Discord bedienen**) | The PC's microphone and sound in Discord, leaving the call and joining a favourite voice channel. |
+| **AI approvals** (**KI-Freigaben**) | Allowing or declining requests of Claude Code and Codex. |
+
+Every right but **Control** needs **Control**: switching one on switches **Control** on, and switching **Control** off
+is **View only**, which switches every other right off (the data areas stay as they are). **Allow everything**
+(**Alles erlauben**) and **View only** sit on top of the list. **By default a new device may do everything**: the
+installer and the setup start with every right and every data area checked, and the pairing dialog ticks the default
+rights, so you untick what a device should not do there. The update to this version raised every paired device once,
+see [Rights after updating](#rights-after-updating-to-this-version).
+
+> [!WARNING]
+> Over Wi-Fi the connection is unencrypted. With rights that act on the PC (starting programs and shortcuts, PC actions,
+> PC controls, Discord, AI approvals), someone who can read **and** change your Wi-Fi traffic can change the page and
+> trigger them with that device's key: shortcuts, scripts, PC actions and AI approvals. Over the USB cable nothing goes
+> through the Wi-Fi, and the EmberDeck app checks the cable before it uses its key; without the cable the app uses the
+> Wi-Fi like a browser. Use rights like these only in your own home network, and untick what a device does not need.
+> The device centre shows **Over Wi-Fi the connection is unencrypted. Only turn this on in your own home network.**
+> (**Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.**) while such a right is on, and
+> **AI approvals** adds that the commands and paths of the requests travel unencrypted over Wi-Fi.
+
+- **A notice on the PC for every action.** Everything a device starts or changes on the PC shows a Windows
+  notification naming the device first: **Started from a device** (**Vom Gerät gestartet**), **PC action from a
+  device** (**PC-Aktion vom Gerät**), **PC control from a device** (**PC-Steuerung vom Gerät**), **Discord from a
+  device** (**Discord vom Gerät**) or **AI approval from a device** (**KI-Freigabe vom Gerät**). While the PC is locked
+  or after it restarts, nobody sees that notice. Starts, PC controls, Discord actions and **Allow** for an AI request
+  never run while Windows is locked (**The PC is locked.**, **Der PC ist gesperrt.**).
+- **PC actions** (**PC-Aktionen**): the device may use the **PC actions** widget like the panel: lock, displays off,
+  sleep, hibernate, sign out, restart and shut down – over Wi-Fi too. Never more than Windows itself offers: while your
+  Windows is locked, everything but **Sign out** (the lock screen has no sign-out); while your session is not at the
+  screen (someone else signed in with fast user switching, a disconnected remote session) or its state cannot be read,
+  only **Lock** and **Displays off**. Anything else says **The PC is locked.** Every action except **Displays off** asks
+  first on the device, exactly as on the panel, and the notice on the PC names the device (for example "“Restart” –
+  triggered from “iPhone”."). Without the right, the widget and the lock, sleep, restart and shut-down tiles of the
+  **PC controls** widget say where to turn it on.
+- **PC controls** (**PC-Steuerung**): the device changes the brightness of each PC monitor (DDC/CI, the **Brightness**
+  tile of the **PC controls** widget), **Do not disturb**, the power plan and OLED protection, runs the kitchen timer
+  and brings PC windows to the front with the window switcher (window titles only with the data area **Windows**).
+  Moving windows between monitors stays on the PC. Which monitor OLED protection covers, its emergency key and whether
+  the kitchen timer switches on **Do not disturb** come from the widget's settings on the PC. The brightness slider and
+  **+1 minute** of the timer notify once per device and monitor or timer within 30 seconds; everything else notifies
+  every time. The kitchen timer runs in EmberDeck itself: the panel and every device show the same timer, it rings on
+  the PC, and a device showing it shows the alarm too (a tone only where the browser allows it, for example after
+  touching the timer on an iPhone).
+- **Control Discord** (**Discord bedienen**, optional Discord integration): the Discord card on the device switches the
+  PC's microphone and sound, leaves the call and joins a voice channel you saved as a favourite on the PC (press and
+  hold a voice channel in the PC's Discord widget); other channels cannot be joined from a device. This can switch the
+  PC's microphone on. Outside a call the card shows who is signed in on the PC, whether the microphone and the sound are
+  on, and that the people in a call appear once you join a voice channel.
+- **AI approvals** (**KI-Freigaben**, optional Codex or Claude Code integration; needs **Control** and the data area
+  **AI agents**): the agents card on the device shows the open requests of its agent with the same summary as the PC
+  (what, the command, file or address, why, where) and offers **Decline** (**Ablehnen**) and **Allow** (**Zulassen**).
+  **Allow** works only for commands, web pages and searches the device shows completely: a text that does not fit opens
+  in a sheet first (**Show the whole text**, **Ganzen Text zeigen**). It counts only after a moment, asks a second time
+  (**Really allow?**, **Wirklich zulassen?**) for a Claude session started outside EmberDeck and needs an unlocked PC.
+  File changes and other tools are checked and allowed on the PC (**Check and allow on the PC.**, **Prüfen und zulassen
+  am PC.**), and so are requests with settings the device does not show; the device can decline them. Questions, the
+  change preview and "allow for this session" stay on the PC. If the PC answered first, the device's answer is refused
+  (**This request is no longer open: it has already been answered or has expired.**). It works the same in the
+  EmberDeck app and in Safari on an iPhone or iPad.
 - **Home Assistant from a phone:** only lights, switches, input switches, fans, covers and media players. Scripts and
-  scenes only with **Home Assistant scripts** for that device. Thermostats are shown but not operated; no locks,
-  alarms or cameras.
-- **Discord:** the voice channel can be shown, but muting and the other Discord buttons work only on the PC. Outside a
-  call the card shows who is signed in on the PC, whether the microphone and the sound are on (read-only), and that the
-  people in a call appear once you join a voice channel in Discord on the PC.
+  scenes only with **Home Assistant scripts and scenes** for that device. Thermostats are shown but not operated; no
+  locks, alarms or cameras.
 - **Data areas** (**Datenbereiche**), per device: **System**, **Media**, **Weather**, **Games**, **Smart home**, **AI
-  agents**, **Calendar**, **Notes**, **Photos**, **Notifications** and **Discord voice channel**. A new device gets the
-  first six; **calendar, notes, photos, notifications and the Discord voice channel are off by default**.
-  **Notifications** has no effect yet: notifications stay on the PC in this version. What is switched off never leaves
-  the PC. Never empty or invented values.
+  agents** (with the 5-hour and weekly limits of Codex and Claude Code), **Calendar**, **Notes**, **Photos**,
+  **Notifications**, **Discord voice channel**, **Steam friends** (**Steam-Freunde**) and **Windows** (**Fenster**,
+  window titles for the window switcher). By default a new device gets all of them (**All data areas**, **Alle
+  Datenbereiche**, in the installer, the setup and the pairing dialog); without that choice it gets the first six.
+  What is switched off never leaves the PC. Never empty or invented values.
+- **Notifications** (**Mitteilungen**): the notifications widget on the device shows title, text and source of
+  EmberDeck's notifications, newest first, read-only. Each also needs its source's own data area (**System** for
+  batteries, drives and sensors, **Media**, **Smart home**, **AI agents**, **Discord voice channel**); Home Assistant
+  notices only for what the device's dashboard shows, price alerts only with a markets widget. Notices from Windows and
+  from EmberDeck itself stay on the PC, texts that contain a path, an address or a token stay on the PC, pictures are
+  never sent, batteries are named by their kind, and agent and Discord notices show a fixed headline only.
+- **Steam friends** (**Steam-Freunde**, optional, own Steam Web API key): who is online and what they play, with the
+  favourites. With **Start programs and shortcuts** and the data area **Games** a friend's Steam chat or profile opens
+  on the PC. Favourites and the Steam setup are changed on the PC only.
+- **Never from a phone:** settings, the profile, credentials, updates, files, pairing and rights.
 - **When something is refused, the phone says where to allow it.** A widget or button whose right or data area is off
   shows **Not shared with this device** (**Für dieses Gerät nicht freigegeben**) and the way, for example "Enable it on
   the PC under Devices & layouts → “iPhone” → Data areas → Discord voice channel." (**Am PC unter Geräte & Layouts →
-  „iPhone“ → Datenbereiche → Discord-Sprachkanal freigeben.**). A widget that only works on the PC shows **Available on
-  the PC** (**Auf dem PC verfügbar**) with the reason, for example that notifications or Steam friends stay on the PC
-  for privacy.
+  „iPhone“ → Datenbereiche → Discord-Sprachkanal freigeben.**). Every dashboard widget works on a device behind its
+  right or data area; only a part that belongs to managing EmberDeck says **This part stays on the PC.** (**Dieser Teil
+  bleibt am PC.**).
 - Videos and web wallpapers are not shown on phones.
 - The phone shows a small dot for the connection state and a discreet note **Unencrypted (Wi-Fi)** (**Unverschlüsselt
   (WLAN)**) in a slim strip above the cards. While music plays on the PC, the audio island sits in the middle of that
-  strip as a small black capsule; tap it for the title and, with **Control**, play, pause and skip.
+  strip as a small black capsule; tap it for the title and, with **Control**, play, pause and skip. When the strip
+  would hold nothing but the dot (for example in the EmberDeck app on the cable), it folds away and the dot sits in the
+  top corner.
 - Long-press the edge of the phone's screen (or use the button **This device**, **Dieses Gerät**, with a keyboard or a
-  screen reader) to open the **device sheet**: choose page or view, see what the PC allows this device (rights, PC
-  actions, Home Assistant scripts and data areas, read only, with where to change them), get help with keeping the
-  screen awake, or **Forget device** (**Gerät vergessen**). Everything else is set up on the PC.
+  screen reader) to open the **device sheet**: choose page or view, see what the PC allows this device (rights and data
+  areas, read only, with where to change them), get help with keeping the screen awake, or **Forget device** (**Gerät
+  vergessen**). Everything else is set up on the PC.
 
 What is stored and sent is listed in [Privacy](PRIVACY.md#phone-and-tablet-optional-local-server). In short: the server
-settings in `remote.json` and the pairing data in `remote-devices.bin` (Windows DPAPI) are never part of the profile,
-exports, backups or reports; device layouts (no secrets) are part of the profile and can be exported. Nothing leaves
-your home network.
+settings in `remote.json`, the default rights in `remote-grants.json` and the pairing data in `remote-devices.bin`
+(Windows DPAPI) are never part of the profile, exports, backups or reports; device layouts (no secrets) are part of the
+profile and can be exported. Nothing leaves your home network.
 
 **Never forward the port in your router.** EmberDeck never opens router ports itself (no UPnP), and the display is
 meant for your home network only.
 
 **Security notes.** The connection is plain HTTP, so someone who can read your Wi-Fi traffic can see what the phone
-shows. The device key is derived from the pairing secret and public values: anyone who sees the QR code or the code
+shows, and someone who can also change it can act within the device's rights (see the warning above). The device key is derived from the pairing secret and public values: anyone who sees the QR code or the code
 (also on a photo of the screen) **and** records the pairing can work out the key, and for the manual code an offline
 search of 80 bits is possible (very expensive, not impossible). Pair only in a network and at a moment you trust. A
 lost device can be removed on the PC (**Settings → Phone & tablet** or **Remove device** in the device centre); it is
 disconnected at once. More in the [threat model](security/THREAT_MODEL.md) (German).
+
+### Starting programs from the phone
+
+With **Start programs and shortcuts** (**Programme und Shortcuts starten**) – over Wi-Fi as well as over the cable –
+the shortcut tiles, built widgets, the game library, an idle media card (**Keep listening**, **Weiterhören**, and the
+PC's music apps) and the Steam friends card start things on the PC:
+
+- **Every kind of saved shortcut tile:** programs (also with arguments or another start folder), folders, web pages,
+  key combinations, scripts, action chains, Windows settings and imported entries, and the blocks of built widgets
+  (each block under the rules of its own widget). The phone sends only ids; the PC takes target, arguments, start
+  folder, script, keys and steps from its own saved profile.
+- **Marked tiles ask on the device.** A tile marked **Confirm before running** (**Vor dem Ausführen bestätigen**) and
+  every imported entry ask on the device first, with the same details as the PC's own question (program, arguments,
+  start folder, address, steps of a chain, origin; hidden and direction characters made visible), for example **Run
+  action?** (**Aktion ausführen?**). The answer counts once and only for a short time. Other scripts, key combinations,
+  arguments and chains start from a device without a question on the PC: the person is at the device.
+- **Stays on the PC:** network folders, and a marked entry whose details would hold an address of EmberDeck itself or
+  a `file:` address; such a tile says **Only possible on the PC.** (**Nur am PC möglich.**).
+- Never while Windows is locked (**The PC is locked.**, **Der PC ist gesperrt.**). The PC shows a notification with
+  what was started and from which device before it starts.
+- On a phone the tiles of a half-width card sit in two columns; a tile whose name does not fit on its line shows its
+  icon alone (the name stays its tooltip and the name a screen reader reads), and more tiles than fit are on further
+  pages with dots under them.
 
 ## Switching the mode
 
@@ -341,23 +471,108 @@ step **Keep awake** and the device sheet show the same tips for the device.
 | **iPhone / iPad** | **Settings → Display & Brightness → Auto-Lock → Never**. **Guided Access** (**Settings → Accessibility → Guided Access**; triple-click the side button in EmberDeck) only keeps EmberDeck in front: set auto-lock to **Never** in the Guided Access options as well, or the screen still turns off. |
 | **Android** | Turn on **Stay awake** (while charging) in the developer options, or set the screen timeout in the display settings to the longest value. **App pinning** (**Settings → Security → App pinning**; names vary by maker) only keeps EmberDeck in front; it does not keep the screen on. |
 
-Over USB (Android) the page keeps the screen awake by itself, see [Android over USB](#android-over-usb).
+Over USB (Android) the page keeps the screen awake by itself, see [Android over USB](#android-over-usb). In the
+[EmberDeck app](#the-emberdeck-app-android) the screen stays on over the cable and over Wi-Fi alike.
 
 ## Kiosk mode
 
 For a permanent display use the system's own lock: **Guided Access** on iPhone and iPad, **App pinning** on Android.
 They stop accidental swipes out of the page (keep the screen on as above). On the iPhone, the Home Screen app is the
-way to get a page without the browser's bars, because the iPhone has no full screen function for web pages.
+way to get a page without the browser's bars, because the iPhone has no full screen function for web pages. On
+Android the EmberDeck app shows the dashboard full screen; the system bars come back with a swipe from the edge.
 
 ## OLED and battery
 
 - At night the phone dims (**Dim at night**), and after a time without a touch it can show a clock or black
   (**Screensaver**); a tap wakes it. A slow pixel shift moves the picture a little. These are done by the page with CSS
-  and work on every device; they do not change the phone's real brightness (that is up to you), and EmberDeck's OLED
-  protection and monitor brightness (DDC/CI) of the PC never act on a phone.
+  and work on every device; in a browser they do not change the phone's real brightness (that is up to you). In the
+  EmberDeck app, **Dim at night** lowers the phone's real brightness instead and gives it back to the system by day.
+  EmberDeck's OLED protection and monitor brightness (DDC/CI) of the PC never act on a phone.
 - A phone that is on all day, charging all day, ages its battery. Many phones offer a **charge limit** (for example
   80 %) in their battery settings; use it. Keep the phone cool and out of direct sun.
 - A bright screen on an OLED phone can burn in. Use the dimming, a black screensaver and a low brightness.
+
+## The EmberDeck app (Android)
+
+The EmberDeck app is a small Android app of EmberDeck's own. It shows the same phone page as the browser, but full
+screen and without the browser's bars, and it is the way the USB assistant offers first on Android. It is **optional**:
+the browser keeps working, and iPhone and iPad keep using the page as a Home Screen app (Apple gives no comparable
+way); everything except the app's own extras works the same there.
+
+**What the app does differently:**
+
+- **Full screen**, with the system bars hidden until you swipe from the edge. Press the back button twice to leave it
+  (**Press back again to exit**, **Zum Beenden noch einmal drücken**).
+- **The screen stays on** over the cable and over Wi-Fi, the orientation chosen for the device's layout is held by the
+  app itself (no note to turn the phone), and **Dim at night** lowers the real brightness.
+- **One device for the cable and the Wi-Fi.** The app keeps its pairing in its own storage, not per page address. On
+  the cable it uses the cable; without it, it uses the PC's Wi-Fi address, which EmberDeck gave it over the cable (a
+  private address only). It is one device in the device centre with one set of rights. Plugging the cable in again
+  switches back without a new pairing. Over Wi-Fi the connection is unencrypted, as in a browser.
+- **Its own screens instead of browser errors:** **PC not reachable** (**PC nicht erreichbar**) with the code
+  `E-APP-UNREACHABLE`, **Try again now** (**Jetzt erneut versuchen**) and **Change Wi-Fi address** (**WLAN-Adresse
+  ändern**); it tries again every 5 seconds by itself. Without a PC it knows, the app shows **Connect to your PC**
+  (**Mit dem PC verbinden**) with the field **Wi-Fi address of the PC** (**WLAN-Adresse vom PC**). An address typed
+  there that differs from the one EmberDeck gave the app is a new PC for it: the app pairs anew with the short code.
+
+**Installing it.** Connect the phone with the USB cable as in [Android over USB](#android-over-usb). In the assistant's
+step **EmberDeck app** (**EmberDeck-App**), **Install app** (**App installieren**) puts the app on the phone (some
+phones ask first; confirm on the phone). **Open and pair** (**Öffnen und koppeln**) then starts it with a one-time
+pairing secret: the app pairs by itself, and you confirm the comparison code on the PC as always (**The app is open on
+the phone. When it pairs, the PC asks for the comparison code in a moment: confirm only when it is the same on both
+screens.**). The pairing dialog shows **EmberDeck app (USB cable)**. **Open in the browser instead** (**Stattdessen im
+Browser öffnen**) takes the browser way. If the phone already has an EmberDeck app with another signature, the
+assistant offers **Remove and install again** (**Entfernen und neu installieren**) after a question; the pairing on the
+phone is lost with it.
+
+**Updating it.** The app is installed and updated **only over the USB cable** – never over the Wi-Fi and never by
+itself from the internet. **Update the app automatically** (**App automatisch aktualisieren**, on by default, below
+the assistant's steps) installs the new version when the phone is on the cable and its app is older than the one that
+comes with EmberDeck; without the cable nothing changes. A failed update of a version is tried once per phone; **Update
+app** (**App aktualisieren**) or **Install app** tries again. While this switch is on, a phone with an older app shows a
+note to connect it with the USB cable (**Close note**, **Hinweis schließen**, hides it). A missing app is never
+installed without your click. Before every installation EmberDeck checks the app file against a checksum built into
+EmberDeck.
+
+**After a cable gap.** When the cable was out, or something else than EmberDeck answered on it, the app may restart
+itself once when the cable works again (a short black screen). A pairing that was running when the cable was pulled
+must be started again on the PC (**Open and pair**); if the PC already lists the device while the phone has no
+pairing, remove the leftover under **Devices & layouts → device → Remove device** (**Gerät entfernen**). A device you
+removed on the PC shows `E-APP-CABLE-PROOF` on the cable; **Open and pair** pairs it anew.
+
+**What the app may do on the phone.** It asks only for the network and its state (Android permissions **Internet** and
+network state). It loads nothing but the PC's own page (on the cable `localhost`, on Wi-Fi a private address), turns
+off the WebView's Safe Browsing lookups and usage metrics, and nothing of it is backed up or moved to another phone.
+The pairing key lives in the app's own storage, never in the page. EmberDeck opens it through an entrance that only the
+adb shell can start, so another app on the phone cannot hand it an address or a pairing code. On the cable the app
+gives the page its key only after EmberDeck proved, with this device's key, that it really is the PC on the other end.
+Details in the [threat model](security/THREAT_MODEL.md) (German); what the app stores in
+[Privacy](PRIVACY.md#phone-and-tablet-optional-local-server).
+
+### The app's codes
+
+**Not working?** (**Es klappt nicht?**) has **The EmberDeck app (Android)** (**Die EmberDeck-App (Android)**) under
+**What do you see on the phone?**, with the code the app shows. The codes:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `E-APP-MISSING` | This EmberDeck installation does not contain the app, or its file is damaged. | Install EmberDeck again, or connect the phone in the browser for now. |
+| `E-APP-INSTALL-RESTRICTED` | The phone does not allow installing over USB. | Xiaomi, Redmi and Poco: turn on Developer options → **Install via USB**. Samsung: turn off **Auto Blocker** (Settings → Security and privacy). Then install again. |
+| `E-APP-INSTALL-VERIFY` | Google Play Protect refused the installation. | Choose **Install anyway** on the phone, or turn off **Verify apps over USB** in the developer options. Then install again. |
+| `E-APP-INSTALL-SIGNATURE` | Another EmberDeck app with a different signature is installed. | Remove it (**Remove and install again**); the pairing on the phone is lost. |
+| `E-APP-INSTALL-ANDROID` | The phone's Android is older than 10. | Connect this phone in the browser. |
+| `E-APP-INSTALL-STORAGE` | Not enough free storage on the phone. | Free some storage, then install again. |
+| `E-APP-INSTALL-TIMEOUT` | The phone gave no confirmation within 2 minutes. | Turn the screen on, confirm the question on the phone and install again. |
+| `E-APP-INSTALL-FAILED` | Android did not install the app and gave no closer reason (also when the phone has a newer app than this EmberDeck). | Check the cable and try again, otherwise connect in the browser. |
+| `E-APP-UNREACHABLE` | The app got no answer over the cable or the Wi-Fi. | Is EmberDeck running? Check the cable and the USB forwarding, and whether phone and PC are on the same Wi-Fi. |
+| `E-APP-CABLE-PROOF` | Something answered on the USB cable that could not prove to be EmberDeck on this PC (or the PC no longer knows this device). | Plug the cable in again, or open the app from EmberDeck with **Open and pair**. |
+| `E-APP-HTTP` | EmberDeck on the PC refused the page for this phone (with the HTTP status). | See [Error codes](#error-codes) and **Not working?** on the PC. |
+| `E-APP-WEBVIEW-OLD` | The phone's Android System WebView is older than 122. | Update **Android System WebView** (and Chrome) in the Play Store (**Open Play Store**), then open the app again. |
+| `E-APP-RENDERER` | The app's display crashed; the app started it again. | Close the app and open it again; if it happens again, update the Android System WebView. |
+| `E-APP-NO-PC` | The app has no address of a PC. | Start the app with **Open and pair** in the USB assistant. |
+
+The PC's **Not working?** lists the codes the app reports and the installation codes; `E-APP-CABLE-PROOF` and
+`E-APP-HTTP` are shown on the phone itself.
 
 ## Android over USB
 
@@ -391,10 +606,16 @@ connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a l
    causes and links to the makers' USB driver pages (for example Samsung's); EmberDeck installs no driver.
 3. **Allow on the phone** (**Am Handy zulassen**): the phone asks whether to allow USB debugging from this PC; tap
    **Allow** (best with **Always allow from this computer**).
-4. **Open the page on the phone and pair** (**Seite am Handy öffnen und koppeln**): EmberDeck forwards the phone's
-   `localhost` to the PC and opens `http://localhost:47823` in the phone's browser itself, with a one-time pairing code
-   (valid for 2 minutes, once, only over the cable). The phone pairs without typing; you confirm the comparison code on
-   the PC as always. The step says what really happened:
+4. **EmberDeck app** (**EmberDeck-App**): on a phone this EmberDeck can install its app on, this step comes first:
+   **Install app** (**App installieren**) and **Open and pair** (**Öffnen und koppeln**), see
+   [The EmberDeck app](#the-emberdeck-app-android). **Open in the browser instead** (**Stattdessen im Browser öffnen**)
+   switches to the browser step below, and **Use the EmberDeck app instead** (**Stattdessen die EmberDeck-App
+   verwenden**) back.
+
+   **Open the page on the phone and pair** (**Seite am Handy öffnen und koppeln**, the browser way): EmberDeck forwards
+   the phone's `localhost` to the PC and opens `http://localhost:47823` in the phone's browser itself, with a one-time
+   pairing code (valid for 2 minutes, once, only over the cable). The phone pairs without typing; you confirm the
+   comparison code on the PC as always. The step says what really happened:
    - **The page was called up on the phone. Waiting for it to reach the PC …** (**Die Seite ist am Handy aufgerufen.
      Warte, bis sie den PC erreicht …**): Android took the link; EmberDeck waits for the page to arrive.
    - **A page reached the PC over the cable. Once the phone pairs, the PC asks for the comparison code.** (**Eine Seite
@@ -424,11 +645,14 @@ connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a l
    short code, not with the QR code** (a QR code of the Wi-Fi address would pair the Wi-Fi page). **Pair device**
    (**Gerät koppeln**) works while only the cable is ready, too. **Not working? Help for the USB cable** (**Es klappt
    nicht? Hilfe für das USB-Kabel**) below the checklist opens [Not working?](#not-working) for the cable.
-5. **Done** (**Fertig**): add the page to the phone's home screen (Chrome menu → **Add to Home screen**). The switch
-   **Launch programs** (**Programme starten**, off by default) can be turned on right there.
+5. **Done** (**Fertig**): the device is connected over USB. In the browser, add the page to the phone's home screen
+   (Chrome menu → **Add to Home screen**); the app needs no shortcut. The switch **Start programs and shortcuts**
+   (**Programme und Shortcuts starten**) can be changed right there.
 
-The page on `localhost` is a new address for the phone, so it pairs once more and appears as a device of its own in
-the device centre. The section also lists every device `adb` sees – **connected** (**verbunden**), **Allow on the
+In the browser, the page on `localhost` is a new address for the phone, so it pairs once more and appears as a device
+of its own in the device centre; the EmberDeck app is one device for the cable and the Wi-Fi. Below the steps,
+**Update the app automatically** (**App automatisch aktualisieren**) appears once a phone on the cable can take the
+app. The section also lists every device `adb` sees – **connected** (**verbunden**), **Allow on the
 phone** (**Am Handy erlauben**), **offline**, **USB cable only.** (**Nur per USB-Kabel.**: a device paired over the
 network) – and whether the forwarding is active. **Advanced: use your own adb** (**Erweitert: eigenes adb
 verwenden**) has **Choose adb folder** (**adb-Ordner wählen**) for an `adb` of your own; its files are checked by
@@ -436,24 +660,9 @@ their checksums, and if they change, EmberDeck says so and runs nothing until yo
 EmberDeck's own copy meets a newer `adb` server of another tool, **Update the tool** (**Werkzeug aktualisieren**)
 loads the current version the same way.
 
-**Starting programs from the phone.** In the device centre every device has the level **Launch programs**
-(**Programme starten**), off by default. With it – over Wi-Fi as well as over the cable – the shortcut tiles and the
-game library on the phone start things on the PC:
-
-- Only saved tiles that the PC starts without asking: programs, folders and web pages without arguments and without a
-  different start folder. Imported entries, scripts, key combinations and action chains stay on the PC; such a tile
-  says **Only possible on the PC.** (**Nur am PC möglich.**) instead of starting.
-- The phone sends only the tile's id; the PC takes target and start folder from its own saved profile.
-- Never while Windows is locked (the phone says **The PC is locked.**, **Der PC ist gesperrt.**).
-- The PC shows a Windows notification with what was started and from which device.
-- On a phone the tiles of a half-width card sit in two columns; a tile whose name does not fit on its line shows its
-  icon alone (the name stays its tooltip and the name a screen reader reads), and the card scrolls when it holds more
-  tiles than fit.
-
-Over Wi-Fi the connection is unencrypted: turning the level on shows **Over Wi-Fi the connection is unencrypted. Only
-turn this on in your own home network.** (**Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz
-einschalten.**). For a connected device the device centre shows **over USB** (**per USB**) or **Wi-Fi (unencrypted)**
-(**WLAN (unverschlüsselt)**).
+For a connected device the device centre shows **over USB** (**per USB**) or **Wi-Fi (unencrypted)** (**WLAN
+(unverschlüsselt)**), with **(app)** for the EmberDeck app. Starting programs works over Wi-Fi as well as over the
+cable, see [Starting programs from the phone](#starting-programs-from-the-phone).
 
 Please note:
 
@@ -463,21 +672,23 @@ Please note:
 - **Wireless debugging is not supported.** Devices paired for wireless debugging (or connected with `adb connect`)
   are listed as **USB cable only.** (**Nur per USB-Kabel.**) and never get the forwarding, so they never get a secure
   connection. An Android emulator on the same PC counts like the cable.
-- While no forwarding is active (cable out, USB mode off), another app on the phone could serve its own page at
-  `http://localhost:47823`, read the device key EmberDeck keeps in the browser there, and later sign in over the cable
-  as that device. What it could do is limited to that device's rights: with **Launch programs** only saved tiles
-  without a question, only while the PC is unlocked, always with a notice on the PC; with **PC actions** the actions of
-  the **PC actions** widget, again with a notice on the PC. Remove a device you
-  no longer trust on the PC. Details in the [threat model](security/THREAT_MODEL.md) (German).
-- When EmberDeck opens the page on the phone, an app there that takes web links could receive the link with the
+- **Browser way:** while no forwarding is active (cable out, USB mode off), another app on the phone could serve its
+  own page at `http://localhost:47823`, read the device key EmberDeck keeps in the browser there, and later sign in over
+  the cable as that device. What it could do is limited to that device's rights – with every right that includes
+  starting shortcuts and scripts, PC actions, PC controls, Discord and AI approvals, always with a notice on the PC and
+  only while the PC is unlocked. Restrict the rights of a browser device on the cable, and remove a device you no longer
+  trust on the PC. The **EmberDeck app** does not have this gap: it gives its key to a page on the cable only after
+  EmberDeck proved itself with this device's key. Details in the [threat model](security/THREAT_MODEL.md) (German).
+- When EmberDeck opens the page on the phone in the browser, an app there that takes web links could receive the link with the
   one-time code instead of the browser and pair in its place; it would even show the right comparison code, so the PC
   cannot tell it apart. Confirm on the PC only when the phone shows EmberDeck's page in its browser, and remove a device
   you do not recognise.
 - Uninstalling EmberDeck removes the whole `tools` folder in its data folder (the downloaded tools, an interrupted
   download included) as well.
-- The cable way (forwarding, opening the page, pairing, the dashboard) was tried in an Android emulator with Chrome 124;
-  a real Android phone, Samsung Internet and Google's real download have not been tried yet. The download is checked
-  with automated tests and a simulated download server.
+- The cable way (forwarding, opening the page, pairing, the dashboard) was tried in an Android emulator with Chrome 124,
+  and the EmberDeck app (installing, opening, pairing, cable and Wi-Fi) in an Android emulator; a real Android phone,
+  Samsung Internet and Google's real download have not been tried yet. The download is checked with automated tests
+  and a simulated download server.
 
 ## Not working?
 
@@ -492,7 +703,9 @@ check why.** (**Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, wora
 2. **What do you see on the phone?** (**Was siehst du am Handy?**): **Access denied** (**Zugriff verweigert**),
    **Black or empty screen** (**Schwarzer oder leerer Bildschirm**), **Page does not load / timeout** (**Seite lädt
    nicht / Zeitüberschreitung**), **Error message with a code** (**Fehlermeldung mit Code**; then pick it under **Code
-   on the phone**, **Code am Handy**), **Pairing expires or is refused** (**Kopplung läuft ab oder wird abgelehnt**),
+   on the phone**, **Code am Handy**), **The EmberDeck app (Android)** (**Die EmberDeck-App (Android)**, Android only;
+   then pick the app's code, see [The app's codes](#the-apps-codes)), **Pairing expires or is refused** (**Kopplung
+   läuft ab oder wird abgelehnt**),
    **The PC does not recognise the phone (cable)** (**Handy wird am PC nicht erkannt (Kabel)**) or **The PC is not
    responding** (**PC antwortet nicht**).
 3. **Start the checks** (**Prüfungen starten**): EmberDeck runs its checks and shows each one live as **OK**,
@@ -507,6 +720,7 @@ check why.** (**Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, wora
    | **Server in the home network** (**Server im Heimnetz**), **Port** | Whether the server listens, and whether the port is taken or reserved. |
    | **Server answers** (**Server antwortet**) | The PC asks its own server at its Wi-Fi address. This passes neither the firewall nor the Wi-Fi: “OK” means the server answers there, not that a phone gets through. |
    | **Android tool (adb)** (**Android-Werkzeug (adb)**), **Phone on the cable** (**Handy am Kabel**), **USB forwarding** (**USB-Weiterleitung**) | The cable way: adb ready, a phone found and allowed, the forwarding in place. |
+   | **EmberDeck app on the phone** (**EmberDeck-App auf dem Handy**), **Last app installation** (**Letzte App-Installation**), **App start** (**Start der App**) | The EmberDeck app on the cable: installed and current, the code of a failed installation, and the codes the app reported itself. |
    | **Request from the phone** (**Anfrage vom Handy**) | Whether a phone's request reached the PC at all, the page went out, or the server refused it (with the reason code). |
    | **Start of the phone page** (**Start der Handy-Seite**) | Start errors the phones reported (codes only, see [Error codes](#error-codes)). |
 
@@ -520,7 +734,7 @@ check why.** (**Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, wora
    connection** says what EmberDeck then loads from Google.
 5. None of it helps: **Report a problem** (**Problem melden**) creates a report without personal data
    ([how it works](troubleshooting.md#reporting-a-problem)). It lists the checks, the server's refusals and the phones'
-   start reports as fixed codes.
+   start reports as fixed codes, and for the EmberDeck app its state, the app and WebView versions and its codes.
 
 ### Diagnostics on the phone
 
@@ -559,6 +773,9 @@ Start with [Not working?](#not-working): it runs the checks and names the steps 
 | USB: **Allow on the phone** (**Am Handy erlauben**) | The phone asks whether to allow USB debugging from this PC. Confirm it there (**Always allow**). Nothing shows up at all: use a data cable and check that USB debugging is on. |
 | USB: an `adb` of another version already runs | Another tool (for example Android Studio) runs its own `adb` server. Close it, or choose that tool's `adb` folder with **Choose adb folder** (**adb-Ordner wählen**); with EmberDeck's own copy, **Update the tool** (**Werkzeug aktualisieren**) loads the current one. |
 | USB: the phone is not found | Use a data cable, check that USB debugging is on, try another USB port. Some makers need their USB driver (the assistant links to the driver pages after 20 seconds). |
+| The EmberDeck app shows **PC not reachable** (**PC nicht erreichbar**) | Neither the cable nor the Wi-Fi answers. Is EmberDeck running on the PC? On the cable: **Over USB (Android)** on and the forwarding active; on Wi-Fi: same network. The app tries again every 5 seconds. See [The app's codes](#the-apps-codes). |
+| The EmberDeck app goes black for a moment | After the cable was out or something else answered on it, the app restarts itself once before it uses the cable again. A pairing that was running then must be started again with **Open and pair**. |
+| The EmberDeck app cannot be installed | The assistant names the code (`E-APP-INSTALL-…`) and what to do, see [The app's codes](#the-apps-codes); **Open in the browser instead** always works. |
 
 ### Error codes
 
@@ -589,9 +806,9 @@ Still stuck: **Settings → Report a problem** ([how it works](troubleshooting.m
 
 Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 
-- So far a pre-release build was tried on one iPhone only, and the Android way (cable and Wi-Fi) in an Android emulator
-  with Chrome 124. Not yet tried: a real Android device, Samsung Internet, iPads, other routers (client isolation,
-  mesh) or VPNs. In the emulator the Wi-Fi way was simulated through a proxy, so the real home network listener and the
+- So far a pre-release build was tried on one iPhone only, and the Android way (cable and Wi-Fi) and the EmberDeck app
+  in an Android emulator. Not yet tried: a real Android device (also with the app), Samsung Internet, iPads, other
+  routers (client isolation, mesh) or VPNs. In the emulator the Wi-Fi way was simulated through a proxy, so the real home network listener and the
   firewall were not part of that test. The rest is checked with automated tests and a test client. Reports from real
   phones and tablets are welcome.
 - **Not working?** cannot see everything: a guest Wi-Fi or isolation in the router, the rules of another security
@@ -600,25 +817,30 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
   phone does not reach the PC at all, the phone shows only the browser's own page.
 - The page starts from about Chrome 98 or Samsung Internet 18 on; below that it says the browser is too old. Its colours
   are only right from Chromium 119 on (about Samsung Internet 25), and the supported minimum stays Chrome 122.
-- The Wi-Fi connection is **unencrypted** (HTTP). HTTPS is not available.
-- No automatic keep-awake over Wi-Fi (no wake lock), no service worker and no real Android installation of the page,
-  no clipboard use.
+- The Wi-Fi connection is **unencrypted** (HTTP). HTTPS is not available. New devices may do everything by default;
+  with rights that act on the PC, someone who can read **and** change your Wi-Fi traffic can trigger shortcuts,
+  scripts, PC actions, PC controls, Discord actions and AI approvals with that device's key. Over the USB cable this
+  does not apply; the EmberDeck app uses the Wi-Fi like a browser when the cable is out.
+- In a browser: no automatic keep-awake over Wi-Fi (no wake lock), no service worker and no real Android installation
+  of the page, no clipboard use. The EmberDeck app keeps the screen on.
+- **The EmberDeck app** is installed and updated only over the USB cable (never over the Wi-Fi), knows one PC at a
+  time, does not start by itself when the phone is switched on, and needs Android 10 and Android System WebView 122.
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
-- Starting programs from the phone needs the level **Launch programs** for that device (only saved tiles and games the
-  PC starts without asking, music apps and Steam's window). Over Wi-Fi these commands travel unencrypted, like
-  everything else there: someone who can change your Wi-Fi traffic could change the page and send them with that
-  device's key. Turn the level on only in your own home network.
-- Locking, displays off, sleep, hibernate, sign out, restart and shut down need the switch **PC actions** for that
-  device (with **Control**); the same Wi-Fi note applies. The power plan, brightness, OLED protection and do not
-  disturb never work from a phone.
-- Discord can only be shown on a phone; muting and the other Discord buttons work only on the PC.
+- A device with **Start programs and shortcuts** starts scripts, key combinations and action chains without the PC's
+  question (marked and imported tiles ask on the device). Network folders never start from a device. A built widget's
+  labels, values and data sources (never its targets) also reach a device without that right, which shows the widget
+  only as a placeholder.
+- Moving windows between monitors, the questions of AI agents, file changes and other tools of AI requests, and "allow
+  for this session" stay on the PC; Discord joins only voice channels saved as favourites on the PC.
+- **Do not disturb** from a phone needs EmberDeck's interface on the PC to be running, and a kitchen timer started
+  from a phone decides **Do not disturb** by the last saved profile. A running kitchen timer survives a restart of
+  EmberDeck only once the panel's interface has loaded again; a timer started on a phone keeps running and ringing as
+  long as EmberDeck runs.
 - Home Assistant from the phone: lights, switches, input switches, fans, covers and media players only; scripts and
   scenes only with your release; thermostats are shown only; no locks, alarms or cameras.
-- Calendar, notes, photos, notifications and the Discord voice channel are off for each device by default; the
-  **Notifications** data area has no effect yet (notifications stay on the PC). Videos and web wallpapers are not shown
-  on phones.
+- Videos and web wallpapers are not shown on phones.
 - A Windows Firewall rule that blocks the port does not change the state in the settings (only **Not working?** finds
   it), and a network card shared through a Hyper-V external switch gives EmberDeck no usable address.
 - A paired device is always drawn in a neutral frame in the device centre's preview (EmberDeck does not know its
@@ -626,5 +848,6 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - Needs iOS or iPadOS 17 (18.4 recommended) or Chrome 122 on Android 10.
 - `adb` is not shipped (EmberDeck finds yours or loads Google's on your click); wireless debugging is not supported.
   USB was tried in an Android emulator, not yet with a real Android phone.
-- Up to 16 connections at once and up to 8 device layouts. A phone can be paired with several PCs (stored separately
-  per address).
+- Up to 16 connections at once and up to 8 device layouts. In a browser a phone can be paired with several PCs (stored
+  separately per address); the EmberDeck app knows one PC.
+- The pairing dialog on the PC scrolls on small or highly scaled screens (its buttons stay visible).
