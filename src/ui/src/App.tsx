@@ -482,8 +482,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
           Start page that already shows a media widget (it would only cover that widget's own controls). A device has its
-          own, slimmer island in a strip kept free above the cards (remote/DeviceIsland.tsx). */}
-      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && !gridEditing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && (device ? <StableDeviceIsland /> : <StableMediaIsland />)}
+          own, slimmer island in a strip kept free above the cards (remote/DeviceIsland.tsx); while its layout is edited
+          only the island's empty row stays, so the cards do not move (ruling R26). */}
+      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && (device || !gridEditing) &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && (device ? <StableDeviceIsland slot={gridEditing} /> : <StableMediaIsland />)}
       {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
       <div className="theme-front" aria-hidden="true">
         {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}
