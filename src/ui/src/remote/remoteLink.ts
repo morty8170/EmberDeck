@@ -5,7 +5,7 @@
 import type { RemoteTierName } from "../commands";
 import type { HostTransport, TransportState } from "../transportTypes";
 import { sendBootLog } from "./bootLog";
-import { clearCredentials, loadCredentials, saveCredentials } from "./credentials";
+import { clearCredentials, loadCredentials, saveCredentials, type Credentials } from "./credentials";
 import { phoneReportFrame } from "./diagnostics";
 import { CloseCode } from "./protocol";
 import { createDeviceTransport, type FetchLike } from "./httpTransport";
@@ -152,6 +152,9 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   // fails is no failed attempt of a PC that is away (it fails after every lock screen); the attempts after it count.
   let checking = false;
   let readySent = false;
+  // A new key the app did not take yet (it refuses a key access while the cable is not proven, appBridge.ts): kept for
+  // this page load only and saved again at the next sign-in – never in the page's own storage (integration B7).
+  let unsaved: Credentials | null = null;
   const transport = createDeviceTransport(options.url, credentials, {
     form: options.form,
     WebSocketImpl: options.WebSocketImpl,
@@ -159,13 +162,15 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     backoff: options.backoff ?? ((n) => remoteBackoff(n)),
     pageVersion: options.pageVersion,
     onPairWait: (compare) => s.set({ compare }),
-    onPaired: (c) => { saveCredentials(c); s.set({ paired: true, pairing: false, compare: null, problem: null, pairReason: null }); },
+    onPaired: (c) => { unsaved = saveCredentials(c) ? null : c; s.set({ paired: true, pairing: false, compare: null, problem: null, pairReason: null }); },
     onUnpaired: (code) => {
       const { paired: removed, compare } = s.get();
+      unsaved = null;
       clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused", pairReason: removed ? null : pairReasonOf(code, !!compare) });
     },
     onReady: (info) => {
+      if (unsaved && saveCredentials(unsaved)) unsaved = null;
       const shipped = info.appShipped;
       s.set({ ...rightsOf(info), appShipped: typeof shipped === "number" && Number.isInteger(shipped) && shipped > 0 ? shipped : null,
         secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now() });
@@ -196,6 +201,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       transport.setCredentials({ pairSecret: secret, name });
     },
     forget() {
+      unsaved = null;
       clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: null, pairReason: null });
       transport.setCredentials(null);

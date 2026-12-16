@@ -1,8 +1,10 @@
 // What a paired phone or tablet keeps for one PC: its device id and key. In a browser per page origin in localStorage (the
 // storage can be missing or throw – private window, blocked site data – and the device then simply counts as unpaired).
 // In the Android app one key in the app's own storage (appBridge.ts), the same over the cable (localhost) and over
-// Wi-Fi, so the phone is one device for the PC and not two (decision E6). A key the app does not take stays in the page's
-// storage, so a pairing is never lost for it.
+// Wi-Fi, so the phone is one device for the PC and not two (decision E6) – and only there: code that got into the page
+// while another app held the cable's port could read a copy in the page's storage without the bridge (L1 round 4,
+// integration B7). A key the app does not take right now is kept in memory by the caller and saved again
+// (remoteLink.ts); the page reads the app's key once per load (each read proves the cable, appBridge.ts).
 import { appBridge } from "./appBridge";
 
 export interface Credentials { device: string; key: string }
@@ -38,19 +40,15 @@ function removeStored(origin?: string): void {
 export function loadCredentials(origin?: string): Credentials | null {
   const bridge = appBridge();
   if (!bridge) return loadStored(origin);
-  const own = checked(bridge.loadKey());
-  if (own) return own;
-  // A key from before the app (this origin's storage): moved into the app once, then gone from the storage, so a later
-  // "forget" cannot bring an old copy back.
-  const old = loadStored(origin);
-  if (old && bridge.saveKey(encode(old))) removeStored(origin);
-  return old;
+  // In the app a copy in the page's storage is never used (nothing of the app wrote one): it is removed.
+  removeStored(origin);
+  return checked(bridge.loadKey());
 }
 
-/** False when nothing took the key (the device then stays unpaired after a reload). */
+/** False when nothing took the key (the device then stays unpaired after a reload; in the app the caller tries again). */
 export function saveCredentials(credentials: Credentials, origin?: string): boolean {
   const bridge = appBridge();
-  if (bridge?.saveKey(encode(credentials))) { removeStored(origin); return true; }
+  if (bridge) { removeStored(origin); return bridge.saveKey(encode(credentials)); }
   try {
     globalThis.localStorage.setItem(originKey(origin), encode(credentials));
     return true;

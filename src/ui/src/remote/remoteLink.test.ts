@@ -75,6 +75,44 @@ describe("socket link", () => {
     expect(loadCredentials()?.device).toBe("dev-1");
   });
 
+  it("in the app keeps a key the app did not take for this page load and saves it again at the next sign-in (integration B7)", async () => {
+    // The app refuses a key access while the cable is not proven (appBridge.ts); the page never falls back to its own
+    // storage, so it holds the new key in memory and saves it once more when the PC lets it in again.
+    const app = {
+      stored: "", accept: false,
+      info: () => JSON.stringify({ api: 1, version: "1.0.0", code: 1, webview: "124", via: "cable" }),
+      loadKey: vi.fn(() => app.stored),
+      saveKey: vi.fn((json: string) => { if (!app.accept) return false; app.stored = json; return true; }),
+      clearKey: vi.fn(() => { app.stored = ""; }),
+    };
+    vi.stubGlobal("EmberDeckApp", app);
+    const link = createSocketLink(options);
+    expect(app.loadKey).toHaveBeenCalledTimes(1);
+    link.pair(vector.secretS, "Testgerät");
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "paired", device: "dev-1" });
+    expect(link.get()).toMatchObject({ paired: true, pairing: false });
+    expect(app.saveKey).toHaveBeenCalledTimes(1);
+    expect(app.stored).toBe("");
+    expect(localStorage.getItem("emberdeck.remote.http://192.0.2.10:47823")).toBeNull();
+    // The cable is proven again; the next sign-in saves it.
+    app.accept = true;
+    last().serverClose(4001);
+    vi.advanceTimersByTime(1000);
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
+    expect(JSON.parse(app.stored).device).toBe("dev-1");
+    const saves = app.saveKey.mock.calls.length;
+    // Saved once is enough: later sign-ins do not write it again, and the page read the key only once.
+    last().serverClose(1006);
+    vi.advanceTimersByTime(1000);
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
+    expect(app.saveKey).toHaveBeenCalledTimes(saves);
+    expect(app.loadKey).toHaveBeenCalledTimes(1);
+  });
+
   it("says the device was removed when the PC no longer knows it, and forgets the key", async () => {
     saveCredentials({ device: "dev-1", key: vector.deviceKey });
     const link = createSocketLink(options);

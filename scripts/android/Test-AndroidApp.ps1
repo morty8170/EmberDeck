@@ -640,9 +640,9 @@ try {
         Page 'window.EmberDeckApp.setOrientation("auto"); true' 'localhost' | Out-Null
         Start-Sleep -Seconds 3
     } catch { Check 'Querformat über setOrientation' $false $_.Exception.Message }
-    # The pairing launch's page stores the key in the app (until L3 does it itself: from the page's own storage). Reading
-    # it back proves the cable with it, so with -FakeProof the pass-through must know the key first (the real host knows
-    # it from the pairing itself).
+    # The pairing launch's page stores the key in the app itself (credentials.ts; never in the page's own storage since
+    # integration B7, so only an old page leaves a copy there). Reading it back proves the cable with it, so with
+    # -FakeProof the pass-through must know the key first (the real host knows it from the pairing itself).
     $own = Page '(() => localStorage.getItem("emberdeck.remote." + location.origin) || "")()' 'localhost'
     if ($own) { [IO.File]::WriteAllText($keyFile, [string]$own, (New-Object Text.UTF8Encoding($false))) }
     $saved = Page @'
@@ -779,8 +779,9 @@ try {
     Say "Kabel-Abruf der Kopplungsseite abgebrochen: $glitch"
     $repairExpression = @'
 (async () => {
-  const own = localStorage.getItem("emberdeck.remote." + location.origin);
-  const saved = !!own && window.EmberDeckApp.saveKey(own);
+  // The page saves its key in the app itself, or again at its next sign-in when the app refused it meanwhile
+  // (remoteLink.ts, integration B7); nothing is taken from the page's own storage any more.
+  const saved = window.EmberDeckApp.loadKey() !== "";
   let status;
   try { status = (await fetch("/?emberdeck-repair=" + Date.now(), { cache: "no-store" })).status; } catch (e) { status = "error"; }
   return { saved, status, key: window.EmberDeckApp.loadKey() !== "" };
