@@ -10,4 +10,7 @@ export const enDirect: Record<string, string> = {
   "Der Inhalt selbst ist der Knopf. Was nicht in die Karte passt, öffnet sich in einem Blatt.": "The content itself is the button. Whatever does not fit the card opens in a sheet.",
   "Knöpfe wie am PC": "Buttons as on the PC",
   "Solange sie in die Karte passen; sonst wird die Karte direkt bedient.": "As long as they fit the card; otherwise the card is controlled directly.",
+  // The reference: the own Discord avatar as the microphone switch (widgets/DiscordDirect.tsx).
+  "Mikro stumm – {name} (du)": "Mute mic – {name} (you)",
+  "Tippe auf dich, um dein Mikrofon stummzuschalten.": "Tap yourself to mute your microphone.",
 };
