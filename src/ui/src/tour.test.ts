@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onScreen, placeCard, stepEntry } from "./onboarding/Tour";
+import { onScreen, placeCard, scrollBlock, stepEntry, visibleRect } from "./onboarding/Tour";
 import { chapterById } from "./onboarding/tourChapters";
 import { hasNewsTour, newsTour, newsVersions } from "./onboarding/newsTour";
 
@@ -46,6 +46,39 @@ describe("tour card always reachable (0.25.1)", () => {
     // A tall list on the right: the card goes to its left; a target filling the window still takes the card inside.
     expect(placeCard({ x: 900, y: 124, w: 300, h: 580 }, vw, vh, cardW, cardH).left).toBe(900 - 12 - cardW);
     expect(placeCard({ x: 0, y: 0, w: vw, h: vh }, vw, vh, cardW, cardH).top).toBe(vh - cardH - 24);
+  });
+});
+
+// Measured in the final check of the 0.31 tour with demo data (device centre with a paired phone): the sections
+// "Rechte" and "Anzeige" are taller than the side panel they scroll in.
+describe("tall targets in a scroll box (0.31 tour)", () => {
+  it("scrolls a target taller than its box to the box's top, everything else the shortest way", () => {
+    // "Anzeige" 1241 px in a side panel showing 408 px: "nearest" lined up its bottom edge, the heading was at y = -560.
+    expect(scrollBlock(1241, 408)).toBe("start");
+    expect(scrollBlock(408, 408)).toBe("nearest");
+    expect(scrollBlock(56, 408)).toBe("nearest"); // a settings entry, as before
+  });
+  it("highlights only the part its scroll box shows", () => {
+    const sidePanel = { x: 811, y: 273, w: 425, h: 408 };
+    expect(visibleRect({ x: 819, y: 273, w: 409, h: 1241 }, [sidePanel])).toEqual({ x: 819, y: 273, w: 409, h: 408 });
+    expect(visibleRect({ x: 819, y: 273, w: 409, h: 1241 }, [sidePanel, { x: 0, y: 300, w: 1280, h: 100 }])).toEqual({ x: 819, y: 300, w: 409, h: 100 });
+    expect(visibleRect({ x: 819, y: 700, w: 409, h: 200 }, [sidePanel])).toBeNull(); // scrolled out of its box
+    expect(visibleRect({ x: 40, y: 50, w: 100, h: 20 }, [])).toEqual({ x: 40, y: 50, w: 100, h: 20 });
+  });
+  it("keeps the card off the target where the window allows, also when no side has full room (800 × 480)", () => {
+    // "Rechte" shows 157 px at the bottom of a small window: the card went inside it and covered 60 %.
+    const vw = 800, vh = 480, cardW = 440, cardH = 282;
+    const rights = { x: 17, y: 292, w: 755, h: 173 }; // the visible part with the ring's padding
+    const p = placeCard(rights, vw, vh, cardW, cardH);
+    expect(p.top).toBe(16);
+    expect(p.top + cardH - rights.y).toBeLessThanOrEqual(6); // at most the ring's edge
+    expect(p.top + cardH).toBeLessThanOrEqual(vh - 16);
+    // A target filling the window keeps the card inside it at the bottom; the dashboard above the dock covers less.
+    expect(placeCard({ x: 0, y: 0, w: vw, h: vh }, vw, vh, cardW, cardH).top).toBe(vh - cardH - 24);
+    const dashboard = { x: 0, y: 0, w: vw, h: 400 };
+    const d = placeCard(dashboard, vw, vh, cardW, cardH);
+    expect(Math.min(d.top + cardH, 400) - d.top).toBeLessThan(cardH); // part of the card sits below it
+    expect(d.top + cardH).toBeLessThanOrEqual(vh - 16);
   });
 });
 

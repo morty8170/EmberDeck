@@ -88,6 +88,8 @@
 .device-panel-head p { margin: 2px 0 0; color: var(--muted); }
 .device-section { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .device-section h3 { margin: 0; font-size: calc(15px * var(--font-scale)); scroll-margin-top: 8px; }
+/* "Bedienung" and "Audio-Insel" under "Anzeige": one box for the what's-new tour, spaced like the rest of the section. */
+.device-controls { display: grid; gap: 10px; scroll-margin-top: 8px; }
 /* The sections one tap away (DevicePanel.tsx JumpBar): "Rechte" and "Datenbereiche" first, the way a phone names (R43). */
 .device-jump { display: flex; flex-wrap: wrap; gap: 6px; }
 .device-jump .device-size { min-height: 40px; padding: 6px 12px; font-size: max(12px, calc(13px * var(--font-scale))); }

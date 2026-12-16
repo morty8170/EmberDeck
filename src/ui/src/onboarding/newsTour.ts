@@ -67,7 +67,8 @@ const tours: Record<string, TourStep[]> = {
     later,
   ],
   // 0.31: the Android app (USB assistant in the settings area Handy & Tablet), everything allowed by default (a device's
-  // "Rechte" in the device centre) and the direct controls ("Bedienung" and "Audio-Insel" under the device's "Anzeige").
+  // "Rechte" in the device centre) and the direct controls ("Bedienung" and "Audio-Insel" under the device's "Anzeige";
+  // the step highlights just those two choices, the whole section is taller than the side panel).
   // "Rechte" and "Anzeige" exist only for a paired device; without one the centre's side panel is highlighted and the
   // card says what is there once one is paired (`fallbackText`, like the chapter "Handy & Tablet" in tourChapters.ts).
   "0.31.0": [
@@ -75,7 +76,7 @@ const tours: Record<string, TourStep[]> = {
     { enter: "devices", target: '[data-tour="device-rights"]', fallback: '[data-tour="device-settings"]', title: msg("Standardmäßig alles erlaubt"),
       text: msg("Handys und Tablets dürfen jetzt standardmäßig alles, einmalig auch die schon gekoppelten. Hier unter „Rechte“ schaltest du für jedes Gerät ab, was es nicht braucht. Die WLAN-Verbindung ist unverschlüsselt."),
       fallbackText: msg("Handys und Tablets dürfen jetzt standardmäßig alles. Ist ein Gerät gekoppelt, schaltest du in dieser Spalte unter „Rechte“ ab, was es nicht braucht. Die WLAN-Verbindung ist unverschlüsselt.") },
-    { enter: "devices", target: '[data-tour="device-display"]', fallback: '[data-tour="device-settings"]', title: msg("Der Inhalt ist der Knopf"),
+    { enter: "devices", target: '[data-tour="device-controls"]', fallback: '[data-tour="device-settings"]', title: msg("Der Inhalt ist der Knopf"),
       text: msg("Auf dem Handy bedienst du eine Karte direkt: Cover antippen, auf einer Lampe ziehen, den Ring des Timers drehen; „+N“ öffnet ein Blatt mit dem Rest. Unter „Anzeige“ wählst du je Gerät die „Bedienung“ und ob es die Audio-Insel zeigt."),
       fallbackText: msg("Auf dem Handy bedienst du eine Karte direkt: Cover antippen, auf einer Lampe ziehen, den Ring des Timers drehen; „+N“ öffnet ein Blatt mit dem Rest. Ist ein Gerät gekoppelt, wählst du in dieser Spalte unter „Anzeige“ seine „Bedienung“ und die Audio-Insel.") },
     later,
