@@ -13,11 +13,6 @@
 
 .home-tile { --tile-fill: #ffd166; position: relative; overflow: hidden; min-width: 0; min-height: 0; border-radius: 18px;
   background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; container: home-tile / size; }
-/* Flat tiles (a turned phone, a large text size): one name line, then no symbol – name and state always stay. */
-@container home-tile (max-height: 100px) { .home-tile-name { -webkit-line-clamp: 1; } }
-@container home-tile (max-height: 84px) { .home-tile-face { padding: 8px 10px; } .home-tile-face > svg { display: none; } }
-/* Very flat: the name alone (on/off still shows in the fill and the colour; the switch's name and description say it). */
-@container home-tile (max-height: 72px) { .home-tile-face { padding: 6px 10px; justify-content: center; } .home-tile-state { display: none; } }
 .home-tile[data-domain="cover"] { --tile-fill: #8fb8de; }
 .home-tile[data-domain="media_player"], .home-tile[data-domain="scene"], .home-tile[data-domain="script"] { --tile-fill: var(--accent); }
 .home-tile.on { border-color: color-mix(in srgb, var(--tile-fill) 45%, #51464e); }
@@ -44,6 +39,13 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: break-word; }
 .home-tile-state { min-width: 0; font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* Flat tiles (a turned phone, a large text size): one name line, then no symbol – name and state always stay. After the
+   base rules: the same specificity, so these win (before them they never applied). One line without wrapping: a clamped
+   second line's glyphs reach a px into the box, which the page counts as half a line (remote/fitLevel.ts). */
+@container home-tile (max-height: 100px) { .home-tile-name { display: block; white-space: nowrap; text-overflow: ellipsis; } }
+@container home-tile (max-height: 84px) { .home-tile-face { padding: 8px 10px; } .home-tile-face > svg { display: none; } }
+/* Very flat: the name alone (on/off still shows in the fill and the colour; the switch's name and description say it). */
+@container home-tile (max-height: 72px) { .home-tile-face { padding: 6px 10px; justify-content: center; } .home-tile-state { display: none; } }
 /* The one-time hint in the place of the state line, only in a tile tall enough that it never covers the name (it stays
    due until it was seen there or a value was dragged). */
 .home-tile > .hint-chip { display: none; position: absolute; left: 4px; right: 4px; bottom: 0; z-index: 3; }

@@ -2,8 +2,11 @@
 // Home Assistant device is a tile – tap = on/off, drag up/down = brightness or position (sideways in a sheet), long press
 // = details sheet, "+N" opens a sheet with everything. Rights as everywhere on a device, the preview never sends, and the
 // PC's panel keeps its switch tiles. Invented data.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cssRules, deadDeclarations } from "../test/cssRules";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { newDeviceLayout } from "../deviceLayouts";
 import { HomeControlsWidget } from "../extraWidgets";
@@ -214,6 +217,29 @@ describe("Home-Schalter with the direct controls on a phone", () => {
     expect(queryByRole("button", hintText)).toBeNull();
     expect(tile.querySelector(".home-tile-state")!.classList.contains("hint-due")).toBe(false);
     expect(tile.querySelector(".home-tile-state")?.textContent).toBe("80 %");
+  });
+});
+
+describe("Home-Schalter tiles in small cards (fit fix FF4)", () => {
+  const rules = cssRules(readFileSync(join(__dirname, "homeDirect.css"), "utf8"), "homeDirect.css");
+  const inQuery = (query: string, selector: string, prop: string) =>
+    rules.find((r) => r.context.some((c) => c.includes(query)) && r.selector === selector)?.declarations.find((d) => d.prop === prop)?.value;
+
+  it("lets the flat tiles' own rules win: one name line, less padding, no symbol (they lay before the base rules)", () => {
+    // Phone fit bench: a flat tile (74 px) kept two name lines and its full padding – the base rules came later in the
+    // file and always won – so name and state were squeezed into half lines and the card fell to zoom .7.
+    expect(deadDeclarations(rules)).toEqual([]);
+    // One line that never wraps (a clamped second line's glyphs reach into the box: the page saw half a line).
+    expect(inQuery("max-height: 100px", ".home-tile-name", "white-space")).toBe("nowrap");
+    expect(inQuery("max-height: 100px", ".home-tile-name", "text-overflow")).toBe("ellipsis");
+    expect(inQuery("max-height: 84px", ".home-tile-face", "padding")).toBe("8px 10px");
+    expect(inQuery("max-height: 84px", ".home-tile-face > svg", "display")).toBe("none");
+    expect(inQuery("max-height: 72px", ".home-tile-face", "justify-content")).toBe("center");
+    // And they come after the base rules, so the same specificity lets them win.
+    const last = (selector: string) => rules.map((r, i) => r.selector === selector && !r.context.length ? i : -1).reduce((a, b) => Math.max(a, b), -1);
+    const firstQuery = rules.findIndex((r) => r.context.some((c) => c.includes("@container home-tile")));
+    expect(firstQuery).toBeGreaterThan(last(".home-tile-face"));
+    expect(firstQuery).toBeGreaterThan(last(".home-tile-name"));
   });
 });
 
