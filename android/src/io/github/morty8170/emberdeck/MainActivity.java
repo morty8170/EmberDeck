@@ -1454,6 +1454,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             trace("key access refused: cable proof " + proof);
             if (proof != PROOF_OK) {
                 markGap("key access: cable proof " + proof);
+            } else {
+                // A good proof overtaken by a failure: this page did not get its key either; like a failed proof it is
+                // loaded afresh once the cable proves again, so a page waiting for its key never stays without (RA M-4).
+                cableTrust.fail(cableTrust.begin(), document, true);
             }
             checkSoon();
             return false;
@@ -1491,6 +1495,20 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         } catch (ExecutionException e) {
             return PROOF_GONE;
         }
+    }
+
+    /**
+     * Review RA M-4: a key is stored and the shown page would get it (one of the profile's origins; proven, or the pairing
+     * launch's page with the key it stored itself), but a key read was refused right now - the cable is not proven, a
+     * gap is marked or the page lived through a failed check. The app loads such a page afresh once the cable proves
+     * again (or takes the Wi-Fi way); meanwhile the page waits ("pending") instead of offering a new pairing, which would
+     * leave a second device on the PC whose key the app refuses.
+     */
+    boolean keyPending() {
+        String bound = origin;
+        int level = trust;
+        return bound != null && Connection.allowedNavigation(profile, bound + "/") && store.hasKey()
+                && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere));
     }
 
     /** A key was stored for document {@code token} (AppBridge.saveKey); it counts only if that page is still shown. */

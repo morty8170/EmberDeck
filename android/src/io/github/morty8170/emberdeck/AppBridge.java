@@ -23,6 +23,8 @@ final class AppBridge {
     /** The key as credentials.ts checks it: 32 bytes as base64url without padding. */
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern DEVICE = Pattern.compile("[\\x21-\\x7e]{1,128}");
+    /** loadKey's answer for a key this page would get, but not right now (credentials.ts keyPendingAnswer). */
+    static final String KEY_PENDING = "pending";
 
     private final MainActivity activity;
 
@@ -74,13 +76,17 @@ final class AppBridge {
         activity.runOnUiThread(() -> activity.brightness(value));
     }
 
-    /** {"device","key"} as JSON for this page, or "" (not paired, this page may not have it, or the cable did not prove). */
+    /**
+     * {"device","key"} as JSON for this page; "pending" when a key is stored that this page would get, but not right now
+     * (the cable is not proven, a gap, a doubted page: the app loads the page afresh, review RA M-4); otherwise "" (not
+     * paired, or this page may not have it).
+     */
     @JavascriptInterface
     public String loadKey() {
         int document = activity.keyReadToken();
         String[] stored = document < 0 ? null : activity.store().loadKey();
         if (stored == null || !activity.provenForKey(document, stored)) {
-            return "";
+            return activity.keyPending() ? KEY_PENDING : "";
         }
         try {
             return new JSONObject().put("device", stored[0]).put("key", stored[1]).toString();

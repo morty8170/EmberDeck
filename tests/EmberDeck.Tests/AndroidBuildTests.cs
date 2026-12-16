@@ -267,6 +267,25 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void A_refused_key_read_says_pending_and_the_page_is_loaded_afresh()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var bridge = Repository.Read("android/src/io/github/morty8170/emberdeck/AppBridge.java");
+        var page = Repository.Read("src/ui/src/remote/credentials.ts");
+        // Review RA M-4: a key the page would get but cannot right now is "pending" (credentials.ts keyPendingAnswer), not
+        // "no key" - the page waits instead of pairing a second device.
+        Assert.Contains("static final String KEY_PENDING = \"pending\";", bridge);
+        Assert.Contains("export const keyPendingAnswer = \"pending\";", page);
+        Assert.Matches(@"public String loadKey\(\) \{[\s\S]*?return activity\.keyPending\(\) \? KEY_PENDING : """";", bridge);
+        Assert.Contains("boolean keyPending() {", code);
+        // A good proof overtaken by a failure doubts the document like a failed one: the app loads it afresh once the
+        // cable proves again, so a waiting page never stays without its key.
+        var at = code.IndexOf("boolean provenForKey(int document, String[] key) {", StringComparison.Ordinal);
+        var body = code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        Assert.Contains("cableTrust.fail(cableTrust.begin(), document, true);", body);
+    }
+
+    [Fact]
     public void After_a_cable_gap_the_app_restarts_its_process_before_it_uses_the_cable_again()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
