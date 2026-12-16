@@ -2,7 +2,7 @@
 // follows the PC's setting, "on", "off"), checked like the layout's other optional values, and read by the phone page
 // for the island and its row in the strip (ruling R26: the row is kept whenever an island can appear, so cards never
 // jump; with "off" no row). The DeckContext hooks read a fake; profiles and data are invented.
-import type { ReactNode } from "react";
+import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile, Snapshot } from "../types";
 
@@ -126,6 +126,24 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("the phone page with the layout's „Audio-Insel“", () => {
+  // First in this file on purpose: the island's own file (DeviceIsland.tsx) has not been loaded yet.
+  it("keeps the island's row while the island's own file still loads (L4 request 1)", async () => {
+    setDeck(undefined, undefined);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const { createRoot } = await import("react-dom/client");
+    const root = createRoot(host);
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    await act(async () => { root.render(<RemoteApp link={fakeLink()} pairSecret={null} device={iphone} />); });
+    const loading = !!document.querySelector(".app") && !document.querySelector(".device-island");
+    const early = !!document.querySelector(".device-island-slot");
+    await settle();
+    act(() => root.unmount());
+    host.remove();
+    expect(loading).toBe(true);
+    expect(early).toBe(true);
+  });
+
   it("keeps the island's row on automatic while the PC's setting is on (the default)", async () => {
     expect(await phonePage(undefined, undefined)).toEqual({ row: true, off: null });
     cleanup();

@@ -72,8 +72,9 @@ const StableWidgetGrid = memo(WidgetGrid);
 const StableModePage = memo(ModePage);
 const StableMediaIsland = memo(MediaIsland);
 // A phone's or tablet's own audio island (remote/DeviceIsland.tsx), loaded there only, so the panel's start stays as it
-// was. It is optional: while it loads, or should its file be missing, nothing shows in its place.
-const StableDeviceIsland = memo(lazyPart(() => import("./remote/DeviceIsland").then((m) => m.DeviceIsland), { frame: () => null }));
+// was. It is optional: while it loads, or should its file be missing, an empty slot keeps the strip's row (remote.css), so
+// the cards do not jump when it arrives.
+const StableDeviceIsland = memo(lazyPart(() => import("./remote/DeviceIsland").then((m) => m.DeviceIsland), { frame: () => <span className="device-island-slot" aria-hidden="true" hidden /> }));
 const StableWallpaper = memo(Wallpaper);
 
 // Parts most starts never show load when they are first needed (lazyPart.tsx), which keeps the start bundle within
