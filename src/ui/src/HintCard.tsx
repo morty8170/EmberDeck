@@ -7,6 +7,10 @@
 // along the bottom edge that runs out, never as a number. It waits while the pointer or the focus is on the card and
 // while EmberDeck is hidden. With reduced motion (the setting or Windows) the line does not move but jumps in steps,
 // and the time still counts.
+//
+// It fits any window (onboarding/setup.css): never taller than the space between the top edge and the dock. When that is
+// short, heading and text (`children`) shrink and scroll inside the card; the buttons (`actions`) stay below them, whole,
+// and wrap to a second row on a narrow window.
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { t } from "./i18n";
 
@@ -33,11 +37,14 @@ function useAutoClose(ms: number, paused: boolean, stepped: boolean, onTimeout: 
   return step;
 }
 
-export function HintCard({ label, onDismiss, autoClose, children }: {
+export function HintCard({ label, onDismiss, autoClose, actions, children }: {
   label: string;
   onDismiss: () => void;
   /** Closes the card by itself (like `onDismiss`) after `ms`; `reducedMotion` is the app's "Bewegung reduzieren". */
   autoClose?: { ms: number; reducedMotion: boolean };
+  /** The buttons, the quiet answer first; never in the part that scrolls. */
+  actions: ReactNode;
+  /** Heading and text: the part that scrolls when the window is short. */
   children: ReactNode;
 }) {
   const [hover, setHover] = useState(false);
@@ -60,7 +67,8 @@ export function HintCard({ label, onDismiss, autoClose, children }: {
     onFocus={autoClose ? () => setFocus(true) : undefined}
     onBlur={autoClose ? (event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocus(false); } : undefined}
     onKeyDown={(event) => { if (event.key !== "Escape") return; event.stopPropagation(); onDismiss(); }}>
-    {children}
+    <div className="hint-card-body">{children}</div>
+    <div className="hint-card-actions">{actions}</div>
     {autoClose && <>
       <span id={descriptionId} hidden>{t("Schließt sich nach kurzer Zeit von selbst; solange Zeiger oder Fokus auf der Karte sind, bleibt sie offen.")}</span>
       <span className={`hint-timer${stepped ? " stepped" : ""}`} aria-hidden="true">

@@ -31,12 +31,11 @@ export function useClaudeLimitsNotice(settings: Profile["settings"], free: boole
 }
 
 export function ClaudeLimitsCard({ onKeep, onEnable }: { onKeep: () => void; onEnable: () => void }) {
-  return <HintCard label={t("Claude-Limits")} onDismiss={onKeep}>
+  return <HintCard label={t("Claude-Limits")} onDismiss={onKeep} actions={<>
+    <button className="secondary-button" onClick={onKeep}>{t("Aus lassen")}</button>
+    <button className="primary-button" onClick={onEnable}>{t("Automatisch aktualisieren")}</button>
+  </>}>
     <h2>{t("Claude-Limits aktualisieren sich nicht mehr von selbst")}</h2>
     <p>{t("Seit Version 0.26.0 fragt EmberDeck die Limits deines Claude-Abos nur noch automatisch ab, wenn du das einschaltest: Jede Abfrage kostet etwa 1.600 Tokens. Ohne sie zeigen Widgets und KI-Center den letzten Stand mit Uhrzeit, und „Aktualisieren“ im KI-Center liest die Limits einmal.")}</p>
-    <div className="hint-card-actions">
-      <button className="secondary-button" onClick={onKeep}>{t("Aus lassen")}</button>
-      <button className="primary-button" onClick={onEnable}>{t("Automatisch aktualisieren")}</button>
-    </div>
   </HintCard>;
 }
