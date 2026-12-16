@@ -193,21 +193,26 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     const nonceS = f.nonceS;
     const nonceC = b64u(randomBytes(16));
     sendFrame({ t: "hello", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0, dpr: env.devicePixelRatio ?? 1, form: options.form ?? "phone", client: helloClient() });
-    try {
-      if ("key" in credentials) {
-        const K = fromB64u(credentials.key);
+    if ("key" in credentials) {
+      // Only the stored key itself being unusable may let it go (review M-6); anything the host's challenge brings in
+      // that cannot be used drops this link and tries again, the key stays.
+      let K: Uint8Array;
+      try { K = fromB64u(credentials.key); } catch { giveUp(true); return; }
+      try {
         const session = sessionKey(K, nonceS, nonceC);
         const mac = authMac(K, nonceS, nonceC);
         Ks = session;
         expectedReady = readyMac(K, nonceS, nonceC);
         sendFrame({ t: "auth", device: credentials.device, nonceC, mac });
-      } else {
-        const S = fromB64u(credentials.pairSecret);
-        pairedNow = { device: "", key: b64u(deviceKey(S, nonceS, nonceC)) };
-        localCompare = compareCode(S, nonceS, nonceC);
-        sendFrame({ t: "pair", nonceC, name: credentials.name, proof: pairProof(S, nonceS, nonceC, credentials.name) });
-      }
-    } catch { giveUp("key" in credentials); }
+      } catch { Ks = null; expectedReady = null; dropLink(); }
+      return;
+    }
+    try {
+      const S = fromB64u(credentials.pairSecret);
+      pairedNow = { device: "", key: b64u(deviceKey(S, nonceS, nonceC)) };
+      localCompare = compareCode(S, nonceS, nonceC);
+      sendFrame({ t: "pair", nonceC, name: credentials.name, proof: pairProof(S, nonceS, nonceC, credentials.name) });
+    } catch { giveUp(false); }
   }
 
   function onPairWait(f: Record<string, unknown>) {

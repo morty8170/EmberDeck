@@ -225,13 +225,16 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     if (ch.v !== PROTOCOL_VERSION) { outdated(); return null; }
     if (typeof ch.nonceS !== "string" || typeof ch.session !== "string") throw new Error("bad challenge");
     const nonceC = b64u(randomBytes(16));
+    // Only the stored key itself being unusable may let it go (review M-6); the host's challenge never does (a failure
+    // with it is a failed attempt, tried again).
+    let K: Uint8Array;
+    try { K = fromB64u(c.key); } catch { giveUp(); return null; }
     let mac: string, Ks: Uint8Array, expected: string;
     try {
-      const K = fromB64u(c.key);
       mac = authMac(K, ch.nonceS, nonceC);
       Ks = sessionKey(K, ch.nonceS, nonceC);
       expected = readyMac(K, ch.nonceS, nonceC);
-    } catch { giveUp(); return null; }
+    } catch { throw new Error("challenge not usable"); }
     const answer = await post("/api/auth", JSON.stringify({ t: "auth", device: c.device, nonceC, mac }), ch.session);
     const ready = answer.json;
     if (current !== link) {
