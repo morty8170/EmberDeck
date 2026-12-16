@@ -6,8 +6,8 @@
 
 .DESCRIPTION
   Target folder: -Sdk, else EMBERDECK_ANDROID_SDK, else "EmberDeck-android-sdk" beside the repository. Nothing is
-  installed system-wide: no PATH change, no registry, no administrator rights; JAVA_HOME is set only for this script's
-  own sdkmanager call.
+  installed system-wide: no PATH change, no registry, no administrator rights; JAVA_HOME is not touched (sdkmanager runs
+  as a Java class with the new JDK's java.exe).
 
   Every download is pinned: exact URL and SHA-256 below. The JDK's value is Microsoft's own published checksum
   (<zip>.sha256sum.txt next to the download). For the command-line tools Google publishes only a SHA-1 (in

@@ -99,6 +99,34 @@ final class ConnectionTest {
         equal(new Profile(47823, null), Connection.fromLaunch("http://localhost:47823/", "", old));
     }
 
+    void testRejectsPortsWithLeadingZero() {
+        check(!Connection.validCableUrl("http://localhost:01024/"), "cable port 01024");
+        check(!Connection.validCableUrl("http://localhost:047823/"), "cable port 047823");
+        check(!Connection.validLan("http://192.168.1.10:04782/"), "LAN port 04782");
+        check(Connection.validCableUrl("http://localhost:1024/"), "cable port 1024");
+        check(Connection.validLan("http://192.168.1.10:65535/"), "LAN port 65535");
+    }
+
+    void testLaunchAcceptedOnlyWithValidValues() {
+        check(Connection.launchAccepted("http://localhost:47823/#pair=AbCd", null), "cable with pairing code");
+        check(Connection.launchAccepted("http://localhost:47823/", ""), "cable, no Wi-Fi");
+        check(Connection.launchAccepted("http://localhost:47823/", LAN), "cable and Wi-Fi");
+        check(!Connection.launchAccepted("http://localhost:47823/#pair=AbCd", "http://8.8.8.8:47823/"), "public Wi-Fi address");
+        check(!Connection.launchAccepted("http://evil.example/#pair=AbCd", null), "foreign host");
+        check(!Connection.launchAccepted(null, LAN), "no address");
+    }
+
+    void testOriginOfAnAddress() {
+        equal("http://localhost:47823", Connection.originOf("http://localhost:47823/#pair=AbCd"));
+        equal("http://192.168.1.10:47823", Connection.originOf("http://192.168.1.10:47823/assets/a.js?x=1"));
+        equal(null, Connection.originOf("about:blank"));
+        equal(null, Connection.originOf(null));
+        check(Connection.isCableOrigin("http://localhost:47823"), "localhost is the cable");
+        check(Connection.isCableOrigin("http://127.0.0.1:47823"), "127.0.0.1 is the cable");
+        check(!Connection.isCableOrigin("http://192.168.1.10:47823"), "LAN is not the cable");
+        check(!Connection.isCableOrigin(null), "null");
+    }
+
     void testManualWifiAddress() {
         equal(LAN, Connection.normalizeLan("192.168.1.10:47823"));
         equal(LAN, Connection.normalizeLan(" http://192.168.1.10:47823 "));

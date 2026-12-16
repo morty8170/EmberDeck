@@ -8,9 +8,10 @@ import android.content.SharedPreferences;
  * the device's pairing key for that PC. The key is kept natively, not per page origin, so the cable way and the Wi-Fi
  * way are the same device (one pairing).
  *
- * <p>The key is bound to the addresses of the PC it was paired with (cable port and Wi-Fi address at the time it was
- * saved) and handed only to pages of those addresses. Another app on the phone can open this app with other
- * addresses (the activity is exported for adb); such addresses become the profile, but never get the key.
+ * <p>Only trusted sources set the profile: EmberDeck's launch through the .OpenFromPc entrance (adb shell only) and the
+ * address the person types on the set-up screen. The key belongs to the profile's addresses, so a new Wi-Fi address
+ * that the PC sends over the cable takes the key along (no second device after the PC's address changed). Which page
+ * may read or replace the key decides MainActivity (profile origin, cable proof, fresh pairing launch).
  */
 final class CredentialStore {
     private static final String FILE = "emberdeck";
@@ -18,8 +19,6 @@ final class CredentialStore {
     private static final String LAN = "profile.lan";
     private static final String DEVICE = "key.device";
     private static final String KEY = "key.key";
-    private static final String KEY_PORT = "key.port";
-    private static final String KEY_LAN = "key.lan";
 
     private final SharedPreferences prefs;
 
@@ -51,50 +50,22 @@ final class CredentialStore {
         e.apply();
     }
 
-    /** The key ({device, key}) for a page of {@code origin} ("http://host:port"), or null when it is not bound to it. */
-    synchronized String[] loadKey(String origin) {
-        String device = prefs.getString(DEVICE, null);
-        String key = prefs.getString(KEY, null);
-        if (device == null || key == null || !boundTo(origin)) {
-            return null;
-        }
-        return new String[] {device, key};
+    synchronized boolean hasKey() {
+        return prefs.getString(DEVICE, null) != null && prefs.getString(KEY, null) != null;
     }
 
-    /**
-     * Saves the key of a pairing. A new device or key is bound to the profile's addresses; saving the same key again
-     * keeps its binding (so addresses that only came through a launch never gain access to an existing key).
-     */
-    synchronized boolean saveKey(String device, String key, Profile profile) {
-        if (profile == null) {
-            return false;
-        }
-        SharedPreferences.Editor e = prefs.edit();
-        boolean same = device.equals(prefs.getString(DEVICE, null)) && key.equals(prefs.getString(KEY, null));
-        if (!same) {
-            e.putString(DEVICE, device).putString(KEY, key).putInt(KEY_PORT, profile.port());
-            if (profile.lan() == null) {
-                e.remove(KEY_LAN);
-            } else {
-                e.putString(KEY_LAN, profile.lan());
-            }
-        }
-        return e.commit();
+    /** {device, key}, or null when this phone is not paired. */
+    synchronized String[] loadKey() {
+        String device = prefs.getString(DEVICE, null);
+        String key = prefs.getString(KEY, null);
+        return device == null || key == null ? null : new String[] {device, key};
+    }
+
+    synchronized boolean saveKey(String device, String key) {
+        return prefs.edit().putString(DEVICE, device).putString(KEY, key).commit();
     }
 
     synchronized void clearKey() {
-        prefs.edit().remove(DEVICE).remove(KEY).remove(KEY_PORT).remove(KEY_LAN).apply();
-    }
-
-    private boolean boundTo(String origin) {
-        if (origin == null) {
-            return false;
-        }
-        int port = prefs.getInt(KEY_PORT, 0);
-        if (origin.equals("http://localhost:" + port) || origin.equals("http://127.0.0.1:" + port)) {
-            return true;
-        }
-        String lan = prefs.getString(KEY_LAN, null);
-        return lan != null && origin.equals(lan.substring(0, lan.length() - 1));
+        prefs.edit().remove(DEVICE).remove(KEY).apply();
     }
 }

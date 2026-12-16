@@ -1,7 +1,8 @@
 ﻿<#
 .SYNOPSIS
   Emulator test bench of EmberDeck's Android app: installs the app, pairs it with a Debug host of this working copy over
-  the emulated cable and checks full screen, keep-awake, orientation and what happens when the cable goes and comes back.
+  the emulated cable and checks full screen, keep-awake, orientation, cable out/back, the cable proof against a program
+  that took the port over, and that another app cannot pass addresses to it.
 
 .DESCRIPTION
   Needs the Android emulator with the AVD (default EmberDeck_Pixel_API35) in EMBERDECK_ANDROID_SDK or the folder
@@ -15,16 +16,23 @@
    3. Set-up screen: first start without a PC.
    4. Debug host of this working copy with its own temporary data folder, --inspect-ui=<HostPort> and
       --remote-loopback-test=<RemotePort> (Debug builds only: 127.0.0.1 listener, the host confirms a pairing itself,
-      no adb of its own); "adb reverse" is the cable.
-   5. The app opened with the pairing address (explicit component, action OPEN); paired without a dialog.
-   6. Over the WebView's DevTools (debug APK only): the dashboard is shown, innerHeight = screen height (full screen),
-      the bridge answers info() with via "cable"; dumpsys shows KEEP_SCREEN_ON; setOrientation("landscape") turns the
-      screen (dumpsys rotation).
-   7. Cable out (adb reverse --remove-all): the app's reconnect screen with E-APP-UNREACHABLE (or, with -Wifi, the Wi-Fi
-      way through a local proxy at the emulator's alias of the PC); cable back: the dashboard again over localhost and
-      still exactly one paired device (no second pairing).
-  Screenshots (-Shots <folder>): setup, dashboard, reconnect (and wifi). Test values (temporary data folder) are made
-  fresh per run; the pairing secret is never printed. Only processes this script started are ended.
+      no adb of its own). The cable: "adb reverse" to a local pass-through (proof-proxy) in front of the host; while the
+      host has no /api/app/proof yet, that pass-through answers the app's cable proof itself with the test device's key.
+   5. The app opened through its entrance .OpenFromPc with the pairing address (as EmberDeck does); paired without a
+      dialog; the test device gets no data areas (no live data of this PC in any picture or log).
+   6. Over the WebView's DevTools (debug APK only): dashboard, innerHeight = screen height (full screen), info() via
+      "cable"; KEEP_SCREEN_ON (dumpsys); setOrientation("landscape") turns the screen. The pairing page stores the key in
+      the app (saveKey; L3 does that itself later).
+   7. Cable out (adb reverse --remove-all): reconnect screen E-APP-UNREACHABLE (or, with -Wifi, the Wi-Fi way through a
+      proxy at the emulator's alias of the PC); cable back: dashboard over localhost after the cable proof, the page gets
+      the key, still exactly one paired device.
+   8. Port taken over (adb reverse to a "squatter" that answers pages and a wrong proof): the app refuses the cable
+      (E-APP-CABLE-PROOF, or the Wi-Fi way) and never requests a page from it; cable back: dashboard again.
+   9. Another app (android/test/probe, built here with a throwaway key): Android refuses it the entrance .OpenFromPc
+      (android.permission.DUMP), and values passed to the launcher activity are ignored (the stored profile is unchanged).
+  Screenshots (-Shots <folder>): setup, dashboard, reconnect, cable-proof (and wifi). Test values (temporary data folder,
+  test device key, throwaway probe key) are made fresh per run and removed; pairing codes are never printed. Only
+  processes this script started are ended.
 #>
 param(
     [string]$Sdk,
@@ -34,8 +42,11 @@ param(
     [int]$HostPort = 9401,
     [int]$RemotePort = 49401,
     [int]$WebViewPort = 9441,
+    # Local helper ports (outside the lanes' 9401-9413 / 49401-49413).
+    [int]$ProofPort = 49451,
+    [int]$SquatPort = 49461,
     [switch]$Wifi,
-    [int]$WifiPort = 49402,
+    [int]$WifiPort = 49441,
     # The emulator's fixed address of the PC (its NAT alias), the Wi-Fi way's stand-in for the PC's LAN address.
     [string]$WifiHost = '10.0.2.2',
     [switch]$UseHostCommands,
@@ -48,8 +59,11 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'AndroidTools.ps1')
 $helper = Join-Path $PSScriptRoot 'android-cdp.mjs'
 $results = New-Object System.Collections.Generic.List[object]
-function Say([string]$text) { Write-Host "[app-test] $text" }
+# Pairing codes never reach the console or a report, also not inside an error message.
+function Hide-Secret([string]$text) { $text -replace '#pair=[A-Za-z0-9_-]+', '#pair=<secret>' }
+function Say([string]$text) { Write-Host "[app-test] $(Hide-Secret $text)" }
 function Check([string]$name, [bool]$ok, [string]$detail = '') {
+    $detail = Hide-Secret $detail
     $results.Add([pscustomobject]@{ name = $name; ok = $ok; detail = $detail })
     Write-Host ("{0}  {1}{2}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, $(if ($detail) { " ($detail)" } else { '' })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
 }
@@ -72,13 +86,15 @@ New-Item -ItemType Directory -Force $Shots | Out-Null
 $serial = $null
 $startedEmulator = $false
 $hostProcess = $null
-$proxyProcess = $null
+$helpers = New-Object System.Collections.Generic.List[object]
 $dataDir = Join-Path $run ('data-' + [guid]::NewGuid().ToString('N').Substring(0, 12))
+$keyFile = Join-Path $run 'device-key.json'
+$probePackage = "$AndroidPackage.probe"
 
 function Adb([string[]]$arguments, [switch]$Quiet) {
     $all = if ($serial) { @('-s', $serial) + $arguments } else { $arguments }
     $lines = Invoke-Tool $adbExe $all -AllowFailure -Quiet
-    if (-not $Quiet -and $LASTEXITCODE -ne 0) { throw "adb $($arguments -join ' ') endete mit $LASTEXITCODE`: $(($lines | Select-Object -Last 3) -join ' ')" }
+    if (-not $Quiet -and $LASTEXITCODE -ne 0) { throw (Hide-Secret "adb $($arguments -join ' ') endete mit $LASTEXITCODE`: $(($lines | Select-Object -Last 3) -join ' ')") }
     return ($lines -join "`n")
 }
 
@@ -86,8 +102,16 @@ $nodeExe = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Se
 function Invoke-Helper([string[]]$arguments) {
     $ErrorActionPreference = 'Continue'
     $out = & $nodeExe $helper @arguments 2>&1 | ForEach-Object { "$_" }
-    if ($LASTEXITCODE -ne 0) { throw "android-cdp.mjs $($arguments[0]) fehlgeschlagen: $(($out | Select-Object -Last 2) -join ' ')" }
+    if ($LASTEXITCODE -ne 0) { throw (Hide-Secret "android-cdp.mjs $($arguments[0]) fehlgeschlagen: $(($out | Select-Object -Last 2) -join ' ')") }
     return ($out -join "`n")
+}
+
+function Start-Helper([string[]]$arguments) {
+    $name = Join-Path $run ("helper-$($arguments[0])-$($helpers.Count)")
+    $p = Start-Process -FilePath $nodeExe -ArgumentList (@("`"$helper`"") + $arguments) -WindowStyle Hidden -PassThru -RedirectStandardOutput "$name.out.txt" -RedirectStandardError "$name.err.txt"
+    $helpers.Add($p)
+    Start-Sleep -Milliseconds 800
+    return $p
 }
 
 function Host-Call([string]$method, [string]$argsJson = '{}') {
@@ -119,7 +143,8 @@ $stateExpression = @'
   return { origin: location.origin, innerHeight, innerWidth, screenHeight: screen.height, screenWidth: screen.width,
     dashboard: !!hold && !document.querySelector(".remote-pair") && !waiting, pair: !!document.querySelector(".remote-pair"),
     link: link?.getAttribute("data-state") ?? null, waiting, stale: !!hold?.hasAttribute("data-stale"),
-    elements: hold ? hold.querySelectorAll("*").length : 0, boot: !!document.getElementById("boot"), info };
+    elements: hold ? hold.querySelectorAll("*").length : 0, boot: !!document.getElementById("boot"),
+    keyForPage: typeof window.EmberDeckApp?.loadKey === "function" ? window.EmberDeckApp.loadKey() !== "" : null, info };
 })()
 '@
 
@@ -157,6 +182,47 @@ function Shot([string]$name) {
 }
 
 function Devices { @((Host-Call 'remote.status').devices) }
+
+# Status of POST /api/app/proof on the host's loopback listener (404 = the host has no cable proof yet).
+function Get-HostProofStatus {
+    try {
+        $request = [Net.HttpWebRequest]::Create("http://127.0.0.1:$RemotePort/api/app/proof")
+        $request.Method = 'POST'; $request.Host = "localhost:$RemotePort"; $request.ContentType = 'application/json'; $request.Timeout = 5000
+        $body = [Text.Encoding]::ASCII.GetBytes('{}'); $request.ContentLength = $body.Length
+        $stream = $request.GetRequestStream(); $stream.Write($body, 0, $body.Length); $stream.Close()
+        $response = $request.GetResponse(); $code = [int]$response.StatusCode; $response.Close(); return $code
+    } catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode }; return 0 }
+}
+
+# The test app of step 9 (android/test/probe): built like Build-Apk.ps1, signed with a throwaway key of this run.
+function Build-Probe {
+    $sdkDir = Find-AndroidSdk $Sdk
+    $jdk = if ($sdkDir) { Find-Jdk $sdkDir } else { $null }
+    if (-not $jdk) { throw 'Android-Werkzeuge für die Test-App fehlen (Install-AndroidToolchain.ps1).' }
+    $tools = Join-Path $sdkDir "build-tools\$AndroidBuildTools"
+    $androidJar = Join-Path $sdkDir "platforms\$AndroidPlatform\android.jar"
+    $source = Join-Path $AndroidRepo 'android\test\probe'
+    $dir = Join-Path $run 'probe'
+    New-Item -ItemType Directory -Force (Join-Path $dir 'classes'), (Join-Path $dir 'dex') | Out-Null
+    Invoke-Tool (Join-Path $tools 'aapt2.exe') @('link', '-o', (Join-Path $dir 'base.apk'), '-I', $androidJar, '--manifest', (Join-Path $source 'AndroidManifest.xml'),
+        '--min-sdk-version', '29', '--target-sdk-version', '35', '--version-code', '1', '--version-name', '1.0', '--debug-mode') | Out-Null
+    Invoke-Tool (Join-Path $jdk 'bin\javac.exe') @('--release', '17', '-encoding', 'UTF-8', '-classpath', $androidJar, '-d', (Join-Path $dir 'classes'), (Join-Path $source 'Probe.java')) | Out-Null
+    Invoke-Tool (Join-Path $jdk 'bin\jar.exe') @('--create', '--file', (Join-Path $dir 'classes.jar'), '-C', (Join-Path $dir 'classes'), '.') | Out-Null
+    Invoke-Tool (Join-Path $jdk 'bin\java.exe') @('-cp', (Join-Path $tools 'lib\d8.jar'), 'com.android.tools.r8.D8', '--debug', '--min-api', '29', '--lib', $androidJar, '--output', (Join-Path $dir 'dex'), (Join-Path $dir 'classes.jar')) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $dir 'base.apk') -Destination (Join-Path $dir 'unsigned.apk')
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::Open((Join-Path $dir 'unsigned.apk'), [IO.Compression.ZipArchiveMode]::Update)
+    try { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $dir 'dex\classes.dex'), 'classes.dex', [IO.Compression.CompressionLevel]::Optimal) } finally { $zip.Dispose() }
+    Invoke-Tool (Join-Path $tools 'zipalign.exe') @('-p', '-f', '4', (Join-Path $dir 'unsigned.apk'), (Join-Path $dir 'aligned.apk')) | Out-Null
+    $keystore = Join-Path $dir 'probe.p12'
+    Invoke-WithKeystorePassword (New-RandomSecret) {
+        Invoke-Tool (Join-Path $jdk 'bin\keytool.exe') @('-genkeypair', '-storetype', 'PKCS12', '-keystore', $keystore, '-storepass:env', 'EMBERDECK_ANDROID_KS_PASS',
+            '-alias', $AndroidKeyAlias, '-keyalg', 'RSA', '-keysize', '2048', '-validity', '2', '-dname', 'CN=EmberDeck probe', '-noprompt') -Quiet | Out-Null
+        Invoke-Tool (Join-Path $jdk 'bin\java.exe') @('-jar', (Join-Path $tools 'lib\apksigner.jar'), 'sign', '--ks', $keystore, '--ks-type', 'PKCS12', '--ks-key-alias', $AndroidKeyAlias,
+            '--ks-pass', 'env:EMBERDECK_ANDROID_KS_PASS', '--min-sdk-version', '29', '--out', (Join-Path $dir 'probe.apk'), (Join-Path $dir 'aligned.apk')) -Quiet | Out-Null
+    }
+    return (Join-Path $dir 'probe.apk')
+}
 
 # Closes this script's Debug host politely (WM_CLOSE to its deck window, so it ends its USB/remote side), else forced.
 function Stop-Host {
@@ -221,6 +287,8 @@ try {
         & (Join-Path $PSScriptRoot 'Build-Apk.ps1') -Debug -Out $Apk -Sdk $Sdk
     }
     Adb @('uninstall', $AndroidPackage) -Quiet | Out-Null
+    Adb @('uninstall', $probePackage) -Quiet | Out-Null
+    Adb @('logcat', '-c') -Quiet | Out-Null
     if (-not $UseHostCommands) {
         Adb @('install', '-r', $Apk) | Out-Null
         Check 'App installiert (adb install)' $true
@@ -230,7 +298,7 @@ try {
         Shot 'setup'
     }
 
-    # ---------- 4. Debug host ----------
+    # ---------- 4. Debug host and the cable ----------
     $hostArgs = @("--inspect-ui=$HostPort", "`"--data-dir=$dataDir`"", '--no-agents', "--remote-loopback-test=$RemotePort")
     $hostProcess = Start-Process -FilePath $HostExe -ArgumentList $hostArgs -PassThru
     Say "Debug-Host gestartet (PID $($hostProcess.Id), eigener Datenordner)"
@@ -241,14 +309,20 @@ try {
         if (-not $init) { if ((Get-Date) -gt $until) { throw 'Debug-Host antwortet nicht über --inspect-ui' }; Start-Sleep -Seconds 2 }
     }
     if (-not $init.app.isolated) { throw 'Abbruch: der Host läuft nicht mit eigenem Datenordner.' }
-    Adb @('reverse', "tcp:$RemotePort", "tcp:$RemotePort") | Out-Null
+    $fakeProof = (Get-HostProofStatus) -eq 404
+    $proxyArgs = @('proof-proxy', '--listen', "$ProofPort", '--target', "$RemotePort")
+    if ($fakeProof) { $proxyArgs += @('--fake', '1', '--key-file', "`"$keyFile`"") }
+    Start-Helper $proxyArgs | Out-Null
+    Say $(if ($fakeProof) { 'Host ohne /api/app/proof: der Kabel-Nachweis kommt im Test vom Durchreicher (Testschlüssel dieses Laufs)' } else { 'Host beantwortet /api/app/proof selbst' })
+    $cable = @('reverse', "tcp:$RemotePort", "tcp:$ProofPort")
+    Adb $cable | Out-Null
     $proxyLan = "http://${WifiHost}:$WifiPort/"
     if ($Wifi) {
-        $proxyProcess = Start-Process -FilePath $nodeExe -ArgumentList @("`"$helper`"", 'proxy', '--listen', "$WifiPort", '--target', "$RemotePort") -WindowStyle Hidden -PassThru
+        Start-Helper @('proxy', '--listen', "$WifiPort", '--target', "$RemotePort") | Out-Null
         Say "WLAN-Ersatz: Proxy 127.0.0.1:$WifiPort (im Emulator $proxyLan)"
     }
 
-    # ---------- 5. open and pair ----------
+    # ---------- 5. open through the entrance and pair ----------
     $pairing = Host-Call 'remote.pair.start'
     $pairUrl = [string]$pairing.pairing.url
     if ($pairUrl -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine Kopplungsadresse' }
@@ -259,10 +333,10 @@ try {
         $open = Host-Call 'remote.app.open' (ConvertTo-Json -Compress @{ serial = $serial })
         Check 'remote.app.open' ([bool]$open.ok) "$($open.code)"
     } else {
-        $intent = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.MainActivity", '-a', "$AndroidPackage.OPEN", '-d', "'$pairUrl'")
+        $intent = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '-d', "'$pairUrl'")
         if ($Wifi) { $intent += @('--es', 'lan', "'$proxyLan'") }
-        Adb $intent | Out-Null
-        Say 'App mit der Kopplungsadresse geöffnet (explizite Komponente, Aktion OPEN)'
+        $started = Adb $intent
+        Check 'Eingang .OpenFromPc aus der adb-Shell' ($started -match 'Status: ok' -and $started -notmatch 'Error|Permission Denial') ''
     }
     $until = (Get-Date).AddSeconds(60)
     $paired = @()
@@ -272,7 +346,7 @@ try {
     # log of this run holds any: the dashboard shows the clock and its "not shared" placeholders.
     if ($paired.Count -ge 1) { Host-Call 'remote.device.set' (ConvertTo-Json -Compress @{ id = $paired[0].id; scopes = @() }) | Out-Null }
 
-    # ---------- 6. dashboard, full screen, keep awake, orientation ----------
+    # ---------- 6. dashboard, full screen, keep awake, orientation, key in the app ----------
     $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.elements -gt 5 } 45 'localhost'
     Check 'Dashboard sichtbar (localhost)' ([bool]($state -and $state.dashboard)) $(if ($state) { "origin $($state.origin), link $($state.link), pair $($state.pair), $($state.elements) Elemente" } else { 'keine Seite' })
     if ($state) {
@@ -291,6 +365,17 @@ try {
         Page 'window.EmberDeckApp.setOrientation("auto"); true' 'localhost' | Out-Null
         Start-Sleep -Seconds 3
     } catch { Check 'Querformat über setOrientation' $false $_.Exception.Message }
+    # The pairing launch's page stores the key in the app (until L3 does it itself: from the page's own storage).
+    $saved = Page @'
+(() => {
+  const bridge = window.EmberDeckApp;
+  let key = bridge.loadKey();
+  if (!key) { const own = localStorage.getItem("emberdeck.remote." + location.origin); if (own && bridge.saveKey(own)) key = bridge.loadKey(); }
+  return { saved: !!key, key };
+})()
+'@ 'localhost'
+    Check 'Schlüssel in der App gespeichert (Kopplungsstart)' ([bool]$saved.saved)
+    if ($saved.saved) { [IO.File]::WriteAllText($keyFile, [string]$saved.key, (New-Object Text.UTF8Encoding($false))) }
 
     # ---------- 7. cable out and back ----------
     Adb @('reverse', '--remove-all') | Out-Null
@@ -300,23 +385,65 @@ try {
         Check 'Kabel weg: WLAN-Weg' ([bool]($state -and $state.info -and $state.info.via -eq 'wifi')) $(if ($state) { "origin $($state.origin), via $($state.info.via)" } else { 'keine Seite' })
         Shot 'wifi'
     } else {
-        $reconnect = Wait-ScreenText @('E-APP-UNREACHABLE') 40
-        Check 'Kabel weg: Wiederverbinden-Bildschirm mit E-APP-UNREACHABLE' $reconnect
+        Check 'Kabel weg: Wiederverbinden-Bildschirm mit E-APP-UNREACHABLE' (Wait-ScreenText @('E-APP-UNREACHABLE') 40)
         Shot 'reconnect'
     }
-    Adb @('reverse', "tcp:$RemotePort", "tcp:$RemotePort") | Out-Null
+    Adb $cable | Out-Null
     Say 'Kabel wieder verbunden'
     $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' } 60 'localhost'
-    Check 'Kabel zurück: Dashboard wieder über localhost' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin), link $($state.link), pair $($state.pair), via $($state.info.via)" } else { 'keine Seite' })
+    Check 'Kabel zurück: Dashboard über localhost nach dem Kabel-Nachweis' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin), link $($state.link), via $($state.info.via)" } else { 'keine Seite' })
+    Check 'Kabel zurück: die Seite bekommt den Schlüssel' ([bool]($state -and $state.keyForPage))
     $after = @(Devices)
     Check 'Dasselbe Gerät (keine zweite Kopplung)' ($after.Count -eq 1 -and $after[0].id -eq $paired[0].id) "$($after.Count) Gerät(e)"
+
+    # ---------- 8. a program takes the cable's port over ----------
+    $squatLog = Join-Path $run 'squatter.jsonl'
+    $squatter = Start-Helper @('squatter', '--listen', "$SquatPort", '--log', "`"$squatLog`"")
+    Adb @('reverse', "tcp:$RemotePort", "tcp:$SquatPort") | Out-Null
+    Say 'Kabel-Port zeigt jetzt auf einen fremden Dienst'
+    if ($Wifi) {
+        $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 45 $WifiHost
+        Check 'Fremder Dienst am Kabel-Port: App nimmt das WLAN' ([bool]($state -and $state.info.via -eq 'wifi')) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
+    } else {
+        Check 'Fremder Dienst am Kabel-Port: E-APP-CABLE-PROOF statt Seite' (Wait-ScreenText @('E-APP-CABLE-PROOF') 45)
+        Shot 'cable-proof'
+    }
+    $squatRequests = @(if (Test-Path -LiteralPath $squatLog) { Get-Content -LiteralPath $squatLog | ForEach-Object { $_ | ConvertFrom-Json } })
+    Check 'Fremder Dienst bekam keinen Seitenabruf (nur Prüfungen)' (-not @($squatRequests | Where-Object method -eq 'GET').Count -and @($squatRequests | Where-Object path -eq '/api/app/proof').Count -ge 1) "$(@($squatRequests).Count) Anfragen: $((@($squatRequests | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
+    if (-not $squatter.HasExited) { Stop-Process -Id $squatter.Id -Force }
+    Adb $cable | Out-Null
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' } 60 'localhost'
+    Check 'Echter PC wieder am Kabel: Dashboard' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
+
+    # ---------- 9. another app tries the entrance ----------
+    $probeApk = Build-Probe
+    Adb @('install', '-r', $probeApk) | Out-Null
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    Adb @('shell', 'am', 'start', '-W', '-n', "$probePackage/.Probe") | Out-Null
+    Start-Sleep -Seconds 4
+    $probeLog = Adb @('logcat', '-d', '-s', 'EmberDeckProbe:I') -Quiet
+    Check 'Fremde App: Eingang .OpenFromPc verweigert (android.permission.DUMP)' ($probeLog -match 'entrance=refused') (($probeLog -split "`n" | Where-Object { $_ -match 'entrance=' } | Select-Object -Last 1) -replace '^.*EmberDeckProbe:\s*', '')
+    $prefs = Adb @('shell', 'run-as', $AndroidPackage, 'cat', 'shared_prefs/emberdeck.xml') -Quiet
+    $portKept = $prefs -match "name=`"profile\.port`" value=`"$RemotePort`""
+    $foreign = $prefs -match ':8080/|:9999'
+    $prefs = $null
+    Check 'Fremde App: gespeicherte PC-Adressen unverändert' ($portKept -and -not $foreign) $(if ($foreign) { 'fremde Adresse übernommen' } elseif (-not $portKept) { 'Port fehlt' } else { '' })
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -eq "http://localhost:$RemotePort" } 45 'localhost'
+    Check 'Fremde App: App zeigt weiter EmberDeck über das Kabel' ([bool]($state -and $state.dashboard)) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
+    Adb @('uninstall', $probePackage) -Quiet | Out-Null
     if ($state -and $state.info -and $state.info.codes) { Say "App-Codes: $((@($state.info.codes) | ForEach-Object { $_.code }) -join ', ')" }
 } catch {
     Check 'Ablauf' $false $_.Exception.Message
 } finally {
-    if ($proxyProcess -and -not $proxyProcess.HasExited) { Stop-Process -Id $proxyProcess.Id -Force }
+    # The app's own trace (debug APK, tag EmberDeckApp, pairing codes hidden) for a failed run.
+    if ($serial -and @($results | Where-Object { -not $_.ok }).Count) {
+        [IO.File]::WriteAllText((Join-Path $run 'app-trace.txt'), (Hide-Secret (Adb @('logcat', '-d', '-s', 'EmberDeckApp:D') -Quiet)), (New-Object Text.UTF8Encoding($false)))
+        Say "App-Protokoll: $(Join-Path $run 'app-trace.txt')"
+    }
+    foreach ($p in $helpers) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
     Stop-Host
     if ($serial) {
+        Invoke-Tool $adbExe @('-s', $serial, 'uninstall', $probePackage) -AllowFailure -Quiet | Out-Null
         Invoke-Tool $adbExe @('-s', $serial, 'reverse', '--remove-all') -AllowFailure -Quiet | Out-Null
         Invoke-Tool $adbExe @('-s', $serial, 'forward', '--remove-all') -AllowFailure -Quiet | Out-Null
         if ($startedEmulator -and -not $KeepEmulator) {
@@ -324,7 +451,9 @@ try {
             Say 'Emulator beendet'
         }
     }
-    if (Test-Path -LiteralPath $dataDir) { Remove-Item -LiteralPath $dataDir -Recurse -Force -ErrorAction SilentlyContinue }
+    foreach ($leftover in @($dataDir, $keyFile, (Join-Path $run 'probe'))) {
+        if (Test-Path -LiteralPath $leftover) { Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 $failed = @($results | Where-Object { -not $_.ok })

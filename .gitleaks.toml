@@ -50,9 +50,9 @@ paths = ['''android/test/io/github/morty8170/emberdeck/ConnectionTest\.java''']
 targetRules = ["emberdeck-private-network-address"]
 
 [[allowlists]]
-description = "Test-AndroidApp.ps1 (emulator test bench) uses 10.0.2.2, the Android emulator's fixed address of the PC it runs on, as the stand-in Wi-Fi address; it is the same on every PC and names no network."
+description = "The emulator test bench (Test-AndroidApp.ps1 and its test app android/test/probe/Probe.java) uses 10.0.2.2, the Android emulator's fixed address of the PC it runs on, as a stand-in Wi-Fi address; it is the same on every PC and names no network."
 condition = "AND"
-paths = ['''scripts/android/Test-AndroidApp\.ps1''']
+paths = ['''scripts/android/Test-AndroidApp\.ps1''', '''android/test/probe/Probe\.java''']
 regexTarget = "match"
 regexes = ['''^10\.0\.2\.2$''']
 targetRules = ["emberdeck-private-network-address"]

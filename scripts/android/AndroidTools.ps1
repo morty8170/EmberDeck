@@ -116,6 +116,26 @@ function Invoke-WithKeystorePassword([string]$Password, [scriptblock]$Block) {
     try { & $Block } finally { Remove-Item Env:\EMBERDECK_ANDROID_KS_PASS -ErrorAction SilentlyContinue }
 }
 
+# The keystore of a variant in .security-local: "release" (must exist: AndroidSigningKey.ps1; never created here) or
+# "debug" (created once with a random DPAPI-protected password; never used for a release). @{ keystore; passFile }.
+function Get-SigningKey([string]$Variant, [string]$Jdk) {
+    $local = Join-Path $AndroidRepo '.security-local'
+    $keystore = Join-Path $local "android-$Variant.p12"
+    $passFile = Join-Path $local "android-$Variant.pass.bin"
+    if (-not (Test-Path -LiteralPath $keystore)) {
+        if ($Variant -ne 'debug') { throw 'Release-Signaturschlüssel fehlt (.security-local/android-release.p12): auf dem Release-PC bauen (in einer Arbeitskopie über die .security-local-Junction) oder ihn mit scripts/android/AndroidSigningKey.ps1 -ImportBackup <Sicherung> wiederherstellen. Kein neuer Schlüssel: android/release-cert.sha256 legt ihn fest.' }
+        Write-Host '[apk] erzeuge Debug-Schlüssel (.security-local/android-debug.p12)'
+        New-Item -ItemType Directory -Force $local | Out-Null
+        $password = New-RandomSecret
+        Protect-AndroidSecret $password $passFile
+        Invoke-WithKeystorePassword $password {
+            Invoke-Tool (Join-Path $Jdk 'bin\keytool.exe') @('-genkeypair', '-storetype', 'PKCS12', '-keystore', $keystore, '-storepass:env', 'EMBERDECK_ANDROID_KS_PASS',
+                '-alias', $AndroidKeyAlias, '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10950', '-dname', 'CN=EmberDeck Debug', '-noprompt') -Quiet | Out-Null
+        }
+    }
+    @{ keystore = $keystore; passFile = $passFile }
+}
+
 # SHA-256 of the certificate in a PKCS12 keystore (lower-case hex), the same value apksigner prints as
 # "certificate SHA-256 digest". The password comes from EMBERDECK_ANDROID_KS_PASS.
 function Get-KeystoreCertSha256([string]$Jdk, [string]$Keystore) {

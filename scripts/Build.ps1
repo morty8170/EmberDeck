@@ -82,7 +82,7 @@ try {
         $androidApk = Join-Path $projectRoot 'artifacts/android/EmberDeck.apk'
         & (Join-Path $PSScriptRoot 'android/Build-Apk.ps1') @androidBuild -Out $androidApk
         $androidHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $androidApk).Hash.ToLowerInvariant()
-        $androidArgs = @("-p:AndroidApkSha256=$androidHash", "-p:AndroidAppVersionCode=$($androidVersion.versionCode)")
+        $androidArgs = @("-p:AndroidApkSha256=$androidHash", "-p:AndroidAppVersionCode=$($androidVersion.versionCode)", "-p:AndroidAppVersionName=$($androidVersion.versionName)")
     }
     # Locked mode: the build fails instead of resolving packages that differ from packages.lock.json.
     dotnet publish src/EmberDeck/EmberDeck.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish --nologo -v:q -p:RestoreLockedMode=true @androidArgs

@@ -79,11 +79,19 @@ final class NativeScreen {
         return frame(c, column);
     }
 
-    static View unreachable(Context c, Actions actions) {
+    /**
+     * The page is not shown: E-APP-UNREACHABLE (no way answers), E-APP-CABLE-PROOF (the cable's port answered, but not
+     * as this PC) or E-APP-HTTP with the status EmberDeck answered. Tried again every 5 seconds.
+     */
+    static View unreachable(Context c, Actions actions, String code, int status) {
         LinearLayout column = column(c);
-        column.addView(title(c, c.getString(R.string.unreachable_title)));
-        column.addView(body(c, c.getString(R.string.unreachable_text)));
-        column.addView(code(c, AppCodes.UNREACHABLE));
+        boolean http = AppCodes.HTTP.equals(code);
+        column.addView(title(c, c.getString(http ? R.string.http_error_title : R.string.unreachable_title)));
+        String text = http ? c.getString(R.string.http_error_text, status)
+                : AppCodes.CABLE_PROOF.equals(code) ? c.getString(R.string.cable_proof_text)
+                : c.getString(R.string.unreachable_text);
+        column.addView(body(c, text));
+        column.addView(code(c, code));
         column.addView(button(c, c.getString(R.string.unreachable_retry), true, v -> actions.retryNow()));
         column.addView(button(c, c.getString(R.string.unreachable_change), false, v -> actions.changeAddress()));
         return frame(c, column);

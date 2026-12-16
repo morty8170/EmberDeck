@@ -12,7 +12,9 @@ import java.util.regex.Pattern;
  * The page's bridge "EmberDeckApp" (src/ui/src/remote/appBridge.ts): keep awake, orientation, brightness, the pairing
  * key and what the app knows about itself. Methods run on the WebView's bridge thread; everything that touches the
  * window goes to the UI thread through the activity. Only pages of the profile's two origins are ever loaded
- * (Connection.allowedNavigation), and the key goes only to the origins it is bound to (CredentialStore).
+ * (Connection.allowedNavigation). The key goes only to a page the activity trusts for it (MainActivity.keyReadAllowed:
+ * a profile origin, on the cable only after the cable proof or for EmberDeck's own pairing launch); replacing or
+ * clearing it needs the same, or a phone that holds no key yet.
  */
 final class AppBridge {
     /** The key as credentials.ts checks it: 32 bytes as base64url without padding. */
@@ -69,10 +71,10 @@ final class AppBridge {
         activity.runOnUiThread(() -> activity.brightness(value));
     }
 
-    /** {"device","key"} as JSON for this page, or "" (not paired, or the key is not bound to this page's address). */
+    /** {"device","key"} as JSON for this page, or "" (not paired, or this page may not have it). */
     @JavascriptInterface
     public String loadKey() {
-        String[] stored = activity.store().loadKey(activity.origin());
+        String[] stored = activity.keyReadAllowed() ? activity.store().loadKey() : null;
         if (stored == null) {
             return "";
         }
@@ -89,10 +91,10 @@ final class AppBridge {
             JSONObject o = new JSONObject(json);
             String device = o.optString("device", "");
             String key = o.optString("key", "");
-            if (!DEVICE.matcher(device).matches() || !KEY.matcher(key).matches() || activity.origin() == null) {
+            if (!DEVICE.matcher(device).matches() || !KEY.matcher(key).matches() || !activity.keyWriteAllowed()) {
                 return false;
             }
-            return activity.store().saveKey(device, key, activity.profile());
+            return activity.store().saveKey(device, key);
         } catch (JSONException | RuntimeException e) {
             return false;
         }
@@ -100,7 +102,7 @@ final class AppBridge {
 
     @JavascriptInterface
     public void clearKey() {
-        if (activity.origin() != null) {
+        if (activity.keyWriteAllowed()) {
             activity.store().clearKey();
         }
     }

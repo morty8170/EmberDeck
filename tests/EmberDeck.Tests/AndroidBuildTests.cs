@@ -25,11 +25,13 @@ public sealed class AndroidBuildTests
             .ToDictionary(m => (string)m.Attribute("Include")!, m => (string)m.Attribute("Value")!);
         Assert.Equal("$(AndroidApkSha256)", metadata["AndroidApkSha256"]);
         Assert.Equal("$(AndroidAppVersionCode)", metadata["AndroidAppVersionCode"]);
+        Assert.Equal("$(AndroidAppVersionName)", metadata["AndroidAppVersionName"]);
         var build = Repository.Read("scripts/Build.ps1");
-        // The APK is built before the program, which gets its SHA-256 and versionCode.
+        // The APK is built before the program, which gets its SHA-256, versionCode and versionName ("Version 1.0.0").
         Assert.True(build.IndexOf("android/Build-Apk.ps1", StringComparison.Ordinal) < build.IndexOf("dotnet publish src/EmberDeck/EmberDeck.csproj", StringComparison.Ordinal));
         Assert.Contains("-p:AndroidApkSha256=", build);
         Assert.Contains("-p:AndroidAppVersionCode=", build);
+        Assert.Contains("-p:AndroidAppVersionName=", build);
         Assert.Contains("artifacts/publish/android", build);
         // A release takes the release key; only -AllowUnsigned (CI cross-checks, never published) may go without the app.
         Assert.Contains("android-release.p12", build);
@@ -81,10 +83,21 @@ public sealed class AndroidBuildTests
         var meta = application.Elements("meta-data").ToDictionary(m => (string)m.Attribute(android + "name")!, m => (string)m.Attribute(android + "value")!);
         Assert.Equal("false", meta["android.webkit.WebView.EnableSafeBrowsing"]);
         Assert.Equal("true", meta["android.webkit.WebView.MetricsOptOut"]);
-        // One activity: exported for the launcher and EmberDeck's own OPEN action only.
+        // One activity, exported for the launcher only. EmberDeck's OPEN (addresses, pairing code) has its own entrance
+        // that only the adb shell may start: android.permission.DUMP is held by the shell and granted to no store app.
         var activity = manifest.Descendants("activity").Single();
         Assert.Equal("true", (string?)activity.Attribute(android + "exported"));
-        Assert.Equal(["android.intent.action.MAIN", "io.github.morty8170.emberdeck.OPEN"],
-            activity.Descendants("action").Select(a => (string)a.Attribute(android + "name")!).Distinct().Order().ToArray());
+        Assert.Equal(["android.intent.action.MAIN"],
+            activity.Descendants("action").Select(a => (string)a.Attribute(android + "name")!).Distinct().ToArray());
+        var entrance = manifest.Descendants("activity-alias").Single();
+        Assert.Equal(".OpenFromPc", (string?)entrance.Attribute(android + "name"));
+        Assert.Equal(".MainActivity", (string?)entrance.Attribute(android + "targetActivity"));
+        Assert.Equal("android.permission.DUMP", (string?)entrance.Attribute(android + "permission"));
+        Assert.Equal(["io.github.morty8170.emberdeck.OPEN"],
+            entrance.Descendants("action").Select(a => (string)a.Attribute(android + "name")!).Distinct().ToArray());
+        // The activity takes launch values only from that entrance.
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        Assert.Contains("static final String FROM_PC = \"io.github.morty8170.emberdeck.OpenFromPc\";", code);
+        Assert.Contains("fromPc(intent) && ACTION_OPEN.equals(intent.getAction())", code);
     }
 }

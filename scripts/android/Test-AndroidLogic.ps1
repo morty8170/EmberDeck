@@ -21,7 +21,8 @@ if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force
 New-Item -ItemType Directory -Force (Join-Path $out 'classes') | Out-Null
 
 $pure = @(Get-ChildItem -LiteralPath (Join-Path $app 'src') -Recurse -Filter *.java | Where-Object { [IO.File]::ReadAllText($_.FullName) -notmatch '(?m)^\s*import\s+android\.' })
-$tests = @(Get-ChildItem -LiteralPath (Join-Path $app 'test') -Recurse -Filter *.java)
+# android/test/probe is an Android test app of Test-AndroidApp.ps1 (emulator only), not a PC test.
+$tests = @(Get-ChildItem -LiteralPath (Join-Path $app 'test') -Recurse -Filter *.java | Where-Object { $_.FullName -notlike (Join-Path $app 'test\probe\*') })
 $classes = @($tests | Where-Object Name -like '*Test.java' | ForEach-Object {
         $relative = $_.FullName.Substring((Join-Path $app 'test').Length + 1)
         $relative.Substring(0, $relative.Length - 5).Replace('\', '.')

@@ -5,12 +5,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Codes the app itself produced (E-APP-UNREACHABLE, E-APP-RENDERER, E-APP-WEBVIEW-OLD), at most the last five, each
- * with its time only. The page reads them through info() and reports them to the PC like its start codes. Kept for the
- * app's process (in memory, nothing on disk). Pure Java.
+ * Codes the app itself produced (E-APP-UNREACHABLE, E-APP-CABLE-PROOF, E-APP-HTTP, E-APP-RENDERER, E-APP-WEBVIEW-OLD),
+ * at most the last five, each with its time only. The page reads them through info() and reports them to the PC like its
+ * start codes. Kept for the app's process (in memory, nothing on disk). Pure Java.
  */
 final class AppCodes {
     static final String UNREACHABLE = "E-APP-UNREACHABLE";
+    /** Something answered on the cable's localhost port but could not prove to be this PC (CableProof). */
+    static final String CABLE_PROOF = "E-APP-CABLE-PROOF";
+    /** EmberDeck answered the page itself with an HTTP error (403, 421 …). */
+    static final String HTTP = "E-APP-HTTP";
     static final String RENDERER = "E-APP-RENDERER";
     static final String WEBVIEW_OLD = "E-APP-WEBVIEW-OLD";
     private static final int LIMIT = 5;

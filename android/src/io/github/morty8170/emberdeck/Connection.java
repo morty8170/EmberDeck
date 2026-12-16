@@ -16,8 +16,9 @@ final class Connection {
     /** Oldest Android System WebView (major version) the phone page is tested with. */
     static final int MIN_WEBVIEW = 122;
 
-    private static final Pattern CABLE = Pattern.compile("http://(localhost|127\\.0\\.0\\.1):([0-9]{4,5})/(#pair=[A-Za-z0-9_-]{1,128})?");
-    private static final Pattern LAN = Pattern.compile("http://([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3}):([0-9]{4,5})/");
+    // Ports without leading zeros: one spelling per address (the origin is compared as text).
+    private static final Pattern CABLE = Pattern.compile("http://(localhost|127\\.0\\.0\\.1):([1-9][0-9]{3,4})/(#pair=[A-Za-z0-9_-]{1,128})?");
+    private static final Pattern LAN = Pattern.compile("http://([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3}):([1-9][0-9]{3,4})/");
     private static final Pattern MANUAL = Pattern.compile("(?:http://)?([0-9]{1,3}(?:\\.[0-9]{1,3}){3})(?::([0-9]{1,5}))?/?");
 
     private Connection() {
@@ -102,6 +103,30 @@ final class Connection {
         }
         Matcher m = LAN.matcher(lan);
         return m.matches() ? new Profile(Integer.parseInt(m.group(5)), lan) : null;
+    }
+
+    /** True when EmberDeck's launch values are all valid (only then does the app take them, a pairing code included). */
+    static boolean launchAccepted(String url, String lan) {
+        return validCableUrl(url) && (lan == null || lan.isEmpty() || validLan(lan));
+    }
+
+    /** "http://host:port" of an http address, or null for anything else (about:blank, null). */
+    static String originOf(String url) {
+        if (url == null || !url.startsWith("http://")) {
+            return null;
+        }
+        for (int i = "http://".length(); i < url.length(); i++) {
+            char c = url.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                return url.substring(0, i);
+            }
+        }
+        return url;
+    }
+
+    /** True for the cable way's origin (http://localhost:port or http://127.0.0.1:port). */
+    static boolean isCableOrigin(String origin) {
+        return origin != null && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"));
     }
 
     /** The cable address of a port. */

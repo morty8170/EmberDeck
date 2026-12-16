@@ -11,7 +11,9 @@
   variable of their own process) or in a log. Only the certificate's SHA-256 is public: android/release-cert.sha256,
   which Build-Apk.ps1 -Release and the release artifact check compare with every release APK.
 
-    -New                 creates the key; refuses when .security-local/android-release.p12 exists.
+    -New                 creates the very first key; refuses when android/release-cert.sha256 already names one (then
+                         restore it with -ImportBackup or use the release PC's .security-local junction) or when
+                         .security-local/android-release.p12 exists.
     -ExportBackup <file> password-protected copy of key and password (AES-256-CBC + HMAC-SHA256, PBKDF2-SHA256
                          300 000) for an offline backup. Only when the maintainer asks for it; never into the repository.
     -ImportBackup <file> restores key and password from such a backup on this PC (refuses when a key exists or when
@@ -49,6 +51,9 @@ function Get-BackupKey([Security.SecureString]$password, [byte[]]$salt) {
 }
 
 if ($New) {
+    # The app has a release key once android/release-cert.sha256 names one: a new key would cut every installed app off
+    # from updates, so -New is only for the very first key (the file is then empty or missing).
+    if ((Expected-Cert) -match '^[0-9a-f]{64}$') { throw 'android/release-cert.sha256 nennt schon den Release-Schlüssel der App; kein neuer Schlüssel. Auf diesem PC wiederherstellen: AndroidSigningKey.ps1 -ImportBackup <Sicherung>, oder in einer Arbeitskopie die .security-local-Junction des Release-PCs nutzen.' }
     if (Test-Path -LiteralPath $keystore) { throw "Der Android-Signaturschlüssel existiert bereits (.security-local/android-release.p12). Ein neuer Schlüssel würde jedes installierte EmberDeck auf den Handys von Updates abschneiden." }
     New-Item -ItemType Directory -Force $local | Out-Null
     $password = New-RandomSecret

@@ -94,20 +94,9 @@ Invoke-Tool (Join-Path $tools 'zipalign.exe') @('-p', '-f', '4', $unsigned, $ali
 Invoke-Tool (Join-Path $tools 'zipalign.exe') @('-c', '-p', '4', $aligned) | Out-Null
 
 # 7. Signing key: the release key, or the debug key (created once).
-$local = Join-Path $AndroidRepo '.security-local'
-$keystore = Join-Path $local "android-$variant.p12"
-$passFile = Join-Path $local "android-$variant.pass.bin"
-if (-not (Test-Path -LiteralPath $keystore)) {
-    if ($Release) { throw 'Release-Signaturschlüssel fehlt (.security-local/android-release.p12): auf dem Release-PC bauen; einmalig erzeugen mit scripts/android/AndroidSigningKey.ps1 -New, wiederherstellen mit -ImportBackup.' }
-    Step 'erzeuge Debug-Schlüssel (.security-local/android-debug.p12)'
-    New-Item -ItemType Directory -Force $local | Out-Null
-    $debugPassword = New-RandomSecret
-    Protect-AndroidSecret $debugPassword $passFile
-    Invoke-WithKeystorePassword $debugPassword {
-        Invoke-Tool (Join-Path $Jdk 'bin\keytool.exe') @('-genkeypair', '-storetype', 'PKCS12', '-keystore', $keystore, '-storepass:env', 'EMBERDECK_ANDROID_KS_PASS',
-            '-alias', $AndroidKeyAlias, '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10950', '-dname', 'CN=EmberDeck Debug', '-noprompt') -Quiet | Out-Null
-    }
-}
+$signing = Get-SigningKey $variant $Jdk
+$keystore = $signing.keystore
+$passFile = $signing.passFile
 
 # 8. apksigner (v2/v3 for minSdk 29), password only through this process's environment.
 Step "apksigner ($variant-Schlüssel)"
