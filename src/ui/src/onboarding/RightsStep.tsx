@@ -10,19 +10,16 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { DeviceDefaults } from "../commands";
 import { useDeckActions } from "../DeckContext";
 import { Toggle } from "../dialogs";
-import { msg, t } from "../i18n";
+import { t } from "../i18n";
+import { rightDetails, rightLabels } from "../remote/grants";
 import { defaultScopes, scopeNames } from "../remote/scopes";
 
 type Grant = "haScripts" | "pcActions" | "pcControl" | "discordControl" | "agentApprovals";
-/** Title and detail of each right of its own, in the order of the rights model (the installer's page has the same rows); the
- * tier "Programme und Shortcuts starten" sits between the first and the rest. */
-const grantRows: [Grant, string, string][] = [
-  ["haScripts", msg("Home-Assistant-Skripte und Szenen"), msg("Skripte und Szenen aus Home Assistant auslösen")],
-  ["pcActions", msg("PC-Aktionen"), msg("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren")],
-  ["pcControl", msg("PC-Steuerung"), msg("Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler")],
-  ["discordControl", msg("Discord bedienen"), msg("Mikrofon, Ton, Kanal beitreten und verlassen")],
-  ["agentApprovals", msg("KI-Freigaben"), msg("Anfragen von Claude Code und Codex annehmen oder ablehnen")],
-];
+/** Title and detail of each right of its own, in the order of the rights model, with the words of the pairing dialog and
+ * the device centre (grants.ts; the installer's page has the same rows); the tier "Programme und Shortcuts starten" sits
+ * between the first and the rest. */
+const grantRows: [Grant, string, string][] = (["haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals"] as const)
+  .map((grant) => [grant, rightLabels[grant], rightDetails[grant]]);
 
 const isRights = (value: unknown): value is DeviceDefaults => {
   const v = value as Partial<DeviceDefaults> | null | undefined;
@@ -66,13 +63,13 @@ export function RightsStep({ beforeNext }: { beforeNext: RefObject<(() => Promis
   const off = !rights;
   return <div className="rights-step">
     <div className="rights-list" role="group" aria-label={t("Was darf das Gerät?")}>
-      <Toggle label={t("Bedienen")} detail={t("Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home")} disabled={off}
+      <Toggle label={t(rightLabels.control)} detail={t(rightDetails.control)} disabled={off}
         checked={control} onChange={(on) => change(on
           ? { tier: rights?.tier === "launch" ? "launch" : "control" }
           : { tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false })} />
       {grantRows.slice(0, 1).map(([grant, label, detail]) =>
         <Toggle key={grant} label={t(label)} detail={t(detail)} disabled={off || view} checked={!!rights && !view && rights[grant]} onChange={(on) => change({ [grant]: on })} />)}
-      <Toggle label={t("Programme und Shortcuts starten")} detail={t("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam")} disabled={off || view}
+      <Toggle label={t(rightLabels.launch)} detail={t(rightDetails.launch)} disabled={off || view}
         checked={rights?.tier === "launch"} onChange={(on) => change({ tier: on ? "launch" : "control" })} />
       {grantRows.slice(1).map(([grant, label, detail]) =>
         <Toggle key={grant} label={t(label)} detail={t(detail)} disabled={off || view} checked={!!rights && !view && rights[grant]} onChange={(on) => change({ [grant]: on })} />)}

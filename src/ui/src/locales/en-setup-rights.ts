@@ -8,18 +8,7 @@ export const enSetupRights: Record<string, string> = {
   "Was darf das Gerät?": "What may the device do?",
   "Das gilt für jedes Gerät, das du neu koppelst. Nimm weg, was ein Gerät nicht dürfen soll.":
     "This applies to every device you pair from now on. Switch off what a device should not be allowed to do.",
-  // "Bedienen" and "PC-Aktionen"/"PC-Steuerung" are in the start catalog (en-remote.ts, en.ts).
-  "Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home": "Music, volume, audio device, sleep timer, smart home",
-  "Programme und Shortcuts starten": "Start programs and shortcuts",
-  "Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam": "All kinds of shortcuts, own widgets, games, music apps, Steam",
-  "Home-Assistant-Skripte und Szenen": "Home Assistant scripts and scenes",
-  "Skripte und Szenen aus Home Assistant auslösen": "Run scripts and scenes from Home Assistant",
-  "Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren": "Lock, screens off, power saving, hibernate, sign out, restart, shut down",
-  "Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler": "Brightness, “Do not disturb”, power plan, OLED protection, kitchen timer, window switcher",
-  "Discord bedienen": "Control Discord",
-  "Mikrofon, Ton, Kanal beitreten und verlassen": "Microphone, sound, join and leave a channel",
-  "KI-Freigaben": "AI approvals",
-  "Anfragen von Claude Code und Codex annehmen oder ablehnen": "Accept or decline requests from Claude Code and Codex",
+  // The rights' names and details are in the start catalog (en-rights.ts: grants.ts rightLabels, rightDetails).
   "Alle Datenbereiche": "All data areas",
   "System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal, Steam-Freunde, Fenster":
     "System, media, weather, games, smart home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows",
