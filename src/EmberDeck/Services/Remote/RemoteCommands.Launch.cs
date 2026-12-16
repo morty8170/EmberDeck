@@ -347,20 +347,33 @@ public sealed partial class RemoteCommandTable
     /* ---------------- Discord ---------------- */
 
     /// <summary>The Discord buttons of a device (Grant.DiscordControl is checked before): "mute", "deafen", "leave", "join"
-    /// with the handle of one of the PC's saved favourites, and "favorites" to list them. Anything else of the host's
-    /// "discord.action" (servers, channels, text channels, messages, volumes) stays on the PC.</summary>
+    /// with the handle of one of the PC's saved favourites (or of the call this session just left, "Wieder beitreten"),
+    /// "favorites" to list them, and "userMute" (lane L9d: a person of the PC's call muted or heard again for the PC only,
+    /// Discord's local mute). Anything else of the host's "discord.action" (servers, channels, text channels, messages,
+    /// volumes) stays on the PC.</summary>
     private async Task<JsonNode?> DiscordButton(Call c)
     {
         var action = Arg.Str(c.Args, "action");
         switch (action)
         {
-            case "mute" or "deafen" or "leave":
+            case "mute" or "deafen":
                 return await RunDiscord(c, action, null);
+            case "leave":
+                var left = Text(Field(Field(_hooks.Snapshot()["discord"], "voice"), "id"));
+                var answer = await RunDiscord(c, action, null);
+                if (left is { Length: > 0 }) lock (_leftCalls) _leftCalls[c.Caller.SessionId] = (left, Clock() + RejoinValid);
+                return answer;
             case "join":
                 var handle = Arg.Str(c.Args, "id");
                 if (!c.Caller.Handles.TryResolve(RemoteHandles.DiscordChannel, handle, out var channel)
-                    || !DiscordFavorites().Any(f => Text(f["id"]) == channel)) throw Arg.Invalid("id");
+                    || !(DiscordFavorites().Any(f => Text(f["id"]) == channel) || JustLeft(c, channel))) throw Arg.Invalid("id");
                 return await RunDiscord(c, "join", channel);
+            case "userMute":
+                var person = Arg.Str(c.Args, "id");
+                var discord = _hooks.Snapshot()["discord"];
+                if (!c.Caller.Handles.TryResolve(RemoteHandles.DiscordUser, person, out var user) || user == Text(Field(Field(discord, "user"), "id"))
+                    || !(Field(Field(discord, "voice"), "voice_states") as JsonArray ?? []).Any(m => Text(Field(Field(m, "user"), "id")) == user)) throw Arg.Invalid("id");
+                return await RunDiscord(c, action, user, Arg.Bool(c.Args, "mute"));
             case "favorites":
                 var list = new JsonArray();
                 foreach (var favorite in DiscordFavorites())
@@ -369,6 +382,22 @@ public sealed partial class RemoteCommandTable
                 return new JsonObject { ["channels"] = list };
             default:
                 throw RemoteRefused.PcOnly();
+        }
+    }
+
+    /// <summary>How long a device may join the call it left again ("Gespräch verlassen – Wieder beitreten").</summary>
+    internal static readonly TimeSpan RejoinValid = TimeSpan.FromSeconds(60);
+    /// <summary>The call each session left last (its real channel id) and until when it may join it again.</summary>
+    private readonly Dictionary<string, (string Channel, DateTimeOffset Until)> _leftCalls = new(StringComparer.Ordinal);
+
+    /// <summary>Whether this session left <paramref name="channel"/> within <see cref="RejoinValid"/>; used up by the
+    /// check (one way back).</summary>
+    private bool JustLeft(Call c, string channel)
+    {
+        lock (_leftCalls)
+        {
+            if (!_leftCalls.Remove(c.Caller.SessionId, out var left)) return false;
+            return left.Channel == channel && left.Until >= Clock();
         }
     }
 
@@ -382,7 +411,7 @@ public sealed partial class RemoteCommandTable
     /// <see cref="RemoteHostHooks.DiscordAction"/> keeps Discord on the PC), the notice before it runs; the device gets
     /// "true", never Discord's answer. The only place in RemoteCommands*.cs that calls the host's "discord.action"
     /// (RemoteCommandsLaunchTests.The_hosts_discord_command_is_reached_only_after_the_right_and_the_notice).</summary>
-    private async Task<JsonNode?> RunDiscord(Call c, string action, string? channel)
+    private async Task<JsonNode?> RunDiscord(Call c, string action, string? id, bool? mute = null)
     {
         if (c.Caller.Tier < RemoteTier.Control || !c.Caller.Device.DiscordControl) throw RemoteRefused.NotGranted();
         Needs(c, RemoteScopes.DiscordVoice);
@@ -390,7 +419,8 @@ public sealed partial class RemoteCommandTable
         if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
         notice(c.Caller, action);
         var args = new JsonObject { ["action"] = action };
-        if (channel != null) args["id"] = channel;
+        if (id != null) args["id"] = id;
+        if (mute is { } muted) args["mute"] = muted;
         await Host("discord.action", args);
         return true;
     }

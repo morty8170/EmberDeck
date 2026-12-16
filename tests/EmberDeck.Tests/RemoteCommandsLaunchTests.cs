@@ -737,7 +737,7 @@ public sealed class RemoteCommandsLaunchTests
         var calls = files.SelectMany(file => Regex.Matches(File.ReadAllText(file), @"Host\(\s*""discord\.action""").Select(_ => Path.GetFileName(file))).ToList();
         Assert.Equal(["RemoteCommands.Launch.cs"], calls);
         var part = Repository.Read("src/EmberDeck/Services/Remote/RemoteCommands.Launch.cs");
-        var body = part[part.IndexOf("private async Task<JsonNode?> RunDiscord(Call c, string action, string? channel)", StringComparison.Ordinal)..];
+        var body = part[part.IndexOf("private async Task<JsonNode?> RunDiscord(Call c, string action, string? id, bool? mute = null)", StringComparison.Ordinal)..];
         body = body[..body.IndexOf("\n    }", StringComparison.Ordinal)];
         var call = body.IndexOf("Host(\"discord.action\"", StringComparison.Ordinal);
         foreach (var check in new[] { "!c.Caller.Device.DiscordControl) throw RemoteRefused.NotGranted();", "Needs(c, RemoteScopes.DiscordVoice);",
@@ -748,11 +748,12 @@ public sealed class RemoteCommandsLaunchTests
     [Fact]
     public async Task DiscordActionListIsFixed()
     {
-        // Only mute, sound, leaving and joining a saved favourite (and reading the favourites for that): servers, channels,
-        // messages, volumes and anything else of the host's "discord.action" stay on the PC.
+        // Only mute, sound, leaving, joining a saved favourite (and reading the favourites for that) and a person's local
+        // mute ("userMute", lane L9d): servers, channels, messages, volumes and anything else of the host's
+        // "discord.action" stay on the PC.
         var host = new Host();
         var table = host.Table();
-        foreach (var action in new[] { "servers", "channels", "textChannels", "messages", "watch", "inputVolume", "outputVolume", "userVolume", "userMute", "MUTE", "join " })
+        foreach (var action in new[] { "servers", "channels", "textChannels", "messages", "watch", "inputVolume", "outputVolume", "userVolume", "usermute", "MUTE", "join " })
             Assert.Equal(PcOnly, (await Refused(table, Discord, "discord.action", $$"""{"action":"{{action}}","id":"111","value":1}""")).Message);
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A("{}")));
         Assert.Empty(host.Calls);
@@ -785,6 +786,77 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch), "discord.action", """{"action":"favorites"}""")).Message);
     }
 
+    /// <summary>The PC in a call of the channel "777" (no favourite) with itself ("500") and two others.</summary>
+    private const string InCall = """{"ready":true,"user":{"id":"500"},"voice":{"id":"777","name":"Lounge","voice_states":[{"user":{"id":"500"}},{"user":{"id":"501"}},{"user":{"id":"502"}}]}}""";
+
+    [Fact]
+    public async Task A_device_mutes_a_person_of_the_call_for_the_pc_only()
+    {
+        // Lane L9d: tapping another person on the phone mutes that person in the PC's Discord for the PC only (Discord's
+        // local mute, SET_USER_VOICE_SETTINGS) – by the handle the device got for that person, only for someone in the
+        // PC's call right now, never the PC's own user (that is "mute"), with true or false; the notice goes out first.
+        var host = new Host();
+        host.State["discord"] = JsonNode.Parse(InCall);
+        var table = host.Table();
+        var bea = Discord.Handles.Handle(RemoteHandles.DiscordUser, "502");
+        Assert.Equal("true", Answer(await table.RunAsync(Discord, "discord.action", A($$"""{"action":"userMute","id":"{{bea}}","mute":true,"value":5}"""))));
+        await table.RunAsync(Discord, "discord.action", A($$"""{"action":"userMute","id":"{{bea}}","mute":false}"""));
+        Assert.Equal(["""{"action":"userMute","id":"502","mute":true}""", """{"action":"userMute","id":"502","mute":false}"""], host.Calls.Select(c => c.Args.ToJsonString(Json)));
+        Assert.Equal(["Demo-Pixel|discord|userMute", "Demo-Pixel|discord|userMute"], host.Notices);
+        // A real id, a handle of another kind or of another session, someone not in the call, the PC's own user; a mute
+        // that is no true/false: invalid, nothing runs.
+        var other = new Caller(RemoteTier.Control, discordControl: true);
+        foreach (var id in new[] { "502", Discord.Handles.Handle(RemoteHandles.DiscordChannel, "502"), other.Handles.Handle(RemoteHandles.DiscordUser, "501"),
+                     Discord.Handles.Handle(RemoteHandles.DiscordUser, "999"), Discord.Handles.Handle(RemoteHandles.DiscordUser, "500") })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A($$"""{"action":"userMute","id":"{{id}}","mute":true}""")));
+        foreach (var mute in new[] { "", ",\"mute\":\"true\"", ",\"mute\":1", ",\"mute\":null" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A($$"""{"action":"userMute","id":"{{bea}}"{{mute}}}""")));
+        Assert.Equal(2, host.Calls.Count);
+        // Outside a call nobody can be muted; without the right or the data area nothing at all.
+        host.State["discord"] = JsonNode.Parse("""{"ready":true,"user":{"id":"500"}}""");
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A($$"""{"action":"userMute","id":"{{bea}}","mute":true}""")));
+        host.State["discord"] = JsonNode.Parse(InCall);
+        foreach (var caller in new[] { new Caller(RemoteTier.Control), new Caller(RemoteTier.View, discordControl: true),
+                     new Caller(RemoteTier.Control, RemoteScopes.All & ~RemoteScopes.DiscordVoice, discordControl: true) })
+            Assert.Equal(NotGranted, (await Refused(table, caller, "discord.action", $$"""{"action":"userMute","id":"{{caller.Handles.Handle(RemoteHandles.DiscordUser, "502")}}","mute":true}""")).Message);
+        Assert.Equal(2, host.Calls.Count);
+        // Never while Windows is locked.
+        host.Locked = true;
+        Assert.Equal(LockedText, (await Refused(table, Discord, "discord.action", $$"""{"action":"userMute","id":"{{bea}}","mute":true}""")).Message);
+        Assert.Equal(2, host.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_device_rejoins_the_call_it_just_left_for_a_minute()
+    {
+        // Lane L9d: "Gespräch verlassen – Wieder beitreten". The device that left may join that channel again (no
+        // favourite) by the handle it had for it, from the same session, within a minute; anything else stays a favourite.
+        var host = new Host();
+        host.State["discord"] = JsonNode.Parse(InCall);
+        var table = host.Table();
+        var now = DateTimeOffset.UnixEpoch;
+        table.Clock = () => now;
+        var lounge = Discord.Handles.Handle(RemoteHandles.DiscordChannel, "777");
+        // Not before leaving it.
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{lounge}}"}""")));
+        await table.RunAsync(Discord, "discord.action", A("""{"action":"leave"}"""));
+        host.State["discord"] = JsonNode.Parse("""{"ready":true,"user":{"id":"500"}}""");
+        // Another session (its own handle for the same channel) may not.
+        var other = new Caller(RemoteTier.Control, discordControl: true, session: "s2");
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(other, "discord.action", A($$"""{"action":"join","id":"{{other.Handles.Handle(RemoteHandles.DiscordChannel, "777")}}"}""")));
+        now += TimeSpan.FromSeconds(50);
+        await table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{lounge}}"}"""));
+        Assert.Equal(["""{"action":"leave"}""", """{"action":"join","id":"777"}"""], host.Calls.Select(c => c.Args.ToJsonString(Json)));
+        Assert.Equal(["Demo-Pixel|discord|leave", "Demo-Pixel|discord|join"], host.Notices);
+        // Once only, and only within the minute.
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{lounge}}"}""")));
+        host.State["discord"] = JsonNode.Parse(InCall);
+        await table.RunAsync(Discord, "discord.action", A("""{"action":"leave"}"""));
+        now += TimeSpan.FromSeconds(61);
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{lounge}}"}""")));
+        Assert.Equal(3, host.Calls.Count);
+    }
+
     [Fact]
     public void A_device_s_Discord_notice_names_what_happened()
     {
@@ -793,6 +865,7 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Equal(Loc.T("Discord-Ton umgeschaltet", "Discord sound switched"), EmberDeck.MainWindow.DiscordActionName("deafen"));
         Assert.Equal(Loc.T("Discord-Sprachkanal beigetreten", "Joined a Discord voice channel"), EmberDeck.MainWindow.DiscordActionName("join"));
         Assert.Equal(Loc.T("Discord-Gespräch verlassen", "Left the Discord call"), EmberDeck.MainWindow.DiscordActionName("leave"));
+        Assert.Equal(Loc.T("Discord-Teilnehmer für den PC stumm oder hörbar geschaltet", "Muted or unmuted a Discord participant for the PC"), EmberDeck.MainWindow.DiscordActionName("userMute"));
         // The host wires both hooks of this lane.
         var source = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
         Assert.Contains("DiscordAction = NoticeDiscordAction,", source);

@@ -40,6 +40,7 @@ public partial class MainWindow
         "deafen" => Loc.T("Discord-Ton umgeschaltet", "Discord sound switched"),
         "join" => Loc.T("Discord-Sprachkanal beigetreten", "Joined a Discord voice channel"),
         "leave" => Loc.T("Discord-Gespräch verlassen", "Left the Discord call"),
+        "userMute" => Loc.T("Discord-Teilnehmer für den PC stumm oder hörbar geschaltet", "Muted or unmuted a Discord participant for the PC"),
         _ => action,
     };
 }
