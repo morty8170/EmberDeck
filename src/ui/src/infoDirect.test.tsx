@@ -17,7 +17,7 @@ import type { HostRole } from "./transport";
 import type { DeviceLayout, Snapshot, Widget, WidgetKind } from "./types";
 import { WidgetContent } from "./widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "./widgetContext";
-import { calendarWeek, rowsThatFit } from "./widgets/infoDirect";
+import { calendarWeek, marketsStatus, rowsThatFit } from "./widgets/infoDirect";
 
 const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 3, config });
 function fakeLink(tier: string): RemoteLink {
@@ -49,13 +49,13 @@ const limits = { rateLimits: { primary: { usedPercent: 40, windowDurationMins: 3
 const agentSnapshot = { ...emptySnapshot, codex: { ...emptySnapshot.codex, status: "ready", sessions: [], limits, limitsAt: new Date(now).toISOString(), sessionCount: 2, activeCount: 1, waitingCount: 0 } } as unknown as Snapshot;
 
 /** The widget in a card of `width` × `height` px on the PC's panel or a device with a layout of `form`. */
-async function mount(w: Widget, { role = "remote", form = "phone", width = 320, height = 116, snapshot = emptySnapshot, tier = "launch" }:
-  { role?: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; snapshot?: Snapshot; tier?: string } = {}) {
+async function mount(w: Widget, { role = "remote", form = "phone", width = 320, height = 116, snapshot = emptySnapshot, tier = "launch", answers = {} }:
+  { role?: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; snapshot?: Snapshot; tier?: string; answers?: Record<string, unknown> } = {}) {
   asRole(role);
   const profile = defaultProfile();
   if (role !== "panel") profile.deviceLayouts = [newDeviceLayout(form, "Gerät")];
   fakeDeck.reset({ profile, snapshot });
-  fakeDeck.actions.run.mockImplementation(host);
+  fakeDeck.actions.run.mockImplementation(async (method: string) => (method in answers ? answers[method] : host(method)));
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
   const card = <div className="app"><div className="grid-stack-item-content"><div className="widget-body">
@@ -111,6 +111,22 @@ describe("news", () => {
     await click(getByRole("button", "Im Browser öffnen", detail));
     expect(open).toHaveBeenCalledWith("https://example.com/0", "_blank", "noopener,noreferrer");
   });
+  it("keeps a failed feed visible: a short line on the card, the whole text in every sheet", async () => {
+    const two = widget("news", { newsFeeds: [{ id: "f1", url: "https://example.com/feed" }, { id: "f2", url: "https://example.com/two", title: "Demo-Zwei" }] });
+    await mount(two, { answers: { "feeds.read": { ...news, feeds: [...news.feeds, { id: "f2", ok: false, error: "Zeitüberschreitung", fetchedAt: now }] } } });
+    const line = card().querySelector<HTMLElement>(".direct-status");
+    expect(line?.textContent).toBe("Demo-Zwei: Zeitüberschreitung");
+    expect(line?.hasAttribute("data-warn")).toBe(true);
+    await click(getByRole("button", /weitere anzeigen$/));
+    expect(sheet()?.querySelector(".direct-status-full")?.textContent).toBe("Demo-Zwei: Zeitüberschreitung");
+    await click(rows(sheet()!)[0]);
+    const detail = [...document.querySelectorAll<HTMLElement>(".widget-sheet")].at(-1)!;
+    expect(detail.querySelector(".direct-status-full")?.textContent).toBe("Demo-Zwei: Zeitüberschreitung");
+  });
+  it("shows no status line while every feed answers", async () => {
+    await mount(w());
+    expect(card().querySelector(".direct-status")).toBeNull();
+  });
   it("keeps the normal list on a tablet card with room", async () => {
     await mount(w(), { form: "tablet", width: 420, height: 400 });
     expect(card().dataset.controlStyle).toBe("normal");
@@ -135,6 +151,23 @@ describe("prices", () => {
     expect(sheet()?.textContent).toContain("Demo-Kurse");
     expect(sheet()?.querySelector(".market-spark")).not.toBeNull();
   });
+  it("never looks current: old values of an unreachable provider and a closed exchange stay visible", async () => {
+    const stale = { ...quotes, stale: now - 600_000, errors: ["Demo-Fehler"],
+      quotes: [...quotes.quotes, { kind: "stock", symbol: "DEMO", name: "Demo AG", price: 10, currency: "EUR", changePercent: 0, marketOpen: false, updated: now }] };
+    await mount(widget("markets", { marketSymbols: [{ id: "s1", kind: "crypto", symbol: "bitcoin", name: "Bitcoin" }, { id: "s3", kind: "stock", symbol: "DEMO", name: "Demo AG" }] }),
+      { height: 200, answers: { "markets.quotes": stale } });
+    const line = card().querySelector<HTMLElement>(".direct-status")!;
+    expect(line.textContent).toMatch(/^Anbieter nicht erreichbar, Werte von .+ · Börse geschlossen · Demo-Fehler$/);
+    expect(line.hasAttribute("data-warn")).toBe(true);
+    await click(rows()[0]);
+    expect([...sheet()!.querySelectorAll(".direct-status-full li")].map((li) => li.textContent)).toEqual([line.textContent!.split(" · ")[0], "Börse geschlossen", "Demo-Fehler"]);
+  });
+  it("says when the last refresh failed, and that a closed exchange alone is no warning", () => {
+    const result = { ...quotes, quotes: [{ ...quotes.quotes[0], kind: "stock", marketOpen: false }] } as Parameters<typeof marketsStatus>[0];
+    expect(marketsStatus(result, true)).toEqual({ lines: ["Aktualisierung fehlgeschlagen", "Börse geschlossen"], warn: true });
+    expect(marketsStatus(result, false)).toEqual({ lines: ["Börse geschlossen"], warn: false });
+    expect(marketsStatus(quotes as Parameters<typeof marketsStatus>[0], false)).toEqual({ lines: [], warn: false });
+  });
 });
 
 describe("GitHub", () => {
@@ -151,6 +184,15 @@ describe("GitHub", () => {
     expect(rows(sheet()!)).toHaveLength(3);
     await click(getByRole("button", "example/three: 1 Sterne, Details öffnen", sheet()!));
     expect(getByRole("dialog", "three")).toBeTruthy();
+  });
+  it("keeps the rate limit and a last known state visible", async () => {
+    const limited = { ...repos, rate: { authenticated: false, remaining: 1, reset: Math.floor(now / 1000) + 600 },
+      repos: [{ ...repos.repos[0], stale: true }, repos.repos[1]] };
+    await mount(w(), { answers: { "github.repos": limited } });
+    const line = card().querySelector<HTMLElement>(".direct-status")!;
+    expect(line.textContent).toMatch(/^GitHub-Limit erreicht, neue Werte ab .+ · Zuletzt bekannter Stand$/);
+    expect(rows()[0].getAttribute("aria-label")).toBe("example/one: 12 Sterne, Details öffnen · Zuletzt bekannter Stand");
+    expect(rows()[0].querySelector("small")?.textContent).toBe("example/one · Zuletzt bekannter Stand");
   });
 });
 

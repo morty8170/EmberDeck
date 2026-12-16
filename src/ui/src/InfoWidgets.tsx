@@ -101,7 +101,7 @@ export function NewsWidget({ widget }: { widget: Widget }) {
     action={() => setSetup(true)} actionLabel={t("Feed hinzufügen")} actionIcon={Plus} />{setupDialog}</div>;
   if (!data) return <div ref={root} className="news-widget"><Empty icon={LoaderCircle} title={t("Nachrichten werden geladen …")} />{setupDialog}</div>;
   if (direct && items.length) return <div ref={root} className="news-widget info-direct">
-    <NewsDirect items={items.slice(0, 60)} feedName={feedName} read={readSet} when={ago} onRead={markRead} onOpenLink={openItem} /></div>;
+    <NewsDirect items={items.slice(0, 60)} feedName={feedName} read={readSet} when={ago} onRead={markRead} onOpenLink={openItem} failed={failed} /></div>;
   if (ticker) return <div ref={root} className="news-widget ticker">
     <NewsTicker items={items.slice(0, 20)} name={feedName} onOpen={openItem} />
   </div>;
@@ -161,7 +161,7 @@ export type Quote = {
   chart?: number[]; updated?: number | null; source?: string; delayed?: boolean; marketOpen?: boolean | null; exchange?: string | null; error?: string;
 };
 export type QuoteResult = { quotes: Quote[]; errors: string[]; at: number; usage?: { used: number; limit: number } | null; stale?: number | null };
-const clockTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+export const clockTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 /** Time of a quote: the clock time today, otherwise the date (a closed exchange shows yesterday's close). */
 export const quoteTime = (ms: number) => new Date(ms).toDateString() === new Date().toDateString() ? clockTime(ms) : new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 // Price alert markers in browser storage: those older than a week are removed once per start.
@@ -234,7 +234,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
     ? <Empty icon={TriangleAlert} title={t("Kurse nicht abrufbar")} detail={t("Neuer Versuch in 5 Minuten.")} />
     : <Empty icon={LoaderCircle} title={t("Kurse werden geladen …")} />}{setupDialog}</div>;
   const rows = symbols.map((s) => ({ s, q: data.quotes.find((x) => x.kind === s.kind && x.symbol === s.symbol) }));
-  if (direct) return <div ref={root} className="markets-widget info-direct"><MarketsDirect rows={rows} /></div>;
+  if (direct) return <div ref={root} className="markets-widget info-direct"><MarketsDirect rows={rows} result={data} failed={failed} /></div>;
   const sources = [...new Set(data.quotes.map((q) => q.source).filter(Boolean))];
   const newest = Math.max(0, ...data.quotes.map((q) => q.updated ?? 0));
   const closed = data.quotes.some((q) => q.kind === "stock" && q.marketOpen === false);

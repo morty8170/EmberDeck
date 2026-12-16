@@ -15,13 +15,13 @@
 // Loaded lazily (lazyPart in each widget) only where a widget shows its direct variant, so the PC's panel never loads
 // this file. The widgets decide with useControlStyle (widgets/direct/controlStyle.ts).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Bot, ChartCandlestick, Clock3, ExternalLink, Gamepad2, Gauge, GitBranch, Images, Newspaper, Star } from "lucide-react";
+import { Bot, ChartCandlestick, Clock3, ExternalLink, Gamepad2, Gauge, GitBranch, Images, Newspaper, Star, TriangleAlert } from "lucide-react";
 import { useProfile, useSnapshot } from "../DeckContext";
 import { limitsFreshness } from "../agentLimits";
-import { count, RunIcon, type RepoSummary } from "../GitHubWidget";
+import { count, RunIcon, type RepoSummary, type ReposResult } from "../GitHubWidget";
 import { seriesChange, zoneOffset } from "../featureConfig";
 import { locale, t } from "../i18n";
-import { money, percent, quoteTime, Spark, type Quote } from "../InfoWidgets";
+import { clockTime, money, percent, quoteTime, Spark, type Quote, type QuoteResult } from "../InfoWidgets";
 import type { Game, Widget } from "../types";
 import { RateLimit } from "./Agents";
 import { PlusChip } from "./direct/PlusChip";
@@ -79,13 +79,25 @@ function Row({ row, onPick }: { row: DirectRow; onPick?: (key: string, el: HTMLE
     : <div className="direct-row" role="group" aria-label={row.label ?? row.title} title={row.title}>{content}</div>;
 }
 
+/** What makes a widget's values old or incomplete (a failed refresh, an unreachable provider or feed, a rate limit, a
+ * closed exchange): `lines` in words, `warn` when it is an outage (not only a note). Nothing to say: no lines. */
+export interface DirectStatus { lines: string[]; warn: boolean }
+
+/** The whole status in a sheet: one line each. */
+function StatusFull({ status }: { status?: DirectStatus }) {
+  if (!status?.lines.length) return null;
+  return <ul className="direct-status-full" data-warn={status.warn || undefined}>{status.lines.map((line) => <li key={line}>{line}</li>)}</ul>;
+}
+
 /**
  * A widget's entries on a card with direct controls: whole rows only, "+N" at the end of the last one (it opens the sheet
  * with every row), and a tap on a row opens `detail(key)` in a sheet – or runs `onPick(key)` instead (the widget's own
- * view or action). Neither given: the rows only show (and "+N" still shows them all).
+ * view or action). Neither given: the rows only show (and "+N" still shows them all). `status`: outages and notes stay
+ * visible (the project's rule: never look current when it is not) – one short line under the rows (its whole text as
+ * tooltip), every line in each sheet.
  */
-export function DirectList({ rows, title, icon, onPick, detail }: {
-  rows: DirectRow[]; title: string; icon?: ReactNode; onPick?: (key: string) => void; detail?: (key: string) => DirectDetail | null;
+export function DirectList({ rows, title, icon, onPick, detail, status }: {
+  rows: DirectRow[]; title: string; icon?: ReactNode; onPick?: (key: string) => void; detail?: (key: string) => DirectDetail | null; status?: DirectStatus;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -96,6 +108,7 @@ export function DirectList({ rows, title, icon, onPick, detail }: {
   const [open, setOpen] = useState<string | null>(null);
   const pick = onPick || detail ? (key: string, el: HTMLElement) => { picked.current = el; if (onPick) onPick(key); else setOpen(key); } : undefined;
   const shownDetail = open !== null ? detail?.(open) ?? null : null;
+  const said = status?.lines.join(" · ") ?? "";
   return <>
     <ul ref={list} className="direct-rows" aria-label={title}>
       {rows.slice(0, shown).map((row, i) => <li key={row.key}>
@@ -103,11 +116,15 @@ export function DirectList({ rows, title, icon, onPick, detail }: {
         {hidden > 0 && i === shown - 1 && <PlusChip ref={more} count={hidden} onOpen={() => setAll(true)} />}
       </li>)}
     </ul>
+    {said && <p className="direct-status" data-warn={status!.warn || undefined} title={said}>
+      {status!.warn && <TriangleAlert size={13} aria-hidden="true" />}<span>{said}</span></p>}
     {all && <WidgetSheet title={title} subtitle={t("{n} Einträge", { n: rows.length })} icon={icon} returnFocus={more} onClose={() => setAll(false)}>
+      <StatusFull status={status} />
       <ul className="direct-rows in-sheet" aria-label={title}>{rows.map((row) => <li key={row.key}><Row row={row} onPick={pick} /></li>)}</ul>
     </WidgetSheet>}
     {shownDetail && <WidgetSheet title={shownDetail.title} subtitle={shownDetail.subtitle} icon={shownDetail.icon} returnFocus={picked} onClose={() => setOpen(null)}>
       {shownDetail.body}
+      <StatusFull status={status} />
     </WidgetSheet>}
   </>;
 }
@@ -129,10 +146,13 @@ export function OpenDetails({ label, title, subtitle, icon, children }: { label:
 export interface NewsEntry { id: string; feedId: string; title: string; link?: string | null; summary?: string | null; image?: string | null; published: number }
 /** The headlines: a tap shows the whole headline, its picture and summary; "Im Browser öffnen" opens the article (and the
  * entry counts as read, as on the panel). Opening the details marks it read as well. */
-export function NewsDirect({ items, feedName, read, when, onRead, onOpenLink }: {
+export function NewsDirect({ items, feedName, read, when, onRead, onOpenLink, failed }: {
   items: NewsEntry[]; feedName: (id: string) => string; read: ReadonlySet<string>; when: (ms: number) => string;
   onRead: (ids: string[]) => void; onOpenLink: (item: NewsEntry) => void;
+  /** Feeds that did not answer (their headlines are missing): named on the card, as the panel's warning does. */
+  failed: { id: string; error?: string | null }[];
 }) {
+  const status = { lines: failed.map((f) => `${feedName(f.id) || f.id}: ${f.error ? t(f.error) : t("Nicht erreichbar")}`), warn: true };
   const meta = (item: NewsEntry) => [feedName(item.feedId), when(item.published)].filter(Boolean).join(" · ");
   const rows = items.map((item): DirectRow => ({ key: item.id, title: item.title, sub: meta(item), unread: !read.has(item.id),
     label: `${item.title}. ${meta(item)}${read.has(item.id) ? "" : ", " + t("ungelesen")}` }));
@@ -141,7 +161,7 @@ export function NewsDirect({ items, feedName, read, when, onRead, onOpenLink }: 
     if (!item) return null;
     return { title: item.title, subtitle: meta(item), icon: <Newspaper size={20} />, body: <NewsDetail item={item} onRead={onRead} onOpenLink={onOpenLink} /> };
   };
-  return <DirectList rows={rows} title={t("Nachrichten")} icon={<Newspaper size={20} />} detail={detail} />;
+  return <DirectList rows={rows} title={t("Nachrichten")} icon={<Newspaper size={20} />} detail={detail} status={status} />;
 }
 function NewsDetail({ item, onRead, onOpenLink }: { item: NewsEntry; onRead: (ids: string[]) => void; onOpenLink: (item: NewsEntry) => void }) {
   // Reading the details counts as read (once).
@@ -159,14 +179,25 @@ function NewsDetail({ item, onRead, onOpenLink }: { item: NewsEntry; onRead: (id
 
 /** One watched symbol and its quote, as the markets widget pairs them. */
 export interface PriceRow { s: { id: string; symbol: string; name?: string }; q?: Quote }
+
+/** What the panel's footer says about old or missing prices (`failed`: the last refresh got no answer, the prices are the
+ * previous ones): a failed refresh, values of an unreachable provider and the provider's errors are warnings; a closed
+ * exchange is a note. */
+export function marketsStatus(result: QuoteResult, failed: boolean): DirectStatus {
+  const warnings = [failed ? t("Aktualisierung fehlgeschlagen") : null,
+    result.stale ? t("Anbieter nicht erreichbar, Werte von {time}", { time: clockTime(result.stale) }) : null].filter((s): s is string => !!s);
+  const closed = result.quotes.some((q) => q.kind === "stock" && q.marketOpen === false);
+  const errors = result.errors.map((e) => t(e));
+  return { lines: [...warnings, ...(closed ? [t("Börse geschlossen")] : []), ...errors], warn: warnings.length + errors.length > 0 };
+}
+
 /** The prices: name and price per row; a tap shows the price, the change, the course and where it comes from. */
-export function MarketsDirect({ rows: prices }: { rows: PriceRow[] }) {
+export function MarketsDirect({ rows: prices, result, failed }: { rows: PriceRow[]; result: QuoteResult; failed: boolean }) {
   const entries = prices.map(({ s, q }) => {
     const change = q?.changePercent ?? (q?.chart ? seriesChange(q.chart)?.pct : null) ?? null;
     const name = s.name ?? s.symbol;
     const meta = q?.error ? t(q.error) : [q?.ticker ?? s.symbol, q?.exchange].filter(Boolean).join(" · ");
-    const facts = [q?.updated ? t("Stand {time}", { time: quoteTime(q.updated) }) : null, q?.source ?? null,
-      q?.kind === "stock" && q.marketOpen === false ? t("Börse geschlossen") : null].filter((f): f is string => !!f);
+    const facts = [q?.updated ? t("Stand {time}", { time: quoteTime(q.updated) }) : null, q?.source ?? null].filter((f): f is string => !!f);
     return { key: s.id, name, meta, price: money(q?.price, q?.currency), change: percent(change), up: change == null ? null : change >= 0, chart: q?.chart, facts };
   });
   const tone = (up: boolean | null) => `market-change ${up === null ? "" : up ? "up" : "down"}`;
@@ -182,18 +213,24 @@ export function MarketsDirect({ rows: prices }: { rows: PriceRow[] }) {
       {e.facts.length > 0 && <ul className="info-detail-facts-list">{e.facts.map((f) => <li key={f}>{f}</li>)}</ul>}
     </div> };
   };
-  return <DirectList rows={rows} title={t("Kurse")} icon={<ChartCandlestick size={20} />} detail={detail} />;
+  return <DirectList rows={rows} title={t("Kurse")} icon={<ChartCandlestick size={20} />} detail={detail} status={marketsStatus(result, failed)} />;
 }
 
 /* ------------------------------------------------ GitHub ------------------------------------------------ */
 
-/** The repositories: name, stars and build per row; a tap opens the widget's own detail view (`onOpen`), as on the panel. */
-export function GitHubDirect({ list, onOpen }: { list: RepoSummary[]; onOpen: (repo: string) => void }) {
-  const rows = list.map((r): DirectRow => ({ key: r.repo, title: r.name ?? r.repo, sub: r.ok ? r.repo : t(r.error ?? ""),
+/** The repositories: name, stars and build per row; a tap opens the widget's own detail view (`onOpen`), as on the panel.
+ * GitHub's rate limit and a repository shown with its last known numbers stay visible, as in the panel's footer. */
+export function GitHubDirect({ list, result, onOpen }: { list: RepoSummary[]; result: ReposResult; onOpen: (repo: string) => void }) {
+  const old = t("Zuletzt bekannter Stand");
+  const rows = list.map((r): DirectRow => ({ key: r.repo, title: r.name ?? r.repo,
+    sub: r.ok ? (r.stale ? `${r.repo} · ${old}` : r.repo) : t(r.error ?? ""),
     icon: r.avatar ? <img src={r.avatar} alt="" className="gh-avatar" draggable={false} /> : <GitBranch size={20} />,
-    label: t("{repo}: {stars} Sterne, Details öffnen", { repo: r.repo, stars: r.stars ?? 0 }),
+    label: t("{repo}: {stars} Sterne, Details öffnen", { repo: r.repo, stars: r.stars ?? 0 }) + (r.stale ? ` · ${old}` : ""),
     side: r.ok ? <><strong><Star size={13} aria-hidden="true" /> {count(r.stars)}</strong><RunIcon run={r.actions} size={14} /></> : undefined }));
-  return <DirectList rows={rows} title={t("Repositories")} icon={<GitBranch size={20} />} onPick={onOpen} />;
+  const limited = result.rate.remaining != null && result.rate.remaining <= 2;
+  const lines = [limited ? t("GitHub-Limit erreicht, neue Werte ab {time}", { time: clockTime((result.rate.reset ?? 0) * 1000) }) : null,
+    list.some((r) => r.stale) ? old : null].filter((s): s is string => !!s);
+  return <DirectList rows={rows} title={t("Repositories")} icon={<GitBranch size={20} />} onPick={onOpen} status={{ lines, warn: true }} />;
 }
 
 /* ------------------------------------------------ games ------------------------------------------------ */

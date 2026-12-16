@@ -95,7 +95,7 @@ export function GitHubWidget({ widget }: { widget: Widget }) {
   const list = data.repos;
   const detail = open && list.find((r) => r.repo === open);
   const limited = data.rate.remaining != null && data.rate.remaining <= 2;
-  if (direct && list.length) return <div ref={root} className="github-widget info-direct"><GitHubDirect list={list} onOpen={setOpen} />
+  if (direct && list.length) return <div ref={root} className="github-widget info-direct"><GitHubDirect list={list} result={data} onOpen={setOpen} />
     {detail && <RepoDetail summary={detail} authenticated={data.rate.authenticated} onClose={() => setOpen(null)} />}</div>;
   return <div ref={root} className={`github-widget ${tiny ? "tiny" : ""}`}>
     {tiny ? (() => {
