@@ -450,7 +450,10 @@ for (const target of targets) test.describe(target.name, () => {
     await expect.poll(async () => {
       const pc = await pcMedia();
       if (!pc?.available) return await media.locator(".media-rest").getByText("Keine Wiedergabe").isVisible();
-      const shown = await media.locator(".media-player .media-title strong").getAttribute("title", { timeout: 1_000 }).catch(() => null);
+      // The normal player names the title on its heading, the direct controls (MediaDirect.tsx: a phone card too small
+      // for the player) on the title button that opens the sheet.
+      const shown = await media.locator(".media-player .media-title strong, .media-player.media-direct .media-direct-title").first()
+        .getAttribute("title", { timeout: 1_000 }).catch(() => null);
       return typeof pc.title === "string" && shown !== null && shown === pc.title;
     }, { timeout: 15_000, message: "the device shows the PC's media state" }).toBe(true);
   });
