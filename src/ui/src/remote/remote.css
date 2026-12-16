@@ -238,10 +238,11 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-more-anchor { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
 .remote-more { position: absolute; translate: -100% 0; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
   border-radius: 999px; border: 1px solid #ffffff1f; background: #1b1c22e6; color: var(--muted); font-size: calc(12px * var(--font-scale)); white-space: nowrap; }
-/* Its touch target is 44 px high, reaching into the gap above it. */
+/* Their touch target is 44 px high (30 + 14, the dots 14 + 30), reaching up into the room the list keeps free for it
+   (fitLevel.ts MORE_ROOM, DOTS_ROOM: 46 px), never over the list's last row. */
 .remote-more::after { content: ""; position: absolute; inset: -14px -4px 0; }
 .remote-more.dots { translate: -50% 0; height: 14px; padding: 0 10px; background: none; border: 0; }
-.remote-more.dots::after { inset: -22px -6px 0; }
+.remote-more.dots::after { inset: -30px -6px 0; }
 .remote-more.dots i { width: 7px; height: 7px; border-radius: 50%; background: #ffffff40; }
 .remote-more.dots i[data-on] { background: var(--accent); }
 

@@ -14,7 +14,7 @@ import { setTransport } from "../transport";
 import type { Widget } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
-import { clearCutEntries, controlCut, entryPages, fitLists, hideCutEntries, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
+import { clearCutEntries, controlCut, DOTS_HEIGHT, DOTS_ROOM, entryPages, fitLists, hideCutEntries, MORE_HEIGHT, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -121,6 +121,19 @@ describe("kinds from the phone fit test's findings (task 4.3)", () => {
     // The dots' touch target grows upwards only: below the card it made the card's content larger than the card.
     const after = rules().find((r) => r.selector === ".remote-more.dots::after")?.declarations.find((d) => d.prop === "inset")?.value ?? "";
     expect(after.split(/\s+/)[2] ?? after.split(/\s+/)[0]).toBe("0");
+  });
+
+  it("pageButtonsHave44pxTargetsInTheirOwnRoom", () => {
+    // Review M-3: the dots' target was 36 px high, and the "+N" target reached over the list's last row. Both are 44 px
+    // high now and lie in the room the list keeps free at its end (MORE_ROOM, DOTS_ROOM), above it nothing of theirs.
+    const height = (selector: string) => parseFloat(rules().find((r) => r.selector === selector)?.declarations.find((d) => d.prop === "height")?.value ?? "0");
+    const above = (selector: string) => -parseFloat((rules().find((r) => r.selector === selector)?.declarations.find((d) => d.prop === "inset")?.value ?? "0").split(/\s+/)[0]);
+    const more = height(".remote-more") + above(".remote-more::after"), dots = height(".remote-more.dots") + above(".remote-more.dots::after");
+    expect([more, dots]).toEqual([44, 44]);
+    expect([height(".remote-more"), height(".remote-more.dots")]).toEqual([MORE_HEIGHT, DOTS_HEIGHT]);
+    // Drawn at the room's lower end with a 2 px gap: the target ends where the room begins.
+    expect(more + 2).toBeLessThanOrEqual(MORE_ROOM.height);
+    expect(dots + 2).toBeLessThanOrEqual(DOTS_ROOM);
   });
 });
 
@@ -256,17 +269,17 @@ describe("a widget that picks its variant by its own room", () => {
 });
 
 describe("shortcut tiles on a phone", () => {
-  // Layout stand-in: two tiles per row, 60 px high with 8 px between the rows, in a card 150 px high.
+  // Layout stand-in: two tiles per row, 60 px high with 8 px between the rows, in a card 200 px high.
   const saved: Record<string, PropertyDescriptor | undefined> = {};
   const rect = (top: number, left: number, height: number, width: number) =>
     ({ top, left, bottom: top + height, right: left + width, height, width, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
   beforeAll(() => {
     for (const name of ["clientHeight", "clientWidth"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
     saved.rect = Object.getOwnPropertyDescriptor(Element.prototype, "getBoundingClientRect");
-    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 150 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 200 : 0; } });
     Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 200 : 0; } });
     Object.defineProperty(Element.prototype, "getBoundingClientRect", { configurable: true, value(this: Element) {
-      if (this.classList.contains("shortcut-grid")) return rect(0, 0, 150, 200);
+      if (this.classList.contains("shortcut-grid")) return rect(0, 0, 200, 200);
       if (this.classList.contains("shortcut-button")) {
         const i = [...this.parentElement!.children].indexOf(this);
         return rect(Math.floor(i / 2) * 68, (i % 2) * 104, 60, 96);
@@ -317,7 +330,7 @@ describe("shortcut tiles on a phone", () => {
     expect(tiles()).toHaveLength(8);
     const grid = document.querySelector<HTMLElement>(".shortcut-grid")!;
     // The grid is clipped instead of scrolling (remote.css), and shows whole rows only: the two rows that fit beside the
-    // dots (the third would be cut off at 196 px of 150).
+    // dots' room (the third ends at 196 px, beyond the 154 px left above the dots' 46 px room).
     expect(grid.dataset.deviceList).toBe("y");
     expect(visible()).toEqual(["Kachel 1", "Kachel 2", "Kachel 3", "Kachel 4"]);
     const dots = document.querySelector<HTMLButtonElement>(".remote-more.dots")!;

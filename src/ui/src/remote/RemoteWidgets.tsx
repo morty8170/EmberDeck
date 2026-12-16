@@ -21,7 +21,7 @@ import { agentsNormalSize, approvalsGranted, DeviceApprovals } from "./DeviceApp
 import { DeviceReadOnly } from "../widgets/deviceReadOnly";
 import { agentCounts, type AgentCounts } from "./deviceData";
 import { DiscordIdle } from "./DiscordIdle";
-import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_ROOM, fitLists, hideCutEntries, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
+import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_HEIGHT, fitLists, hideCutEntries, MORE_HEIGHT, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
 import { launchGranted, wayText, widgetShown, type WidgetShown } from "./grants";
 import "./grants.css";
 import { useLinkState } from "./useLink";
@@ -135,7 +135,7 @@ function DeviceLists() {
       const scale = body.offsetWidth ? body.getBoundingClientRect().width / body.offsetWidth || 1 : 1;
       const next = found.map((f): PagedList => {
         const dots = f.list.matches(".shortcut-grid");
-        return { more: f.more, pages: f.pages, at: f.at, dots, top: Math.round((f.bottom - at.top) / scale - (dots ? DOTS_ROOM : MORE_ROOM.height) + 2),
+        return { more: f.more, pages: f.pages, at: f.at, dots, top: Math.round((f.bottom - at.top) / scale - (dots ? DOTS_HEIGHT : MORE_HEIGHT) - 2),
           left: Math.round(((dots ? (f.left + f.right) / 2 : f.right - 2) - at.left) / scale) };
       });
       setFits((before) => (JSON.stringify(before) === JSON.stringify(next) ? before : next));
