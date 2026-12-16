@@ -280,10 +280,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     protected void onDestroy() {
         ui.removeCallbacks(tick);
         ui.removeCallbacks(blankRetry);
+        ui.removeCallbacks(releaseAwake);
         if (backTimeout != null) {
             ui.removeCallbacks(backTimeout);
         }
-        ui.removeCallbacks(releaseAwake);
         if (networkCallback != null) {
             try {
                 getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback);
@@ -705,8 +705,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /**
      * Review FRA-I1: the shown page is a pairing launch's page and still within that launch's window (pairTrustOpen,
-     * 150 s): only then does a bare HEAD answer count for a page without a key of its own - no proof is possible, and
-     * after the PC's pairing window anything could answer (the PC's adb reverse rule may have gone without a USB event).
+     * 250 s, the PC's whole pairing): only then does a bare HEAD answer count for a page without a key of its own - no
+     * proof is possible, and after the PC's pairing window anything could answer (the PC's adb reverse rule may have
+     * gone without a USB event).
      */
     private boolean keylessPairTrust() {
         return trust == TRUST_PAIR && Connection.pairTrustOpen(pairLaunchAt, SystemClock.elapsedRealtime());
@@ -783,9 +784,12 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         if (level == TRUST_PAIR) {
             store.markPairingUsed(url);
         }
-        // A page shows again: the display stays on, the page keeps it or lets it go through setKeepAwake (I-2).
-        ui.removeCallbacks(releaseAwake);
-        keepAwake(true);
+        // A page shows again: the display stays on, the page keeps it or lets it go through setKeepAwake (I-2) - but a
+        // load attempt after the reconnect window is over does not light it again (only a page that really loaded,
+        // onPageFinished), so "HEAD answers, page fails" lets the display sleep (FRA follow-up).
+        if (ScreenAwake.takeOnLoad(reconnectSince, SystemClock.elapsedRealtime())) {
+            keepAwake(true);
+        }
         // A pairing launch's cable (EmberDeck just set it up) counts as this PC; a proven load was marked by its proof
         // (noteProof). An unpaired phone never loads the cable otherwise (review RA I-1).
         if (Connection.isCableOrigin(origin) && level == TRUST_PAIR) {
@@ -831,7 +835,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         // has forgotten and would fail while the new pairing runs).
         String[] key = proofKey();
         // Review RA I-1: without a key only the pairing launch's page uses the cable; a page on the Wi-Fi address is
-        // never pulled over to whatever answers on localhost.
+        // never pulled over to whatever answers on the loopback port.
         // FRA-I1: and only within its launch's window; after it the page is replaced (Wi-Fi way or set-up screen).
         boolean tryCable = Connection.cableAllowed(key != null, onCable && keylessPairTrust());
         probes.execute(() -> {
@@ -923,7 +927,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     /**
-     * The cable proof (CableProof) against http://localhost:port: PROOF_OK only for EmberDeck holding this device's key;
+     * The cable proof (CableProof) against http://127.0.0.1:port: PROOF_OK only for EmberDeck holding this device's key;
      * PROOF_BUSY for 429, 503 or a timeout; PROOF_FOREIGN for a wrong MAC, 404 or any other answer; PROOF_GONE when
      * nothing answers.
      */
@@ -1191,8 +1195,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             if (url != null && url.startsWith("about:") && pendingLoad != null) {
                 ui.post(MainActivity.this::continueAfterBlank);
             } else if (url != null && !url.startsWith("about:") && !mainFrameFailed && String.valueOf(origin).equals(Connection.originOf(url))) {
-                // A page really loaded: the next reconnect screen starts a new keep-on window (FRA-M4).
+                // A page really loaded: the next reconnect screen starts a new keep-on window (FRA-M4), and the display
+                // stays on again (the page keeps it or lets it go through setKeepAwake).
                 reconnectSince = ScreenAwake.NOT_STARTED;
+                keepAwake(true);
             }
         }
 

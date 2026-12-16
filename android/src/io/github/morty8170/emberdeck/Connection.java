@@ -176,7 +176,7 @@ final class Connection {
     /**
      * Whether the app may try the cable way at all (review RA I-1): with a stored key (the cable proof then decides) or
      * for EmberDeck's own pairing launch (the PC opens it only with its adb reverse rule in place). Without a key any app
-     * on the phone could be listening on localhost:port and nothing tells it apart from the PC: such a phone takes the
+     * on the phone could be listening on the loopback port and nothing tells it apart from the PC: such a phone takes the
      * Wi-Fi address (short-code pairing) and is never pulled over to the cable.
      */
     static boolean cableAllowed(boolean keyStored, boolean pairingLaunch) {
@@ -201,10 +201,13 @@ final class Connection {
     }
 
     /**
-     * How long the page of a pairing launch is trusted without a key of its own (review FRA-I1): the PC's one-time cable
-     * secret lives 120 s from before the launch (RemotePairing.QrLifetime), plus 30 s for a pairing that started in time.
+     * How long the page of a pairing launch is trusted without a key of its own (review FRA-I1): as long as the PC's
+     * pairing can still finish. The cable secret takes a pair frame for 120 s from before the launch
+     * (RemotePairing.QrLifetime), the person at the PC then has up to 2 minutes to confirm
+     * (RemoteServer.PairConfirmTimeout), and the page saves its key a few seconds after "paired": 250 s, so a slow
+     * confirmation never leaves an orphan device. AndroidBuildTests ties the value to the PC's constants.
      */
-    static final long PAIR_TRUST_MS = 150_000;
+    static final long PAIR_TRUST_MS = 250_000;
 
     /**
      * Whether the pairing page of the launch accepted at {@code launchAt} (elapsedRealtime) may still trust the cable

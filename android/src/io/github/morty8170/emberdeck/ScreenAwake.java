@@ -25,6 +25,15 @@ final class ScreenAwake {
         return current >= 0 ? current : now;
     }
 
+    /**
+     * Whether a page load that starts now takes the display (FRA follow-up): yes without a reconnect window since the
+     * last page that really loaded, and within it; never after it - a way whose HEAD answers but whose page fails loads
+     * every few seconds and would otherwise keep a static screen lit all night. A page that really loaded takes it.
+     */
+    static boolean takeOnLoad(long since, long now) {
+        return since < 0 || retryLeft(since, now) > 0;
+    }
+
     /** Milliseconds the reconnect screen shown since {@code since} still keeps the display on at {@code now}; 0: let it go. */
     static long retryLeft(long since, long now) {
         long left = since + RETRY_WINDOW_MS - now;

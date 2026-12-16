@@ -27,6 +27,16 @@ final class ScreenAwakeTest {
         equal(0L, ScreenAwake.retryLeft(ScreenAwake.windowStart(1000, 1000 + ScreenAwake.RETRY_WINDOW_MS), 1000 + ScreenAwake.RETRY_WINDOW_MS));
     }
 
+    void testALoadTakesTheDisplayOnlyOutsideAnExpiredWindow() {
+        // FRA follow-up: "HEAD answers, page fails" starts a load every few seconds; once the reconnect window is over, a
+        // load attempt must not light the display again - only a page that really loaded does (NOT_STARTED again).
+        long since = 1_000;
+        check(ScreenAwake.takeOnLoad(ScreenAwake.NOT_STARTED, 50_000), "no reconnect screen since the last page");
+        check(ScreenAwake.takeOnLoad(since, since + 1_000), "within the window");
+        check(!ScreenAwake.takeOnLoad(since, since + ScreenAwake.RETRY_WINDOW_MS), "after the window");
+        check(!ScreenAwake.takeOnLoad(since, since + 8L * 60 * 60 * 1000), "all night");
+    }
+
     void testAClockBeforeTheStartNeverKeepsItOnLonger() {
         // elapsedRealtime never runs back; a broken value must not stretch the window.
         equal(0L, ScreenAwake.retryLeft(5000, 1000));

@@ -645,7 +645,8 @@ entferne den Rest unter **Geräte & Layouts → Gerät → Gerät entfernen**. E
 `E-APP-CABLE-PROOF`; **Öffnen und koppeln** koppelt es neu.
 
 **Was die App am Handy darf.** Sie fragt nur nach dem Netzwerk und seinem Zustand (Android-Berechtigungen **Internet**
-und Netzwerkstatus). Sie lädt nichts als die eigene Seite des PCs (am Kabel `localhost`, im WLAN eine private Adresse),
+und Netzwerkstatus). Sie lädt nichts als die eigene Seite des PCs (am Kabel `http://127.0.0.1:<Port>`, nie über den
+Namen `localhost`; im WLAN eine private Adresse),
 schaltet die Safe-Browsing-Abfragen und Nutzungsdaten der WebView ab, und nichts von ihr wird gesichert oder auf ein
 anderes Handy übertragen. Der Kopplungsschlüssel liegt im eigenen Speicher der App, nie im Speicher der Seite. EmberDeck
 öffnet sie über einen Eingang, den nur die adb-Shell starten kann; eine andere App am Handy kann ihr also keine Adresse
@@ -688,7 +689,8 @@ klappt nicht?**):
 Mit dem Kabel öffnet EmberDeck einen privaten Weg vom Handy zum PC (`adb reverse`). Das Handy öffnet dann
 `http://localhost:47823`, was der Browser als sicheren Kontext behandelt: Die Seite hält den Bildschirm von selbst wach,
 die Verbindung nutzt dein WLAN gar nicht, und Programme lassen sich per Kachel starten, sobald du das für das Gerät
-erlaubst. **Das gilt nur für Android: Ein iPhone lässt sich nicht per Kabel anbinden, nur per WLAN.**
+erlaubst. (Der Browser bleibt bei `localhost`; die freiwillige EmberDeck-App öffnet dieselbe Seite als
+`http://127.0.0.1:47823`.) **Das gilt nur für Android: Ein iPhone lässt sich nicht per Kabel anbinden, nur per WLAN.**
 
 **Der Assistent.** Schalte unter **Einstellungen → Handy & Tablet → Per USB (Android)** oder in der Gerätezentrale unter
 **Gerät koppeln → Per USB-Kabel (Android)** den Schalter **USB-Verbindung erlauben** ein. Das ist der eine Klick am PC;

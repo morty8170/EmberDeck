@@ -11,7 +11,7 @@ import java.util.List;
  */
 final class AppCodes {
     static final String UNREACHABLE = "E-APP-UNREACHABLE";
-    /** Something answered on the cable's localhost port but could not prove to be this PC (CableProof). */
+    /** Something answered on the cable's loopback port but could not prove to be this PC (CableProof). */
     static final String CABLE_PROOF = "E-APP-CABLE-PROOF";
     /** EmberDeck answered the page itself with an HTTP error (403, 421 …). */
     static final String HTTP = "E-APP-HTTP";

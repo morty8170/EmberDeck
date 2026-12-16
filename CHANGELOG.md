@@ -206,11 +206,13 @@ behaviour; a patch version (0.x.y) only fixes things.
   cable the app gives the page its key only after EmberDeck proved, with this device's key, that it really is the PC on
   the other end, and it proves this again for every access to the key. After the cable was out or something else
   answered on it, the app clears its cache and the cable page's storage and restarts itself once before it uses the
-  cable again. Without a pairing key the app uses the cable only for EmberDeck's own **Open and pair** from the PC
-  (otherwise the PC's Wi-Fi address and the short code, or its set-up screen), so an unpaired phone never trusts a
-  program on the cable's port either. The key lives only in the app's own storage, never in the page's storage; nothing
-  of the app is backed up or moved to another phone. The app loads nothing but the PC's own page, refuses every service
-  worker, and Safe Browsing lookups and WebView metrics are off. Its own screens let the display go off: **PC not
+  cable again. Without a pairing key the app uses the cable only for EmberDeck's own **Open and pair** from the PC, and
+  only for as long as that pairing can take on the PC (about 4 minutes); otherwise it takes the PC's Wi-Fi address and
+  the short code, or its set-up screen. Within those minutes the pairing page cannot prove who answers on the cable: if
+  EmberDeck's cable rule ended meanwhile without unplugging (USB mode off, EmberDeck closed) and another app took the
+  port, that app could plant its own key (threat model T32). The key lives only in the app's own storage, never in the
+  page's storage; nothing of the app is backed up or moved to another phone. The app loads nothing but the PC's own
+  page, refuses every service worker, and Safe Browsing lookups and WebView metrics are off. Its own screens let the display go off: **PC not
   reachable** (*PC nicht erreichbar*) keeps it on for 3 minutes, then the phone's screen timeout applies (a tap wakes it
   and the app connects again); the set-up screen and **Android System WebView is too old** never keep it on.
 - **The PC signs its greeting:** the phone page now trusts the PC's ready frame only with a code made with the device's
