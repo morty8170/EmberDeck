@@ -7,9 +7,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// The confirmation dialog in the back tests needs the deck (its error boundary).
+vi.mock("../../DeckContext", async (original) => ({ ...(await original()), ...(await import("../../test/fakeDeck")).fakeDeckHooks }));
 import { cssRules } from "../../test/cssRules";
 import { cleanup, click, getByRole, queryByRole, render } from "../../test/dom";
 import { asRole } from "../../test/roles";
+import { Dialog } from "../../dialogs/Dialog";
 import { SHEET_BACK_EVENT, sheetPlacement, useInSheet, WidgetSheet } from "./WidgetSheet";
 
 let onCardClick = vi.fn();
@@ -171,6 +174,58 @@ describe("WidgetSheet", () => {
     const again = new Event(SHEET_BACK_EVENT, { cancelable: true });
     window.dispatchEvent(again);
     expect(again.defaultPrevented).toBe(false);
+  });
+});
+
+describe("back with a dialog over the sheet", () => {
+  /** A sheet with a row that asks first (a confirmation dialog over the sheet). */
+  function Asking() {
+    const [open, setOpen] = useState(true);
+    const [asking, setAsking] = useState(false);
+    return <>{open && <WidgetSheet title="Alle" onClose={() => { closed(); setOpen(false); }}>
+      <button onClick={() => setAsking(true)}>Neu starten</button>
+      {asking && <Dialog title="Wirklich neu starten?" onClose={() => setAsking(false)}><p>Rückfrage</p></Dialog>}
+    </WidgetSheet>}</>;
+  }
+  async function openAsking() {
+    asRole("remote");
+    vi.useFakeTimers();
+    const app = document.createElement("div");
+    app.className = "app";
+    document.body.append(app);
+    app.append(await render(<Asking />));
+    await act(async () => { vi.advanceTimersByTime(1); });
+    await click(getByRole("button", "Neu starten"));
+    expect(queryByRole("dialog", "Wirklich neu starten?")).not.toBeNull();
+  }
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("closes the dialog, not the sheet, and keeps the sheet's history entry for the next back", async () => {
+    const push = vi.spyOn(history, "pushState");
+    vi.spyOn(history, "back").mockImplementation(() => undefined);
+    await openAsking();
+    const pushes = push.mock.calls.length;
+    history.replaceState(null, "");
+    await act(async () => { window.dispatchEvent(new PopStateEvent("popstate", { state: null })); });
+    expect(queryByRole("dialog", "Wirklich neu starten?")).toBeNull();
+    expect(queryByRole("dialog", "Alle")).not.toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    expect(push.mock.calls.length).toBe(pushes + 1);
+    // The next back closes the sheet.
+    history.replaceState(null, "");
+    await act(async () => { window.dispatchEvent(new PopStateEvent("popstate", { state: null })); });
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the dialog first with the Android app's back as well", async () => {
+    vi.spyOn(history, "back").mockImplementation(() => undefined);
+    await openAsking();
+    const event = new Event(SHEET_BACK_EVENT, { cancelable: true });
+    await act(async () => { window.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(true);
+    expect(queryByRole("dialog", "Wirklich neu starten?")).toBeNull();
+    expect(queryByRole("dialog", "Alle")).not.toBeNull();
+    expect(closed).not.toHaveBeenCalled();
   });
 });
 

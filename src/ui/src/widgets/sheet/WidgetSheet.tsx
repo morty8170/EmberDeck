@@ -11,8 +11,10 @@
 //   of a double tap on "+N" must not close it at once) and the phone's back: on a phone or tablet (role "remote") it
 //   adds one browser history entry while open, so the browser's back leaves the sheet first; closed otherwise, it takes
 //   that entry back. The Android app owns its back button and asks the page first with the window event
-//   SHEET_BACK_EVENT ("emberdeck-back", cancelable): the top sheet closes and marks it handled (preventDefault). Never a
-//   history entry on the panel or in the device centre's preview (a frame of the panel).
+//   SHEET_BACK_EVENT ("emberdeck-back", cancelable): the top sheet closes and marks it handled (preventDefault). With a
+//   dialog over the sheet (a confirmation opened from it) back closes that dialog first (Escape through the overlay
+//   stack) and the sheet keeps its entry. Never a history entry on the panel or in the device centre's preview (a frame
+//   of the panel).
 // - Rendered into the page's root (.app) like Dialog, so it has the theme, the text size (--font-scale) and the safe
 //   area (--safe-*, remote.css) of the page. Its taps, touches and clicks never reach the card it belongs to (React
 //   passes a portal's events to its parents). Layer: --z-sheet, below the dialogs (base.css). Motion only without
@@ -74,6 +76,8 @@ export interface WidgetSheetProps {
 }
 
 let sheetCount = 0;
+/** Back steps (popstate) one open sheet already answered: with sheets over each other only one acts on it. */
+const answeredBacks = new WeakSet<Event>();
 
 export function WidgetSheet({ title, subtitle, icon, headerExtra, returnFocus, className = "", onClose, children }: WidgetSheetProps) {
   const panel = useRef<HTMLElement>(null);
@@ -114,14 +118,30 @@ export function WidgetSheet({ title, subtitle, icon, headerExtra, returnFocus, c
     const token = `sheet-${++sheetCount}`;
     let pushed = false, popped = false;
     const ownEntry = () => (history.state as { emberdeckSheet?: string } | null)?.emberdeckSheet === token;
-    const timer = hostRole() === "remote" ? window.setTimeout(() => {
+    const push = () => {
       try { history.pushState({ ...(history.state as object | null), emberdeckSheet: token }, ""); pushed = true; } catch { /* no history here */ }
-    }, 0) : 0;
-    const popstate = () => { if (pushed && !ownEntry()) { popped = true; close.current(); } };
-    const appBack = (event: Event) => {
-      if (event.defaultPrevented || !panel.current || topOverlay() !== panel.current) return;
-      event.preventDefault();
+    };
+    const timer = hostRole() === "remote" ? window.setTimeout(push, 0) : 0;
+    // A dialog over the sheet (a confirmation opened from it) is closed by back first: it answers Escape like every
+    // Dialog in the overlay stack, and the sheet keeps its entry for the next back.
+    const coveredByDialog = () => {
+      const top = topOverlay();
+      return !!top && top !== panel.current && !top.classList.contains("widget-sheet");
+    };
+    const closeDialogOnTop = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    const popstate = (event: PopStateEvent) => {
+      if (!pushed || ownEntry() || answeredBacks.has(event)) return;
+      answeredBacks.add(event);
+      if (coveredByDialog()) { closeDialogOnTop(); push(); return; }
+      popped = true;
       close.current();
+    };
+    const appBack = (event: Event) => {
+      if (event.defaultPrevented || !panel.current) return;
+      const top = topOverlay();
+      if (top !== panel.current && !coveredByDialog()) return;
+      event.preventDefault();
+      if (top !== panel.current) closeDialogOnTop(); else close.current();
     };
     window.addEventListener("popstate", popstate);
     window.addEventListener(SHEET_BACK_EVENT, appBack);
