@@ -398,14 +398,16 @@ screen** or **Both**.
 
 - **Phone and tablet (optional):** **Settings → Phone & tablet** (**Handy & Tablet**) turns on a local server in your
   home network so that an iPhone, iPad or Android device can show the dashboard: switch, status with its reason,
-  address, **Pair device** (**Gerät koppeln**), paired devices, **Default rights for new devices** (**Standardrechte
-  für neue Geräte**), firewall rule, **Over USB (Android)** (**Per USB (Android)**, an Android device on a USB cable
-  instead of the Wi-Fi, with the EmberDeck app, see [Android over USB](phone-and-tablet.md#android-over-usb)), starting
-  hidden and, folded away, port and network adapter. **Open devices & layouts** (**Geräte & Layouts öffnen**) opens the
-  device centre with the live preview of each device, its layout (automatic like the PC, with widgets hidden per
-  device, or its own pages edited in the preview), its rights and data areas. It is off by default, the Wi-Fi connection
-  is not encrypted, and a new device may do everything you leave ticked (by default all of it). Pairing, the device
-  centre, rights and limits: [Phone and tablet display](phone-and-tablet.md).
+  address, **Pair device** (**Gerät koppeln**), paired devices, **Default rights for new devices** (**Standardrechte für
+  neue Geräte**), firewall rule, **Over USB (Android)** (**Per USB (Android)**, an Android device on a USB cable instead
+  of the Wi-Fi, with the EmberDeck app, see [Android over USB](phone-and-tablet.md#android-over-usb)), starting hidden
+  and, folded away, port and network adapter. **Open devices & layouts** (**Geräte & Layouts öffnen**) opens the device
+  centre with the live preview of each device, its layout (automatic like the PC, with widgets hidden per device, or its
+  own pages edited in the preview), its rights and data areas, and per device **Controls** (**Bedienung**: on a phone
+  the content of a card is the control, a tablet shows the buttons as on the PC, see [Direct
+  controls](phone-and-tablet.md#direct-controls)) and **Audio island** (**Audio-Insel**: same as the PC, on or off). It
+  is off by default, the Wi-Fi connection is not encrypted, and a new device may do everything you leave ticked (by
+  default all of it). Pairing, the device centre, rights and limits: [Phone and tablet display](phone-and-tablet.md).
 
 - **Panel brightness per view:** **Settings → Fixed pages → Panel brightness per view** (**Feste Seiten →
   Panel-Helligkeit je Ansicht**) gives single views their own hardware brightness, for example a dark Standby. When such
