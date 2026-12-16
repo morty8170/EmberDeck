@@ -21,7 +21,7 @@ import { agentsNormalSize, approvalsGranted, DeviceApprovals } from "./DeviceApp
 import { DeviceReadOnly } from "../widgets/deviceReadOnly";
 import { agentCounts, type AgentCounts } from "./deviceData";
 import { DiscordIdle } from "./DiscordIdle";
-import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_ROOM, fitLists, hideCutEntries, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
+import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_HEIGHT, fitLists, hideCutEntries, MORE_HEIGHT, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
 import { launchGranted, wayText, widgetShown, type WidgetShown } from "./grants";
 import "./grants.css";
 import { useLinkState } from "./useLink";
@@ -131,11 +131,12 @@ function DeviceLists() {
       el.hidden = false;
       paged = found.length > 0;
       const at = el.getBoundingClientRect();
-      // Screen pixels to the body's own (a smaller level draws it smaller).
-      const scale = body.offsetWidth ? body.getBoundingClientRect().width / body.offsetWidth || 1 : 1;
+      // Screen pixels to the anchor's own: a smaller level draws the body smaller, the anchor undoes that (remote.css), so
+      // the buttons and their 44 px targets keep their size.
+      const scale = (body.offsetWidth ? body.getBoundingClientRect().width / body.offsetWidth || 1 : 1) * (parseFloat(getComputedStyle(el).zoom) || 1);
       const next = found.map((f): PagedList => {
         const dots = f.list.matches(".shortcut-grid");
-        return { more: f.more, pages: f.pages, at: f.at, dots, top: Math.round((f.bottom - at.top) / scale - (dots ? DOTS_ROOM : MORE_ROOM.height) + 2),
+        return { more: f.more, pages: f.pages, at: f.at, dots, top: Math.round((f.bottom - at.top) / scale - (dots ? DOTS_HEIGHT : MORE_HEIGHT) - 2),
           left: Math.round(((dots ? (f.left + f.right) / 2 : f.right - 2) - at.left) / scale) };
       });
       setFits((before) => (JSON.stringify(before) === JSON.stringify(next) ? before : next));
@@ -172,11 +173,12 @@ function DeviceLists() {
     const resize = new ResizeObserver(schedule);
     resize.observe(body);
     // The widget's own changes (new data, a longer name, its own pages or variants); not the button's, not the place this
-    // sets on a list, and nothing inside a decoration hidden from screen readers (the visualizer's bars).
+    // sets on a list, and no style inside a part hidden from screen readers (the visualizer's bars). Text there counts: a
+    // fader's percent or a volume is seen (review K-4).
     const decoration = (node: Node) => !!(node instanceof Element ? node : node.parentElement)?.closest('[aria-hidden="true"]');
     const mutation = new MutationObserver((records) => {
-      const own = records.filter((r) => !el.contains(r.target) && !decoration(r.target)
-        && !(r.type === "attributes" && r.attributeName === "style" && (r.target as HTMLElement).dataset?.deviceList !== undefined));
+      const own = records.filter((r) => !el.contains(r.target)
+        && !(r.type === "attributes" && r.attributeName === "style" && ((r.target as HTMLElement).dataset?.deviceList !== undefined || decoration(r.target))));
       if (own.length) later(own.every((r) => r.type === "attributes" && r.attributeName === "style"));
     });
     mutation.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class", "data-paged"] });

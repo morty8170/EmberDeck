@@ -31,8 +31,10 @@ describe("own device layouts", () => {
     expect(pages.map((page) => page.widgets.map((w) => w.kind))).toEqual([["clock"]]);
     expect(pages[0].id).not.toBe("page-start");
     expect(pages[0].widgets[0].id).not.toBe("w-clock");
-    // As the phone shows it: at least the clock's smallest size there (deviceLayouts.ts phoneMinSize).
-    expect(pages[0].widgets[0]).toMatchObject({ x: 0, y: 0, w: 4, h: Math.max(3, phoneMinSize("clock", "phone", false, false).h) });
+    // As the phone shows it: at least the clock's smallest size there (deviceLayouts.ts phoneMinSize); alone on a page the
+    // fitting changed it fills the page (no page left half empty, review W-1).
+    expect(phoneMinSize("clock", "phone", false, false).h).toBeGreaterThan(3);
+    expect(pages[0].widgets[0]).toMatchObject({ x: 0, y: 0, w: 12, h: 6 });
     const layout = structuredClone(profile.deviceLayouts![0]);
     makeCustom(layout, pages, standardWidgetIds(profile), 12);
     expect(layout).toMatchObject({ mode: "custom", pages, seenPanelWidgets: ["w-clock", "w-weather"] });

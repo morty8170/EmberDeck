@@ -21,10 +21,14 @@ export function fitLevel(el: HTMLElement, levels: readonly string[]): string {
   return levels[levels.length - 1];
 }
 
-/** Height (and width) of the "+N weitere" button a paged list keeps room for (remote.css .remote-more), with its gap; the
- * shortcut tiles' dots need less (DOTS_ROOM). */
-export const MORE_ROOM = { height: 34, width: 96 } as const;
-export const DOTS_ROOM = 16;
+/** Height (and width) of the room a paged list keeps free at its end for the "+N weitere" button (remote.css .remote-more)
+ * or the shortcut tiles' dots (DOTS_ROOM): their 44 px touch target with a 2 px gap, in screen pixels on every level of
+ * the body (the buttons' anchor undoes its zoom, review K-2). */
+export const MORE_ROOM = { height: 46, width: 96 } as const;
+export const DOTS_ROOM = 46;
+/** How high the button and the dots are drawn (remote.css .remote-more, .remote-more.dots): at the room's lower end, their
+ * 44 px touch target reaching up into the room only, never over the list's last row (review M-3). */
+export const MORE_HEIGHT = 30, DOTS_HEIGHT = 14;
 
 /** One line of a list: the entries that start at the same place along its axis, from `start` to `end` px. */
 export interface EntryLine { first: number; last: number; start: number; end: number }
@@ -111,7 +115,8 @@ export function fitLists(body: HTMLElement, skip: Element | null, step?: HTMLEle
       if (line && Math.abs(line.start - start) < 2) { line.first = Math.min(line.first, i); line.last = Math.max(line.last, i); line.end = Math.max(line.end, end); }
       else lines.push({ first: i, last: i, start, end });
     }
-    const pages = entryPages(lines, size, padStart, padEnd, (el.matches(".shortcut-grid") ? DOTS_ROOM : vertical ? MORE_ROOM.height : MORE_ROOM.width) * scale);
+    // The button's room in screen pixels too: its anchor undoes the body's level (remote.css), its 44 px target stays.
+    const pages = entryPages(lines, size, padStart, padEnd, el.matches(".shortcut-grid") ? DOTS_ROOM : vertical ? MORE_ROOM.height : MORE_ROOM.width);
     if (pages.length < 2) continue;
     const at = ((pageOf.get(el) ?? 0) + (step === el ? 1 : 0)) % pages.length;
     pageOf.set(el, at);

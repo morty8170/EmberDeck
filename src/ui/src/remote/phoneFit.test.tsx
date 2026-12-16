@@ -14,7 +14,7 @@ import { setTransport } from "../transport";
 import type { Widget } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
-import { clearCutEntries, controlCut, entryPages, fitLists, hideCutEntries, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
+import { bodyLevels, clearCutEntries, controlCut, DOTS_HEIGHT, DOTS_ROOM, entryPages, fitLists, hideCutEntries, MORE_HEIGHT, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -122,6 +122,66 @@ describe("kinds from the phone fit test's findings (task 4.3)", () => {
     const after = rules().find((r) => r.selector === ".remote-more.dots::after")?.declarations.find((d) => d.prop === "inset")?.value ?? "";
     expect(after.split(/\s+/)[2] ?? after.split(/\s+/)[0]).toBe("0");
   });
+
+  it("pageButtonsHave44pxTargetsInTheirOwnRoom", () => {
+    // Review M-3: the dots' target was 36 px high, and the "+N" target reached over the list's last row. Both are 44 px
+    // high now and lie in the room the list keeps free at its end (MORE_ROOM, DOTS_ROOM), above it nothing of theirs.
+    const height = (selector: string) => parseFloat(rules().find((r) => r.selector === selector)?.declarations.find((d) => d.prop === "height")?.value ?? "0");
+    const above = (selector: string) => -parseFloat((rules().find((r) => r.selector === selector)?.declarations.find((d) => d.prop === "inset")?.value ?? "0").split(/\s+/)[0]);
+    const more = height(".remote-more") + above(".remote-more::after"), dots = height(".remote-more.dots") + above(".remote-more.dots::after");
+    expect([more, dots]).toEqual([44, 44]);
+    expect([height(".remote-more"), height(".remote-more.dots")]).toEqual([MORE_HEIGHT, DOTS_HEIGHT]);
+    // Drawn at the room's lower end with a 2 px gap: the target ends where the room begins.
+    expect(more + 2).toBeLessThanOrEqual(MORE_ROOM.height);
+    expect(dots + 2).toBeLessThanOrEqual(DOTS_ROOM);
+  });
+
+  it("pageDotsOnADeviceHave44pxTargets", () => {
+    // Review K-3: on a device the page dots' target ended in a 4 px margin (31 px high) so the page never grew. The device
+    // keeps room below the dots instead: 44 px as on the panel, ending inside that margin.
+    const fx = cssRules(readFileSync(join(__dirname, "../styles/themefx.css"), "utf8"));
+    const value = (list: ReturnType<typeof rules>, selector: string, prop: string) => list.find((r) => r.selector === selector)?.declarations.find((d) => d.prop === prop)?.value;
+    const [top, , panelBottom] = (value(fx, ".page-dots button::before", "inset") ?? "").split(/\s+/).map((v) => parseFloat(v));
+    const bottom = parseFloat(value(rules(), '.app[data-role="device"] .page-dots button::before', "bottom") ?? String(panelBottom));
+    const button = parseFloat(value(fx, ".page-dots button", "height") ?? "0");
+    expect(button - top - bottom).toBeGreaterThanOrEqual(44);
+    expect(-bottom).toBeLessThanOrEqual(parseFloat(value(rules(), '.app[data-role="device"] .page-dots', "margin-bottom") ?? "0"));
+  });
+});
+
+describe("page buttons on a smaller level (review K-2)", () => {
+  // At z80 the body is drawn at 80 %: the room and the button's 44 px target shrank with it (35 px). The room is kept in
+  // screen pixels, and the buttons' anchor undoes the body's zoom.
+  const saved: Record<string, PropertyDescriptor | undefined> = {};
+  const rect = (top: number, height: number) => ({ top, left: 0, bottom: top + height, right: 96, height, width: 96, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  const isGrid = (el: Element) => el.classList.contains("shortcut-grid");
+  beforeAll(() => {
+    for (const name of ["clientHeight", "offsetHeight"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+    // The list: 250 CSS px high, drawn 200 px high on the screen (zoom .8).
+    for (const name of ["clientHeight", "offsetHeight"]) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return isGrid(this) ? 250 : 0; } });
+  });
+  afterAll(() => { for (const [name, d] of Object.entries(saved)) if (d) Object.defineProperty(HTMLElement.prototype, name, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]; });
+  afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ""; });
+
+  it("pageButtonsKeep44pxAtEveryLevel", () => {
+    // Three lines (screen px): 0–70, 80–160, 170–230. Beside a 46 px room only the first fits a 200 px page; beside the
+    // room shrunk to 36.8 px the second one ran under the button's target.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (isGrid(this)) return rect(0, 200);
+      const i = this.parentElement ? [...this.parentElement.children].indexOf(this) : -1;
+      return i >= 0 && isGrid(this.parentElement!) ? [rect(0, 70), rect(80, 80), rect(170, 60)][i] : rect(0, 0);
+    });
+    const card = document.createElement("div");
+    card.innerHTML = `<div class="shortcut-grid">${'<button class="shortcut-button">Kachel</button>'.repeat(3)}</div>`;
+    document.body.append(card);
+    const [found] = fitLists(card, null);
+    // Page 1: the first line, two entries after it (before: two lines, one after them).
+    expect([found.pages, found.more]).toEqual([2, 2]);
+    // The anchor of "+N" and the dots undoes every level's zoom: their 44 px targets stay 44 screen px.
+    const css = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+    const zoom = (selector: string) => parseFloat(css.find((r) => r.selector === selector)?.declarations.find((d) => d.prop === "zoom")?.value ?? "NaN");
+    for (const level of bodyLevels.slice(1)) expect([level, Math.abs(zoom(`.widget-body[data-fit="${level}"]`) * zoom(`[data-fit="${level}"] > .remote-more-anchor`) - 1) < .001]).toEqual([level, true]);
+  });
 });
 
 describe("a widget whose own small variants are not enough", () => {
@@ -173,10 +233,13 @@ describe("a card whose parts keep changing", () => {
       <div className="widget-body"><WidgetFrame widget={sensors}><WidgetContent widget={sensors} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
     const body = document.querySelector<HTMLElement>(".remote-more-anchor")!.parentElement!;
     expect(body.classList.contains("widget-body")).toBe(true);
-    const bars = document.createElement("span"), bar = document.createElement("i"), part = document.createElement("span");
+    const bars = document.createElement("span"), bar = document.createElement("i"), part = document.createElement("span"), value = document.createElement("span");
     bars.setAttribute("aria-hidden", "true");
     bars.append(bar);
-    body.firstElementChild!.append(bars, part);
+    // A value the eye sees in a part hidden from screen readers (the fader's percent, Audio.tsx; the volume, Basics.tsx).
+    value.setAttribute("aria-hidden", "true");
+    value.textContent = "40 %";
+    body.firstElementChild!.append(bars, part, value);
     await sleep(400);
     // Every fitting looks at all parts of the body twice (its lists, then shortened texts: fitLevel.ts fitLists and
     // titleClamped); the quick look does not.
@@ -201,6 +264,15 @@ describe("a card whose parts keep changing", () => {
     await sleep(400);
     expect(runs()).toBeGreaterThanOrEqual(1);
     expect(runs()).toBeLessThanOrEqual(6);
+    // Only the decorations' styles are left out (review K-4): a value's text in a part hidden from screen readers is
+    // fitted like any text – new text (React's text node) and a new child.
+    for (const change of [(i: number) => { (value.firstChild as Text).data = `${i} %`; }, (i: number) => { value.textContent = `${i} %`; }]) {
+      looks = 0;
+      await act(() => every(50, 20, change));
+      await sleep(400);
+      expect(runs()).toBeGreaterThanOrEqual(1);
+      expect(runs()).toBeLessThanOrEqual(6);
+    }
   });
 });
 
@@ -256,17 +328,17 @@ describe("a widget that picks its variant by its own room", () => {
 });
 
 describe("shortcut tiles on a phone", () => {
-  // Layout stand-in: two tiles per row, 60 px high with 8 px between the rows, in a card 150 px high.
+  // Layout stand-in: two tiles per row, 60 px high with 8 px between the rows, in a card 200 px high.
   const saved: Record<string, PropertyDescriptor | undefined> = {};
   const rect = (top: number, left: number, height: number, width: number) =>
     ({ top, left, bottom: top + height, right: left + width, height, width, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
   beforeAll(() => {
     for (const name of ["clientHeight", "clientWidth"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
     saved.rect = Object.getOwnPropertyDescriptor(Element.prototype, "getBoundingClientRect");
-    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 150 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 200 : 0; } });
     Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-grid") ? 200 : 0; } });
     Object.defineProperty(Element.prototype, "getBoundingClientRect", { configurable: true, value(this: Element) {
-      if (this.classList.contains("shortcut-grid")) return rect(0, 0, 150, 200);
+      if (this.classList.contains("shortcut-grid")) return rect(0, 0, 200, 200);
       if (this.classList.contains("shortcut-button")) {
         const i = [...this.parentElement!.children].indexOf(this);
         return rect(Math.floor(i / 2) * 68, (i % 2) * 104, 60, 96);
@@ -317,7 +389,7 @@ describe("shortcut tiles on a phone", () => {
     expect(tiles()).toHaveLength(8);
     const grid = document.querySelector<HTMLElement>(".shortcut-grid")!;
     // The grid is clipped instead of scrolling (remote.css), and shows whole rows only: the two rows that fit beside the
-    // dots (the third would be cut off at 196 px of 150).
+    // dots' room (the third ends at 196 px, beyond the 154 px left above the dots' 46 px room).
     expect(grid.dataset.deviceList).toBe("y");
     expect(visible()).toEqual(["Kachel 1", "Kachel 2", "Kachel 3", "Kachel 4"]);
     const dots = document.querySelector<HTMLButtonElement>(".remote-more.dots")!;
