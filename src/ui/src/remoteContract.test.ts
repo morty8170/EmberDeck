@@ -242,6 +242,10 @@ describe("the live widgets' own sources", () => {
     "widgets/DeviceBlocks.tsx": ["custom"],
     "widgets/DeviceMusic.tsx": ["media"],
     "remote/DiscordControls.tsx": ["discord"],
+    // Lane L8c: notifications and AI approvals (their lists come through remote/deviceInbox.ts) and Steam friends.
+    "widgets/Notifications.tsx": ["notifications"],
+    "remote/deviceInbox.ts": ["notifications", "agents"],
+    "SteamFriends.tsx": ["friends"],
   };
   const pcOnly: Record<string, readonly string[]> = {
     "InfoWidgets.tsx": ["shortcut.run" /* useOpenLink: the PC's browser; a phone opens its own */, "notification.add" /* price alerts: hostRole() === "panel" */],
@@ -251,6 +255,8 @@ describe("the live widgets' own sources", () => {
     "PhotoFrame.tsx": ["photos.info" /* date and name: hostRole() !== "panel" returns */],
   };
   const commandsOf = (kind: string) => {
+    // The base, its variants and every right's entry of the kind (a right's entry may add commands, e.g. answering
+    // approvals with "KI-Freigaben").
     const entries = [remoteSupport[kind as keyof typeof remoteSupport], ...Object.entries(remoteVariants).filter(([name]) => name.startsWith(kind + ":")).map(([, entry]) => entry),
       ...Object.values(remoteGranted).map((table) => table[kind as keyof typeof table])].filter((entry) => entry?.support === "live" && !entry.pendingOnDevice);
     return entries.flatMap((entry) => (entry as { commands: readonly string[] }).commands);

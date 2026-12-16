@@ -46,7 +46,10 @@ describe("remote support of widget kinds", () => {
     const kindsOf = (table: Partial<Record<WidgetKind, LiveKind>>) => Object.keys(table).sort();
     // Starting: saved tiles, games, built widgets, music apps (media, lane L8b), Steam profile and chat (friends, lane L8c).
     expect(kindsOf(remoteLaunch)).toEqual(["custom", "friends", "game", "media", "shortcuts"]);
-    expect([remoteLaunch.media!.scopes, remoteLaunch.friends!.scopes]).toEqual([["media"], ["friends"]]);
+    expect(remoteLaunch.media!.scopes).toEqual(["media"]);
+    // Steam's windows need no more data areas than the card itself: without games the card stays, only without Steam's
+    // buttons (SteamFriends.tsx; lane L8c review).
+    expect(remoteLaunch.friends!.scopes).toEqual(["friends"]);
     expect(kindsOf(remotePcActions)).toEqual(["power"]);
     expect(kindsOf(remotePcControl)).toEqual(["controls", "dnd", "oled", "powerplan", "timer", "windows"]);
     expect(kindsOf(remoteDiscordControl)).toEqual(["discord"]);
@@ -124,6 +127,30 @@ describe("remote support of widget kinds", () => {
     // The grant opens nothing of "PC-Steuerung" and no built widget.
     for (const kind of ["controls", "oled", "dnd", "powerplan", "windows"] as const)
       expect([kind, widgetAvailability(widget(kind, {}), [...scopeNames], { pcActions: true, launch: true })]).not.toEqual([kind, "live"]);
+  });
+
+  it("keeps everything of the friends card for a device with “Programme starten” and adds Steam's windows (lane L8c)", () => {
+    // A right's entry replaces the base entry: it repeats the base's data area, reads and fields, so a Launch device never
+    // loses the card or a field of it.
+    const base = supportOf(widget("friends")) as LiveKind;
+    const launch = supportOf(widget("friends"), { launch: true }) as LiveKind;
+    expect(base).toEqual({ support: "live", scopes: ["friends"], commands: ["steam.friends"], config: ["friendsFilter", "friendFavorites"] });
+    expect(launch.support).toBe("live");
+    expect(base.scopes.every((scope) => launch.scopes.includes(scope))).toBe(true);
+    expect(base.commands.every((command) => launch.commands.includes(command))).toBe(true);
+    expect(base.config.every((field) => launch.config.includes(field))).toBe(true);
+    expect(launch.commands).toContain("steam.open");
+    // It needs nothing the base does not need: a Launch device without "Spiele" keeps the card.
+    expect(launch.scopes).toEqual(base.scopes);
+    expect(widgetAvailability(widget("friends"), ["friends", "games"], { launch: true })).toBe("live");
+    expect(widgetAvailability(widget("friends"), ["friends"], { launch: true })).toBe("live");
+    expect(widgetAvailability(widget("friends"), ["friends", "games"], { launch: false })).toBe("live");
+    expect(widgetAvailability(widget("friends"), ["games"], { launch: true })).toBe("not-shared");
+    // The same for the other base kinds of lane L8c: the agents' right repeats the base's status.
+    const agentsBase = supportOf(widget("agents")) as LiveKind;
+    const approvals = supportOf(widget("agents"), { agentApprovals: true }) as LiveKind;
+    expect(agentsBase.scopes.every((scope) => approvals.scopes.includes(scope)) && agentsBase.commands.every((command) => approvals.commands.includes(command))
+      && agentsBase.config.every((field) => approvals.config.includes(field))).toBe(true);
   });
 
   it("takes the device's grants as an object or in the older form (launch, pcActions)", () => {

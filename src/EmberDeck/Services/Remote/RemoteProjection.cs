@@ -261,6 +261,8 @@ public static partial class RemoteProjection
         agent["sessionCount"] = sessions.Count;
         agent["activeCount"] = sessions.Count(s => s is "starting" or "running" or "waiting");
         agent["waitingCount"] = sessions.Count(s => s is "waiting");
+        // The usage limits belong to the AI agents' data area as well (Android app plan E10; RemoteProjection.Data.cs).
+        AgentLimits(agent, o);
         return agent;
     }
 
@@ -373,6 +375,8 @@ public static partial class RemoteProjection
         "marketSymbols" => Each(value, m => Pick(m, "id", "kind", "symbol", "name", "above", "below")),
         // Built widgets without targets (RemoteProjection.Launch.cs, lane L8b).
         "custom" => BuiltWidget(value, ctx),
+        // Data area "Steam-Freunde" (RemoteFieldPolicy.Data.cs): SteamID64s only (RemoteProjection.Data.cs).
+        "friendFavorites" => FriendIds(value),
         _ => Plain(value),
     };
 

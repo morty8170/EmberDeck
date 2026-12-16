@@ -6,6 +6,7 @@ import { claudeLimitsNote, forecastText, limitForecast, limitsFreshness } from "
 import { openSettingsTab } from "../IntegrationGuide";
 import type { AgentSession, RateWindow, Widget } from "../types";
 import { locale, t } from "../i18n";
+import { hostRole } from "../transport";
 
 export const stepLabel = (step: string | undefined) =>
   step
@@ -159,9 +160,10 @@ export function LimitsWidget({ widget }: { widget: Widget }) {
   useMinuteTick();
   const agents =([["codex", "Codex"], ["claude", "Claude"]] as const).filter(([key]) => !widget.config.limitsAgent || widget.config.limitsAgent === key);
   // Claude limits refresh by themselves only when that is switched on (each probe costs tokens of the Claude plan): with
-  // Claude Code installed and the refresh off, the card says so and leads to the switch in the settings.
+  // Claude Code installed and the refresh off, the card says so and leads to the switch in the settings. That switch is
+  // the PC's (a phone or tablet gets neither the setting nor the settings): there the card only dims old values.
   const autoLimits = useProfile().settings.claudeLimitsAuto === true;
-  const claudeNote = snapshot.claude.installed && agents.some(([key]) => key === "claude") ? claudeLimitsNote(snapshot.claude.limitsAt, autoLimits) : null;
+  const claudeNote = hostRole() === "panel" && snapshot.claude.installed && agents.some(([key]) => key === "claude") ? claudeLimitsNote(snapshot.claude.limitsAt, autoLimits) : null;
   // Flat cards: one row per agent (name | ring 5 h | ring week). Taller cards: agents side by side
   // (or stacked when narrow) with the text under larger rings. Sizes follow the card (container queries).
   return <div className={`limits-widget ${agents.length === 1 ? "single" : ""}${claudeNote ? " limits-note" : ""}`}>

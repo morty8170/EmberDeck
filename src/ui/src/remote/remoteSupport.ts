@@ -95,9 +95,12 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   powerplan: pcOnly("switching the PC's power plan needs the right \"PC-Steuerung\": see remotePcControl"),
   // The data areas decide (E10): usage limits belong to the AI agents, Windows notifications and Steam friends have
   // their own.
-  limits: pending(live(["agents"], [], [])),
-  notifications: pending(live(["notifications"], [], [])),
-  friends: pending(live(["friends"], [], [])),
+  // The usage limits come with the agents' state (two windows each, never plan or account; lane L8c).
+  limits: live(["agents"], ["demand.set"], ["limitsAgent"]),
+  // EmberDeck's notifications, read-only: titles and texts with the data area (lane L8c, remote/deviceInbox.ts).
+  notifications: live(["notifications"], ["notifications.list"], []),
+  // Who is online and what they play, to look at; the favourites come along, a device never changes them (lane L8c).
+  friends: live(["friends"], ["steam.friends"], ["friendsFilter", "friendFavorites"]),
 };
 
 /** Kinds whose support depends on their configuration. */
@@ -117,9 +120,10 @@ export const remoteLaunch: Partial<Record<WidgetKind, LiveKind>> = {
   custom: live([], ["custom.run", "demand.set", "network.ping"], ["custom"]),
   // Every base command (this entry replaces the base one for a Launch device) plus the music apps.
   media: live(mediaBase.scopes, [...mediaBase.commands, "media.launch", "media.resume"], mediaBase.config),
-  // Lane L8c completes it: a friend's profile or chat in Steam ("steam.open"; its host entry also needs the data area
-  // games).
-  friends: pending(live(["friends"], [], [])),
+  // A friend's profile or chat in Steam ("steam.open"). It replaces the base entry, so it repeats everything of it and
+  // needs no more than it (lane L8c, review): the host's "steam.open" also needs the data area games, so without it the
+  // card stays as for any device and only hides Steam's buttons (SteamFriends.tsx).
+  friends: live(["friends"], ["steam.friends", "steam.open"], ["friendsFilter", "friendFavorites"]),
 };
 
 /** With the device's own grant "PC-Aktionen" (ruling R42; the tier "Bedienen" at least): the PC actions widget runs
@@ -155,7 +159,9 @@ export const remoteDiscordControl: Partial<Record<WidgetKind, LiveKind>> = {
 /** With the device's own right "KI-Freigaben" (E10; the tier "Bedienen" at least): allowing or denying the requests of
  * Claude Code and Codex. */
 export const remoteAgentApprovals: Partial<Record<WidgetKind, LiveKind>> = {
-  agents: pending(live(["agents"], [], [])),
+  // The status card's data and, one at a time, the open requests with "Ablehnen" / "Zulassen" (lane L8c,
+  // remote/DeviceApprovals.tsx). It replaces the base entry, so it repeats everything of it.
+  agents: live(["agents"], ["demand.set", "agents.requests", "agents.decide"], ["agent"]),
 };
 
 /** Each right's table, in the order a kind's entry is looked up. */

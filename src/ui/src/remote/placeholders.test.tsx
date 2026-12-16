@@ -46,6 +46,12 @@ describe("widgets on a device", () => {
     // Built widgets are live with "Programme und Shortcuts starten" (lane L8b): without it the way to it, not "only on the PC".
     await onPhone(widget("custom", {}), null);
     expect(placeholder()?.textContent).toBe("Eigenes WidgetFür dieses Gerät nicht freigegebenAm PC unter Geräte & Layouts → dieses Gerät → Rechte → Programme und Shortcuts starten freigeben.");
+    cleanup();
+    // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed. Since the Android app
+    // plan (lane L8c) they are live with their data area, and without it the way names that area.
+    await onPhone(widget("notifications"), ["system"], { name: "Testgerät" });
+    expect(placeholder()?.dataset.kind).toBe("not-shared");
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Mitteilungen freigeben.");
   });
 
   it("every PC-only kind says why it stays on the PC", () => {
