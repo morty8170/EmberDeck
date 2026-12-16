@@ -162,8 +162,9 @@ export function NetworkWidget() {
   const unit = profile.settings.rateUnit ?? "mbit";
   const rateUnit = rateUnitLabel(unit);
   const quality = ping == null ? "bad" : ping > 80 || (net.lossPercent ?? 0) > 5 ? "high" : "good";
-  const cover = (which: "down" | "up" | "ping", what: string, value: string) => direct && <InfoCover tile={which} cue={which === "ping" ? "end" : "corner"}
-    name={t("{what}: {value} – Details zeigen", { what, value })} onOpen={(button) => { opener.current = button; setSheet(which); }} />;
+  const cover = (which: "down" | "up" | "ping", what: string, value: string, state?: string) => direct && <InfoCover tile={which} cue={which === "ping" ? "end" : "corner"}
+    name={state ? t("{what}: {value}, {state} – Details zeigen", { what, value, state }) : t("{what}: {value} – Details zeigen", { what, value })}
+    onOpen={(button) => { opener.current = button; setSheet(which); }} />;
   return <div ref={root} className="net-view">
     <div className="net-rates">
       <div className="net-rate down" aria-label={`Download ${rate(net.downBytes, unit)} ${rateUnit}`}>
@@ -184,7 +185,8 @@ export function NetworkWidget() {
       {net.wireless ? <Wifi size={16} /> : <Router size={16} />}
       <span>{t("Ping")}{" "}<strong>{ping == null ? "—" : `${Math.round(ping)} ms`}</strong></span>
       {!!net.lossPercent && <span className="net-loss">{net.lossPercent} {" "}{t("% Verlust")}</span>}
-      {cover("ping", t("Ping"), ping == null ? "—" : `${Math.round(ping)} ms`)}
+      {/* The dot's colour in words for the button's name: a slow or lossy line is a warning, no answer is missing. */}
+      {cover("ping", t("Ping"), ping == null ? t("Nicht verfügbar") : `${Math.round(ping)} ms`, quality === "high" ? t("Warnung") : undefined)}
     </div>
     {direct && sheet && <NetworkSheet which={sheet} net={net} history={history.current} unit={unit} returnFocus={opener} onClose={() => setSheet(null)} />}
   </div>;

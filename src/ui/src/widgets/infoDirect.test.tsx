@@ -240,6 +240,47 @@ describe("hardware values that are old, missing or failing (fix round 1)", () =>
   });
 });
 
+describe("warnings in words, not by colour alone (fix round 1)", () => {
+  it("hardware above the warning level", async () => {
+    await card(widget("sensors", { sensorIds: ["windows/cpu/load", "windows/ram/load"], warning: 50 }), { role: "remote" });
+    const [cpu, ram] = tiles();
+    expect(label(cpu)).toBe("CPU: 42 % – Details zeigen");
+    expect(stateOf(cpu)).toBeUndefined();
+    expect(label(ram)).toBe("RAM: 61 %, Warnung – Details zeigen");
+    expect(stateOf(ram)).toBe("Warnung");
+    expect(ram.querySelector(".info-tile-state svg")).not.toBeNull();
+  });
+
+  it("a drive almost full or filling up", async () => {
+    const drive = (letter: string, free: number) => ({ letter, label: "", format: "NTFS", total: 1e12, free, media: "ssd", ready: true });
+    await card(widget("storage", { storageWarn: 50 }), { role: "remote",
+      snap: { storage: { at: 1, drives: [drive("C:", 1e11), drive("D:", 5.5e11), drive("E:", 9e11)] } } as unknown as Partial<Snapshot> });
+    const [c, d, e] = tiles();
+    expect(label(c)).toMatch(/^C: .+ frei, Fast voll – Details zeigen$/);
+    expect([stateOf(c), stateOf(d), stateOf(e)]).toEqual(["Fast voll", "Wird voll", undefined]);
+    expect(e.querySelector(".info-bar")).not.toBeNull();
+  });
+
+  it("a battery almost empty; a half full one is no warning", async () => {
+    const device = (id: string, type: string, level: number) => ({ id, name: "", type, connection: "bluetooth", level, charging: false, connected: true, source: "Bluetooth" });
+    await card(widget("batteries"), { role: "remote",
+      snap: { batteries: { devices: [device("m", "mouse", 10), device("k", "keyboard", 40)], unsupported: [], at: 1 } } as unknown as Partial<Snapshot> });
+    const [mouse, keyboard] = tiles();
+    expect(label(mouse)).toBe("Maus: 10 %, Fast leer – Details zeigen");
+    expect(stateOf(mouse)).toBe("Fast leer");
+    expect(label(keyboard)).toBe("Tastatur: 40 % – Details zeigen");
+    expect(keyboard.classList.contains("warning")).toBe(false);
+  });
+
+  it("a slow or missing ping is said in the button's name", async () => {
+    await card(widget("network"), { role: "remote", snap: { network: { ...network, pingInternet: 140 } } as Partial<Snapshot> });
+    expect(label(document.querySelector("[data-tile=ping]"))).toBe("Ping: 140 ms, Warnung – Details zeigen");
+    cleanup();
+    await card(widget("network"), { role: "remote", snap: { network: { ...network, pingInternet: null } } as Partial<Snapshot> });
+    expect(label(document.querySelector("[data-tile=ping]"))).toBe("Ping: Nicht verfügbar – Details zeigen");
+  });
+});
+
 describe("the buttons over the network and weather cards (fix round 1)", () => {
   /** Each button: a visible chevron, at least 44 × 44 px, focusable with no focus ring taken away inline. */
   const checkCovers = (count: number) => {

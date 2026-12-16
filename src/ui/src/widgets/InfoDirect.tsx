@@ -182,7 +182,7 @@ export function SensorsDirect({ sensors, snapshot, samples, warning, hardwareNam
       level: sensor.unit === "%" && !missing ? sensor.value : null,
       // A missing value says so; an old one (the read hangs) is marked on every tile, never shown as current.
       spoken: missing ? t("Nicht verfügbar") : undefined,
-      state: missing ? t("Kein Wert") : stale ? t("Veraltet") : undefined,
+      state: missing ? t("Kein Wert") : stale ? t("Veraltet") : warm ? t("Warnung") : undefined,
       stateSpoken: missing ? null : undefined,
       tone: missing ? "unavailable" : stale ? "stale" : warm ? "warning" : "",
       icon: <Icon size={14} strokeWidth={1.8} />,
@@ -249,7 +249,9 @@ export function StorageDirect({ drives, warn, notes }: { drives: Drive[]; warn: 
       // "318" with "GB" small: the free space whole even on a narrow tile; "frei" is in its name and in the sheet.
       id: drive.letter, label: drive.letter, title: `${drive.letter} ${name}`, value: bytes(drive.free, lang).split(" ")[0], unit: bytes(drive.free, lang).split(" ")[1],
       spoken: `${bytes(drive.free, lang)} ${t("frei")}`, level: used,
+      // Above the card's warning level, or within 10 % of it: said in a word, not by colour alone.
       tone: used >= warn ? "critical" : used >= warn - 10 ? "warning" : "", icon: <HardDrive size={14} />,
+      state: used >= warn ? t("Fast voll") : used >= warn - 10 ? t("Wird voll") : undefined,
       detail: <>
         <Big value={`${Math.round(used)} %`} unit={t("von {total}", { total: bytes(drive.total, lang) })} />
         <span className="info-bar large" aria-hidden="true"><i style={{ width: `${clampLevel(used)}%` }} /></span>
@@ -283,9 +285,10 @@ export function BatteriesDirect({ devices, warn, state }: { devices: BatteryDevi
       id: device.id, label: name, title: name, value: none ? "—" : `${device.approximate ? "≈" : ""}${device.level}`,
       unit: none ? undefined : "%", level: device.level,
       spoken: none ? t("Kein Akkuwert") : away ? t("Zuletzt {n} %", { n: device.level! }) : undefined,
-      state: away ? t("Getrennt") : none ? t("Kein Wert") : undefined,
+      // At or below the card's warning level: "Fast leer" in words; a half full device is no warning (its value says it).
+      state: away ? t("Getrennt") : none ? t("Kein Wert") : band === "low" ? t("Fast leer") : undefined,
       stateSpoken: away ? t("nicht verbunden") : none ? null : undefined,
-      tone: away ? "offline" : none ? "unavailable" : band === "low" ? "critical" : band === "mid" ? "warning" : "",
+      tone: away ? "offline" : none ? "unavailable" : band === "low" ? "critical" : "",
       icon: device.charging ? <Zap size={14} /> : <Icon size={14} strokeWidth={1.8} />,
       detail: <>
         <Big value={shownState} />
