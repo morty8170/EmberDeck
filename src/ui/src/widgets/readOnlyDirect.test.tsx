@@ -19,6 +19,8 @@ import type { HostRole } from "../transport";
 import type { DeviceLayout, Sensor, Snapshot, Weather, Widget, WidgetKind } from "../types";
 import { NetworkWidget } from "../extraWidgets";
 import { BatteriesWidget, StorageWidget } from "../SystemWidgets";
+import { fitCount } from "./direct/PlusChip";
+import { tilePlaces } from "./ReadOnlyDirect";
 import { SensorWidget } from "./Sensors";
 import { WeatherWidget } from "./Weather";
 
@@ -218,6 +220,16 @@ describe("batteries with the direct controls on a phone", () => {
     expect(sheet()!.querySelectorAll(".info-section")).toHaveLength(devices.length + 1);
     expect(sheet()!.textContent).toContain("Gefunden, aber nicht lesbar");
     expect(sheet()!.textContent).toContain("Eigenes Protokoll");
+  });
+  it("counts its places as at the body's own size, never more on a smaller level (phone fit bench FF3: stuck at zoom .7)", () => {
+    const tile = { width: 66, height: 64 };
+    // 95 px at the body's own size hold one row of 64; at zoom .7 the list has 136 CSS px, which must still count one row.
+    expect(tilePlaces(136, tile, 6, 0.7)).toEqual({ width: 66 / 0.7, height: 64 / 0.7, gap: 6 / 0.7 });
+    expect(fitCount({ width: 104, height: 136 }, tilePlaces(136, tile, 6, 0.7), 6 / 0.7, 4).capacity).toBe(1);
+    expect(tilePlaces(95, tile, 6, 1)).toEqual({ ...tile, gap: 6 });
+    // Lower than a tile, but a tile fits at the smallest level: one row (the body steps down); else "+N" alone.
+    expect(fitCount({ width: 151, height: 59 }, tilePlaces(59, tile, 6, 1), 6, 4)).toEqual({ shown: 1, hidden: 3, capacity: 2 });
+    expect(fitCount({ width: 151, height: 40 }, tilePlaces(40, tile, 6, 1), 6, 4)).toEqual({ shown: 0, hidden: 4, capacity: 0 });
   });
 });
 
