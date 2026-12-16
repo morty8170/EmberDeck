@@ -54,6 +54,27 @@ const launch = (shown: HTMLElement) => getByRole("switch", "Programme und Shortc
 
 afterEach(() => cleanup());
 
+describe("the Android app in the device centre", () => {
+  it("deviceBarShowsAppBadge: a device that runs the app gets an “App” mark and says so in its line; a browser device does not", async () => {
+    const shown = await renderCenter([
+      device({ id: "dev-app-0001", name: "Demo-Pixel", secure: true, lastClient: "app 1.0.0 · WebView 124" }),
+      device({ id: "dev-web-0001", name: "Demo-Browser", connected: false, lastClient: null }),
+    ]);
+    const chip = getByRole("radio", /^Demo-Pixel/, shown);
+    expect(chip.querySelector(".device-chip-app")?.textContent).toBe("App");
+    expect(chip.getAttribute("aria-label")).toContain("App");
+    expect(getByRole("radio", /^Demo-Browser/, shown).querySelector(".device-chip-app")).toBeNull();
+    expect(headLine(shown)).toContain("per USB (App)");
+    await click(getByRole("radio", /^Demo-Browser/, shown));
+    expect(headLine(shown)).not.toContain("App");
+  });
+
+  it("deviceBarShowsAppBadge: over Wi-Fi the line stays honest about the unencrypted link", async () => {
+    const shown = await renderCenter([device({ id: "dev-app-0001", name: "Demo-Pixel", secure: false, lastClient: "app 1.0.0 · WebView 124" })]);
+    expect(headLine(shown)).toContain("WLAN (App, unverschlüsselt)");
+  });
+});
+
 describe("device centre: USB", () => {
   it("names the connection: per USB for a secure session, otherwise unencrypted Wi-Fi", async () => {
     let shown = await renderCenter([device({ secure: true })]);

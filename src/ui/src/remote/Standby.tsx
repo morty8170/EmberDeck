@@ -2,10 +2,15 @@
 // set the device's brightness), after the layout's minutes without a touch a screen saver covers it (a clock, or plain
 // black for OLED screens), and the content shifts by a few pixels every minute against burn-in. A tap wakes the screen;
 // it lands on the saver, never on the widget underneath. The PC's own brightness and OLED protection are not touched.
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { locale, t } from "../i18n";
 import { nightDim, standbyShift } from "../shell/display";
 import type { DeviceLayout } from "../types";
+import { appBridge } from "./appBridge";
+
+/** The app's brightness at night (0…1) and the value that gives the choice back to the system. */
+const nightBrightness = 0.15;
+const systemBrightness = -1;
 
 export type StandbySettings = NonNullable<DeviceLayout["standby"]>;
 /** A layout without its own choice: dim at night and shift, no screen saver. */
@@ -60,6 +65,15 @@ export function Standby({ settings, enabled = true, children }: { settings?: Sta
       for (const name of activity) window.removeEventListener(name, touched, { capture: true });
     };
   }, [enabled, s.saver, minutes]);
+  // In the Android app the night dims the screen itself (real brightness, also saving power on OLED); the dark layer is
+  // for a browser, which cannot set the device's brightness. The system's brightness comes back by day and on leaving.
+  const bridge = useMemo(() => appBridge(), []);
+  const dimNow = enabled && s.dimNight && isNight(tick);
+  useEffect(() => {
+    if (!bridge) return;
+    bridge.setBrightness(dimNow ? nightBrightness : systemBrightness);
+    return () => bridge.setBrightness(systemBrightness);
+  }, [bridge, dimNow]);
   const shift = shiftOf(tick);
   const style = enabled && s.shift ? { "--device-shift-x": `${shift.x}px`, "--device-shift-y": `${shift.y}px` } as CSSProperties : undefined;
   const wake = (event: { preventDefault(): void; stopPropagation(): void }) => { event.preventDefault(); event.stopPropagation(); setSaving(false); };
@@ -67,7 +81,7 @@ export function Standby({ settings, enabled = true, children }: { settings?: Sta
   return <>
     {/* Under the screen saver nothing can be reached (keyboard, screen reader) until a tap wakes the screen. */}
     <div className="remote-standby" style={style} inert={(enabled && saving) || undefined}>{children}</div>
-    {enabled && s.dimNight && isNight(tick) && <div className="remote-dim" aria-hidden="true" />}
+    {dimNow && !bridge && <div className="remote-dim" aria-hidden="true" />}
     {enabled && saving && <div ref={saver} className="remote-saver" data-saver={s.saver} role="button" tabIndex={0} aria-label={t("Bildschirmschoner: zum Aufwecken tippen")}
       onClick={wake} onKeyDown={onKey}>
       {s.saver === "clock" && <time style={{ translate: `${shift.x * 4}px ${shift.y * 4}px` }}>{tick.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</time>}

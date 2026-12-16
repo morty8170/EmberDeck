@@ -2,6 +2,7 @@
 // challenge; the device answers with hello and then either auth (paired) or pair (first connection). Commands are
 // signed with a session key, so a command frame that is not from the paired device is dropped by the host.
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
+import { helloClient } from "./appBridge";
 import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
 
@@ -31,7 +32,9 @@ export interface SocketOptions {
  * `discordControl` and `agentApprovals` are the device's stored name and own grants, for the way to a refused right
  * (remote/grants.ts, R43). */
 export interface ReadyInfo { tier?: string; scopes?: unknown; cap?: unknown; secure?: boolean; layout?: string | null; appVersion?: string; name?: unknown; haScripts?: unknown; pcActions?: unknown;
-  pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown }
+  pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown;
+  /** The versionCode of the Android app's APK in this EmberDeck (host, optional): the app compares it with its own. */
+  appShipped?: unknown }
 
 export interface SocketLike {
   onopen: ((e: unknown) => void) | null;
@@ -182,7 +185,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     if (f.v !== PROTOCOL_VERSION) { stopped = true; setState("outdated"); dropLink(); return; }
     const nonceS = f.nonceS;
     const nonceC = b64u(randomBytes(16));
-    sendFrame({ t: "hello", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0, dpr: env.devicePixelRatio ?? 1, form: options.form ?? "phone" });
+    sendFrame({ t: "hello", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0, dpr: env.devicePixelRatio ?? 1, form: options.form ?? "phone", client: helloClient() });
     try {
       if ("key" in credentials) {
         const K = fromB64u(credentials.key);

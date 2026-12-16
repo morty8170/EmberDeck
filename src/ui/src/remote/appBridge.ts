@@ -76,6 +76,10 @@ export function appBridge(): AppBridge | null {
   };
 }
 
+/** The bridge level this page needs (android/version.properties `bridgeApi`). An app below it still works, as far as its
+ * methods go; the page then says a cable visit brings the update (E4: updates travel over the cable). */
+export const requiredBridgeApi = 1;
+
 /** `info()` read and checked field by field; null when it is not that shape. */
 export function readAppInfo(bridge: AppBridge): AppBridgeInfo | null {
   let value: unknown;
@@ -85,4 +89,22 @@ export function readAppInfo(bridge: AppBridge): AppBridgeInfo | null {
   const whole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
   if (!whole(v.api) || typeof v.version !== "string" || !whole(v.code) || typeof v.webview !== "string" || (v.via !== "cable" && v.via !== "wifi")) return null;
   return { api: v.api, version: v.version, code: v.code, webview: v.webview, via: v.via };
+}
+
+/** What the hello of the phone page tells the PC about the app (undefined in a browser, or when the app's `info()` is not
+ * readable: the hello then has no `client`). Display and diagnosis only. */
+export function helloClient(): HelloClient | undefined {
+  const bridge = appBridge();
+  const info = bridge && readAppInfo(bridge);
+  return info ? { app: info.api, version: info.version, webview: info.webview } : undefined;
+}
+
+/** The app is older than the one in this EmberDeck: the PC's `ready` says the versionCode of its APK (`shipped`) and the
+ * app's own code is lower, or its bridge level is below the page's. Without `shipped` (the PC does not say) there is no
+ * notice; a browser (iPhone, iPad), or an answer that is not `info()`, is none either. */
+export function appNeedsUpdate(shipped?: number | null): boolean {
+  if (typeof shipped !== "number" || !Number.isInteger(shipped) || shipped <= 0) return false;
+  const bridge = appBridge();
+  const info = bridge && readAppInfo(bridge);
+  return !!info && (info.api < requiredBridgeApi || info.code < shipped);
 }

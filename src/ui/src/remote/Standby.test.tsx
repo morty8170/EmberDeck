@@ -9,7 +9,7 @@ const saver = () => document.querySelector<HTMLElement>(".remote-saver");
 const later = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 13, 12, 0, 0)); });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("standby on a device", () => {
   it("standby saver starts after inactivity and wakes on tap", async () => {
@@ -40,6 +40,30 @@ describe("standby on a device", () => {
     expect(saver()?.dataset.saver).toBe("black");
     expect(saver()?.textContent).toBe("");
     expect(wrapper.style.getPropertyValue("--device-shift-x")).not.toBe(first);
+  });
+
+  it("nightDimSetsAndRestoresBrightness: in the app the night dims the screen itself (no dark layer) and gives the brightness back", async () => {
+    const setBrightness = vi.fn();
+    vi.stubGlobal("EmberDeckApp", { info: () => JSON.stringify({ api: 1, version: "1.0.0", code: 1, webview: "124", via: "cable" }), setBrightness });
+    vi.setSystemTime(new Date(2026, 11, 13, 6, 59, 0));
+    await render(<Standby settings={{ dimNight: true, saver: "off", saverMinutes: 10, shift: false }}><span>Widget</span></Standby>);
+    expect(setBrightness).toHaveBeenLastCalledWith(0.15);
+    expect(document.querySelector(".remote-dim")).toBeNull();
+    // Seven o'clock: day again, the system's brightness is back.
+    await later(2 * 60_000);
+    expect(setBrightness).toHaveBeenLastCalledWith(-1);
+    vi.setSystemTime(new Date(2026, 11, 13, 23, 0, 0));
+    await later(60_000);
+    expect(setBrightness).toHaveBeenLastCalledWith(0.15);
+    // Leaving the page gives the brightness back.
+    cleanup();
+    expect(setBrightness).toHaveBeenLastCalledWith(-1);
+  });
+
+  it("nightDimSetsAndRestoresBrightness: without the app the dark layer stays", async () => {
+    vi.setSystemTime(new Date(2026, 11, 13, 23, 0, 0));
+    await render(<Standby settings={{ dimNight: true, saver: "off", saverMinutes: 10, shift: false }}><span>Widget</span></Standby>);
+    expect(document.querySelector(".remote-dim")).not.toBeNull();
   });
 
   it("takes the focus with the screen saver and leaves nothing under it reachable", async () => {

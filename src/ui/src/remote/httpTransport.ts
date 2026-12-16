@@ -9,6 +9,7 @@
 import { msg } from "../i18n";
 import { timeoutFor } from "../layoutRules";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
+import { helloClient } from "./appBridge";
 import { authMac, b64u, commandMac, fromB64u, randomBytes, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
 import { backoffMs, buildVersion, socketTransport, type ReadyInfo, type SocketCredentials, type SocketOptions, type SocketTransport } from "./socketTransport";
@@ -214,7 +215,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
 
   /** hello -> challenge, auth -> ready. The ready info, or null when the transport stopped or retries (handled here). */
   async function signIn(current: number, c: Credentials): Promise<ReadyInfo | null> {
-    const hello = { t: "hello", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0, dpr: env.devicePixelRatio ?? 1, form: options.form ?? "phone" };
+    const hello = { t: "hello", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0, dpr: env.devicePixelRatio ?? 1, form: options.form ?? "phone", client: helloClient() };
     const challenge = await post("/api/session", JSON.stringify(hello));
     if (current !== link) return null;
     const ch = challenge.json;

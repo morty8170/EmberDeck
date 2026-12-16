@@ -1,0 +1,43 @@
+/* The note that the Android app is older than the PC's (AppUpdateNotice.tsx): a row of its own in the strip above the
+   cards, under the audio island's row and the connection state, never on a card. While it is shown the strip is as much
+   taller as the row (the cards start below it); dismissed, the strip is as before. The row takes the burn-in shift like
+   every fixed element (E24), its text follows the text size (--font-scale and the device's own text zoom; the row grows with it
+   and AppUpdateNotice.tsx hands its measured height to --app-notice-h), its close button is a 44 px target,
+   and it steps aside while the island, a sheet or a dialog takes the screen (as .remote-link-state). */
+:root { --app-notice-h: 56px; }
+:root:has(.remote-app-notice) { --device-bar: calc(var(--device-bar-top) + var(--device-island-h) + 6px + var(--app-notice-h)); }
+:root:has(.remote-app-notice):has(.app[data-role="device"][data-island="off"]) { --device-bar: calc(var(--device-bar-top) + var(--device-status-h) + 6px + var(--app-notice-h)); }
+.remote-app-notice {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--device-bar-top) + var(--device-status-h) + 2px);
+  left: calc(var(--safe-left) + 10px);
+  right: calc(var(--safe-right) + 10px);
+  z-index: var(--z-banner);
+  min-height: 44px;
+  padding-block: 4px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px 0;
+  border-radius: 14px;
+  background: #1b1c22;
+  border: 1px solid #ffffff1f;
+  color: #c9ced8;
+  font-size: calc(12px * var(--font-scale, 1));
+  line-height: 1.25;
+  translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px);
+  transition: translate 2s ease-in-out, opacity .2s;
+}
+.remote-app-notice p { margin: 0; flex: 1; min-width: 0; }
+.remote-app-notice button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+:root:has(.device-island.open, [role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]) .remote-app-notice { opacity: 0; pointer-events: none; }

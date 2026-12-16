@@ -1,5 +1,10 @@
-// What a paired phone or tablet keeps for one PC: its device id and key, per page origin, in localStorage. The storage
-// can be missing or throw (private window, blocked site data); then the device simply counts as unpaired.
+// What a paired phone or tablet keeps for one PC: its device id and key. In a browser per page origin in localStorage (the
+// storage can be missing or throw – private window, blocked site data – and the device then simply counts as unpaired).
+// In the Android app one key in the app's own storage (appBridge.ts), the same over the cable (localhost) and over
+// Wi-Fi, so the phone is one device for the PC and not two (decision E6). A key the app does not take stays in the page's
+// storage, so a pairing is never lost for it.
+import { appBridge } from "./appBridge";
+
 export interface Credentials { device: string; key: string }
 
 const prefix = "emberdeck.remote.";
@@ -10,24 +15,49 @@ function originKey(origin?: string): string {
   return prefix + (o ?? "");
 }
 
-export function loadCredentials(origin?: string): Credentials | null {
+/** A key is 32 bytes as base64url without padding (43 characters); anything else cannot sign and counts as unpaired. */
+function checked(text: string): Credentials | null {
   try {
-    const raw = globalThis.localStorage?.getItem(originKey(origin));
-    if (!raw) return null;
-    const v = JSON.parse(raw) as Partial<Credentials> | null;
-    // The key is 32 bytes as base64url without padding (43 characters); anything else cannot sign and counts as unpaired.
+    const v = JSON.parse(text) as Partial<Credentials> | null;
     return v && typeof v.device === "string" && v.device && typeof v.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(v.key) ? { device: v.device, key: v.key } : null;
   } catch { return null; }
 }
 
-/** False when the storage refused (the device then stays unpaired after a reload). */
-export function saveCredentials(credentials: Credentials, origin?: string): boolean {
+const encode = (c: Credentials) => JSON.stringify({ device: c.device, key: c.key });
+
+function loadStored(origin?: string): Credentials | null {
   try {
-    globalThis.localStorage.setItem(originKey(origin), JSON.stringify({ device: credentials.device, key: credentials.key }));
+    const raw = globalThis.localStorage?.getItem(originKey(origin));
+    return raw ? checked(raw) : null;
+  } catch { return null; }
+}
+function removeStored(origin?: string): void {
+  try { globalThis.localStorage?.removeItem(originKey(origin)); } catch { /* storage unavailable: nothing to remove */ }
+}
+
+export function loadCredentials(origin?: string): Credentials | null {
+  const bridge = appBridge();
+  if (!bridge) return loadStored(origin);
+  const own = checked(bridge.loadKey());
+  if (own) return own;
+  // A key from before the app (this origin's storage): moved into the app once, then gone from the storage, so a later
+  // "forget" cannot bring an old copy back.
+  const old = loadStored(origin);
+  if (old && bridge.saveKey(encode(old))) removeStored(origin);
+  return old;
+}
+
+/** False when nothing took the key (the device then stays unpaired after a reload). */
+export function saveCredentials(credentials: Credentials, origin?: string): boolean {
+  const bridge = appBridge();
+  if (bridge?.saveKey(encode(credentials))) { removeStored(origin); return true; }
+  try {
+    globalThis.localStorage.setItem(originKey(origin), encode(credentials));
     return true;
   } catch { return false; }
 }
 
 export function clearCredentials(origin?: string): void {
-  try { globalThis.localStorage?.removeItem(originKey(origin)); } catch { /* storage unavailable: nothing to clear */ }
+  appBridge()?.clearKey();
+  removeStored(origin);
 }
