@@ -10,6 +10,7 @@ import { enDirect } from "./en-direct";
 import { enDirectL9m } from "./en-direct-l9m";
 import { enDirectL9t } from "./en-direct-l9t";
 import { enDirectL9x } from "./en-direct-l9x";
+import { enDirectL9p } from "./en-direct-l9p";
 import { enEdit } from "./en-edit";
 import { enLaunch } from "./en-launch";
 import { enPcControl } from "./en-pccontrol";
@@ -2088,6 +2089,7 @@ export const en: Record<string, string> = {
   ...enDirectL9m,
   ...enDirectL9t,
   ...enDirectL9x,
+  ...enDirectL9p,
   // Spotify settings: buttons and toasts that show before the failure help (SpotifyHelp.tsx, en-spotify.ts) is loaded.
   "Weiterleitungs-URI kopieren": "Copy redirect URI",
   "Spotify-Einstellungen prüfen": "Check Spotify settings",

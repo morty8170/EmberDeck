@@ -14,6 +14,12 @@ import { useDemand, useElementSize } from "./featureHooks";
 import { language, t } from "./i18n";
 import { num } from "./numberFormat";
 import { useWidgetArgs } from "./widgetContext";
+import { useControlStyle } from "./widgets/direct/controlStyle";
+import { powerPlanNormalSize } from "./widgets/pcDirect";
+import { lazyPart } from "./lazyPart";
+
+/** The power plan as one direct control on a phone or tablet (loaded only there). */
+const DirectPlan = lazyPart(() => import("./widgets/PcControlDirect").then((m) => m.DirectPlan), { frame: () => null });
 
 /* ===================================== Drives ===================================== */
 const mediaLabel = (media: string) => ({ nvme: "NVMe", ssd: "SSD", hdd: "HDD", usb: "USB", network: t("Netzwerk") } as Record<string, string>)[media] ?? t("Laufwerk");
@@ -191,7 +197,7 @@ export function BatteriesWidget({ widget }: { widget: Widget }) {
 }
 
 /* ===================================== Power plans ===================================== */
-const planIcon = (plan: PowerPlan): ComponentType<{ size?: number; strokeWidth?: number }> => {
+export const planIcon = (plan: PowerPlan): ComponentType<{ size?: number; strokeWidth?: number }> => {
   const id = plan.id.toLowerCase();
   if (id === "381b4222-f694-41f0-9685-ff5bb260df2e") return Scale;
   if (id === "a1841308-3541-4fab-bc81-f71556f20b4a") return Leaf;
@@ -201,7 +207,7 @@ const planIcon = (plan: PowerPlan): ComponentType<{ size?: number; strokeWidth?:
 };
 /** The power plans of the state and the switch between them. A phone or tablet (right "PC-Steuerung", data area System)
  * names its widget and the plan's handle; the answer comes with handles as well. */
-function usePowerPlans() {
+export function usePowerPlans() {
   const { run, patchSnapshot } = useDeckActions();
   const args = useWidgetArgs();
   useDemand("power");
@@ -216,7 +222,7 @@ function usePowerPlans() {
   };
   return { state, busy, choose };
 }
-function PlanList({ plans, active, busy, onChoose }: { plans: PowerPlan[]; active: string | null; busy: string; onChoose: (id: string) => void }) {
+export function PlanList({ plans, active, busy, onChoose }: { plans: PowerPlan[]; active: string | null; busy: string; onChoose: (id: string) => void }) {
   return <div className="plan-list" role="radiogroup" aria-label={t("Energiesparplan")}>
     {plans.map((plan) => {
       const Icon = planIcon(plan);
@@ -233,8 +239,12 @@ export function PowerPlanWidget({ widget }: { widget: Widget }) {
   const size = useElementSize(root);
   const [sheet, setSheet] = useState(false);
   const chosen = widget.config.powerPlans;
+  // On a phone or tablet whose card is too small for the list: a tap goes to the next plan, a long press lists them
+  // (PcControlDirect.tsx, loaded only there). The panel always shows the list.
+  const direct = useControlStyle("powerplan", root, powerPlanNormalSize) === "direct";
   if (!state) return <div ref={root} className="powerplan-widget"><Empty icon={LoaderCircle} title={t("Energiepläne werden gelesen …")} /></div>;
   if (state.error || !state.plans.length) return <div ref={root} className="powerplan-widget"><Empty icon={Zap} title={t("Keine Energiepläne")} detail={state.error ? t(state.error) : undefined} /></div>;
+  if (direct) return <div ref={root} className="powerplan-widget direct"><DirectPlan chosen={chosen} solo /></div>;
   const plans = state.plans.filter((p) => !chosen?.length || chosen.includes(p.id) || p.id === state.active);
   const active = state.plans.find((p) => p.id === state.active);
   const small = size.width > 0 && (size.width < 260 || (size.height < 140 && plans.length > 2));
