@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, LayoutGrid, Lightbulb, LoaderCircle, MonitorUp,
   Pause, Play, Plus, RotateCcw, Router, Speaker, Thermometer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
@@ -23,6 +23,8 @@ import { useAudioPages } from "./remote/audioPages";
 import { remoteHaDomains } from "./remote/haDomains";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
+import { lazyPart } from "./lazyPart";
+import { useControlStyle } from "./widgets/direct/controlStyle";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -49,9 +51,9 @@ export function AudioDevicesWidget(_props: { widget: Widget }) {
 /* ---------- Home Assistant switches and scenes ---------- */
 /** What a phone or tablet may switch: remoteHaDomains (remote/haDomains.ts, compared with RemoteCommands in the host;
  * scenes and scripts only with the device's grant). */
-const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow, cover: Blinds, climate: Thermometer, media_player: Speaker };
+export const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow, cover: Blinds, climate: Thermometer, media_player: Speaker };
 /** State line of a tile: covers, thermostats and players say what they do; switches say on or off. */
-function controlState(c: HaControl): string {
+export function controlState(c: HaControl): string {
   if (c.state === "unavailable") return t("Nicht erreichbar");
   if (c.domain === "scene") return t("Starten");
   if (c.domain === "script") return t("Ausführen");
@@ -80,6 +82,11 @@ function HomeControlTile({ control, pending, onToggle, onOpen }: { control: HaCo
     <small>{controlState(control)}</small>
   </button>;
 }
+/** What the switch tiles need in a card (lane L9h; CSS px at --font-scale 1, the card box with its title): two tiles of
+ * 150 px side by side and two rows of 60 px (new-widgets.css). Smaller cards on a phone or tablet get the direct
+ * controls (widgets/HomeDirect.tsx, loaded only there). */
+export const homeNormalSize = { width: 340, height: 200 } as const;
+const HomeDirect = lazyPart(() => import("./widgets/HomeDirect").then((m) => m.HomeDirect), { frame: () => null });
 export function HomeControlsWidget({ widget }: { widget: Widget }) {
   const { run } = useDeckActions();
   const snapshot = useSnapshotOf("haControls", "haStatus");
@@ -88,6 +95,10 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
   // As many tiles as fit (rows of at least 60 px); the rest behind "+N", which lists every chosen switch.
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
   const capacity = useGridCapacity(grid, 60);
+  // Normal tiles or the direct controls (never measured on the panel, which always keeps the tiles).
+  const root = useRef<HTMLDivElement | null>(null);
+  const direct = useControlStyle("homecontrols", root, homeNormalSize) === "direct";
+  const gridRef = useCallback((el: HTMLDivElement | null) => { root.current = el; setGrid(el); }, []);
   const [all, setAll] = useState(false);
   const selected = widget.config.haEntities ?? [];
   const controls = (snapshot.haControls ?? []).filter((c) => selected.includes(c.id));
@@ -106,8 +117,9 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
     if (!control) return <div key={id} className="home-control missing"><span>{id}</span><small>{t("Nicht gefunden")}</small></div>;
     return <HomeControlTile key={id} control={control} pending={!!pending[id]} onToggle={() => void toggle(id)} onOpen={() => setOpen(id)} />;
   };
+  if (direct) return <div ref={root} className="home-direct"><HomeDirect controls={controls} selected={selected} /></div>;
   const { shown, more } = overflowSplit(selected, capacity);
-  return <div ref={setGrid} className="home-controls">
+  return <div ref={gridRef} className="home-controls">
     {shown.map(tile)}
     {more > 0 && <button className="home-control home-more" onClick={() => setAll(true)} aria-haspopup="dialog"
       aria-label={t("Alle {count} Schalter zeigen, {more} weitere", { count: selected.length, more })}>

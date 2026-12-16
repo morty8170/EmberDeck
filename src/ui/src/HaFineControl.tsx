@@ -44,6 +44,14 @@ function Slider({ label, value, min, max, step = 1, unit, onChange }: { label: s
 const hvacLabel = (mode: string) => ({ off: t("Aus"), heat: t("Heizen"), cool: t("Kühlen"), heat_cool: t("Heizen und Kühlen"), auto: t("Automatisch"), dry: t("Entfeuchten"), fan_only: t("Nur Lüfter") } as Record<string, string>)[mode] ?? mode;
 
 export function HaFineControlSheet({ control, onClose }: { control: HaControl; onClose: () => void }) {
+  return <Dialog title={control.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={onClose}>
+    <HaFineBody control={control} />
+  </Dialog>;
+}
+
+/** The finer controls themselves: in the panel's Dialog above, and in the device's details sheet (widgets/HomeDirect.tsx,
+ * a long press on a tile with the direct controls), whose sliders go sideways like these. */
+export function HaFineBody({ control }: { control: HaControl }) {
   const { run } = useDeckActions();
   const fine = fineControls(control);
   const call = (action: HaFineAction, value?: number | string) => run("ha.call", { entity: control.id, action, value });
@@ -60,8 +68,7 @@ export function HaFineControlSheet({ control, onClose }: { control: HaControl; o
   const [target, setTarget] = useState(fine?.temperature?.value ?? null);
   useEffect(() => { setTarget(fine?.temperature?.value ?? null); }, [fine?.temperature?.value]);
   const unavailable = control.state === "unavailable" || control.state === "unknown";
-  return <Dialog title={control.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={onClose}>
-    <div className="ha-fine">
+  return <div className="ha-fine">
       {unavailable && <p className="muted">{t("Das Gerät ist gerade nicht erreichbar.")}</p>}
       {!unavailable && !fine && <p className="muted">{t("Home Assistant meldet für dieses Gerät keine weiteren Einstellungen.")}</p>}
       {!unavailable && fine && <>
@@ -101,6 +108,5 @@ export function HaFineControlSheet({ control, onClose }: { control: HaControl; o
           {fine.media.volume !== undefined && <Slider label={t("Lautstärke")} value={fine.media.volume} min={0} max={100} unit="%" onChange={senders.volume} />}
         </>}
       </>}
-    </div>
-  </Dialog>;
+  </div>;
 }

@@ -103,7 +103,7 @@ export interface DeviceAskRow { label: string; value: string; exact: boolean; sm
 export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
-export type HaFineAction = "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
+export type HaFineAction = "off" | "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
 /** Whose lease a lease command ("demand.set", "audio.spectrum", "network.ping", "ha.watch") is: missing = the panel's;
  * "preview" = the device center's preview frame, forwarded by the panel (preview/previewHost.ts, Holders in the host). */
 type LeaseHolder = { holder?: "preview" };
