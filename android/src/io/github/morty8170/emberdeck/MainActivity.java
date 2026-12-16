@@ -424,12 +424,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         boolean pairing = pendingPair != null;
         // Review RA I-1: without a key the cable is only for EmberDeck's own pairing launch; otherwise the Wi-Fi address.
         boolean tryCable = Connection.cableAllowed(key != null, pairing);
+        // A new generation first: a choice still on its way from an earlier connect() never lands on the set-up screen.
+        int gen = ++generation;
         if (Connection.needsSetup(p, key != null, pairing)) {
             trace("no key and no Wi-Fi address: the cable only for a pairing launch from the PC");
             showSetup(null);
             return;
         }
-        int gen = ++generation;
         probes.execute(() -> {
             // A good proof overtaken by a failure recorded meanwhile (another thread) does not count: asked once more.
             int result = PROOF_GONE;
