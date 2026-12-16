@@ -15,10 +15,9 @@ export const enDirectL9h: Record<string, string> = {
   "Stufe {name}": "{name} speed",
   "Position {name}": "{name} position",
   "Lautstärke {name}": "{name} volume",
-  "{v} Prozent": "{v} percent",
+  // "{v} Prozent" and "Details zu {name}" are in en-direct-l9p.ts / en-direct-l9l.ts (loaded with the start).
   "{v} %": "{v}%",
-  // The long press's screen-reader button and the one-time hint.
-  "Details zu {name}": "Details for {name}",
+  // The one-time hint.
   "Ziehen stellt den Wert ein, lange drücken zeigt Details.": "Drag to set the value, hold for details.",
 };
 

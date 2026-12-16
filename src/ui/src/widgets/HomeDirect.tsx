@@ -207,7 +207,9 @@ export function HomeDirect({ controls, selected }: { controls: HaControl[]; sele
     setBox((old) => (old.scale === scale && old.width === width ? old : { scale, width }));
   });
   const tileWidth = box.width > 0 ? Math.min(HOME_TILE.width * box.scale, box.width) : HOME_TILE.width * box.scale;
-  const { shown, hidden } = useFitCount(list, { width: tileWidth, height: HOME_TILE.height }, HOME_GAP, selected.length);
+  const { shown, hidden, capacity } = useFitCount(list, { width: tileWidth, height: HOME_TILE.height }, HOME_GAP, selected.length);
+  // One place only (a flat, narrow card): the device and "+N" share it, so the chip never falls out of the card.
+  const shared = hidden > 0 && shown > 0 && shown + 1 > capacity;
   const byId = (id: string) => controls.find((c) => c.id === id);
   // The hint goes to the first tile on the card with a value to drag, while this device may use it.
   const hintTile = selected.slice(0, shown).find((id) => { const c = byId(id); return !!c && !!tileModel(c).drag && mayControlHome(link, c.domain); });
@@ -221,8 +223,10 @@ export function HomeDirect({ controls, selected }: { controls: HaControl[]; sele
   const detail = details ? byId(details) : undefined;
   return <>
     <div ref={list} className="home-direct-grid">
-      {selected.slice(0, shown).map((id) => tile(id, id === hintTile))}
-      {hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setAll(true)} />}
+      {selected.slice(0, shared ? shown - 1 : shown).map((id) => tile(id, id === hintTile))}
+      {shared ? <div className="home-direct-last">{tile(selected[shown - 1], selected[shown - 1] === hintTile)}
+        <PlusChip ref={more} count={hidden} onOpen={() => setAll(true)} /></div>
+        : hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setAll(true)} />}
     </div>
     {all && <WidgetSheet title={t("Home-Schalter")} icon={<Lightbulb size={18} />} returnFocus={more} onClose={() => setAll(false)}>
       <div className="home-direct-list">{selected.map((id) => tile(id, false))}</div>

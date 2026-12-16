@@ -167,6 +167,14 @@ describe("Home-Schalter with the direct controls on a phone", () => {
     expect(getByRole("button", "Schreibtischlampe schalten")).not.toBeNull();
   });
 
+  it("with one place only the device and +N share it, so the chip stays in the card (fitCount, lane L9l)", async () => {
+    await home({ role: "remote", width: 80, height: 50 }); // one place of 80 × 48
+    const last = document.querySelector(".home-direct-grid > .home-direct-last")!;
+    expect(last.querySelectorAll(".home-tile")).toHaveLength(1);
+    expect(last.querySelector(".plus-chip")?.getAttribute("aria-label")).toBe("4 weitere anzeigen");
+    expect(document.querySelectorAll(".home-direct-grid > .home-tile, .home-direct-grid > .plus-chip")).toHaveLength(0);
+  });
+
   it("names the way to the right instead of sending without „Bedienen“", async () => {
     await home({ role: "remote", tier: "view" });
     await click(getByRole("button", "Schreibtischlampe schalten"));
