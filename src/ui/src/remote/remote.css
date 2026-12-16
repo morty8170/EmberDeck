@@ -136,6 +136,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   .app[data-role="device"] .grid-stack:not(.editing) .widget-drag-handle { display: none; }
   .app[data-role="device"] .grid-stack:not(.editing) .grid-stack-item:not([data-widget-kind="clock"]) .widget-body { padding: 10px 12px; }
 }
+/* The clock's digits (styles/spacing.css) grow with the text size only up to the panel's share of the card's height, so
+   a flat card keeps the time and its date instead of hiding the time. */
+.app[data-role="device"] .workspace:not([data-view=standby]) .widget .clock-digits { font-size: min(calc(clamp(38px, min(22cqw, 47cqh), 130px) * var(--font-scale)), 47cqh); }
 
 /* A value of a read-only card's normal look as a button (lane L9i1, widgets/InfoCover.tsx: network, weather): its chevron
    shows it can be tapped, a press and the keyboard focus show on it. */
