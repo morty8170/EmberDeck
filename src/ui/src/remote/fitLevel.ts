@@ -59,8 +59,8 @@ function entriesOf(list: HTMLElement, skip: Element | null): HTMLElement[] {
 }
 
 const pageOf = new WeakMap<HTMLElement, number>();
-/** What a widget's lists show now: the first list with more than one page, its "+N" (0 on its last page) and where it
- * ends inside the card (for the button). */
+/** What a list with more than one page shows now: its "+N" (0 on its last page) and where it ends inside the card (for
+ * its button). */
 export interface ListFit { list: HTMLElement; more: number; pages: number; at: number; bottom: number; left: number; right: number }
 /** Parts that fit their entries themselves (the audio devices' pages, the mixer's "+N"): left alone. */
 const ownPaging = ".audio-devices-widget, .mixer-board.fit";
@@ -69,11 +69,11 @@ const pagedOnDevice = ".shortcut-grid";
 
 /**
  * Fits every list in `body` (a widget's body on a device): a list that would scroll (overflow auto/scroll, kept as
- * data-device-list once seen) shows the whole lines of its page and nothing of the others. Returns the first list that
- * needs pages, for its button. `step`: the list whose page goes one on.
+ * data-device-list once seen) shows the whole lines of its page and nothing of the others. Returns every list that
+ * needs pages, each for its own button. `step`: the list whose page goes one on.
  */
-export function fitLists(body: HTMLElement, skip: Element | null, step?: HTMLElement): ListFit | null {
-  let found: ListFit | null = null;
+export function fitLists(body: HTMLElement, skip: Element | null, step?: HTMLElement): ListFit[] {
+  const found: ListFit[] = [];
   for (const el of body.querySelectorAll<HTMLElement>("*")) {
     if (skip?.contains(el) || el.closest(ownPaging)) continue;
     if (el.dataset.deviceList === undefined) {
@@ -124,7 +124,7 @@ export function fitLists(body: HTMLElement, skip: Element | null, step?: HTMLEle
     const room = Math.max(0, vertical ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth);
     if (vertical) el.scrollTop = Math.min(offset, room); else el.scrollLeft = Math.min(offset, room);
     if (offset > room + 1) el.style.translate = vertical ? `0 ${-(offset - room)}px` : `${-(offset - room)}px 0`;
-    found ??= { list: el, more: placed.filter(({ i }) => i > to).length, pages: pages.length, at, bottom: box.bottom, left: box.left, right: box.right };
+    found.push({ list: el, more: placed.filter(({ i }) => i > to).length, pages: pages.length, at, bottom: box.bottom, left: box.left, right: box.right });
   }
   return found;
 }

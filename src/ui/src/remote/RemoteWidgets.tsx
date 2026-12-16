@@ -69,14 +69,15 @@ export function RemoteGate({ widget, children }: { widget: Widget; children: Rea
   return <DeviceLaunchContext.Provider value={launch}>{children}<DeviceLists /></DeviceLaunchContext.Provider>;
 }
 
-/** Lists of a live widget on a device (fitLevel.ts fitLists): whole entries only, never a scrollbar; the button at the
- * list's end turns the page – "+N weitere" (on the last page "Zum Anfang"), for the shortcut tiles dots under them. It
- * sits in an anchor of no size beside the widget's own parts, so it changes nothing of their layout. When the widget's own
- * small variants still cut text off, its body steps down a level (bodyLevels: a little smaller, remote.css). */
+/** Lists of a live widget on a device (fitLevel.ts fitLists): whole entries only, never a scrollbar; the button at each
+ * list's end turns its page – "+N weitere" (on the last page "Zum Anfang"), for the shortcut tiles dots under them. They
+ * sit in an anchor of no size beside the widget's own parts, so they change nothing of their layout. When the widget's
+ * own small variants still cut text off, its body steps down a level (bodyLevels: a little smaller, remote.css). */
+type PagedList = { more: number; pages: number; at: number; top: number; left: number; dots: boolean };
 function DeviceLists() {
   const anchor = useRef<HTMLDivElement>(null);
-  const turn = useRef<() => void>(() => undefined);
-  const [fit, setFit] = useState<{ more: number; pages: number; at: number; top: number; left: number; dots: boolean } | null>(null);
+  const turn = useRef<((i: number) => void)>(() => undefined);
+  const [fits, setFits] = useState<PagedList[]>([]);
   useLayoutEffect(() => {
     const el = anchor.current, body = el?.parentElement;
     if (!el || !body) return;
@@ -94,7 +95,7 @@ function DeviceLists() {
     };
     const run = (step?: HTMLElement) => {
       // Whole entries first; when the body still cuts text off, it steps down a level and its lists are fitted again.
-      let found: ListFit | null = null;
+      let found: ListFit[] = [];
       const card = body.closest<HTMLElement>(".grid-stack-item-content") ?? body;
       const key = `${card.clientWidth}x${card.clientHeight} ${getComputedStyle(body).getPropertyValue("--font-scale")}`;
       if (held.key !== key) held = { key, level: 0, last: -1, flips: 0, at: 0 };
@@ -119,17 +120,18 @@ function DeviceLists() {
       if (!fits) hideCutEntries(body);
       titleClamped(body);
       el.hidden = false;
-      paged = !!found;
-      if (!found) { setFit(null); return; }
+      paged = found.length > 0;
       const at = el.getBoundingClientRect();
       // Screen pixels to the body's own (a smaller level draws it smaller).
       const scale = body.offsetWidth ? body.getBoundingClientRect().width / body.offsetWidth || 1 : 1;
-      const dots = found.list.matches(".shortcut-grid");
-      const next = { more: found.more, pages: found.pages, at: found.at, dots, top: Math.round((found.bottom - at.top) / scale - (dots ? DOTS_ROOM : MORE_ROOM.height) + 2),
-        left: Math.round(((dots ? (found.left + found.right) / 2 : found.right - 2) - at.left) / scale) };
-      setFit((before) => (before && JSON.stringify(before) === JSON.stringify(next) ? before : next));
-      const list = found.list;
-      turn.current = () => run(list);
+      const next = found.map((f): PagedList => {
+        const dots = f.list.matches(".shortcut-grid");
+        return { more: f.more, pages: f.pages, at: f.at, dots, top: Math.round((f.bottom - at.top) / scale - (dots ? DOTS_ROOM : MORE_ROOM.height) + 2),
+          left: Math.round(((dots ? (f.left + f.right) / 2 : f.right - 2) - at.left) / scale) };
+      });
+      setFits((before) => (JSON.stringify(before) === JSON.stringify(next) ? before : next));
+      const lists = found.map((f) => f.list);
+      turn.current = (i) => { if (lists[i]) run(lists[i]); };
     };
     const go = () => {
       frame = 0; last = performance.now();
@@ -171,14 +173,14 @@ function DeviceLists() {
     window.addEventListener("resize", schedule);
     return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); resize.disconnect(); mutation.disconnect(); scale.disconnect(); window.removeEventListener("resize", schedule); };
   }, []);
-  const label = !fit ? "" : fit.dots ? t("Weitere Kacheln: Seite {page} von {pages}", { page: fit.at + 1, pages: fit.pages })
+  const label = (fit: PagedList) => fit.dots ? t("Weitere Kacheln: Seite {page} von {pages}", { page: fit.at + 1, pages: fit.pages })
     : fit.more ? t("Weitere Einträge ({n})", { n: fit.more }) : t("Zum Anfang");
   return <div ref={anchor} className="remote-more-anchor">
-    {fit && <button type="button" className={`remote-more${fit.dots ? " dots" : ""}`} style={{ top: fit.top, left: fit.left }} aria-label={label} title={label}
-      onClick={() => turn.current()}>
+    {fits.map((fit, index) => <button key={index} type="button" className={`remote-more${fit.dots ? " dots" : ""}`} style={{ top: fit.top, left: fit.left }}
+      aria-label={label(fit)} title={label(fit)} onClick={() => turn.current(index)}>
       {fit.dots ? Array.from({ length: fit.pages }, (_, i) => <i key={i} data-on={i === fit.at || undefined} aria-hidden="true" />)
         : <span aria-hidden="true">{fit.more ? t("+{n} weitere", { n: fit.more }) : t("Zum Anfang")}</span>}
-    </button>}
+    </button>)}
   </div>;
 }
 

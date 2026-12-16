@@ -14,7 +14,7 @@ import { setTransport } from "../transport";
 import type { Widget } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
-import { clearCutEntries, entryPages, hideCutEntries, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
+import { clearCutEntries, entryPages, fitLists, hideCutEntries, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -285,6 +285,17 @@ describe("shortcut tiles on a phone", () => {
   const widget: Widget = { id: "w-shortcuts", kind: "shortcuts", x: 0, y: 0, w: 3, h: 3, config: {} };
   const tiles = () => [...document.querySelectorAll<HTMLElement>(".shortcut-grid > .shortcut-button")];
   const visible = () => tiles().filter((tile) => tile.dataset.deviceHidden === undefined && !tile.inert).map((tile) => tile.getAttribute("aria-label") ?? tile.textContent);
+
+  it("everyPagedListGetsItsButton", () => {
+    // Two lists in one card that both need pages: each gets its own "+N" (review minor 5; only the first had one).
+    const card = document.createElement("div");
+    card.innerHTML = [0, 1].map((n) => `<div class="shortcut-grid" data-n="${n}">${'<button class="shortcut-button">Kachel</button>'.repeat(8)}</div>`).join("");
+    document.body.append(card);
+    const found = fitLists(card, null);
+    expect(found.map((f) => (f.list as HTMLElement).dataset.n)).toEqual(["0", "1"]);
+    expect(found.every((f) => f.pages === 2 && f.more === 4)).toBe(true);
+    card.remove();
+  });
 
   it("shortcutsPageInsteadOfScroll", async () => {
     await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
