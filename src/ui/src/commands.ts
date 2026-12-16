@@ -88,6 +88,18 @@ export type GitHubDetailPart = "issues" | "mine" | "pulls" | "runs" | "releases"
 export type MediaAction = "toggle" | "next" | "previous" | "seek" | "shuffle" | "repeat";
 /** What the voice buttons of the Discord widget send. */
 export type DiscordVoiceAction = "join" | "leave" | "mute" | "deafen";
+/** A voice channel the PC saved as a favourite, as a phone or tablet gets it (`id`: a handle of its session). */
+export interface DiscordFavorite { id: string; name: string; guildName: string }
+/** What a phone or tablet asks about before a start the PC marked "Vor dem Ausführen bestätigen" (imported entries are
+ * marked; RemoteCommands.Launch.cs, lane L8b): the kind of tile or action, never a target. */
+export type DeviceAskKind = "app" | "folder" | "url" | "hotkey" | "script" | "system" | "chain" | "ha" | "power" | "audio";
+/** One line of the question as the PC's own question shows it (LaunchConfirmation.Rows, in the host's words): `exact`
+ * a path, arguments or an address (hidden and direction characters already as [U+XXXX]); `small` text from the profile. */
+export interface DeviceAskRow { label: string; value: string; exact: boolean; small: boolean }
+/** The host's answer instead of a start: the device asks with the PC's rows (ruling R20), then sends the same ids again
+ * with `confirmed: true` and the single-use `token` (valid about a minute, for this session and this unchanged entry).
+ * `steps` with "chain", `action` (a PC action's id) with "power"; no rows for a PC action. */
+export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
 export type HaFineAction = "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
@@ -210,10 +222,15 @@ export type Commands = {
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
   "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
-  /** A saved shortcut by its id only: the host reads target, arguments and start folder from the saved profile. The
-   * panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and Wi-Fi, R44;
-   * widgets/shortcutStart.ts). */
-  "shortcut.start": { args: { id: string }; result: true };
+  /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
+   * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
+   * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile marked "Vor dem Ausführen bestätigen"
+   * answers a device with a question (DeviceAsk) until it sends the id again with `confirmed`. */
+  "shortcut.start": { args: { id: string; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
+  /** A block of a built widget by widget and block id (`long`: its hold action): phones and tablets with "Programme
+   * starten" (lane L8b, widgets/DeviceBlocks.tsx); the host takes the action from the saved profile and checks each
+   * kind's own data area and right. The panel's built widgets run their blocks themselves (the host refuses it there). */
+  "custom.run": { args: { widget: string; block: string; long?: boolean; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
   // ---- AI agents and approvals ----
   "codex.connect": { args: None; result: AgentState };
   /** The session id. */
@@ -283,8 +300,11 @@ export type Commands = {
     | { args: { action: "textChannels"; id: string }; result: { channels: Channel[] } }
     | { args: { action: "messages"; id: string }; result: Messages }
     | { args: { action: "watch"; id?: string }; result: unknown }
-    /** `id` (the voice channel) only with "join". Discord's own answer. */
+    /** `id` (the voice channel) only with "join". Discord's own answer (a phone or tablet gets `true`). */
     | { args: { action: DiscordVoiceAction; id?: string }; result: unknown }
+    /** A phone or tablet with "Discord bedienen" (lane L8b, remote/DiscordControls.tsx): the PC's saved favourites, each
+     * with a handle as `id` for "join". The panel reads its favourites from the profile. */
+    | { args: { action: "favorites" }; result: { channels: DiscordFavorite[] } }
     | { args: { action: "inputVolume" | "outputVolume"; value: number } | { action: "userVolume"; id: string; value: number } | { action: "userMute"; id: string; mute: boolean }; result: unknown };
   "discord.configure": { args: { clientId: string; clientSecret: string } | { remove: true }; result: DiscordAppStatus };
   "games.configure": { args: { apiKey: string } | { remove: true }; result: GamesStatus };

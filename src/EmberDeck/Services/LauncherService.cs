@@ -13,9 +13,16 @@ public static class LauncherService
 
     public static Task RunAsync(JsonNode action) => RunAsync(action, null);
 
+    /// <summary>A saved entry a phone or tablet started (RemoteHostHooks.RunSaved, built anew from the saved profile by
+    /// RemoteCommands.Launch.cs): the same checks and steps as a tap on the PC, but without the PC's question – the person
+    /// stands at the device, which asked where the entry is marked – and without counting as a key combination confirmed
+    /// on the PC.</summary>
+    internal static Task RunFromDeviceAsync(JsonNode action, AudioSteps? audio) => RunAsync(action, audio, static (_, _) => true, remember: false);
+
     /// <param name="audio">Finds and applies audio profile steps; without it such a step is an unknown kind.</param>
     /// <param name="ask">The question before running (LaunchConfirmation.Ask; a fake in the tests).</param>
-    internal static async Task RunAsync(JsonNode action, AudioSteps? audio, Func<string, IReadOnlyList<LaunchConfirmation.Row>, bool>? ask = null)
+    /// <param name="remember">Whether an answered key combination counts as confirmed for this run (<see cref="ConfirmedBefore"/>).</param>
+    internal static async Task RunAsync(JsonNode action, AudioSteps? audio, Func<string, IReadOnlyList<LaunchConfirmation.Row>, bool>? ask = null, bool remember = true)
     {
         ask ??= LaunchConfirmation.Ask;
         if (action["steps"] is JsonArray steps)
@@ -44,7 +51,7 @@ public static class LauncherService
         if (RequiresConfirmation(action) && !ConfirmedBefore(action))
         {
             Confirm(ask, Loc.T("Aktion ausführen?", "Run action?"), LaunchConfirmation.Rows(action));
-            RememberConfirmed(action);
+            if (remember) RememberConfirmed(action);
         }
         await ExecuteAsync(action);
     }

@@ -125,6 +125,9 @@ public partial class MainWindow
         Launched = NoticeLaunch,
         PcAction = NoticePcAction,
         PcControl = NoticePcControl,
+        // Lane L8b (MainWindow.DeviceStart.cs): every kind of saved tile, and the Discord buttons.
+        RunSaved = RunSavedFromDeviceAsync,
+        DiscordAction = NoticeDiscordAction,
     };
 
     /// <summary>The window runs: the server starts if the usage, the switch and the network allow it.</summary>

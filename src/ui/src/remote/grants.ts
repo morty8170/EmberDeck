@@ -68,7 +68,7 @@ export const controlCommands: ReadonlySet<string> = new Set([
   "media.control", "media.source", "spotify.act", "audio.set", "audio.default", "ha.toggle", "ha.call",
   "sleep.start", "sleep.pause", "sleep.resume", "sleep.extend", "sleep.cancel", "power.action",
 ]);
-export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "games.launch", "media.launch", "media.resume", "steam.open"]);
+export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "custom.run", "games.launch", "media.launch", "media.resume", "steam.open"]);
 
 /** A part of a live widget the host keeps on the PC ("Nur am PC möglich." for its data: what belongs to managing
  * EmberDeck), or an unknown kind. Since the rights model every dashboard widget works on a device behind its own right or

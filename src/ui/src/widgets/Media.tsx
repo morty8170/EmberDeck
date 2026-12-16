@@ -15,6 +15,7 @@ import { hostRole } from "../transport";
 import { Visualizer } from "../NowPlaying";
 import { useImageColor } from "../Wallpaper";
 import { Slider } from "./Basics";
+import { DeviceMusic } from "./deviceParts";
 import { WeatherWidget } from "./Weather";
 
 /** Timeline of the large media card. The position ticks only here (small cards have no timeline), once per second. */
@@ -76,7 +77,9 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
           if (!profile.settings.weather.enabled) { window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "weather" })); return; }
           update((p) => { for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widget.id) w.config.idleWeather = true; });
         }}><CloudSun size={18} />{profile.settings.weather.enabled ? t("Wetter zeigen, solange nichts läuft") : t("Wetterstandort wählen")}</button>
-      </>}</div>;
+      </>}
+      {/* A phone or tablet with "Programme starten": resume or open a music app on the PC (lane L8b, loaded there only). */}
+      {hostRole() !== "panel" && <DeviceMusic />}</div>;
   const control = (action: MediaAction) => {
     if (action === "toggle") setPending({ playing: !media.playing, until: Date.now() + 3000 });
     void run("media.control", {action});

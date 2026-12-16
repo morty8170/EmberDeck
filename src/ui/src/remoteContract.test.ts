@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { previewAlwaysKeys, previewReads, previewScopeKeys, readScopes } from "./preview/previewHost";
 import { controlCommands, launchCommands } from "./remote/grants";
 import { remoteHaDomains } from "./remote/haDomains";
-import { commonConfig, remoteKinds, remoteLaunch, remotePcActions, remotePcControl, remoteSupport, remoteVariants } from "./remote/remoteSupport";
+import { commonConfig, remoteGranted, remoteKinds, remoteLaunch, remotePcControl, remoteSupport, remoteVariants } from "./remote/remoteSupport";
 
 const remoteDir = join(__dirname, "../../EmberDeck/Services/Remote");
 /** The allowlist and the field policy are a core and three parts (lanes L8a–c of the Android app plan), read as one. */
@@ -166,6 +166,22 @@ describe("phone page and the host's device rules", () => {
     expect(commands.filter((command) => !host.get(command)?.grant && host.get(command)?.tier !== "View").sort()).toEqual(["audio.set", "power.action"]);
   });
 
+  it("switches Discord only with “Discord bedienen”, a fixed list on both sides (lane L8b)", () => {
+    // The host's entry needs "Bedienen", the voice channel's data area and the device's right; its handler knows a fixed
+    // list of actions, and the device's buttons send no other.
+    expect(host.get("discord.action")).toEqual({ tier: "Control", scopes: ["discordVoice"], grant: "DiscordControl" });
+    const part = stripComments(readFileSync(join(remoteDir, "RemoteCommands.Launch.cs"), "utf8"));
+    const handler = part.slice(part.indexOf("private async Task<JsonNode?> DiscordButton(Call c)"), part.indexOf("private IEnumerable<JsonObject> DiscordFavorites()"));
+    const allowed = [...handler.matchAll(/case\s+([^:]+):/g)].flatMap((m) => [...m[1].matchAll(/"([a-z]+)"/g)].map((w) => w[1])).sort();
+    expect(allowed).toEqual(["deafen", "favorites", "join", "leave", "mute"]);
+    const ui = stripComments(readFileSync(join(__dirname, "remote", "DiscordControls.tsx"), "utf8"));
+    const sent = new Set([...ui.matchAll(/act\("([a-z]+)"/g), ...ui.matchAll(/action: "([a-z]+)"/g)].map((m) => m[1]));
+    expect([...sent].filter((action) => !allowed.includes(action))).toEqual([]);
+    expect(sent.size).toBeGreaterThan(3);
+    // Only the Discord card with the right sends it.
+    expect(live.filter(({ commands }) => (commands as readonly string[]).includes("discord.action")).map(({ name }) => name)).toEqual(["discord:discordControl"]);
+  });
+
   it("names the right of a refused command from the host's own tiers (R43)", () => {
     // grants.ts says "Rechte → Bedienen" or "→ Programme starten" for a refused command: its lists are the host's (the
     // entries that need a right of their own name that right instead; lane L5a).
@@ -222,6 +238,10 @@ describe("the live widgets' own sources", () => {
     "widgets/Controls.tsx": ["controls", "oled", "dnd", "volume", "micmute"],
     "widgets/Brightness.tsx": ["controls"],
     "SystemWidgets.tsx": ["powerplan", "storage", "batteries"],
+    // Lane L8b: the device's parts of built widgets, of the media widget (music apps) and of Discord (its buttons).
+    "widgets/DeviceBlocks.tsx": ["custom"],
+    "widgets/DeviceMusic.tsx": ["media"],
+    "remote/DiscordControls.tsx": ["discord"],
   };
   const pcOnly: Record<string, readonly string[]> = {
     "InfoWidgets.tsx": ["shortcut.run" /* useOpenLink: the PC's browser; a phone opens its own */, "notification.add" /* price alerts: hostRole() === "panel" */],
@@ -232,8 +252,7 @@ describe("the live widgets' own sources", () => {
   };
   const commandsOf = (kind: string) => {
     const entries = [remoteSupport[kind as keyof typeof remoteSupport], ...Object.entries(remoteVariants).filter(([name]) => name.startsWith(kind + ":")).map(([, entry]) => entry),
-      remoteLaunch[kind as keyof typeof remoteLaunch], remotePcControl[kind as keyof typeof remotePcControl], remotePcActions[kind as keyof typeof remotePcActions]]
-      .filter((entry) => entry?.support === "live");
+      ...Object.values(remoteGranted).map((table) => table[kind as keyof typeof table])].filter((entry) => entry?.support === "live" && !entry.pendingOnDevice);
     return entries.flatMap((entry) => (entry as { commands: readonly string[] }).commands);
   };
   it("send only device commands of their kinds, or named PC-only ones", () => {

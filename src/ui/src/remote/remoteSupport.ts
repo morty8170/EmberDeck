@@ -46,6 +46,10 @@ const pending = (entry: LiveKind): LiveKind => ({ ...entry, pendingOnDevice: tru
 /** Configuration fields every widget has. */
 export const commonConfig: readonly (keyof WidgetConfig)[] = ["title", "cardStyle", "accent", "hideTitle"];
 
+/** The media widget as every device gets it; with "Programme starten" the same plus starting music apps (remoteLaunch:
+ * a right's entry replaces the base entry, so it repeats every base command). */
+const mediaBase = live(["media"], ["media.control", "media.apps", "audio.spectrum", "spotify.read", "spotify.act"], ["idleWeather"]);
+
 /** What every device gets, whatever its rights. A kind that only a right makes live is "pc-only" here and has its entry
  * in that right's table (it then shows the way to the right, never a bare "only on the PC"). */
 export const remoteSupport: Record<WidgetKind, KindSupport> = {
@@ -54,7 +58,7 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   network: live(["system"], ["demand.set", "network.ping"], []),
   storage: live(["system"], ["demand.set"], ["storageDrives", "storageWarn", "storageDetails"]),
   batteries: live(["system"], ["demand.set"], ["batteryDevices", "batteryWarn"]),
-  media: live(["media"], ["media.control", "media.apps", "audio.spectrum", "spotify.read", "spotify.act"], ["idleWeather"]),
+  media: mediaBase,
   mixer: live(["media"], ["audio.set", "audio.default"], ["mixerMode", "mixerPinned", "mixerHidden"]),
   volume: live(["media"], ["audio.set"], []),
   micmute: live(["media"], ["audio.set"], []),
@@ -102,15 +106,17 @@ export const remoteVariants = {
 } satisfies Record<string, KindSupport>;
 
 /** With the tier "Programme starten" (Launch; over USB and, since ruling R44, over Wi-Fi): the shortcut tiles start saved
- * entries by id, the game tiles start games, built widgets run their actions, the media widget starts music apps, the
- * friends widget opens Steam (the host refuses whatever the PC would ask about first: "Nur am PC möglich."). */
+ * entries of every kind by id, the game tiles start games, built widgets run their blocks by id, the media widget starts
+ * music apps, the friends widget opens Steam. What the PC marked "Vor dem Ausführen bestätigen" asks on the device first
+ * (lane L8b, widgets/DeviceAsk.tsx). */
 export const remoteLaunch: Partial<Record<WidgetKind, LiveKind>> = {
   shortcuts: live([], ["shortcut.start"], ["shortcutGroup"]),
   game: live(["games"], ["games.library", "games.cover", "games.launch"], []),
-  // Lane L8b completes it (the built widget's actions).
-  custom: pending(live([], [], [])),
-  // Lane L8b completes it: the media widget's music apps ("media.launch", "media.resume").
-  media: pending(live(["media"], [], [])),
+  // A block runs by widget and block id ("custom.run"; the host checks each action's own data area and right); its
+  // values need their data areas and only show with them. The leases of the values it shows: demand.set, network.ping.
+  custom: live([], ["custom.run", "demand.set", "network.ping"], ["custom"]),
+  // Every base command (this entry replaces the base one for a Launch device) plus the music apps.
+  media: live(mediaBase.scopes, [...mediaBase.commands, "media.launch", "media.resume"], mediaBase.config),
   // Lane L8c completes it: a friend's profile or chat in Steam ("steam.open"; its host entry also needs the data area
   // games).
   friends: pending(live(["friends"], [], [])),
@@ -139,10 +145,11 @@ export const remotePcControl: Partial<Record<WidgetKind, LiveKind>> = {
   powerplan: live(["system"], ["demand.set", "power.setPlan"], ["powerPlans"]),
 };
 
-/** With the device's own right "Discord bedienen" (E10; the tier "Bedienen" at least): microphone, sound, joining and
- * leaving a voice channel. */
+/** With the device's own right "Discord bedienen" (E10; the tier "Bedienen" at least): microphone, sound, joining one of
+ * the PC's saved favourites and leaving the call (remote/DiscordControls.tsx; a fixed list on the host). Replaces the
+ * base entry for such a device, so it repeats the base command. */
 export const remoteDiscordControl: Partial<Record<WidgetKind, LiveKind>> = {
-  discord: pending(live(["discordVoice"], [], [])),
+  discord: live(["discordVoice"], ["demand.set", "discord.action"], []),
 };
 
 /** With the device's own right "KI-Freigaben" (E10; the tier "Bedienen" at least): allowing or denying the requests of

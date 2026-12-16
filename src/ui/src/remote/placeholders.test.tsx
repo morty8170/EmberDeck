@@ -43,10 +43,9 @@ describe("widgets on a device", () => {
     expect(placeholder()?.dataset.kind).toBe("not-shared");
     expect(document.querySelectorAll("button")).toHaveLength(0);
     cleanup();
-    // It names the widget that is missing here, says briefly why, and its accessible name says all of it.
+    // Built widgets are live with "Programme und Shortcuts starten" (lane L8b): without it the way to it, not "only on the PC".
     await onPhone(widget("custom", {}), null);
-    // DEVELOPMENT MARKER (Android app plan): own widgets come with lane L8b; until then they say so.
-    expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarKommt mit diesem Update.");
+    expect(placeholder()?.textContent).toBe("Eigenes WidgetFür dieses Gerät nicht freigegebenAm PC unter Geräte & Layouts → dieses Gerät → Rechte → Programme und Shortcuts starten freigeben.");
   });
 
   it("every PC-only kind says why it stays on the PC", () => {

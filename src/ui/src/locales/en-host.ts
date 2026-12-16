@@ -484,4 +484,9 @@ export const enHost: Record<string, string> = {
   "Profil ist zu groß zum Speichern.": "The profile is too large to save.",
   "Profil überschreitet 8 MB.": "The profile exceeds 8 MB.",
   "Diese Sicherung ist beschädigt.": "This backup is damaged.",
+  // Phones and tablets: built widgets' blocks (RemoteCommands.Launch.cs, MainWindow.DeviceStart.cs; lane L8b).
+  "Kein Mikrofon gefunden.": "No microphone found.",
+  "Eigene Widgets führen ihre Aktionen am PC selbst aus.": "Built widgets run their actions on the PC themselves.",
+  // A device's answer to a question that is used, too old, of another session or for a changed entry.
+  "Die Rückfrage gilt nicht mehr. Bitte noch einmal tippen.": "This question is no longer valid. Please tap again.",
 };
