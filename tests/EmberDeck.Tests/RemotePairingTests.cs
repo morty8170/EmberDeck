@@ -92,6 +92,42 @@ public sealed class RemotePairingTests : IDisposable
     }
 
     [Fact]
+    public void OpenViaAppPairsWithViaApp()
+    {
+        // Android app plan, lane L2: EmberDeck opens its app over the cable with the window's cable secret; the window
+        // remembers that it was opened for the app, and the pairing says "app" (the PC's dialog names it).
+        var pairing = new RemotePairing();
+        var proven = new List<long>();
+        pairing.CableProven += proven.Add;
+        var offer = pairing.Start(T0, cable: true, cableName: "Demo-Pixel", cableVia: RemotePairVia.App);
+        Assert.Equal(RemotePairVia.App, offer.CableVia);
+        var wire = NonceS();
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(wire, Pair(RemoteCrypto.FromB64Url(offer.CableSecretB64!), wire, "EmberDeck"), T0.AddSeconds(4), out var pending, loopback: true));
+        Assert.Equal((RemotePairVia.App, "Demo-Pixel"), (pending!.Via, pending.Name));
+        // The same proof of the opening as through the browser.
+        Assert.Equal([offer.Window], proven);
+
+        // Still only over the cable: on the network listener the app's secret is a wrong proof like any other.
+        var lan = new RemotePairing();
+        var lanOffer = lan.Start(T0, cable: true, cableVia: RemotePairVia.App);
+        var lanNonce = NonceS();
+        Assert.Equal(PairResult.Wrong, lan.TryVerify(lanNonce, Pair(RemoteCrypto.FromB64Url(lanOffer.CableSecretB64!), lanNonce), T0.AddSeconds(1), out _, loopback: false));
+        // The QR secret of an app window stays "qr", a browser window's cable secret stays "cable".
+        var qr = NonceS();
+        Assert.Equal(PairResult.Ok, lan.TryVerify(qr, Pair(Qr(lanOffer), qr), T0.AddSeconds(2), out var byQr, loopback: true));
+        Assert.Equal(RemotePairVia.Qr, byQr!.Via);
+        var browser = new RemotePairing();
+        var browserOffer = browser.Start(T0, cable: true);
+        Assert.Equal(RemotePairVia.Cable, browserOffer.CableVia);
+        var cable = NonceS();
+        Assert.Equal(PairResult.Ok, browser.TryVerify(cable, Pair(RemoteCrypto.FromB64Url(browserOffer.CableSecretB64!), cable), T0.AddSeconds(2), out var byCable, loopback: true));
+        Assert.Equal(RemotePairVia.Cable, byCable!.Via);
+        // Only the two ways over the cable; a window without a cable secret has no such way.
+        Assert.Throws<ArgumentException>(() => new RemotePairing().Start(T0, cable: true, cableVia: RemotePairVia.Qr));
+        Assert.Null(new RemotePairing().Start(T0).CableVia);
+    }
+
+    [Fact]
     public void Only_a_pairing_with_the_cable_secret_names_its_window_and_a_window_tells_whether_its_secret_still_holds()
     {
         // The USB assistant's proof that its own opening reached the phone (finding M2): the window's number, no secret.

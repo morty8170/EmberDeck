@@ -550,7 +550,12 @@ public sealed partial class RemoteController : IDisposable
     /// secret stays valid (<see cref="ReuseLeft"/>), the same address goes out again: a new window would turn away the
     /// page that may be loading on the phone right now. In every other state it gets a new window
     /// (<see cref="ReusableOffer"/>).</summary>
-    public async Task<RemoteStatus> OpenOnPhone(string serial)
+    public Task<RemoteStatus> OpenOnPhone(string serial) => OpenOverCable(serial, app: false);
+
+    /// <summary>The opening of <see cref="OpenOnPhone"/>, in the phone's browser or (<paramref name="app"/>, "remote.app.open")
+    /// in the EmberDeck app: the same window, wait and states; the app's window names its pairing "app" and the app also gets
+    /// the server's Wi-Fi address (RemoteController.App.cs).</summary>
+    private async Task<RemoteStatus> OpenOverCable(string serial, bool app)
     {
         ArgumentNullException.ThrowIfNull(serial);
         // A pairing while the one-time raise is pending could be lifted by it later (RemoteController.Defaults.cs).
@@ -582,7 +587,8 @@ public sealed partial class RemoteController : IDisposable
             // itself and "Erneut am Handy öffnen") never leave the status, the watch and the open window apart. RemotePairing
             // takes only its own lock and raises CableProven outside it: the order _gate → pairing never turns round.
             var now = _now();
-            offer = ReusableOffer(serial, pairing, now) ?? pairing.Start(now, cable: true, cableName: device.Model);
+            var via = app ? RemotePairVia.App : RemotePairVia.Cable;
+            offer = ReusableOffer(serial, via, pairing, now) ?? pairing.Start(now, cable: true, cableName: device.Model, cableVia: via);
             watch = new OpenWatch(serial, offer.Window, offer.Expires);
             _offer = offer;
             _cable = (serial, offer);
@@ -593,7 +599,7 @@ public sealed partial class RemoteController : IDisposable
         before?.End();
         Raise();
         bool opened;
-        try { opened = await bridge.OpenAsync(serial, PairUrl(loopback, offer.CableSecretB64!)).ConfigureAwait(false); }
+        try { opened = await (app ? OpenInApp(bridge, serial, PairUrl(loopback, offer.CableSecretB64!)) : bridge.OpenAsync(serial, PairUrl(loopback, offer.CableSecretB64!))).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Never left on "opening" without a wait (the assistant would hide "Erneut am Handy öffnen").
@@ -622,9 +628,9 @@ public sealed partial class RemoteController : IDisposable
     /// valid for <see cref="ReuseLeft"/>. After "noResponse", "refused", "failed" or "loaded" the link may have gone to
     /// another app on the phone that registered for http links (the assistant names that case), or a browser already
     /// holds the page: opening again then makes a new window, so a secret caught on the way is worth nothing any more
-    /// (security review N1). Null: a new window.</summary>
-    private PairingOffer? ReusableOffer(string serial, RemotePairing pairing, DateTimeOffset now) =>
-        _cable is { } kept && kept.Serial == serial
+    /// (security review N1). Only a window of the same way (browser or app: its pairing is named so). Null: a new window.</summary>
+    private PairingOffer? ReusableOffer(string serial, string via, RemotePairing pairing, DateTimeOffset now) =>
+        _cable is { } kept && kept.Serial == serial && kept.Offer.CableVia == via
         && _opened is { State: RemoteUsbOpenStates.Opening } opening && opening.Serial == serial
         && pairing.CableValid(kept.Offer.Window, now, ReuseLeft)
             ? kept.Offer
@@ -820,6 +826,7 @@ public sealed partial class RemoteController : IDisposable
             if (_usb != null) return _usb;
             bridge = _usb = _usbFactory!(config.Port, config.Adb);
         }
+        ConfigureApp(bridge, config);
         bridge.Changed += Raise;
         return bridge;
     }
@@ -1134,7 +1141,7 @@ public sealed partial class RemoteController : IDisposable
         var devices = _devices.All.Select(d =>
         {
             var own = sessions.Where(s => s.Device.Id == d.Id).ToList();
-            return RemoteStatusView.Info(d, own.Count > 0, own.Any(s => s.Secure));
+            return RemoteStatusView.Info(d, own.Count > 0, own.Any(s => s.Secure)) with { LastClient = ClientOf(d) };
         }).ToArray();
         var interfaces = _network.LanAddresses().Select(a => new RemoteInterfaceInfo(a.Id, a.Name, a.Address.ToString())).ToArray();
         return new RemoteStatus(RemoteConfig.UsageText(config.Usage), config.Enabled, binding != null, binding?.Address.ToString(), config.Port,

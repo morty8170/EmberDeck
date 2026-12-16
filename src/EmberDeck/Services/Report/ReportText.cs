@@ -307,6 +307,19 @@ internal static partial class ReportText
         var usbDevices = At(usb, "devices");
         var other = Num(At(usbDevices, "other"));
         yield return $"{w.T("USB-Geräte", "USB devices")}: {string.Join(", ", RemoteDiagnostics.UsbDeviceStates.Select(s => $"{s} {N(Num(At(usbDevices, s)))}"))}{(other > 0 ? $", other {N(other)}" : "")}";
+        // The EmberDeck app of each device on the cable (numbered, never its serial or model) and of each paired device that
+        // signed in as the app (its version and the WebView's major version).
+        static string Version(JsonNode? node) => Str(node) is not { } text ? "-" : RemoteDiagnostics.Version(text) ?? "?";
+        static string Whole(JsonNode? node) => Num(node) is { } n && n == Math.Floor(n) && n is >= 0 and <= int.MaxValue ? N(n) : "-";
+        var apps = (At(usb, "apps") as JsonArray ?? []).Take(RemoteDiagnostics.MaxApps).ToArray();
+        for (var i = 0; i < apps.Length; i++)
+            yield return $"{w.T("EmberDeck-App am Kabel", "EmberDeck app on the cable")} {(i + 1).ToString(CultureInfo.InvariantCulture)}: {Word(At(apps[i], "state"), RemoteDiagnostics.AppStates)} | "
+                + $"{w.T("installiert", "installed")} {Whole(At(apps[i], "installed"))} ({Version(At(apps[i], "installedName"))}) | "
+                + $"{w.T("mitgeliefert", "shipped")} {Whole(At(apps[i], "shipped"))} ({Version(At(apps[i], "shippedName"))}) | Code {Word(At(apps[i], "code"), RemoteDiagnostics.AppCodes)}";
+        var clients = (At(remote, "devices", "apps") as JsonArray ?? []).Take(RemoteDiagnostics.MaxApps).ToArray();
+        if (clients.Length > 0)
+            yield return $"{w.T("EmberDeck-App gekoppelt", "EmberDeck app paired")}: " + string.Join("; ", clients.Select(c =>
+                $"app {Version(At(c, "version"))}, WebView {(Str(At(c, "webview")) is { Length: > 0 and <= 4 } major && major.All(char.IsAsciiDigit) ? major : "?")}"));
         var devices = At(remote, "devices");
         yield return $"{w.T("Geräte", "Devices")}: {N(Num(At(devices, "total")))} ({string.Join(", ", RemoteDiagnostics.Tiers.Select(t => $"{t} {N(Num(At(devices, t)))}"))})";
         var connected = At(remote, "connected");

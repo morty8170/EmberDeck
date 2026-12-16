@@ -22,11 +22,14 @@ public sealed record PairingOffer(string QrSecretB64, string ManualCode, DateTim
     /// its own opening's pairing over the cable from any other (<see cref="RemotePairing.CableProven"/>,
     /// <see cref="RemotePairing.CableValid"/>).</summary>
     public long Window { get; init; }
+    /// <summary>How the cable secret is used: "cable" (the page in the phone's browser) or "app" (the EmberDeck app, lane
+    /// L2); null for a window without one. A pairing with the cable secret says it (<see cref="PendingPair.Via"/>).</summary>
+    public string? CableVia { get; init; }
 }
 
 /// <summary>A proof that was right, waiting for the host's confirmation. <paramref name="Name"/> is the name exactly as
 /// the device sent it (shown with hidden characters made visible, cleaned before it is stored); <paramref name="Via"/>
-/// is "qr" or "code"; <paramref name="Key"/> is the device key K = Hmac(S, "key", nonceS, nonceC);
+/// is "qr", "code", "cable" or "app" (<see cref="RemotePairVia"/>); <paramref name="Key"/> is the device key K = Hmac(S, "key", nonceS, nonceC);
 /// <paramref name="Compare"/> is the six-digit comparison code both screens show.</summary>
 public sealed record PendingPair(string Name, string Via, byte[] Key, string Compare)
 {
@@ -58,7 +61,7 @@ public sealed class RemotePairing
     /// <summary>Longest device name accepted in a pair frame (characters).</summary>
     public const int NameLimit = 64;
 
-    private sealed class Window(long id, byte[] qr, DateTimeOffset qrExpires, byte[] manual, DateTimeOffset manualExpires, byte[]? cable, string? cableName)
+    private sealed class Window(long id, byte[] qr, DateTimeOffset qrExpires, byte[] manual, DateTimeOffset manualExpires, byte[]? cable, string? cableName, string? cableVia)
     {
         public long Id { get; } = id;
         public byte[] Qr { get; } = qr;
@@ -68,6 +71,8 @@ public sealed class RemotePairing
         /// <summary>The cable secret (expires with the QR secret), and the name adb gave the device it was sent to.</summary>
         public byte[]? Cable { get; } = cable;
         public string? CableName { get; } = cableName;
+        /// <summary>"cable" or "app": how a pairing with the cable secret is named.</summary>
+        public string? CableVia { get; } = cableVia;
         public int Wrong { get; set; }
         /// <summary>Open while the longer-lived manual code is valid (the QR secret runs out first).</summary>
         public bool Open(DateTimeOffset now) => now < ManualExpires;
@@ -93,10 +98,14 @@ public sealed class RemotePairing
 
     /// <summary>Opens a new window (the previous one, if any, ends). Refused while pairing is locked. With
     /// <paramref name="cable"/> the window also holds a one-time cable secret (<see cref="PairingOffer.CableSecretB64"/>);
-    /// <paramref name="cableName"/> is the name adb gave the device (shown and stored for a pairing with that secret).</summary>
+    /// <paramref name="cableName"/> is the name adb gave the device (shown and stored for a pairing with that secret);
+    /// <paramref name="cableVia"/> says who uses the secret: "cable" (the browser) or "app" (the EmberDeck app), and the
+    /// pairing is named so.</summary>
     /// <exception cref="InvalidOperationException">Too many wrong proofs (German message for the interface).</exception>
-    public PairingOffer Start(DateTimeOffset now, bool cable = false, string? cableName = null)
+    /// <exception cref="ArgumentException">A way over the cable other than "cable" or "app".</exception>
+    public PairingOffer Start(DateTimeOffset now, bool cable = false, string? cableName = null, string cableVia = RemotePairVia.Cable)
     {
+        if (cableVia is not (RemotePairVia.Cable or RemotePairVia.App)) throw new ArgumentException("A pairing over the cable is named cable or app.", nameof(cableVia));
         lock (_gate)
         {
             if (Locked(now)) throw new InvalidOperationException("Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.");
@@ -105,12 +114,13 @@ public sealed class RemotePairing
             var manual = _random(RemoteCrypto.ManualCodeBytes);
             var wire = cable ? _random(QrSecretBytes) : null;
             var id = ++_windows;
-            _window = new Window(id, qr.ToArray(), now + QrLifetime, manual.ToArray(), now + ManualLifetime, wire?.ToArray(), cable ? cableName : null);
+            _window = new Window(id, qr.ToArray(), now + QrLifetime, manual.ToArray(), now + ManualLifetime, wire?.ToArray(), cable ? cableName : null, cable ? cableVia : null);
             var offer = new PairingOffer(RemoteCrypto.B64Url(qr), RemoteCrypto.Base32Code(manual), now + QrLifetime)
             {
                 ManualExpires = now + ManualLifetime,
                 CableSecretB64 = wire is null ? null : RemoteCrypto.B64Url(wire),
                 Window = id,
+                CableVia = cable ? cableVia : null,
             };
             CryptographicOperations.ZeroMemory(qr);
             CryptographicOperations.ZeroMemory(manual);
@@ -190,11 +200,11 @@ public sealed class RemotePairing
             string via;
             if (byQr) { if (now >= window.QrExpires) return PairResult.Closed; secret = window.Qr; via = "qr"; }
             else if (byCode) { if (now >= window.ManualExpires) return PairResult.Closed; secret = window.Manual; via = "code"; }
-            else if (byCable) { if (now >= window.QrExpires) return PairResult.Closed; secret = window.Cable!; via = "cable"; name = window.CableName ?? name; }
+            else if (byCable) { if (now >= window.QrExpires) return PairResult.Closed; secret = window.Cable!; via = window.CableVia ?? RemotePairVia.Cable; name = window.CableName ?? name; }
             else return Wrong(window, now);
 
             pending = new PendingPair(name, via, RemoteCrypto.Hmac(secret, "key", nonceS, nonceC), RemoteCrypto.CompareCode(secret, nonceS, nonceC));
-            if (via == "cable") proven = window.Id;
+            if (byCable) proven = window.Id;
             CloseWindow();
             return PairResult.Ok;
         }

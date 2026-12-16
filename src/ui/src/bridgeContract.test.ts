@@ -77,11 +77,18 @@ const hostOnly: Record<string, string> = {
   // 0.27: "Bericht kopieren" left Hilfe & Info; Problem melden copies its own summary (report.copySummary). The entry
   // goes when the host drops the command.
   "diagnostics.copy": "replaced in the interface by report.copySummary (Problem melden); still in the host's table",
+  // DEVELOPMENT MARKER (Android app plan): the host side of lane L2 is in; the USB assistant of lane L3 calls them. The
+  // integration removes these four entries (the check below fails once the callers are there).
+  "remote.app.install": "lane L3's USB assistant calls it (Android app plan, integration)",
+  "remote.app.open": "lane L3's USB assistant calls it (Android app plan, integration)",
+  "remote.app.remove": "lane L3's USB assistant calls it (Android app plan, integration)",
+  "remote.app.autoUpdate": "lane L3's USB assistant calls it (Android app plan, integration)",
 };
 /** DEVELOPMENT MARKER (Android app plan, Task 0; the integration removes it): commands typed in commands.ts ahead of
- * their host side. Lane L2 registers "remote.app.*", lane L5a "remote.defaults"; until then they are not on the host,
- * and a lane that already calls one is not failed for it. Once a name is on the host it is checked like any other. */
-const pendingOnHost = new Set(["remote.app.install", "remote.app.open", "remote.app.remove", "remote.app.autoUpdate", "remote.defaults"]);
+ * their host side. Lane L5a registers "remote.defaults" (lane L2's "remote.app.*" are on the host); until then it is not
+ * on the host, and a lane that already calls it is not failed for it. Once a name is on the host it is checked like any
+ * other. */
+const pendingOnHost = new Set(["remote.defaults"]);
 const pending = (name: string) => pendingOnHost.has(name) && !host.has(name);
 /** Host events nothing in the interface listens to, each with its reason. */
 const eventsWithoutListener: Record<string, string> = {

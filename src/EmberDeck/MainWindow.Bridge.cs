@@ -42,6 +42,10 @@ public partial class MainWindow
         { "remote.diagnose", args => RemoteDiagnose(args) },
         // The rights of newly paired devices (MainWindow.RemoteDefaults.cs; never on a device's command table).
         { "remote.defaults", async args => await RemoteDefaultsCommand(args) },
+        { "remote.app.install", async args => await RemoteAppInstall(args) },
+        { "remote.app.open", async args => await RemoteAppOpen(args) },
+        { "remote.app.remove", async args => await RemoteAppRemove(args) },
+        { "remote.app.autoUpdate", async args => await RemoteAppAutoUpdate(args) },
         { "project.pick", _ => PickProject() },
         { "icon.pick", args => PickIcon(args) },
         { "file.pick", args => PickFile(args) },

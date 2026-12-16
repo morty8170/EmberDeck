@@ -9,7 +9,9 @@ namespace EmberDeck.Services.Remote;
 /// the section also holds <c>refusals</c>: a count per fixed reason code, the last refusal (code, route class, listener,
 /// time) and when each listener last served the page – never a host, origin, header or path. <c>usb.opened</c> is the
 /// state of the last opening over the cable; <c>diagnosis</c> the automatic diagnosis (checks with fixed parameter words,
-/// phone reports with the device only as a number).
+/// phone reports with the device only as a number). The EmberDeck app (Android app plan): <c>usb.apps</c> holds per device on
+/// the cable only its app state, version codes and names and its code; <c>devices.apps</c> per paired device that signed
+/// in as the app only the app's version and the WebView's major version – never a serial, model or name.
 /// </summary>
 public static class RemoteDiagnostics
 {
@@ -64,7 +66,9 @@ public static class RemoteDiagnostics
     internal static readonly HashSet<string> CheckIds = [.. RemoteCheckIds.All];
     internal static readonly HashSet<string> CheckStates = [.. RemoteCheckStates.All];
     internal static readonly HashSet<string> CheckCodes = [.. RemoteCheckCodes.All];
-    internal static readonly HashSet<string> PhoneCodes = [.. RemotePhoneCodes.All];
+    internal static readonly HashSet<string> PhoneCodes = [.. RemotePhoneCodes.All, .. AndroidAppCodes.Reported];
+    internal static readonly HashSet<string> AppStates = [.. AndroidAppStates.All];
+    internal static readonly HashSet<string> AppCodes = [.. AndroidAppCodes.All];
     internal static readonly HashSet<string> PhoneStages = [.. RemotePhoneStages.All];
     /// <summary>The kind words a check may give for an adapter (never its name).</summary>
     internal static readonly HashSet<string> AdapterKinds = ["ethernet", "wifi", "virtual", "vpn", "other"];
@@ -86,6 +90,7 @@ public static class RemoteDiagnostics
             RemoteCheckParams.Listener => Listeners,
             RemoteCheckParams.BootCode => PhoneCodes,
             RemoteCheckParams.Stage => PhoneStages,
+            RemoteCheckParams.AppCode => AppCodes,
             _ => null,
         };
         if (allowed != null) return allowed.Contains(value) ? value : "other";
@@ -178,6 +183,9 @@ public static class RemoteDiagnostics
         usbDevices["other"] = usb?.Devices.Count(d => !UsbDeviceStates.Contains(d.State)) ?? 0;
         var devices = new JsonObject { ["total"] = status.Devices.Length };
         foreach (var tier in Tiers) devices[tier] = status.Devices.Count(d => d.Tier == tier);
+        // The EmberDeck app: what the hello of each paired device said (its version and the WebView's), nothing of the device.
+        devices["apps"] = new JsonArray([.. status.Devices.Select(d => ClientVersions(d.LastClient)).OfType<(string Version, string WebView)>()
+            .Take(MaxApps).Select(v => (JsonNode)new JsonObject { ["version"] = v.Version, ["webview"] = v.WebView })]);
         var connected = status.Devices.Where(d => d.Connected).ToList();
         var layouts = profile?["deviceLayouts"] as JsonArray ?? [];
         return new JsonObject
@@ -199,6 +207,8 @@ public static class RemoteDiagnostics
                 ["source"] = OneOf(usb?.Source, AdbSources),
                 ["reverse"] = usb?.Reverse == true,
                 ["devices"] = usbDevices,
+                // The EmberDeck app of each device on the cable: state, versions and code – never the serial or the model.
+                ["apps"] = new JsonArray([.. (usb?.Devices ?? []).Where(d => d.State == "device" && d.App != null).Take(MaxApps).Select(d => (JsonNode)AppFacts(d.App!))]),
                 // The last opening of the pairing page over the cable: its state and the refusal code, never the serial.
                 ["opened"] = usb?.Opened is { } opened
                     ? new JsonObject { ["state"] = OneOf(opened.State, OpenStates), ["ok"] = opened.Ok, ["code"] = OneOf(opened.Code, RefusalCodes) }
@@ -214,6 +224,36 @@ public static class RemoteDiagnostics
                 ["auto"] = layouts.Count(l => Mode(l) == "auto"), ["custom"] = layouts.Count(l => Mode(l) == "custom"),
             },
         };
+    }
+
+    /// <summary>At most this many app entries (devices on the cable, paired devices with the app) in the report.</summary>
+    internal const int MaxApps = 16;
+
+    /// <summary>One device's app on the cable as facts: its state and code as fixed words, the version codes, the version
+    /// names only as <see cref="Version"/> allows them.</summary>
+    private static JsonObject AppFacts(AndroidAppState app) => new()
+    {
+        ["state"] = OneOf(app.State, AppStates),
+        ["installed"] = app.Installed,
+        ["shipped"] = app.Shipped,
+        ["installedName"] = Version(app.InstalledName),
+        ["shippedName"] = Version(app.ShippedName),
+        ["code"] = OneOf(app.Code, AppCodes),
+    };
+
+    /// <summary>A version name fit for the report: a valid one (AndroidApp.ValidVersionName) that holds nothing that reads
+    /// as an IPv4 address; null otherwise.</summary>
+    internal static string? Version(string? name) =>
+        AndroidApp.ValidVersionName(name) && !System.Text.RegularExpressions.Regex.IsMatch(name!, @"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+") ? name : null;
+
+    /// <summary>The app's version and the WebView's major version from what a device's hello said
+    /// (RemoteServer.ReadClient: "app &lt;version&gt; · WebView &lt;major&gt;"); null for anything else (a browser).</summary>
+    internal static (string Version, string WebView)? ClientVersions(string? client)
+    {
+        if (client is null || !client.StartsWith("app ", StringComparison.Ordinal)) return null;
+        var parts = client["app ".Length..].Split(" · WebView ", StringSplitOptions.None);
+        return parts.Length == 2 && Version(parts[0]) is { } version && parts[1].Length is > 0 and <= 4 && parts[1].All(char.IsAsciiDigit)
+            ? (version, parts[1]) : null;
     }
 
     /// <summary>The value when it is one of <paramref name="allowed"/>, "other" for any other text, null for none.</summary>
