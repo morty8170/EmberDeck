@@ -148,6 +148,30 @@ final class ConnectionTest {
         check(!Connection.typedKeepsKey(null, Connection.fromManual("192.168.1.10:47823")), "no profile");
     }
 
+    void testWithoutAKeyTheCableIsOnlyForThePairingLaunch() {
+        // Review RA I-1: any app on the phone may listen on localhost:<port>; a phone without a key cannot tell it apart.
+        check(Connection.cableAllowed(true, false), "with a key the cable proof decides");
+        check(Connection.cableAllowed(false, true), "EmberDeck's own pairing launch (the PC set the cable up)");
+        check(Connection.cableAllowed(true, true), "a pairing launch while an older key is stored");
+        check(!Connection.cableAllowed(false, false), "no key, no pairing launch: never the cable");
+    }
+
+    void testWithoutAKeyAndWithoutAWifiAddressTheAppShowsTheSetUpScreen() {
+        Profile cableOnly = new Profile(47823, null);
+        check(Connection.needsSetup(null, true, false), "no profile");
+        check(Connection.needsSetup(cableOnly, false, false), "no key, no Wi-Fi address, no pairing launch");
+        check(!Connection.needsSetup(cableOnly, true, false), "a key: the cable proof decides");
+        check(!Connection.needsSetup(cableOnly, false, true), "a pairing launch uses the cable");
+        check(!Connection.needsSetup(new Profile(47823, LAN), false, false), "the Wi-Fi way pairs with the short code");
+    }
+
+    void testWithoutAKeyOnlyThePairingPageMayAskTheCable() {
+        check(Connection.cableRequestWithoutKey("http://localhost:47823", true), "the pairing launch's page");
+        check(!Connection.cableRequestWithoutKey("http://localhost:47823", false), "any other page on the cable");
+        check(!Connection.cableRequestWithoutKey("http://192.168.1.10:47823", true), "a page on the Wi-Fi way");
+        check(!Connection.cableRequestWithoutKey(null, true), "no page bound");
+    }
+
     private static void check(boolean condition, String what) {
         if (!condition) {
             throw new AssertionError(what);

@@ -395,8 +395,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     /**
-     * Chooses the way: the cable when it answers (once paired: and proves to be this PC; not needed for EmberDeck's own
-     * pairing launch), else the Wi-Fi address; neither: the reconnect screen.
+     * Chooses the way: the cable when it answers and proves to be this PC (not needed for EmberDeck's own pairing launch;
+     * without a key and without a pairing launch the cable is never tried, review RA I-1), else the Wi-Fi address;
+     * neither: the reconnect screen (no key and no Wi-Fi address: the set-up screen).
      */
     private void connect() {
         if (web == null || screenKind == WEBVIEW_OLD || restarting) {
@@ -411,19 +412,29 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             pendingPair = null;
         }
         String[] key = pendingPair == null ? store.loadKey() : null;
+        boolean pairing = pendingPair != null;
+        // Review RA I-1: without a key the cable is only for EmberDeck's own pairing launch; otherwise the Wi-Fi address.
+        boolean tryCable = Connection.cableAllowed(key != null, pairing);
+        if (Connection.needsSetup(p, key != null, pairing)) {
+            trace("no key and no Wi-Fi address: the cable only for a pairing launch from the PC");
+            showSetup(null);
+            return;
+        }
         int gen = ++generation;
         probes.execute(() -> {
             // A good proof overtaken by a failure recorded meanwhile (another thread) does not count: asked once more.
-            int result;
-            boolean counts;
-            int attempts = 0;
-            do {
-                long ticket = cableTrust.begin();
-                result = checkCable(p.port(), key);
-                counts = noteProof(ticket, key, result);
-            } while (result == PROOF_OK && !counts && ++attempts < 2);
-            if (result != PROOF_OK) {
-                markGap("connect: cable check " + result);
+            int result = PROOF_GONE;
+            boolean counts = false;
+            if (tryCable) {
+                int attempts = 0;
+                do {
+                    long ticket = cableTrust.begin();
+                    result = checkCable(p.port(), key);
+                    counts = noteProof(ticket, key, result);
+                } while (result == PROOF_OK && !counts && ++attempts < 2);
+                if (result != PROOF_OK) {
+                    markGap("connect: cable check " + result);
+                }
             }
             boolean cable = result == PROOF_OK && counts;
             // Still overtaken: the cable answered, but no proof counts yet - like a busy PC.
@@ -456,7 +467,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             url = pendingPair;
             level = TRUST_PAIR;
         } else if (cable && !proven) {
-            // Not paired yet: nothing to protect, the page may only store a first key.
+            // Not reached (review RA I-1: without a key the cable is tried only for a pairing launch); never any trust.
             level = TRUST_NONE;
         }
         // A pairing launch is good for the first choice after it only.
@@ -684,9 +695,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         keySavedHere = false;
         navigation++;
         exemptOnce.set(level == TRUST_PAIR);
-        // A pairing launch's cable (EmberDeck just set it up) and an unpaired phone count as this PC; a proven load was
-        // marked by its proof (noteProof).
-        if (Connection.isCableOrigin(origin) && (level == TRUST_PAIR || !store.hasKey())) {
+        // A pairing launch's cable (EmberDeck just set it up) counts as this PC; a proven load was marked by its proof
+        // (noteProof). An unpaired phone never loads the cable otherwise (review RA I-1).
+        if (Connection.isCableOrigin(origin) && level == TRUST_PAIR) {
             cableTrust.exempt();
         }
         web.loadUrl(url);
@@ -728,18 +739,28 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         // A pairing page proves the cable once it stored its own key (an older stored key may belong to a pairing the PC
         // has forgotten and would fail while the new pairing runs).
         String[] key = proofKey();
+        // Review RA I-1: without a key only the pairing launch's page uses the cable; a page on the Wi-Fi address is
+        // never pulled over to whatever answers on localhost.
+        boolean tryCable = Connection.cableAllowed(key != null, onCable && trust == TRUST_PAIR);
         probes.execute(() -> {
-            long ticket = cableTrust.begin();
-            int proof = checkCable(p.port(), key);
-            boolean counts = noteProof(ticket, key, proof);
-            if (proof != PROOF_OK) {
-                markGap("check: cable " + proof);
+            int result = PROOF_GONE;
+            boolean good = false;
+            if (tryCable) {
+                long ticket = cableTrust.begin();
+                int proof = checkCable(p.port(), key);
+                good = noteProof(ticket, key, proof);
+                if (proof != PROOF_OK) {
+                    markGap("check: cable " + proof);
+                }
+                // A page without a proof to lose (a pairing launch's page before it stored its own key) gets back what
+                // navigate() gave it as soon as the cable answers: it is never left unproven for good.
+                if (key == null && onCable && proof == PROOF_OK) {
+                    cableTrust.ok(ticket, SystemClock.elapsedRealtime());
+                }
+                result = proof;
             }
-            // A page without a proof to lose (a pairing launch's page before it stored its own key, a phone without a key)
-            // gets back what navigate() gave it as soon as the cable answers: it is never left unproven for good.
-            if (key == null && onCable && proof == PROOF_OK) {
-                cableTrust.ok(ticket, SystemClock.elapsedRealtime());
-            }
+            final int proof = result;
+            final boolean counts = good;
             boolean cable = proof == PROOF_OK && counts;
             boolean shown = onCable ? cable : probe(current + "/");
             trace("check cable=" + onCable + " proof=" + proof + " counts=" + counts);
@@ -1016,8 +1037,14 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 String[] key = store.loadKey();
                 Profile p = profile;
                 if (key == null || p == null) {
-                    cableUsed = true;
-                    return null;
+                    // Review RA I-1: without a key only the pairing launch's page loads from the cable (a reload of it).
+                    if (Connection.cableRequestWithoutKey(origin, trust == TRUST_PAIR)) {
+                        cableUsed = true;
+                        return null;
+                    }
+                    trust = TRUST_NONE;
+                    proofRefusal = PROOF_FOREIGN;
+                    return refused(403, "Forbidden");
                 }
                 if (token != null && target.equals(token.origin()) && SystemClock.elapsedRealtime() - token.at() < PROOF_TOKEN_MS) {
                     cableUsed = true;
@@ -1042,6 +1069,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 return refusal == PROOF_BUSY ? refused(503, "Busy") : refused(403, "Forbidden");
             }
             if (!cableProven() && store.hasKey()) {
+                return refused(503, "Busy");
+            }
+            if (!store.hasKey() && !Connection.cableRequestWithoutKey(origin, trust == TRUST_PAIR)) {
+                // Review RA I-1: no key, no pairing launch's page: nothing proves who listens on the cable's port.
                 return refused(503, "Busy");
             }
             cableUsed = true;
@@ -1319,12 +1350,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /**
      * The document a key write belongs to (a positive number), or -1 when the shown page may not store or clear the key:
-     * allowed for a proven page, a pairing launch's page, or any page while none is stored (never for a doubted page,
-     * never on the cable during a gap). The write itself still proves the cable with the old key (writeProven).
+     * allowed for a proven page (the profile's Wi-Fi page included, which pairs with the short code) and a pairing
+     * launch's page; never for an untrusted page, not even a first key (review RA I-1), never for a doubted page, never on
+     * the cable during a gap. The write itself still proves the cable with the old key (writeProven).
      */
     int keyWriteToken() {
         int document = navigation;
-        return boundAndCurrent() && !gapBlocksKey() && !cableTrust.doubted(document) && (trust != TRUST_NONE || !store.hasKey()) ? document : -1;
+        return boundAndCurrent() && !gapBlocksKey() && !cableTrust.doubted(document) && trust != TRUST_NONE ? document : -1;
     }
 
     /**

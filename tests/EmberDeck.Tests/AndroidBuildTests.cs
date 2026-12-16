@@ -178,6 +178,29 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void Without_a_key_the_app_uses_the_cable_only_for_the_pairing_launch_from_the_PC()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        // Review RA I-1: any app may listen on localhost:<port>. Without a key neither connect() nor the 5-second check
+        // tries the cable (or pulls a Wi-Fi page over to it) unless it is EmberDeck's own pairing launch.
+        foreach (var place in new[] { "private void connect() {", "private void tick() {" })
+        {
+            var at = code.IndexOf(place, StringComparison.Ordinal);
+            Assert.True(at >= 0, place);
+            var end = code.IndexOf("\n    }\n", at, StringComparison.Ordinal);
+            Assert.Contains("Connection.cableAllowed(", code.Substring(at, end - at));
+        }
+        Assert.Contains("Connection.needsSetup(", code);
+        // Without a key a cable request (main frame or not) goes out only for the pairing launch's page.
+        var intercept = code.IndexOf("public WebResourceResponse shouldInterceptRequest(", StringComparison.Ordinal);
+        var body = code.Substring(intercept, code.IndexOf("\n        }\n", intercept, StringComparison.Ordinal) - intercept);
+        Assert.Equal(2, Regex.Matches(body, @"Connection\.cableRequestWithoutKey\(origin, trust == TRUST_PAIR\)").Count);
+        // A first key: only from a trusted page (the pairing launch's page, the profile's Wi-Fi page), never from any page.
+        var write = code.IndexOf("int keyWriteToken() {", StringComparison.Ordinal);
+        Assert.DoesNotContain("!store.hasKey()", code.Substring(write, code.IndexOf("\n    }\n", write, StringComparison.Ordinal) - write));
+    }
+
+    [Fact]
     public void After_a_cable_gap_the_app_restarts_its_process_before_it_uses_the_cable_again()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");

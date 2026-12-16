@@ -13,10 +13,11 @@ import java.util.regex.Pattern;
  * key and what the app knows about itself. Methods run on the WebView's bridge thread; everything that touches the
  * window goes to the UI thread through the activity. Only pages of the profile's two origins are ever loaded
  * (Connection.allowedNavigation). The key goes only to a page the activity trusts for it (MainActivity.keyReadToken:
- * a profile origin, on the cable only after the cable proof or for EmberDeck's own pairing launch); replacing or
- * clearing it needs the same, or a phone that holds no key yet. On the cable every key access proves the cable afresh
- * on this thread (MainActivity.provenForKey, at most 2 seconds): a read with the stored key, a replacement or a clear
- * with the old key; only a first key (pairing launch, unpaired phone) needs none.
+ * a profile origin, on the cable only after the cable proof or for EmberDeck's own pairing launch); storing, replacing
+ * or clearing it needs the same trust - a first key too (review RA I-1: an unpaired phone never loads a page from the
+ * cable except the pairing launch's). On the cable every key access proves the cable afresh on this thread
+ * (MainActivity.provenForKey, at most 2 seconds): a read with the stored key, a replacement or a clear with the old key;
+ * only a first key (pairing launch, the profile's Wi-Fi page) needs none.
  */
 final class AppBridge {
     /** The key as credentials.ts checks it: 32 bytes as base64url without padding. */

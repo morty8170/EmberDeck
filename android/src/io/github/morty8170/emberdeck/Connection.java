@@ -156,6 +156,32 @@ final class Connection {
         return p.lan();
     }
 
+    /**
+     * Whether the app may try the cable way at all (review RA I-1): with a stored key (the cable proof then decides) or
+     * for EmberDeck's own pairing launch (the PC opens it only with its adb reverse rule in place). Without a key any app
+     * on the phone could be listening on localhost:port and nothing tells it apart from the PC: such a phone takes the
+     * Wi-Fi address (short-code pairing) and is never pulled over to the cable.
+     */
+    static boolean cableAllowed(boolean keyStored, boolean pairingLaunch) {
+        return keyStored || pairingLaunch;
+    }
+
+    /**
+     * True when no way is left to try: no profile, or neither the cable (cableAllowed) nor a Wi-Fi address. The set-up
+     * screen then says how to connect (open the app through EmberDeck on the PC, or type the Wi-Fi address).
+     */
+    static boolean needsSetup(Profile p, boolean keyStored, boolean pairingLaunch) {
+        return p == null || (!cableAllowed(keyStored, pairingLaunch) && p.lan() == null);
+    }
+
+    /**
+     * Without a stored key, whether a request to the cable may go out for the shown document: only for the page of
+     * EmberDeck's own pairing launch, bound to the cable's origin (review RA I-1).
+     */
+    static boolean cableRequestWithoutKey(String boundOrigin, boolean pairingPage) {
+        return pairingPage && isCableOrigin(boundOrigin);
+    }
+
     /** True only for http addresses of the profile's two origins (cable and Wi-Fi), compared exactly. */
     static boolean allowedNavigation(Profile p, String url) {
         if (p == null || url == null || !url.startsWith("http://")) {
