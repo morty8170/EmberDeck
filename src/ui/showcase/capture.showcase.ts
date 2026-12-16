@@ -633,7 +633,11 @@ test("phone help", async () => {
 // this PC. The key is an invented demo value.
 test("phone error card", async () => {
   test.skip(!wanted("phone-error"), "not selected");
-  const { PROTOCOL_VERSION } = await import("../src/remote/protocol");
+  const { PROTOCOL_VERSION, fromB64u, readyMac } = await import("../src/remote/protocol");
+  // The invented demo device key; the fake PC signs its ready frame with it like the host (RemoteAuth.ReadyMac), or the
+  // page would not trust it (integration B13).
+  const key = Buffer.from("demo-showcase-device-key-0000000").toString("base64url");
+  const nonceS = "ZGVtby1zaG93Y2FzZS1ub25jZQ";
   const appVersion = JSON.parse(await fs.readFile(path.resolve("package.json"), "utf8")).version as string;
   const dist = path.resolve("dist");
   const origin = "http://192.0.2.10:47823";
@@ -653,10 +657,11 @@ test("phone error card", async () => {
       catch { await route.fulfill({ status: 404, body: "" }); }
     });
     await context.routeWebSocket(`${origin.replace("http", "ws")}/ws`, (ws) => {
-      ws.send(JSON.stringify({ t: "challenge", v: PROTOCOL_VERSION, nonceS: "ZGVtby1zaG93Y2FzZS1ub25jZQ" }));
+      ws.send(JSON.stringify({ t: "challenge", v: PROTOCOL_VERSION, nonceS }));
       ws.onMessage((message) => {
         let frame: any; try { frame = JSON.parse(String(message)); } catch { return; }
-        if (frame?.t === "auth") ws.send(JSON.stringify({ t: "ready", appVersion, tier: "view", scopes: ["system", "media", "weather"], secure: false, name: "Demo-Pixel", layout: null }));
+        if (frame?.t === "auth" && typeof frame.nonceC === "string") ws.send(JSON.stringify({ t: "ready", appVersion, tier: "view", scopes: ["system", "media", "weather"], secure: false, name: "Demo-Pixel", layout: null,
+          mac: readyMac(fromB64u(key), nonceS, frame.nonceC) }));
         else if (frame?.t === "ping") ws.send(JSON.stringify({ t: "pong" }));
         // Every command (the first data, "init") stays unanswered: that is the fault shown.
       });
@@ -664,7 +669,7 @@ test("phone error card", async () => {
     await context.addInitScript(({ origin, language, key }) => {
       localStorage.setItem("emberdeck-language", language);
       localStorage.setItem(`emberdeck.remote.${origin}`, JSON.stringify({ device: "demo-device-pixel", key }));
-    }, { origin, language: lang, key: Buffer.from("demo-showcase-device-key-0000000").toString("base64url") });
+    }, { origin, language: lang, key });
     const remote = await context.newPage();
     // An afternoon on the phone's clock (timers keep running): at night the page dims itself (Standby.tsx).
     const afternoon = new Date(); afternoon.setHours(15, 0, 0, 0);
