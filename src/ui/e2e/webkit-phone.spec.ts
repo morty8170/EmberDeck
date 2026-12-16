@@ -436,7 +436,8 @@ for (const target of targets) {
       const { page, pc } = s;
       const discord = page.locator('.grid-stack-item[gs-id="wk-approvals-discord"]');
       await expect(discord.locator(".remote-discord").first()).toBeVisible({ timeout: 15_000 });
-      const self = discord.locator(".direct-self");
+      // The own avatar only: the call's other people share the class for their local mute ("direct-self direct-person").
+      const self = discord.locator(".direct-self:not(.direct-person)");
       const style = await discord.locator(".grid-stack-item-content").getAttribute("data-control-style");
       test.info().annotations.push({ type: "control style", description: String(style) });
       const mute = discord.getByRole("button", { name: "Mikro stumm" });
