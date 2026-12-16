@@ -82,6 +82,8 @@ async function click(name: string) {
   const button = buttonNamed(name);
   expect(button, `button "${name}"`).toBeDefined();
   await act(async () => { button!.click(); });
+  // A part that loads when first needed (the settings window, lazyPart.tsx) arrives as a person waits for it.
+  for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
 }
 const later = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
 // Dialogs are named by their title (aria-labelledby), as a screen reader reads them.

@@ -8,7 +8,8 @@ import { lazyStyleFiles, readStyle, styleFiles } from "./test/styles";
 
 /** Every stylesheet the colour step runs over (not the ones marked "fixed-colors"), with its file name; also the ones
  * that load with their part. */
-const themable = () => [...[...styleFiles(), ...lazyStyleFiles].map((file) => [file, readStyle(file)] as const), ["setup.css", readFileSync(join(__dirname, "onboarding", "setup.css"), "utf8")] as const]
+const themable = () => [...[...styleFiles(), ...lazyStyleFiles].map((file) => [file, readStyle(file)] as const), ["setup.css", readFileSync(join(__dirname, "onboarding", "setup.css"), "utf8")] as const,
+  ["setup-steps.css", readFileSync(join(__dirname, "onboarding", "setup-steps.css"), "utf8")] as const]
   .filter(([, css]) => !css.startsWith("/* fixed-colors */"));
 
 describe("themable stylesheet colours", () => {

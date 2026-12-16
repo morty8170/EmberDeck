@@ -77,6 +77,29 @@ final class CableTrustTest {
         equal(500L, t.provenAt());
     }
 
+    void testAnOlderDocumentNeverClearsTheDoubtOfANewerOne() {
+        // Review FRA-M3: the doubt mark holds one document; a late report about an older page must not move it back.
+        CableTrust t = new CableTrust();
+        t.fail(t.begin(), 9, true);
+        check(t.doubted(9), "page 9 doubted");
+        t.fail(t.begin(), 8, true);
+        check(t.doubted(9), "a late failure of page 8 leaves page 9 doubted");
+        t.doubt(7);
+        check(t.doubted(9), "a late doubt about page 7 too");
+        t.doubt(10);
+        check(t.doubted(10), "a newer page takes the mark");
+    }
+
+    void testADoubtWithoutAFailureLeavesTheCableProven() {
+        // An overtaken good proof (M-4): the overtaking failure already took the proof away; the doubt adds no failure.
+        CableTrust t = new CableTrust();
+        check(t.ok(t.begin(), 700), "proven");
+        t.doubt(4);
+        check(t.doubted(4), "page 4 doubted");
+        check(t.proven(), "still proven");
+        equal(700L, t.provenAt());
+    }
+
     private static void check(boolean condition, String what) {
         if (!condition) {
             throw new AssertionError(what);

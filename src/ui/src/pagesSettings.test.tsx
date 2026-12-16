@@ -7,7 +7,7 @@ vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), .
 
 import { fakeDeck } from "./test/fakeDeck";
 import { allByRole, blur, cleanup, click, focus, getByRole, key, render, type } from "./test/dom";
-import { SettingsDialog } from "./dialogs";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { defaultProfile, uid } from "./profile";
 import type { Mode } from "./types";
 

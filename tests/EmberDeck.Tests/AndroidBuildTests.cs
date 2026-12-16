@@ -178,6 +178,182 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void Without_a_key_the_app_uses_the_cable_only_for_the_pairing_launch_from_the_PC()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        // Review RA I-1: any app may listen on localhost:<port>. Without a key neither connect() nor the 5-second check
+        // tries the cable (or pulls a Wi-Fi page over to it) unless it is EmberDeck's own pairing launch.
+        foreach (var place in new[] { "private void connect() {", "private void tick() {" })
+        {
+            var at = code.IndexOf(place, StringComparison.Ordinal);
+            Assert.True(at >= 0, place);
+            var end = code.IndexOf("\n    }\n", at, StringComparison.Ordinal);
+            Assert.Contains("Connection.cableAllowed(", code.Substring(at, end - at));
+        }
+        Assert.Contains("Connection.needsSetup(", code);
+        // Without a key a cable request (main frame or not) goes out only for the pairing launch's page.
+        var intercept = code.IndexOf("public WebResourceResponse shouldInterceptRequest(", StringComparison.Ordinal);
+        var body = code.Substring(intercept, code.IndexOf("\n        }\n", intercept, StringComparison.Ordinal) - intercept);
+        Assert.Equal(2, Regex.Matches(body, @"Connection\.cableRequestWithoutKey\(origin, keylessPairTrust\(\)\)").Count);
+        // A first key: only from a trusted page (the pairing launch's page, the profile's Wi-Fi page), never from any page.
+        var write = code.IndexOf("int keyWriteToken() {", StringComparison.Ordinal);
+        Assert.DoesNotContain("!store.hasKey()", code.Substring(write, code.IndexOf("\n    }\n", write, StringComparison.Ordinal) - write));
+    }
+
+    [Fact]
+    public void Keyless_pairing_trust_ends_with_the_PC_s_pairing_window()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        string Body(string start)
+        {
+            var at = code.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(at >= 0, start);
+            return code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        }
+        // Review FRA-I1: the pairing page without its own key trusts a bare HEAD answer only within the PC's pairing
+        // window, bound to the launch the PC sent: no HEAD re-grant, no keyless cable request and no first key after it.
+        Assert.Contains("Connection.pairTrustOpen(pairLaunchAt, SystemClock.elapsedRealtime())", Body("private boolean keylessPairTrust() {"));
+        Assert.Contains("pairLaunchAt = pendingPairAt;", Body("private void chosen("));
+        Assert.Contains("Connection.cableAllowed(key != null, onCable && keylessPairTrust())", Body("private void tick() {"));
+        Assert.Matches(@"return old == null \? document == navigation && \(!Connection\.isCableOrigin\(origin\) \|\| keylessPairTrust\(\)\)", Body("boolean writeProven(int document) {"));
+    }
+
+    [Fact]
+    public void The_app_s_own_screens_never_keep_the_display_on_for_good()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        string Body(string start)
+        {
+            var at = code.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(at >= 0, start);
+            return code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        }
+        // Review RA I-2: the page's standby, saver and dimming go with the page. Every own screen gives the brightness
+        // back and lets the display go - the reconnect screen after a short retry window, set-up and the WebView screen
+        // at once; a page that loads takes it again (the page then keeps it through setKeepAwake).
+        Assert.Contains("ownScreenAwake(kind);", Body("private void show(View view, int kind, String code) {"));
+        var own = Body("private void ownScreenAwake(int kind) {");
+        Assert.Contains("brightness(-1);", own);
+        Assert.Contains("ScreenAwake.retryLeft(", own);
+        // FRA-M4: the window starts once and ends only with a page that really loaded, not with every load started.
+        Assert.Contains("reconnectSince = ScreenAwake.windowStart(reconnectSince, now);", own);
+        Assert.Matches(@"public void onPageFinished\([\s\S]*?!mainFrameFailed[\s\S]*?reconnectSince = ScreenAwake\.NOT_STARTED;", code);
+        Assert.Contains("mainFrameFailed = false;", Body("private void navigate(String url, int level) {"));
+        Assert.Contains("ui.postDelayed(releaseAwake, left);", own);
+        Assert.Contains("keepAwake(true);", Body("private void navigate(String url, int level) {"));
+        Assert.Contains("ui.removeCallbacks(releaseAwake);", Body("protected void onDestroy() {"));
+    }
+
+    [Fact]
+    public void No_service_worker_can_get_past_the_request_filter()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        // Review RA I-3: a service worker would answer navigations and requests of its origin itself, past
+        // shouldInterceptRequest (main-frame proof, 503 during a gap, 403 origin filter). Every request of a service
+        // worker (script, imports, fetches) is refused and its network loads are blocked, so none can register.
+        var guard = code.IndexOf("private static void refuseServiceWorkers() {", StringComparison.Ordinal);
+        Assert.True(guard >= 0);
+        var body = code.Substring(guard, code.IndexOf("\n    }\n", guard, StringComparison.Ordinal) - guard);
+        Assert.Contains("ServiceWorkerController.getInstance()", body);
+        Assert.Matches(@"setServiceWorkerClient\(new ServiceWorkerClient\(\) \{[\s\S]*?return refused\(403, ""Forbidden""\);", body);
+        Assert.Contains("setBlockNetworkLoads(true);", body);
+        Assert.Contains("setAllowContentAccess(false);", body);
+        Assert.Contains("setAllowFileAccess(false);", body);
+        var create = code.IndexOf("private void createWebView() {", StringComparison.Ordinal);
+        Assert.Contains("refuseServiceWorkers();", code.Substring(create, code.IndexOf("\n    }\n", create, StringComparison.Ordinal) - create));
+        // A registration's script fetch that reaches the page's own client is refused there too, before anything else.
+        Assert.Matches(@"public WebResourceResponse shouldInterceptRequest\(WebView view, WebResourceRequest request\) \{\s*if \(Connection\.serviceWorkerScript\(request\.getRequestHeaders\(\)\)\) \{\s*(//[^\n]*\s*)?return refused\(403, ""Forbidden""\);", code);
+        // The page's client stays the first shouldInterceptRequest in the file (the other tests read its body).
+        Assert.True(code.IndexOf("public WebResourceResponse shouldInterceptRequest(WebView view", StringComparison.Ordinal)
+            == code.IndexOf("public WebResourceResponse shouldInterceptRequest(", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_pairing_launch_is_spent_only_when_its_page_loads()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var store = Repository.Read("android/src/io/github/morty8170/emberdeck/CredentialStore.java");
+        string Body(string start)
+        {
+            var at = code.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(at >= 0, start);
+            return code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        }
+        // Review RA M-3: a first cable check that fails must not spend the launch - the PC's one re-send (B5) carries the
+        // same address. A launch only checks the address; it is marked used when the pairing page itself loads.
+        Assert.Contains("!store.pairingUsed(url)", Body("private void handleIntent("));
+        Assert.DoesNotContain("firstUseOfPairing", code);
+        Assert.Matches(@"if \(level == TRUST_PAIR\) \{\s*store\.markPairingUsed\(url\);", Body("private void navigate(String url, int level) {"));
+        Assert.Contains("synchronized boolean pairingUsed(String url) {", store);
+        Assert.Contains("synchronized void markPairingUsed(String url) {", store);
+    }
+
+    [Fact]
+    public void A_refused_key_read_says_pending_and_the_page_is_loaded_afresh()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var bridge = Repository.Read("android/src/io/github/morty8170/emberdeck/AppBridge.java");
+        var page = Repository.Read("src/ui/src/remote/credentials.ts");
+        // Review RA M-4: a key the page would get but cannot right now is "pending" (credentials.ts keyPendingAnswer), not
+        // "no key" - the page waits instead of pairing a second device.
+        Assert.Contains("static final String KEY_PENDING = \"pending\";", bridge);
+        Assert.Contains("export const keyPendingAnswer = \"pending\";", page);
+        Assert.Matches(@"public String loadKey\(\) \{[\s\S]*?return activity\.keyPending\(\) \? KEY_PENDING : """";", bridge);
+        Assert.Contains("boolean keyPending() {", code);
+        // A good proof overtaken by a failure doubts the document like a failed one: the app loads it afresh once the
+        // cable proves again, so a waiting page never stays without its key.
+        var at = code.IndexOf("boolean provenForKey(int document, String[] key) {", StringComparison.Ordinal);
+        var body = code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        // FRA-M3: only the page still shown, and without a new failure (no fresh ticket after a newer good proof).
+        Assert.Matches(@"if \(document == navigation\) \{\s*cableTrust\.doubt\(document\);", body);
+        Assert.DoesNotContain("cableTrust.fail(cableTrust.begin(), document, true);", body);
+    }
+
+    [Fact]
+    public void A_pairing_launch_survives_the_restart_after_a_cable_gap()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var store = Repository.Read("android/src/io/github/morty8170/emberdeck/CredentialStore.java");
+        // Review FRA-M2: a launch that meets a gap in a process that used the cable restarts first; its pairing address
+        // goes across the restart in the app's prefs (never in the intent) and is taken once by the new process.
+        var handle = code.IndexOf("private void handleIntent(", StringComparison.Ordinal);
+        var gap = code.IndexOf("if (gapped && cableUsed) {", handle, StringComparison.Ordinal);
+        var carry = code.IndexOf("store.savePendingPair(", gap, StringComparison.Ordinal);
+        Assert.True(carry > gap && carry < code.IndexOf("restartAfterGap(\"launch from the PC\");", gap, StringComparison.Ordinal));
+        var create = code.IndexOf("protected void onCreate(", StringComparison.Ordinal);
+        var taken = code.IndexOf("store.takePendingPair()", create, StringComparison.Ordinal);
+        Assert.True(taken > create && taken < code.IndexOf("handleIntent(getIntent(), state == null);", create, StringComparison.Ordinal));
+        Assert.Contains("Connection.carriedPairUsable(", code);
+        Assert.Matches(@"synchronized void savePendingPair\(String url, long at\) \{\s*prefs\.edit\(\)[^;]*\.commit\(\);", store);
+    }
+
+    [Fact]
+    public void Every_own_screen_leaves_no_page_running_behind_it()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var bridge = Repository.Read("android/src/io/github/morty8170/emberdeck/AppBridge.java");
+        string Body(string start)
+        {
+            var at = code.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(at >= 0, start);
+            return code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        }
+        // Review FRA-I2: no hidden page that keeps a WebSocket, finishes a pairing or talks to the bridge behind the
+        // set-up or the reconnect screen.
+        var blank = Body("private void blankPage() {");
+        foreach (var step in new[] { "web.stopLoading();", "web.loadUrl(\"about:blank\");", "navigation++;", "pendingLoad = null;", "provenLoad.set(null);", "origin = null;", "trust = TRUST_NONE;" })
+            Assert.Contains(step, blank);
+        Assert.Contains("blankPage();", Body("private void showSetup(String error) {"));
+        Assert.Contains("blankPage();", Body("private void showUnreachable(String code, int status) {"));
+        // The window calls of the bridge count only while a page of the app's own choice is shown.
+        foreach (var call in new[] { "setKeepAwake", "setOrientation", "setBrightness" })
+        {
+            var at = bridge.IndexOf("public void " + call + "(", StringComparison.Ordinal);
+            Assert.Contains("activity.pageShown()", bridge.Substring(at, bridge.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at));
+        }
+    }
+
+    [Fact]
     public void After_a_cable_gap_the_app_restarts_its_process_before_it_uses_the_cable_again()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
@@ -209,7 +385,7 @@ public sealed class AndroidBuildTests
         // A PC launch during a gap in a used process restarts first and leaves the pairing code unused.
         var handle = code.IndexOf("private void handleIntent(", StringComparison.Ordinal);
         var launch = code.IndexOf("if (gapped && cableUsed) {", handle, StringComparison.Ordinal);
-        Assert.True(launch > 0 && launch < code.IndexOf("store.firstUseOfPairing(url)", handle, StringComparison.Ordinal));
+        Assert.True(launch > 0 && launch < code.IndexOf("store.pairingUsed(url)", handle, StringComparison.Ordinal));
         // The state goes across the restart in the app's prefs, never in the intent: MainActivity starts without values.
         Assert.Contains("new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)", restart);
         Assert.DoesNotContain("putExtra", restart.Substring(restart.IndexOf("new Intent(this, MainActivity.class)", StringComparison.Ordinal)));

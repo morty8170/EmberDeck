@@ -27,7 +27,7 @@
       the app (saveKey; L3 does that itself later). Back twice and reopened from Recents (Android replays the pairing
       launch, the task's first intent): ignored, the app connects with its own cable proof.
    7. Cable out (adb reverse --remove-all): reconnect screen E-APP-UNREACHABLE (or, with -Wifi, the Wi-Fi way through a
-      proxy at the emulator's alias of the PC); cable back: dashboard over localhost after the cable proof, the page gets
+      proxy at the emulator's alias of the PC); cable back: dashboard over 127.0.0.1 after the cable proof, the page gets
       the key, still exactly one paired device. (From here on every cable gap ends with a restart of the app's process,
       ruling R23, so the task's first intent is that restart, no longer the pairing launch.)
    8. Port taken over. Each "squatter" takes the port right after one of the app's 5-second checks (the pass-through
@@ -208,7 +208,7 @@ $stateExpression = @'
     dashboard: !!hold && !document.querySelector(".remote-pair") && !waiting, pair: !!document.querySelector(".remote-pair"),
     link: link?.getAttribute("data-state") ?? null, waiting, stale: !!hold?.hasAttribute("data-stale"),
     elements: hold ? hold.querySelectorAll("*").length : 0, boot: !!document.getElementById("boot"),
-    keyForPage: typeof window.EmberDeckApp?.loadKey === "function" ? window.EmberDeckApp.loadKey() !== "" : null,
+    keyForPage: typeof window.EmberDeckApp?.loadKey === "function" ? /"key"/.test(window.EmberDeckApp.loadKey()) : null,
     tainted: !!window.__squatterRan, info };
 })()
 '@
@@ -393,7 +393,7 @@ new Promise((resolve) => {
 })
 '@
 function Check-CacheGone([string]$when) {
-    try { $c = Page $cachedExpression 'localhost' } catch { $c = $null }
+    try { $c = Page $cachedExpression '127.0.0.1' } catch { $c = $null }
     Check "$($when): ein im Übernahme-Fenster zwischengespeichertes Skript kommt nicht aus dem Cache" ([bool]($c -and -not $c.ran)) $(if ($c) { "geladen $($c.loaded), fremdes Skript lief $($c.ran)" } else { 'keine Seite' })
 }
 
@@ -406,7 +406,7 @@ function Check-KeyWindow($squat, [switch]$Gap) {
     if ($Gap) { Adb @('reverse', '--remove', "tcp:$RemotePort") | Out-Null }
     Adb @('reverse', "tcp:$RemotePort", "tcp:$($squat.port)") | Out-Null
     $at = Get-Date
-    try { $w = Page $windowExpression 'localhost' } catch { $w = $null }
+    try { $w = Page $windowExpression '127.0.0.1' } catch { $w = $null }
     $name = "Übernahme zwischen zwei Prüfungen ($($squat.mode), zuerst $($squat.first)$(if ($Gap) { ', nach einer Lücke' }))"
     Say "Kabel-Port zeigt auf einen fremden Dienst ($($squat.mode)), $([int]((Get-Date) - $at).TotalMilliseconds) ms für die Seitenanfragen"
     Check "$name`: fremdes Skript lief in der vertrauten Seite (Fenster getroffen)" ([bool]($w -and $w.ran)) $(if ($w) { "fetch $($w.status), Skript geladen $($w.loaded), direkt nach einer Prüfung $synced" } else { 'keine Seite' })
@@ -431,7 +431,7 @@ function Check-GapRestart {
     $squat = Start-Squatter 'keep' ($SquatPort + 5) 'load'
     # Review M-5: something the cable page kept in its own storage before the gap (purgeCable deletes the cable origin's
     # web storage).
-    try { Page 'localStorage.setItem("emberdeck.bench.marker", "1"); true' 'localhost' | Out-Null } catch { }
+    try { Page 'localStorage.setItem("emberdeck.bench.marker", "1"); true' '127.0.0.1' | Out-Null } catch { }
     $before = App-Pid
     Adb @('logcat', '-c') -Quiet | Out-Null
     Check-KeyWindow $squat -Gap | Out-Null
@@ -444,12 +444,12 @@ function Check-GapRestart {
         if ($now -and $now -ne $before -and $now -notmatch '\s') { $after = $now } else { Start-Sleep -Milliseconds 500 }
     }
     Check 'Lücke vorbei, Kabel zurück: die App startet ihren Prozess neu' ([bool]$after) "pid $before -> $(if ($after) { $after } else { 'unverändert' })"
-    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage -and -not $s.tainted } 45 'localhost'
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' -and $s.keyForPage -and -not $s.tainted } 45 '127.0.0.1'
     # The new page has made its requests by now: any reused connection of the squatter would have been used.
     Start-Sleep -Seconds 3
     $lines = @(if ($after) { (App-Trace) -split "`n" | Where-Object { $_ -match "^\S+\s+\S+\s+$after\s" } })
-    $chosen = [array]::FindIndex([string[]]$lines, [Predicate[string]] { param($l) $l -match 'chosen target=http://localhost:\d+/ cable=true proven=true proof=0' })
-    $load = [array]::FindIndex([string[]]$lines, [Predicate[string]] { param($l) $l -match 'load http://localhost:' })
+    $chosen = [array]::FindIndex([string[]]$lines, [Predicate[string]] { param($l) $l -match 'chosen target=http://127\.0\.0\.1:\d+/ cable=true proven=true proof=0' })
+    $load = [array]::FindIndex([string[]]$lines, [Predicate[string]] { param($l) $l -match 'load http://127\.0\.0\.1:' })
     $values = [bool]($lines -match 'launch accepted')
     Check 'Nach dem Neustart: frischer Kabel-Nachweis vor dem ersten Kabel-Laden, keine Startwerte' ($chosen -ge 0 -and $load -gt $chosen -and -not $values) "Nachweis an Stelle $chosen, Laden an Stelle $load, Startwerte $values"
     $later = @(Squatter-Requests $squat | Select-Object -Skip $atRestore)
@@ -457,7 +457,7 @@ function Check-GapRestart {
     Check 'Nach dem Neustart: Dashboard über das Kabel mit Schlüssel' ([bool]$state)
     if ($state) {
         Check-CacheGone 'Nach dem Neustart'
-        try { $marker = Page '(localStorage.getItem("emberdeck.bench.marker") || "")' 'localhost' } catch { $marker = 'unreadable' }
+        try { $marker = Page '(localStorage.getItem("emberdeck.bench.marker") || "")' '127.0.0.1' } catch { $marker = 'unreadable' }
         Check 'Nach dem Neustart: localStorage der Kabel-Herkunft geleert (M-5)' ("$marker" -eq '') "Merker: '$marker'"
     }
     Stop-Squatter $squat
@@ -477,12 +477,12 @@ function Check-QuickTakeover {
     $leak = $false
     $until = (Get-Date).AddSeconds(8)
     while ((Get-Date) -lt $until -and -not $leak) {
-        try { $s = Page '({ tainted: !!window.__squatterRan, key: window.EmberDeckApp.loadKey() !== "" })' 'localhost' } catch { $s = $null }
+        try { $s = Page '({ tainted: !!window.__squatterRan, key: /"key"/.test(window.EmberDeckApp.loadKey()) })' '127.0.0.1' } catch { $s = $null }
         if ($s -and $s.tainted) { $seen = $true; $leak = [bool]$s.key }
         Start-Sleep -Milliseconds 500
     }
     Check 'Kurze Übernahme vorbei, echter PC zurück: die betroffene Seite bekommt den Schlüssel trotzdem nicht' (-not $leak) "betroffene Seite noch gesehen $seen, Schlüssel bekommen $leak"
-    $state = Wait-Page { param($s) $s -and $s.origin -like 'http://localhost:*' -and $s.dashboard -and -not $s.tainted -and $s.keyForPage } 40 'localhost'
+    $state = Wait-Page { param($s) $s -and $s.origin -like 'http://127.0.0.1:*' -and $s.dashboard -and -not $s.tainted -and $s.keyForPage } 40 '127.0.0.1'
     Check 'Kurze Übernahme vorbei: die betroffene Seite wird neu geladen, erst die neue bekommt den Schlüssel' ([bool]$state) $(if ($state) { "origin $($state.origin)" } else { 'keine frische Seite mit Schlüssel' })
     if ($state) { Check-CacheGone 'Kurze Übernahme vorbei, frisch geladen' }
 }
@@ -493,7 +493,7 @@ function Check-QuickTakeover {
 # Wi-Fi way); the real PC back: dashboard with the key.
 $busyExpression = @'
 (async () => {
-  const key = window.EmberDeckApp.loadKey() !== "";
+  const key = /"key"/.test(window.EmberDeckApp.loadKey());
   let status;
   try { status = (await fetch("/assets/emberdeck-late-" + Date.now() + ".js", { cache: "no-store" })).status; } catch (e) { status = "error"; }
   let loaded = false;
@@ -513,7 +513,7 @@ function Check-BusySquatter([string]$mode, [int]$port, [string]$first) {
     $gated = $null
     $until = (Get-Date).AddSeconds(25)
     while ((Get-Date) -lt $until) {
-        try { $gated = Page $busyExpression 'localhost' } catch { $gated = $null }
+        try { $gated = Page $busyExpression '127.0.0.1' } catch { $gated = $null }
         if ($gated -and -not $gated.key -and "$($gated.status)" -eq '503') { break }
         Start-Sleep -Seconds 2
     }
@@ -535,7 +535,7 @@ function Check-BusySquatter([string]$mode, [int]$port, [string]$first) {
     Check "Kabel beschäftigt ($mode): nach dem Fenster lieferte der fremde Dienst nichts mehr" (-not @($later | Where-Object method -eq 'GET').Count) "$($later.Count) Anfragen danach: $((@($later | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
     Stop-Squatter $squat
     Adb $cable | Out-Null
-    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage } 60 'localhost'
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' -and $s.keyForPage } 60 '127.0.0.1'
     Check "Kabel beschäftigt ($mode): echter PC zurück, Dashboard mit Schlüssel" ([bool]$state)
 }
 
@@ -567,7 +567,7 @@ function Check-ResetSquatter {
     Check 'Nachweis-Verbindung abgebrochen (HEAD 200): E-APP-CABLE-PROOF statt E-APP-UNREACHABLE, keine Seite vom fremden Dienst' ($ok -and $documents -eq 0) "$what, Seitenabrufe $documents"
     Stop-Squatter $squat
     Adb $cable | Out-Null
-    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage } 60 'localhost'
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' -and $s.keyForPage } 60 '127.0.0.1'
     Check 'Nach dem Abbruch: echter PC zurück, Dashboard mit Schlüssel' ([bool]$state)
     Save-Trace 'steps-6-to-8'
 }
@@ -792,7 +792,7 @@ try {
     $widgets = $null
     $until = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $until) {
-        try { $widgets = Page $widgetExpression 'localhost' } catch { $widgets = $null }
+        try { $widgets = Page $widgetExpression '127.0.0.1' } catch { $widgets = $null }
         if ($widgets -and $widgets.total -gt 0) { break }
         Start-Sleep -Seconds 2
     }
@@ -804,8 +804,8 @@ try {
     if ($paired.Count -ge 1) { Host-Call 'remote.device.set' (ConvertTo-Json -Compress @{ id = $paired[0].id; scopes = @() }) | Out-Null }
 
     # ---------- 6. dashboard, full screen, keep awake, orientation, key in the app ----------
-    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.elements -gt 5 } 45 'localhost'
-    Check 'Dashboard sichtbar (localhost)' ([bool]($state -and $state.dashboard)) $(if ($state) { "origin $($state.origin), link $($state.link), pair $($state.pair), $($state.elements) Elemente" } else { 'keine Seite' })
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.elements -gt 5 } 45 '127.0.0.1'
+    Check 'Dashboard sichtbar (127.0.0.1)' ([bool]($state -and $state.dashboard)) $(if ($state) { "origin $($state.origin), link $($state.link), pair $($state.pair), $($state.elements) Elemente" } else { 'keine Seite' })
     if ($state) {
         Check 'Vollbild: innerHeight = Bildschirmhöhe' ([Math]::Abs($state.innerHeight - $state.screenHeight) -le 1) "innerHeight $($state.innerHeight), screen $($state.screenHeight)"
         Check 'Brücke info(): via cable, api, version' ($state.info -and $state.info.via -eq 'cable' -and $state.info.api -ge 1 -and $state.info.version) $(if ($state.info) { "api $($state.info.api), $($state.info.version), WebView $($state.info.webview)" })
@@ -814,30 +814,35 @@ try {
     $window = Adb @('shell', 'dumpsys', 'window', 'windows') -Quiet
     $block = [regex]::Match($window, "(?s)Window #\d+ Window\{[^}]*$([regex]::Escape($AndroidPackage))/[^}]*\}.*?(?=Window #\d+ Window\{|\z)").Value
     Check 'KEEP_SCREEN_ON gesetzt' ($block -match 'fl=[^\r\n]*KEEP_SCREEN_ON')
+    # Loopback split (review FRA): no second listener can sit on [::1]:<port> beside adb reverse, and the app loads the
+    # cable as the address 127.0.0.1, never by the name localhost (the WebView would resolve that itself, ::1 first).
+    $v6 = (Adb @('shell', "timeout 2 nc -6 -l -s ::1 -p $RemotePort 2>&1; true") -Quiet) -join ' '
+    Check 'Kabel-Port auch auf [::1] belegt (kein Zuhörer neben adb reverse)' ($v6 -match 'in use') "nc: $v6"
+    Check 'App lädt das Kabel als 127.0.0.1' ((App-Trace) -match 'load http://127\.0\.0\.1:\d+/') ''
     try {
-        Page 'window.EmberDeckApp.setOrientation("landscape"); true' 'localhost' | Out-Null
+        Page 'window.EmberDeckApp.setOrientation("landscape"); true' '127.0.0.1' | Out-Null
         Start-Sleep -Seconds 3
         $rotation = [regex]::Match((Adb @('shell', 'dumpsys', 'window', 'displays') -Quiet), 'mCurrentRotation=(ROTATION_\d+)').Groups[1].Value
         Check 'Querformat über setOrientation' ($rotation -in 'ROTATION_90', 'ROTATION_270') $rotation
         # The page lays itself out for the new size before the picture.
         Start-Sleep -Seconds 2
         Shot 'dashboard-landscape'
-        Page 'window.EmberDeckApp.setOrientation("auto"); true' 'localhost' | Out-Null
+        Page 'window.EmberDeckApp.setOrientation("auto"); true' '127.0.0.1' | Out-Null
         Start-Sleep -Seconds 3
     } catch { Check 'Querformat über setOrientation' $false $_.Exception.Message }
     # The pairing launch's page stores the key in the app itself (credentials.ts; never in the page's own storage since
     # integration B7, so only an old page leaves a copy there). Reading it back proves the cable with it, so with
     # -FakeProof the pass-through must know the key first (the real host knows it from the pairing itself).
-    $own = Page '(() => localStorage.getItem("emberdeck.remote." + location.origin) || "")()' 'localhost'
+    $own = Page '(() => localStorage.getItem("emberdeck.remote." + location.origin) || "")()' '127.0.0.1'
     if ($own) { [IO.File]::WriteAllText($keyFile, [string]$own, (New-Object Text.UTF8Encoding($false))) }
     $saved = Page @'
 (() => {
   const bridge = window.EmberDeckApp;
   let key = bridge.loadKey();
-  if (!key) { const own = localStorage.getItem("emberdeck.remote." + location.origin); if (own && bridge.saveKey(own)) key = bridge.loadKey(); }
-  return { saved: !!key, key };
+  if (!/"key"/.test(key)) { const own = localStorage.getItem("emberdeck.remote." + location.origin); if (own && bridge.saveKey(own)) key = bridge.loadKey(); }
+  return { saved: /"key"/.test(key), key };
 })()
-'@ 'localhost'
+'@ '127.0.0.1'
     Check 'Schlüssel in der App gespeichert (Kopplungsstart)' ([bool]$saved.saved)
     if ($saved.saved) { [IO.File]::WriteAllText($keyFile, [string]$saved.key, (New-Object Text.UTF8Encoding($false))) }
     # Android replays the pairing launch (still the task's first intent here): ignored, the app proves the cable itself.
@@ -847,7 +852,7 @@ try {
     Start-Sleep -Seconds 2
     $closed = -not (App-InFront)
     Open-FromRecents
-    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage } 45 'localhost'
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' -and $s.keyForPage } 45 '127.0.0.1'
     $trace = App-Trace
     Check 'Zweimal Zurück, aus den Letzten Apps (Kopplungsstart als erste Absicht): ignoriert, Dashboard nach eigenem Kabel-Nachweis' ($closed -and $trace -match 'launch replay ignored \(entrance\)' -and $trace -notmatch 'launch accepted' -and [bool]$state) "geschlossen $closed, Dashboard mit Schlüssel $([bool]$state)"
 
@@ -883,8 +888,8 @@ try {
         Adb $cable | Out-Null
         Say 'Kabel wieder verbunden'
     }
-    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' } 60 'localhost'
-    Check 'Kabel zurück: Dashboard über localhost nach dem Kabel-Nachweis' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin), link $($state.link), via $($state.info.via)" } else { 'keine Seite' })
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' } 60 '127.0.0.1'
+    Check 'Kabel zurück: Dashboard über 127.0.0.1 nach dem Kabel-Nachweis' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin), link $($state.link), via $($state.info.via)" } else { 'keine Seite' })
     Check 'Kabel zurück: die Seite bekommt den Schlüssel' ([bool]($state -and $state.keyForPage))
     $after = @(Devices)
     Check 'Dasselbe Gerät (keine zweite Kopplung)' ($after.Count -eq 1 -and $after[0].id -eq $paired[0].id) "$($after.Count) Gerät(e)"
@@ -946,7 +951,7 @@ try {
         Check-Squatter 'Alte Kopplungsadresse erneut: Kabel-Nachweis verlangt' $squatLog
         if (-not $squatter.HasExited) { Stop-Process -Id $squatter.Id -Force }
         Adb $cable | Out-Null
-        $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' } 60 'localhost'
+        $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' } 60 '127.0.0.1'
         Check 'Echter PC wieder am Kabel: Dashboard' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
 
         # ---------- 9. another app tries the entrance ----------
@@ -962,7 +967,7 @@ try {
         $foreign = $prefs -match ':8080/|:9999'
         $prefs = $null
         Check 'Fremde App: gespeicherte PC-Adressen unverändert' ($portKept -and -not $foreign) $(if ($foreign) { 'fremde Adresse übernommen' } elseif (-not $portKept) { 'Port fehlt' } else { '' })
-        $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -eq "http://localhost:$RemotePort" } 45 'localhost'
+        $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -eq "http://127.0.0.1:$RemotePort" } 45 '127.0.0.1'
         Check 'Fremde App: App zeigt weiter EmberDeck über das Kabel' ([bool]($state -and $state.dashboard)) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
         Adb @('uninstall', $probePackage) -Quiet | Out-Null
         if ($state -and $state.info -and $state.info.codes) { Say "App-Codes: $((@($state.info.codes) | ForEach-Object { $_.code }) -join ', ')" }
@@ -984,15 +989,15 @@ try {
         $keyHashExpression = @'
 (async () => {
   const k = window.EmberDeckApp.loadKey();
-  const hash = k ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k)))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
+  const hash = /"key"/.test(k) ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k)))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
   return { origin: location.origin, page: !!document.querySelector(".remote-hold") || !!document.querySelector(".remote-pair"), hash };
 })()
 '@
         $state = $null
         $until = (Get-Date).AddSeconds(45)
         while ((Get-Date) -lt $until) {
-            try { $s = Page $keyHashExpression 'localhost' } catch { $s = $null }
-            if ($s -and $s.origin -like 'http://localhost:*' -and $s.page -and $oldHash -and $s.hash -ne $oldHash) { $state = $s; break }
+            try { $s = Page $keyHashExpression '127.0.0.1' } catch { $s = $null }
+            if ($s -and $s.origin -like 'http://127.0.0.1:*' -and $s.page -and $oldHash -and $s.hash -ne $oldHash) { $state = $s; break }
             Start-Sleep -Seconds 2
         }
         $pairPage = [bool]($state -and (App-Trace) -match 'trust=1')
@@ -1002,23 +1007,23 @@ try {
         # A picture of the pairing page fails while the cable stays: the pass-through cuts that one connection (an IO error
         # in the WebView, not a gap - a real gap would end in a process restart, and a restart never continues a pairing).
         try {
-            $glitch = Page 'new Promise((resolve) => { const i = new Image(); i.onload = () => resolve("loaded"); i.onerror = () => resolve("failed"); i.src = "/emberdeck-reset-" + Date.now() + ".png"; })' 'localhost'
+            $glitch = Page 'new Promise((resolve) => { const i = new Image(); i.onload = () => resolve("loaded"); i.onerror = () => resolve("failed"); i.src = "/emberdeck-reset-" + Date.now() + ".png"; })' '127.0.0.1'
         } catch { $glitch = $_.Exception.Message }
         Say "Kabel-Abruf der Kopplungsseite abgebrochen: $glitch"
         $repairExpression = @'
 (async () => {
   // The page saves its key in the app itself, or again at its next sign-in when the app refused it meanwhile
   // (remoteLink.ts, integration B7); nothing is taken from the page's own storage any more.
-  const saved = window.EmberDeckApp.loadKey() !== "";
+  const saved = /"key"/.test(window.EmberDeckApp.loadKey());
   let status;
   try { status = (await fetch("/?emberdeck-repair=" + Date.now(), { cache: "no-store" })).status; } catch (e) { status = "error"; }
-  return { saved, status, key: window.EmberDeckApp.loadKey() !== "" };
+  return { saved, status, key: /"key"/.test(window.EmberDeckApp.loadKey()) };
 })()
 '@
         $repaired = $null
         $until = (Get-Date).AddSeconds(20)
         while ((Get-Date) -lt $until) {
-            try { $repaired = Page $repairExpression 'localhost' } catch { $repaired = $null }
+            try { $repaired = Page $repairExpression '127.0.0.1' } catch { $repaired = $null }
             if ($repaired -and $repaired.saved -and "$($repaired.status)" -ne '503') { break }
             Start-Sleep -Seconds 2
         }

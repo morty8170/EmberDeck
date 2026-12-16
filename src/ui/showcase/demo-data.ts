@@ -129,7 +129,8 @@ export function demoSnapshot(gaming = false): Snapshot {
     dashboardDeviceName: "\\\\.\\DISPLAY2",
     haStatus: "Verbunden",
     haControls: [
-      { id: "light.desk", domain: "light", state: "on", name: "Floor lamp" },
+      // Dimmable (65 %): on a phone its tile is dragged up and down for the brightness (widgets/HomeDirect.tsx).
+      { id: "light.desk", domain: "light", state: "on", name: "Floor lamp", attributes: { brightness: 166, supported_color_modes: ["brightness"] } },
       { id: "light.ceiling", domain: "light", state: "off", name: "Ceiling light" },
       { id: "switch.fan", domain: "switch", state: "on", name: "Fan" },
       { id: "scene.evening", domain: "scene", state: "2026-12-08T18:00:00Z", name: "Evening" },
@@ -338,9 +339,18 @@ export const demoRemote = () => ({
   },
 });
 
+/** A fuller "Game night" for the phone pictures (shim: __showcaseSetCrowd): more people join the demo call than a phone
+ *  card shows ("+N"), Bea is muted for the PC's user only (Discord's local mute, the "für dich stumm" badge) and Jules has
+ *  muted their own microphone. Invented first names, no avatars (the card draws initials). */
+export const demoDiscordCrowd = () => ({
+  localMute: ["1010"],
+  joined: ["Kim", "Noa", "Jules", "Mika", "Toni", "Bea"].map((n, i) => ({ nick: n, user: { id: String(1005 + i), username: n.toLowerCase(), global_name: n }, voice_state: { self_mute: i === 2, self_deaf: false } })),
+});
+
 /** Everything the shim needs, as plain JSON (it runs inside the page). */
 export function demoBundle() {
   return {
+    discordCrowd: demoDiscordCrowd(),
     features: demoFeatures(),
     security: demoSecurity(),
     remote: demoRemote(),

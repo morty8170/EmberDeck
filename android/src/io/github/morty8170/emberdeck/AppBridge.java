@@ -13,15 +13,18 @@ import java.util.regex.Pattern;
  * key and what the app knows about itself. Methods run on the WebView's bridge thread; everything that touches the
  * window goes to the UI thread through the activity. Only pages of the profile's two origins are ever loaded
  * (Connection.allowedNavigation). The key goes only to a page the activity trusts for it (MainActivity.keyReadToken:
- * a profile origin, on the cable only after the cable proof or for EmberDeck's own pairing launch); replacing or
- * clearing it needs the same, or a phone that holds no key yet. On the cable every key access proves the cable afresh
- * on this thread (MainActivity.provenForKey, at most 2 seconds): a read with the stored key, a replacement or a clear
- * with the old key; only a first key (pairing launch, unpaired phone) needs none.
+ * a profile origin, on the cable only after the cable proof or for EmberDeck's own pairing launch); storing, replacing
+ * or clearing it needs the same trust - a first key too (review RA I-1: an unpaired phone never loads a page from the
+ * cable except the pairing launch's). On the cable every key access proves the cable afresh on this thread
+ * (MainActivity.provenForKey, at most 2 seconds): a read with the stored key, a replacement or a clear with the old key;
+ * only a first key (pairing launch, the profile's Wi-Fi page) needs none.
  */
 final class AppBridge {
     /** The key as credentials.ts checks it: 32 bytes as base64url without padding. */
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern DEVICE = Pattern.compile("[\\x21-\\x7e]{1,128}");
+    /** loadKey's answer for a key this page would get, but not right now (credentials.ts keyPendingAnswer). */
+    static final String KEY_PENDING = "pending";
 
     private final MainActivity activity;
 
@@ -50,16 +53,25 @@ final class AppBridge {
         }
     }
 
+    /** The window calls count only while a page is shown, never from a page behind an own screen (FRA-I2). */
     @JavascriptInterface
     public void setKeepAwake(boolean on) {
-        activity.runOnUiThread(() -> activity.keepAwake(on));
+        activity.runOnUiThread(() -> {
+            if (activity.pageShown()) {
+                activity.keepAwake(on);
+            }
+        });
     }
 
     /** "auto", "portrait" or "landscape"; anything else is ignored. */
     @JavascriptInterface
     public void setOrientation(String mode) {
         if ("auto".equals(mode) || "portrait".equals(mode) || "landscape".equals(mode)) {
-            activity.runOnUiThread(() -> activity.orientation(mode));
+            activity.runOnUiThread(() -> {
+                if (activity.pageShown()) {
+                    activity.orientation(mode);
+                }
+            });
         }
     }
 
@@ -70,16 +82,24 @@ final class AppBridge {
             return;
         }
         float value = level < 0 ? -1f : (float) Math.min(1.0, level);
-        activity.runOnUiThread(() -> activity.brightness(value));
+        activity.runOnUiThread(() -> {
+            if (activity.pageShown()) {
+                activity.brightness(value);
+            }
+        });
     }
 
-    /** {"device","key"} as JSON for this page, or "" (not paired, this page may not have it, or the cable did not prove). */
+    /**
+     * {"device","key"} as JSON for this page; "pending" when a key is stored that this page would get, but not right now
+     * (the cable is not proven, a gap, a doubted page: the app loads the page afresh, review RA M-4); otherwise "" (not
+     * paired, or this page may not have it).
+     */
     @JavascriptInterface
     public String loadKey() {
         int document = activity.keyReadToken();
         String[] stored = document < 0 ? null : activity.store().loadKey();
         if (stored == null || !activity.provenForKey(document, stored)) {
-            return "";
+            return activity.keyPending() ? KEY_PENDING : "";
         }
         try {
             return new JSONObject().put("device", stored[0]).put("key", stored[1]).toString();

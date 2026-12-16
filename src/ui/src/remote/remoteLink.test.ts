@@ -130,6 +130,54 @@ describe("socket link", () => {
     expect(app.loadKey).toHaveBeenCalledTimes(1);
   });
 
+  it("in the app waits for a key the app holds but cannot hand over yet, never offering a new pairing (review RA M-4)", async () => {
+    // The app answers "pending" while its cable proof for this page is under way or failed: a pairing screen there would
+    // leave a second device on the PC whose key the app refuses. The page waits and asks again until the key comes.
+    const key = JSON.stringify({ device: "dev-1", key: vector.deviceKey });
+    const app = {
+      answer: "pending",
+      info: () => JSON.stringify({ api: 1, version: "1.0.0", code: 1, webview: "124", via: "cable" }),
+      loadKey: vi.fn(() => app.answer),
+      saveKey: vi.fn(() => false),
+      clearKey: vi.fn(),
+    };
+    vi.stubGlobal("EmberDeckApp", app);
+    const link = createSocketLink(options);
+    expect(link.get()).toMatchObject({ state: "connecting", paired: true });
+    const sockets = FakeSocket.all.length;
+    vi.advanceTimersByTime(5000);
+    await flush();
+    expect(link.get()).toMatchObject({ state: "connecting", paired: true });
+    expect(FakeSocket.all.length).toBe(sockets);
+    // The key is there now: the link signs in with it.
+    app.answer = key;
+    vi.advanceTimersByTime(5000);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    expect(last().sent.some((f) => f.t === "auth" && f.device === "dev-1")).toBe(true);
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
+    expect(link.get()).toMatchObject({ state: "open", paired: true });
+    const reads = app.loadKey.mock.calls.length;
+    vi.advanceTimersByTime(30_000);
+    expect(app.loadKey).toHaveBeenCalledTimes(reads);
+  });
+
+  it("in the app shows the pairing screen once the app says it holds no key after all (review RA M-4)", () => {
+    const app = {
+      answer: "pending",
+      info: () => JSON.stringify({ api: 1, version: "1.0.0", code: 1, webview: "124", via: "wifi" }),
+      loadKey: vi.fn(() => app.answer),
+      saveKey: vi.fn(() => false),
+      clearKey: vi.fn(),
+    };
+    vi.stubGlobal("EmberDeckApp", app);
+    const link = createSocketLink(options);
+    expect(link.get()).toMatchObject({ state: "connecting", paired: true });
+    app.answer = "";
+    vi.advanceTimersByTime(5000);
+    expect(link.get()).toMatchObject({ state: "unpaired", paired: false });
+  });
+
   it("says the device was removed when the PC no longer knows it, and keeps the key while the PC did not prove itself (integration B13)", async () => {
     // A bare close code proves nothing: anything that answers on the cable's port or in the network can send 4403. The
     // page says "removed" and stops, but the key stays for the next load (a new pairing replaces it).

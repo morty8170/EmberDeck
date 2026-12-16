@@ -37,12 +37,26 @@ function removeStored(origin?: string): void {
   try { globalThis.localStorage?.removeItem(originKey(origin)); } catch { /* storage unavailable: nothing to remove */ }
 }
 
-export function loadCredentials(origin?: string): Credentials | null {
+/** What the app's `loadKey()` answers while it holds a key for this page but cannot hand it over right now (its cable
+ * proof is under way or failed; the app loads the page afresh once the cable proves again, or takes the Wi-Fi way). The
+ * page then waits instead of offering a new pairing, which would leave a second device on the PC (review RA M-4). An
+ * older page reads it as "no key", an older app never sends it. */
+export const keyPendingAnswer = "pending";
+
+/** The key and whether the app holds one it cannot hand over yet (`pending`, only in the app). */
+export interface LoadedCredentials { credentials: Credentials | null; pending: boolean }
+
+export function loadCredentialsState(origin?: string): LoadedCredentials {
   const bridge = appBridge();
-  if (!bridge) return loadStored(origin);
+  if (!bridge) return { credentials: loadStored(origin), pending: false };
   // In the app a copy in the page's storage is never used (nothing of the app wrote one): it is removed.
   removeStored(origin);
-  return checked(bridge.loadKey());
+  const answer = bridge.loadKey();
+  return { credentials: checked(answer), pending: answer === keyPendingAnswer };
+}
+
+export function loadCredentials(origin?: string): Credentials | null {
+  return loadCredentialsState(origin).credentials;
 }
 
 /** False when nothing took the key (the device then stays unpaired after a reload; in the app the caller tries again). */

@@ -198,6 +198,8 @@ export function HomeDirect({ controls, selected }: { controls: HaControl[]; sele
   // narrow card (a 390 px iPhone at three columns, about 85 px inside) one tile takes the whole width, so at least one
   // device shows beside "+N" (homeDirect.css: min(100%, …)). Read again after every render; useFitCount follows resizes.
   const [box, setBox] = useState({ scale: 1, width: 0 });
+  // No dependency list on purpose (after every render); setBox keeps the old object while nothing changed, so it settles.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;

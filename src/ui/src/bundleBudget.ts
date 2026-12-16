@@ -22,8 +22,11 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
 /** The phone page: the panel's interface plus pairing, connection screens and the socket protocol (HMAC). About 10 %
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
  * over the home network, once per visit. CSS +500 (lane L4's review round: the strip's island slot, cut text kept for
- * screen readers, the page dots' touch target; measured 545,240) – to be measured again when the lanes are merged. */
-export const remoteBudget = { js: 1_700_000, css: 545_500 };
+ * screen readers, the page dots' touch target; measured 545,240). CSS +26,000 (lane BUD, all lanes merged: the
+ * stylesheets of the direct controls a phone loads with its widgets, 53,513 bytes measured – media, mixer, read-only
+ * and info tiles, home, notes and lists, Discord call, timer, PC controls, the shared sheet; the start stylesheets
+ * shrank by 34,214 meanwhile (B15 15,111, BUD 19,103: the setup steps load with the setup); measured 570,751). */
+export const remoteBudget = { js: 1_700_000, css: 571_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -42,6 +45,8 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "SecurityPanel.tsx", why: "the settings area for security and compatibility: a device never opens the settings" },
   { module: "dialogs/RemoteTroubleshoot.tsx", why: "the PC's help for a device that does not connect: opened from the PC's settings, device centre, pairing dialog and setup only (a phone has its own help, remote/PcHelp.tsx); its English (en-troubleshoot.ts) comes with it" },
   { module: "remote/preview-edit/", why: "the preview's editor (Task 19b): remoteMain.tsx loads it in the preview frame only" },
+  { module: "dialogs/SettingsDialog.tsx", why: "the settings window (shell/PanelDialogs.tsx) with the sections only it shows: a device never opens the settings" },
+  { module: "onboarding/HelpPanel.tsx", why: "\"Hilfe & Info\" in the settings window (shell/PanelDialogs.tsx): a device never opens the settings" },
   { module: "onboarding/whatsNew.ts", why: "the release notes (onboarding/releaseNotes.ts): what's new after an update and \"Hilfe & Info\"; a device shows no tour, no hint cards and no settings" },
 ];
 
