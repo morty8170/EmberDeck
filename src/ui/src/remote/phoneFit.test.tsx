@@ -91,6 +91,55 @@ describe("a widget whose own small variants are not enough", () => {
   });
 });
 
+describe("a widget that picks its variant by its own room", () => {
+  // The batteries on a flat card (phone fit, 412×915 at text size 1.4): a smaller level gives the widget more room, it
+  // picks its larger variant a moment later, and that one fits on the full level again – the levels went back and forth
+  // without end. Here: the larger variant (class "roomy") is 90 px high on every level, the smaller one 120/110/96/90.
+  const small: Record<string, number> = { full: 120, z90: 110, z80: 96, z70: 90 };
+  const saved: Record<string, PropertyDescriptor | undefined> = {};
+  const isBody = (el: HTMLElement) => el.classList.contains("widget-body");
+  let watch: MutationObserver | null = null;
+  beforeAll(() => {
+    for (const name of ["clientHeight", "scrollHeight"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return isBody(this) ? 100 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get(this: HTMLElement) {
+      return !isBody(this) ? 0 : this.querySelector(".roomy") ? 90 : small[this.dataset.fit ?? "full"];
+    } });
+  });
+  afterAll(() => { for (const [name, d] of Object.entries(saved)) if (d) Object.defineProperty(HTMLElement.prototype, name, d); });
+  beforeEach(() => { fakeDeck.reset(); clearRefused(); setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote"); });
+  afterEach(() => { watch?.disconnect(); cleanup(); });
+
+  it("bodyLevelSettlesWhenTheWidgetSwitchesVariants", async () => {
+    const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: false, tier: "view",
+      name: "Testgerät", haScripts: false, pcActions: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
+    const clock: Widget = { id: "w-clock", kind: "clock", x: 0, y: 0, w: 2, h: 2, config: {} };
+    await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
+      <div className="widget-body"><WidgetFrame widget={clock}><WidgetContent widget={clock} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
+    const body = document.querySelector<HTMLElement>(".widget-body")!;
+    const part = body.firstElementChild as HTMLElement;
+    // The widget's own size check: after every change of the level, a moment later, the variant for that room.
+    const levels: string[] = [];
+    watch = new MutationObserver(() => {
+      if (levels[levels.length - 1] === body.dataset.fit) return;
+      levels.push(body.dataset.fit ?? "");
+      const roomy = body.dataset.fit !== "full";
+      setTimeout(() => part.classList.toggle("roomy", roomy), 5);
+    });
+    watch.observe(body, { attributes: true, attributeFilter: ["data-fit"] });
+    // The variant for the level the body has after its first fit.
+    part.classList.toggle("roomy", body.dataset.fit !== "full");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    // A few changes at most, then one level that stays – never cut off: the smaller variant fits there too.
+    const settled = levels.length;
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(levels.length).toBe(settled);
+    expect(settled).toBeLessThan(10);
+    expect(body.dataset.fit).toBe("z80");
+  });
+});
+
 describe("shortcut tiles on a phone", () => {
   // Layout stand-in: two tiles per row, 60 px high with 8 px between the rows, in a card 150 px high.
   const saved: Record<string, PropertyDescriptor | undefined> = {};

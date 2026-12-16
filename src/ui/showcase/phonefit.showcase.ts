@@ -14,7 +14,8 @@
 // Findings: content larger than its card, ANY element scrolling inside a card, text cut off (its box outside the card or
 // outside a box that clips it, a -webkit-line-clamp without the full text as tooltip or name), a card outside the
 // screen, the page scrolling, a widget the page could not show ("passt nicht"), and a card's main text hidden although
-// the card is large enough (media title, Discord channel, the placeholder's name). Results:
+// the card is large enough (media title, Discord channel, the placeholder's name), and a card whose level keeps
+// switching after the page settled (it would flicker; flicker()). Results:
 // artifacts/qa/phonefit-<lang>/report.json, summary.txt and a picture per case with findings (capped); the run fails on
 // findings. Run: scripts/showcase/Test-Fit.ps1 -Target phone (-Quick: fewer sizes and text sizes 0.9 and 1.4).
 // The preview's own lists (previewHost.ts) reach modules that use Vite's declarations.
@@ -284,6 +285,39 @@ function installBench(init: BenchInit) {
 // ---- Measuring (runs in the frame; self-contained) ----
 interface Finding { target: string; page: number; screen: string; text: number; kind: string; id?: string; problem: string; detail: string; axis?: "x" | "y" }
 type Measured = Omit<Finding, "target" | "page" | "screen" | "text">;
+/** Cards whose level (data-fit: the body's steps, a widget's own variants) keeps changing after the page settled – on a
+ * phone that flickers. Watches every change of a level from the first call on; waits only when one element changed its
+ * level three times in the last 300 ms (a card that is still finding its level changes it once or twice), then counts
+ * the changes of the next 400 ms. */
+async function flicker(): Promise<Measured[]> {
+  const w = window as unknown as { __pfLevels?: Map<Element, number[]> };
+  if (!w.__pfLevels) {
+    const levels = w.__pfLevels = new Map<Element, number[]>();
+    new MutationObserver((records) => {
+      // One run of a widget sets its level several times; only where it ends up counts.
+      const first = new Map<Element, string | null>();
+      for (const r of records) if (!first.has(r.target as Element)) first.set(r.target as Element, r.oldValue);
+      for (const [el, old] of first) if (old !== (el as HTMLElement).dataset.fit) levels.set(el, [...(levels.get(el) ?? []), performance.now()].slice(-12));
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-fit"], attributeOldValue: true });
+    return [];
+  }
+  const start = performance.now();
+  for (const el of [...w.__pfLevels.keys()]) if (!el.isConnected) w.__pfLevels.delete(el);
+  if (![...w.__pfLevels.values()].some((times) => times.filter((t) => t > start - 300).length >= 3)) return [];
+  await new Promise((r) => setTimeout(r, 400));
+  const found: Measured[] = [];
+  const cards = new Map<Element, number>();
+  for (const [el, times] of w.__pfLevels) {
+    const item = el.isConnected ? el.closest(".grid-stack-item[gs-id]") : null;
+    if (item) cards.set(item, (cards.get(item) ?? 0) + times.filter((t) => t > start).length);
+  }
+  for (const [item, changes] of cards) if (changes >= 2) {
+    const content = item.querySelector(".grid-stack-item-content")?.getBoundingClientRect();
+    found.push({ kind: (item as HTMLElement).dataset.widgetKind ?? "?", id: item.getAttribute("gs-id") ?? "", problem: "keeps switching",
+      detail: `card ${Math.round(content?.width ?? 0)}x${Math.round(content?.height ?? 0)}: its level changed ${changes} times in 400 ms` });
+  }
+  return found;
+}
 function measure(): Measured[] {
   const vw = innerWidth, vh = innerHeight;
   const found: Measured[] = [];
@@ -434,6 +468,7 @@ async function picture(file: string, found: Measured[]) {
 
 async function runTarget(target: Target) {
   const frame = await frameOf();
+  await frame.evaluate(flicker);   // starts watching the levels
   for (const form of ["phone", "tablet"] as const) {
     const forms = screens.filter((s) => s.form === form)
       // Upright first, then turned: GridStack is created anew only once per turn.
@@ -451,7 +486,7 @@ async function runTarget(target: Target) {
           const t0 = Date.now();
           await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
           const t1 = Date.now();
-          const found = await frame.evaluate(measure);
+          const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker)];
           if (process.env.EMBERDECK_PHONEFIT_TRACE) console.log(`trace ${screen.name} t${text}: settle ${t1 - t0} ms, measure ${Date.now() - t1} ms`);
           for (const f of found) findings.push({ target: target.id, page: index + 1, screen: screen.name, text, ...f });
           if (found.length) await picture(`${target.id}-p${index + 1}-${screen.name}-t${text}.png`, found);
@@ -613,6 +648,7 @@ test("debug one case", async () => {
   const [id, screenName, text] = spec!.split("@");
   const target = targets.find((t) => t.id === id)!, screen = screens.find((s) => s.name === screenName)!;
   const frame = await frameOf();
+  await frame.evaluate(flicker);
   const profile = target.profile(screen.form, Number(text));
   await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights[target.rights] });
   await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
@@ -627,7 +663,20 @@ test("debug one case", async () => {
       const lists = [...(body?.querySelectorAll<HTMLElement>("[data-device-list]") ?? [])].map((l) => ({ cls: l.className, client: l.clientHeight, scroll: l.scrollHeight, top: l.scrollTop, translate: l.style.translate,
         hidden: l.querySelectorAll("[data-device-hidden]").length }));
       return { kind: item.dataset.widgetKind, fit: body?.dataset.fit, body: body && `${body.clientWidth}x${body.clientHeight} scroll ${body.scrollWidth}x${body.scrollHeight}`, lists };
-    })), ...(await frame.evaluate(measure)).map((f) => ({ finding: f })));
+    })), ...await frame.evaluate(async (found) => {
+      const out = [];
+      for (const f of found) {
+        const body = document.querySelector<HTMLElement>(`.grid-stack-item[gs-id="${f.id}"] .widget-body`);
+        // How the card changes over two seconds (a widget that keeps switching its variants shows here).
+        const states: string[] = [];
+        for (let i = 0; i < 40; i++) {
+          states.push(`${body?.dataset.fit} ${body?.firstElementChild?.className} pill:${body?.querySelector<HTMLElement>(".remote-more")?.style.top ?? "-"}`);
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        out.push({ finding: f, html: body?.outerHTML.slice(0, 4000), states: [...new Set(states)], changes: states.filter((s, i) => i && s !== states[i - 1]).length });
+      }
+      return out;
+    }, [...await frame.evaluate(measure), ...await frame.evaluate(flicker)]));
     await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `debug-p${index + 1}.png`) });
   }
   await fs.writeFile(path.join(out, "debug.json"), JSON.stringify(all, null, 1));

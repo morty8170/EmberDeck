@@ -81,22 +81,37 @@ function DeviceLists() {
     const el = anchor.current, body = el?.parentElement;
     if (!el || !body) return;
     let frame = 0;
+    // A widget that picks its variant by its own size sees more room on a smaller level and may pick one that no longer
+    // fits on the larger level: the levels would switch back and forth. When they switch quickly for the same card and
+    // text size, the body keeps the smallest level it reached until the card or the text size changes.
+    let held = { key: "", level: 0, last: -1, flips: 0, at: 0 };
     const run = (step?: HTMLElement) => {
       // Whole entries first; when the body still cuts text off, it steps down a level and its lists are fitted again.
       let found: ListFit | null = null;
       const card = body.closest<HTMLElement>(".grid-stack-item-content") ?? body;
+      const key = `${card.clientWidth}x${card.clientHeight} ${getComputedStyle(body).getPropertyValue("--font-scale")}`;
+      if (held.key !== key) held = { key, level: 0, last: -1, flips: 0, at: 0 };
+      const from = held.flips >= 3 ? held.level : 0;
       clearCutEntries(body);
-      let fits = false;
+      // The button belongs to the last state; it must not count as cut text of this one.
+      el.hidden = true;
+      let fits = false, reached = from;
       for (const [i, level] of bodyLevels.entries()) {
+        if (i < from) continue;
         if (i > 0 && document.documentElement.hasAttribute("data-fit-strict")) break;
+        reached = i;
         body.dataset.fit = level;
         found = fitLists(body, el, i === 0 ? step : undefined);
         fits = contentFits(body) && contentFits(card) && !textCut(body);
         if (fits) break;
       }
+      const now = performance.now();
+      if (held.last >= 0 && reached !== held.last) { held.flips = now - held.at < 1000 ? held.flips + 1 : 1; held.at = now; }
+      held.last = reached; held.level = Math.max(held.level, reached);
       // Still cut at the smallest level: what is cut goes whole.
       if (!fits) hideCutEntries(body);
       titleClamped(body);
+      el.hidden = false;
       if (!found) { setFit(null); return; }
       const at = el.getBoundingClientRect();
       // Screen pixels to the body's own (a smaller level draws it smaller).

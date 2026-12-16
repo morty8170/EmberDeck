@@ -4,7 +4,8 @@
 # failure. Uses its own empty --data-dir, like the showcase; the real profile is never touched and nothing is published.
 #   -Target phone   the phone and tablet page instead (src/ui/showcase/phonefit.showcase.ts): every widget kind and every
 #                   template on phone and tablet sizes, upright and turned, full screen and in a browser, four text sizes;
-#                   fails when a widget is cut off or scrolls inside its card (artifacts/qa/phonefit-<language>/).
+#                   fails when a widget is cut off, scrolls inside its card or keeps switching its level
+#                   (artifacts/qa/phonefit-<language>/).
 #   -SkipBuild   reuse the last build   -Quick   only 100 %, 150 % and 200 % (faster; used by Prepare-Release)
 #   -Language en|de|both
 #   -Only minimal,views   only these templates (id prefix) or "views" for the fixed views
