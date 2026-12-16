@@ -660,7 +660,8 @@ const shardSpec = /^(\d+)\/(\d+)$/.exec(process.env.EMBERDECK_FIT_SHARD ?? "");
 const [shardIndex, shardCount] = shardSpec ? [Number(shardSpec[1]), Number(shardSpec[2])] : [1, 1];
 const wanted = (id: string, index: number) => (!only || only.some((o) => id.startsWith(o))) && index % shardCount === shardIndex - 1;
 
-/** The check must find what it looks for: content pushed past a card and a list that scrolls inside it. */
+/** The check must find what it looks for: content pushed past a card, a list that scrolls inside it, text cut off by a
+ * box, half a line in a clamp box, a clamp without its whole text as tooltip, and a clipped button. */
 test("self-check", async () => {
   test.setTimeout(120_000);
   const frame = await frameOf();
@@ -674,14 +675,25 @@ test("self-check", async () => {
     const body = document.querySelector(".grid-stack-item .grid-stack-item-content")!;
     const probe = document.createElement("div");
     probe.id = "pf-probe";
-    probe.innerHTML = '<div style="height:60px;overflow:auto"><div style="height:400px">probe list</div></div><p style="margin:0;height:2000px">probe text</p>';
+    probe.innerHTML = '<div style="height:60px;overflow:auto"><div style="height:400px">probe list</div></div><p style="margin:0;height:2000px">probe text</p>'
+      // Inside the card's top left corner: each with its own finding.
+      + '<div style="position:absolute;left:4px;top:4px;width:120px;line-height:20px;font-size:14px">'
+      + '<div style="height:12px;overflow:hidden"><span style="display:block">probe cut</span></div>'
+      + '<div style="height:10px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden">probe half</div>'
+      + '<div style="height:20px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden">probe clamp with a text far longer than its line</div>'
+      + '<div style="height:20px;overflow:hidden"><button style="display:block;height:40px">probe button</button></div></div>';
     body.append(probe);
   });
   const found = await frame.evaluate(measure);
   await frame.evaluate(() => document.getElementById("pf-probe")?.remove());
   const problems = new Set(found.map((f) => f.problem));
-  if (!problems.has("scrolls inside card") || !problems.has("content larger than card"))
-    throw new Error(`The phone fit check missed the probe: ${[...problems].join(", ") || "nothing found"}`);
+  const has = (problem: string, detail: string) => found.some((f) => f.problem === problem && f.detail.includes(detail));
+  const missed = [
+    !problems.has("scrolls inside card") && "a list that scrolls", !problems.has("content larger than card") && "content larger than its card",
+    !has("text cut", '"probe cut"') && "text cut by a box", !has("text cut", "probe half") && "half a line in a clamp box",
+    !has("text clamped", "probe clamp") && "a clamp without its whole text", !has("control cut", "probe button") && "a clipped button",
+  ].filter(Boolean);
+  if (missed.length) throw new Error(`The phone fit check missed: ${missed.join(", ")} (found: ${[...problems].join(", ") || "nothing"})`);
 });
 
 targets.forEach((target, index) => {
