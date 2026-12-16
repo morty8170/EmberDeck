@@ -94,7 +94,7 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 | **Alltag** | Notizen und Checklisten direkt auf dem Dashboard (im Profil und in den Sicherungen gespeichert), ein Bilderrahmen für einen Ordner oder ausgewählte Bilder, Nachrichten aus eigenen Feeds. |
 | **Individualisierung** | Elf Dashboard-Vorlagen, zehn Themes in Hell und Dunkel (darunter ein schlichtes, flaches ohne Glas), ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. Der Start ist ruhig: „Bewegung reduzieren“ ist standardmäßig an, ein Schalter bringt Partikel und Animationen. |
 | **Komfort** | Oberfläche auf Deutsch oder Englisch, fehlertolerante Suche in Einstellungen und Widget-Bibliothek, Einstellungen öffnen dort, wo du sie verlassen hast, Anleitungsseiten für die optionalen Integrationen, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour (und eine kurze zu den Neuheiten nach einem Update), globale Tastenkürzel, läuft im Infobereich statt in der Taskleiste, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, Mitteilungszentrale mit Nicht stören. |
-| **Handy & Tablet** (freiwillig, standardmäßig aus) | Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz kann das Dashboard statt oder neben einem zweiten Monitor zeigen (auf einem PC mit nur einem Monitor wählt der Installer **Handy & Tablet** vor), einmal per QR-Code (oder kurzem Code) und einem Vergleichscode gekoppelt, den du am PC bestätigst. Eingerichtet wird am PC in einer Gerätezentrale mit Live-Vorschau: automatisch wie dein PC-Dashboard, mit je Gerät ausgeblendeten Widgets, oder mit eigenem Layout je Gerät. Ein neues Gerät darf nur ansehen; **Bedienen** (Musik, Lautstärke, Audiogerät, Sleep-Timer und Smart-Home-Schalter) schaltest du je Gerät frei, ebenso, jeweils standardmäßig aus, **PC-Aktionen** (Sperren, Energiesparen, Neu starten, Herunterfahren … mit Rückfrage am Gerät und Mitteilung am PC) und **Programme starten** (gespeicherte Kacheln, die ohne Rückfrage starten); Kalender, Notizen, Fotos, Mitteilungen und der Discord-Sprachkanal bleiben aus, bis du sie erlaubst, und ein abgelehntes Widget sagt, wo man es freigibt. Ein Android-Gerät kann sich auch per USB-Kabel verbinden (freiwillig). Die Einrichtung führt je nach Gerät, und **Es klappt nicht?** prüft am PC, warum sich ein Gerät nicht verbindet. Die WLAN-Verbindung ist nicht verschlüsselt, der Bildschirm wird über WLAN nicht automatisch wach gehalten, und ausprobiert ist es bisher nur auf einem iPhone und in einem Android-Emulator. Voraussetzungen und Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md). |
+| **Handy & Tablet** (freiwillig, standardmäßig aus) | Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz kann das Dashboard statt oder neben einem zweiten Monitor zeigen (auf einem PC mit nur einem Monitor wählt der Installer **Handy & Tablet** vor), einmal per QR-Code (oder kurzem Code) und einem Vergleichscode gekoppelt, den du am PC bestätigst. Unter Android zeigt die **EmberDeck-App** es im Vollbild und hält den Bildschirm an; EmberDeck installiert und aktualisiert die App per USB-Kabel und koppelt sie in einem Schritt (freiwillig; iPhone und iPad nutzen die Seite als Home-Bildschirm-App). Eingerichtet wird am PC in einer Gerätezentrale mit Live-Vorschau: automatisch wie dein PC-Dashboard, mit je Gerät ausgeblendeten Widgets, oder mit eigenem Layout je Gerät; jedes Widget passt auf dem Handy in seine Karte, ohne darin zu scrollen. **Ein neues Gerät darf alles, was du angehakt lässt** – standardmäßig alles, und du wählst in Installer, Einrichtung oder Kopplungsdialog ab, was es nicht darf: **Bedienen** (Musik, Lautstärke, Smart Home), Programme und jede Art Shortcut starten, **PC-Aktionen** (Sperren, Neu starten, Herunterfahren …), **PC-Steuerung** (Helligkeit, Nicht stören, Energiesparplan, OLED-Schutz, Küchentimer, Fenster), Discord-Knöpfe, KI-Freigaben und jeden Datenbereich, mit einer Mitteilung am PC für jede Aktion. **Es klappt nicht?** prüft am PC, warum sich ein Gerät nicht verbindet. Die WLAN-Verbindung ist nicht verschlüsselt (mit Rechten, die am PC wirken, könnte jemand sie auslösen, der deinen WLAN-Verkehr verändern kann), und ausprobiert ist es bisher nur auf einem iPhone und in einem Android-Emulator. Voraussetzungen und Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md). |
 | **Updates** | Installiert neue Releases von GitHub nach einem kurzen Countdown selbst (oder meldet sie nur, wenn du willst), nur mit gültiger Release-Signatur, mit Update-Bildschirm auf dem Panel statt Setup-Fenster; Einstellungen und Dashboards bleiben. |
 
 ### Freiwillige Integrationen
@@ -125,7 +125,9 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 **Einstellungen → Layout anpassen** öffnen, dann Widgets am Kopf ziehen, an der Ecke vergrößern und neue aus der
 Bibliothek hinzufügen. Beim Vergrößern zeigt jede Karte schon, wie sie danach aussieht, und ein Nachbar-Widget rückt
 zur Seite, wenn dort Platz ist. Kurse, GitHub und Nachrichten richtest du direkt auf der Karte ein. Im normalen Betrieb
-ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas.
+ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas. Bei **Handy & Tablet** allein heißt der Knopf
+**Handy-Layout anpassen** und öffnet das eigene Layout des Handys; bei **Beides** fragt **Layout anpassen …**, ob du den
+PC-Bildschirm oder ein Gerät meinst.
 
 <p align="center">
   <img src="docs/media/theme-ocean.webp" width="32%" alt="Übersicht im Theme Tiefsee mit Quallen und Lichtstrahlen">
@@ -141,17 +143,25 @@ ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas.
 </p>
 
 Kein zweiter Monitor, oder das Dashboard auch in der Hand? Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz
-kann es zeigen, im Browser, ohne App aus dem Store, ohne Konto und ohne Cloud-Dienst: Dein PC liefert die Seite selbst,
-nur im eigenen Netz (ein Android-Gerät auch per USB-Kabel). Standardmäßig ist es **aus**. Ein Gerät koppelst du einmal
-per QR-Code und bestätigst am PC einen Vergleichscode. In **Geräte & Layouts** am PC siehst du eine Live-Vorschau,
-blendest Widgets je Gerät aus oder gibst einem Gerät ein eigenes Layout und legst fest, was es darf: Ein neues Gerät
-darf nur ansehen; **Bedienen**, **PC-Aktionen** und **Programme starten** gibst du je Gerät frei, die beiden letzten
-sind standardmäßig aus. Die Einrichtung fragt, welches Gerät du verbindest, und zeigt den passenden Weg; verbindet sich
-ein Gerät nicht, prüft **Es klappt nicht?** am PC die üblichen Ursachen und nennt den nächsten Schritt.
+kann es zeigen, ohne App aus dem Store, ohne Konto und ohne Cloud-Dienst: Dein PC liefert die Seite selbst, nur im
+eigenen Netz. Standardmäßig ist es **aus**. iPhone und iPad nutzen die Seite als Home-Bildschirm-App. Unter Android
+zeigt die freiwillige **EmberDeck-App** sie im Vollbild und hält den Bildschirm an: EmberDeck installiert und
+aktualisiert sie per USB-Kabel (adb, nur über das Kabel) und öffnet sie schon gekoppelt; danach geht sie als dasselbe
+Gerät auch über WLAN. Der Browser geht ebenso. Ein Gerät koppelst du einmal und bestätigst am PC einen Vergleichscode.
+In **Geräte & Layouts** am PC siehst du eine Live-Vorschau, blendest Widgets je Gerät aus oder gibst einem Gerät ein
+eigenes Layout, und jedes Widget passt auf dem Handy in seine Karte. **Was ein Gerät darf, legst du fest**:
+Standardmäßig darf ein neues Gerät alles – Musik und Smart Home bedienen, Programme und jede Art Shortcut starten,
+PC-Aktionen und PC-Steuerung, Discord-Knöpfe, KI-Freigaben, jeden Datenbereich –, und du wählst in Installer,
+Einrichtung, Kopplungsdialog oder später je Gerät ab, was es nicht darf. Jede Aktion eines Geräts zeigt eine Mitteilung
+am PC. Die Einrichtung fragt, welches Gerät du verbindest, und zeigt den passenden Weg; verbindet sich ein Gerät nicht,
+prüft **Es klappt nicht?** am PC die üblichen Ursachen und nennt den nächsten Schritt.
 
-Grenzen: Die WLAN-Verbindung ist nicht verschlüsselt (einfaches HTTP im Heimnetz), der Bildschirm wird über WLAN nicht
-automatisch wach gehalten, und ausprobiert ist bisher nur eine Vorabversion auf einem iPhone und der Android-Weg in
-einem Android-Emulator (sonst automatische Tests); ein echtes Android-Gerät noch nicht. Voraussetzungen, Rechte und alle Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md).
+Grenzen: Die WLAN-Verbindung ist nicht verschlüsselt (einfaches HTTP im Heimnetz) – mit Rechten, die am PC wirken,
+könnte jemand sie auslösen, der deinen WLAN-Verkehr mitlesen und verändern kann; nutze sie also nur im eigenen Netz
+oder per Kabel. Im Browser wird der Bildschirm über WLAN nicht automatisch wach gehalten. Ausprobiert ist bisher nur
+eine Vorabversion auf einem iPhone und der Android-Weg samt App in einem Android-Emulator (sonst automatische Tests);
+ein echtes Android-Gerät noch nicht. Voraussetzungen, Rechte und alle Grenzen:
+[Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md).
 
 ## Installation
 
@@ -185,7 +195,8 @@ lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit B
 
 - Alles läuft auf deinem PC. Es gibt keinen EmberDeck-Server im Internet, kein Konto, keine Telemetrie und keine
   Werbung. Die freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem
-  eigenen Netz, standardmäßig aus.
+  eigenen Netz, standardmäßig aus; die freiwillige EmberDeck-App für Android sammelt nichts und spricht nur mit deinem
+  PC (Safe-Browsing-Abfragen und Nutzungsdaten ihrer WebView sind aus).
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
   (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, nur geprüft, solange sie zu sehen ist; eine
   winzige Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner
@@ -226,10 +237,12 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
 - Releases sind noch nicht signiert (ein öffentlich vertrauenswürdiges Zertifikat ist in Arbeit, noch ohne Termin). Mit
   eingeschalteter Intelligenter App-Steuerung kann Windows EmberDeck blockieren; das erklärt
   [Windows-Sicherheit und EmberDeck](docs/windows-security.de.md).
-- Handy- und Tablet-Anzeige (freiwillig): bisher nur auf einem iPhone und in einem Android-Emulator ausprobiert
-  (sonst automatische Tests); die WLAN-Verbindung ist unverschlüsselt (einfaches HTTP im Heimnetz), auch für **Programme starten** und
-  **PC-Aktionen**, sobald du sie freigibst; kein automatisches Wachhalten über WLAN; kein Vollbild auf dem iPhone;
-  braucht iOS bzw. iPadOS 17 oder Chrome 122 unter Android 10. Details: [Grenzen](docs/phone-and-tablet.de.md#grenzen).
+- Handy- und Tablet-Anzeige (freiwillig): bisher nur auf einem iPhone und in einem Android-Emulator ausprobiert, auch
+  die EmberDeck-App (sonst automatische Tests); die WLAN-Verbindung ist unverschlüsselt (einfaches HTTP im Heimnetz),
+  auch für die Rechte, die am PC wirken und die ein neues Gerät standardmäßig hat; die App wird nur per USB-Kabel
+  installiert und aktualisiert; im Browser kein automatisches Wachhalten über WLAN; kein Vollbild auf dem iPhone;
+  braucht iOS bzw. iPadOS 17 oder Chrome 122 (die App: Android System WebView 122) unter Android 10. Details:
+  [Grenzen](docs/phone-and-tablet.de.md#grenzen).
 
 Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (Englisch).
 
