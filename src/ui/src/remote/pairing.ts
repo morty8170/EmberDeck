@@ -45,9 +45,9 @@ export function takePairSecret(page: {
   try { return fromB64u(secret).length === 16 ? secret : null; } catch { return null; }
 }
 
-/** The page came over the USB cable: the phone's own localhost, which adb reverse brings to the PC (EmberDeck's USB
+/** The page came over the USB cable: the phone's own 127.0.0.1, which adb reverse brings to the PC (EmberDeck's USB
  * assistant opens it there with a one-time #pair= secret). */
-export const cablePage = (location: { hostname: string }) => /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
+export const cablePage = (location: { hostname: string }) => /^(127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
 /** The PC's socket on the page's own host. */
 export const socketUrl = (location: { protocol: string; host: string }) =>

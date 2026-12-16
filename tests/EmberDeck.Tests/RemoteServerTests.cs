@@ -357,13 +357,13 @@ public sealed class RemoteServerTests : IAsyncDisposable
         foreach (var (listener, host) in new[] { (port, $"user@127.0.0.1:{port}"), (port, $"127.0.0.1 :{port}"), (port, $"127.0.0.1\t:{port}"),
             (port, $"[::ffff:127.0.0.1]:{port}"), (port, $"127.0.0.1.:{port}"), (port, $"localhost:{port}"),
             (usb, $"user@localhost:{usb}"), (usb, $"localhost :{usb}"), (usb, $"[::ffff:127.0.0.1]:{usb}"), (usb, $"localhost.:{usb}"),
-            (usb, $"LOCALHOST:{usb}"), (usb, $"localhost\t:{usb}") })
+            (usb, $"LOCALHOST:{usb}"), (usb, $"localhost\t:{usb}"), (usb, $"localhost:{usb}"), (usb, $"user@127.0.0.1:{usb}"), (usb, $"127.0.0.1.:{usb}") })
         {
             var status = (await Raw(listener, $"GET / HTTP/1.1\nHost: {host}\nConnection: close\n")).Status;
             Assert.True(status is 400 or 421, $"{host.Replace("\t", "<tab>", StringComparison.Ordinal)}: {status}");
         }
         Assert.Equal(200, (await Raw(port, $"GET / HTTP/1.1\nHost:\t127.0.0.1:{port}\t\nConnection: close\n")).Status);
-        Assert.Equal(200, (await Raw(usb, $"GET / HTTP/1.1\nHost: localhost:{usb} \nConnection: close\n")).Status);
+        Assert.Equal(200, (await Raw(usb, $"GET / HTTP/1.1\nHost: 127.0.0.1:{usb} \nConnection: close\n")).Status);
     }
 
     [Fact]
@@ -434,14 +434,13 @@ public sealed class RemoteServerTests : IAsyncDisposable
         await AssertCrossSiteNavigationRule(server.Binding!.Port, HostOf(server));
     }
 
-    /// <summary>The same rule on the USB mode's loopback listener, with the phone's Host (localhost, adb reverse).</summary>
+    /// <summary>The same rule on the USB mode's loopback listener, with the phone's Host (127.0.0.1, adb reverse).</summary>
     [Fact]
     public async Task Cross_site_navigation_rule_is_the_same_on_the_loopback_listener()
     {
         var server = await Start();
         Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
         var port = server.LoopbackBinding!.Port;
-        await AssertCrossSiteNavigationRule(port, "localhost:" + port);
         await AssertCrossSiteNavigationRule(port, "127.0.0.1:" + port);
     }
 
@@ -559,8 +558,8 @@ public sealed class RemoteServerTests : IAsyncDisposable
         _disposables.Add(socket);
         socket.Options.CollectHttpResponseDetails = true;
         Assert.Equal(403, await RefusedStatus(() => socket.ConnectAsync(new Uri($"ws://{host}/ws"), CancellationToken.None), socket));
-        Assert.Equal(403, (await Raw(usb, $"GET / HTTP/1.1\nHost: localhost:{usb}\nSec-Fetch-Site: cross-site\nSec-Fetch-Mode: navigate\nSec-Fetch-Dest: iframe\nConnection: close\n")).Status);
-        Assert.Equal(200, (await Raw(usb, $"GET / HTTP/1.1\nHost: localhost:{usb}\nSec-Fetch-Site: cross-site\n{Navigation}Connection: close\n")).Status);
+        Assert.Equal(403, (await Raw(usb, $"GET / HTTP/1.1\nHost: 127.0.0.1:{usb}\nSec-Fetch-Site: cross-site\nSec-Fetch-Mode: navigate\nSec-Fetch-Dest: iframe\nConnection: close\n")).Status);
+        Assert.Equal(200, (await Raw(usb, $"GET / HTTP/1.1\nHost: 127.0.0.1:{usb}\nSec-Fetch-Site: cross-site\n{Navigation}Connection: close\n")).Status);
         Assert.Equal(200, (await Get(server, "/")).Status);
         // HEAD and the build files are not the page's delivery.
         Assert.Equal(200, (await Raw(server, $"HEAD / HTTP/1.1\nHost: {host}\nConnection: close\n")).Status);
@@ -1354,7 +1353,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         PairRequest? asked = null;
         var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteDefaults.Conservative, null)); });
         Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
-        var usbHost = "localhost:" + server.LoopbackBinding!.Port;
+        var usbHost = "127.0.0.1:" + server.LoopbackBinding!.Port;
         var offer = server.Pairing.Start(DateTimeOffset.UtcNow, cable: true, cableName: "Testgerät USB");
         var cable = RemoteCrypto.FromB64Url(offer.CableSecretB64!);
 
@@ -1479,13 +1478,15 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var binding = server.LoopbackBinding!;
         Assert.True(binding.Loopback);
         Assert.Equal(IPAddress.Loopback, binding.Address);
-        // The phone's browser opens http://localhost:<port> (adb reverse); the host allowlist of a loopback listener.
-        var host = "localhost:" + binding.Port;
+        // The phone's browser opens http://127.0.0.1:<port> (adb reverse); the host allowlist of a loopback listener.
+        var host = "127.0.0.1:" + binding.Port;
         var signedIn = await SignIn(server, host: host);
         Assert.True(signedIn.Ready["secure"]!.GetValue<bool>());
         Assert.True(Assert.Single(_hub.Sessions).Secure);
-        foreach (var name in new[] { "localhost", "127.0.0.1", "[::1]" })
+        foreach (var name in new[] { "127.0.0.1", "[::1]" })
             Assert.Equal(200, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: {name}:{binding.Port}\nConnection: close\n")).Status);
+        // Ruling R44: the name "localhost" is refused (a page there may come from another app on the phone's ::1).
+        Assert.Equal(421, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: localhost:{binding.Port}\nConnection: close\n")).Status);
         // Anything else is still refused, as on the LAN (DNS rebinding).
         Assert.Equal(421, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: evil.example:{binding.Port}\nConnection: close\n")).Status);
         Assert.Equal(403, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: {host}\nOrigin: http://evil.example\nConnection: close\n")).Status);
@@ -1623,7 +1624,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     /// <summary>A POST as the phone page's fetch sends it: Origin of the page, JSON, and the session header when given.
-    /// <paramref name="host"/>: the page's address (default the LAN listener's; "localhost:port" for the USB one).</summary>
+    /// <paramref name="host"/>: the page's address (default the LAN listener's; "127.0.0.1:port" for the USB one).</summary>
     private async Task<ApiAnswer> PostText(RemoteServer server, string path, string body, string? session = null, string? origin = "", string? fetchSite = null,
         string contentType = "application/json", string? host = null)
     {
@@ -2323,7 +2324,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     {
         var server = await Start();
         Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
-        var usbHost = "localhost:" + server.LoopbackBinding!.Port;
+        var usbHost = "127.0.0.1:" + server.LoopbackBinding!.Port;
         var lan = await HttpSignIn(server);
         var usb = await HttpSignIn(server, host: usbHost);
         var lanStream = await OpenStream(server, lan.Session);
@@ -2342,7 +2343,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
 
         // And the other way round: the LAN listener stops (a network change), the USB mode's HTTP session runs on.
         Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
-        var usbAgain = "localhost:" + server.LoopbackBinding!.Port;
+        var usbAgain = "127.0.0.1:" + server.LoopbackBinding!.Port;
         var again = await HttpSignIn(server, host: usbAgain);
         var againStream = await OpenStream(server, again.Session, host: usbAgain);
         await server.StopAsync("update");
@@ -2355,13 +2356,15 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Http_on_the_loopback_listener_accepts_host_localhost_and_gives_a_secure_ready()
+    public async Task Http_on_the_loopback_listener_accepts_host_127_0_0_1_and_gives_a_secure_ready()
     {
-        // The USB mode alone: the phone's browser opens http://localhost:<port> through adb reverse.
+        // The USB mode alone: the phone's browser opens http://127.0.0.1:<port> through adb reverse.
         var server = Unstarted();
         Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
         var port = server.LoopbackBinding!.Port;
-        foreach (var name in new[] { "localhost", "127.0.0.1", "[::1]" })
+        // Ruling R44: never the name "localhost" (a page there may come from another app on the phone's ::1).
+        Assert.Equal(421, (await PostText(server, "/api/session", "{}", host: "localhost:" + port)).Status);
+        foreach (var name in new[] { "127.0.0.1", "[::1]" })
         {
             var host = $"{name}:{port}";
             var signedIn = await HttpSignIn(server, host: host);
@@ -2376,6 +2379,6 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var foreign = await PostText(server, "/api/session", "{}", host: "evil.example:" + port);
         Assert.Equal(421, foreign.Status);
         AssertApiHeaders(foreign.Response, "127.0.0.1:" + port);
-        Assert.Equal(403, (await Post(server, "/api/session", HelloFrame.DeepClone(), origin: "http://evil.example", host: "localhost:" + port)).Status);
+        Assert.Equal(403, (await Post(server, "/api/session", HelloFrame.DeepClone(), origin: "http://evil.example", host: "127.0.0.1:" + port)).Status);
     }
 }

@@ -346,6 +346,56 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void A_pairing_launch_in_a_process_that_used_the_cable_restarts_first()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        string Body(string start)
+        {
+            var at = code.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(at >= 0, start);
+            return code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        }
+        // F1 (CHKB): the WebView's connection pools may still hold a connection to whatever answered on the cable's port
+        // (a program's pairing page kept alive): a new pairing launch is never loaded in such a process. It goes across a
+        // restart in the prefs and the new process loads it on a fresh network stack.
+        var handle = Body("private void handleIntent(");
+        var used = handle.IndexOf("if (cableUsed) {", StringComparison.Ordinal);
+        Assert.True(used > 0, "cableUsed check in handleIntent");
+        var carry = handle.IndexOf("store.savePendingPair(url, at);", used, StringComparison.Ordinal);
+        // Review FX3 I-1: like after a gap, the new process empties the HTTP cache before its first cable load (a page the
+        // program sent with a long max-age would otherwise come from the disk cache): the gap mark first, committed with
+        // the carried launch.
+        var gap = handle.IndexOf("markGap(", used, StringComparison.Ordinal);
+        Assert.True(gap > used && gap < carry, "gap marked before the launch is carried");
+        var restart = handle.IndexOf("restartNow(", used, StringComparison.Ordinal);
+        var here = handle.IndexOf("pendingPair = url;", used, StringComparison.Ordinal);
+        Assert.True(carry > used && restart > carry && here > restart, "carry, restart, then (only otherwise) load here");
+        Assert.True(handle.IndexOf("return;", restart, StringComparison.Ordinal) < here, "nothing loads in this process after the restart");
+        // Repeats of the launch (the PC's resend) never load it in the process that ends: they wait for the next one.
+        Assert.Matches(@"if \(restarting\) \{[\s\S]*?url\.equals\(carriedPair\)[\s\S]*?return;\s*\}", handle);
+        // No backoff for it (the new process has not used the cable), and the gap's backoff stays with the gap.
+        var now = Body("private void restartNow(String why) {");
+        Assert.DoesNotContain("RestartBackoff.", now);
+        Assert.Contains("startRestart()", now);
+        Assert.Contains("RestartBackoff.waitFor(", Body("private void restartAfterGap(String why) {"));
+        Assert.Contains("restartNow(", Body("private void restartAfterGap(String why) {"));
+        // The PC's resend right after its launch brings the task back to the front, and Android drops Restart before it
+        // is created (emulator): the process checks that it ended and starts Restart again - only while in front, so a
+        // slow Restart never gets a second one that would end the new process.
+        var start = Body("private boolean startRestart() {");
+        Assert.Contains("new Intent(this, Restart.class)", start);
+        Assert.Contains("ui.postDelayed(restartStill, RESTART_STILL_MS);", start);
+        Assert.Contains("if (resumed && restartTries < RESTART_TRIES) {", Body("private void restartStill() {"));
+        Assert.Contains("restartMayBeDropped();", Body("protected void onNewIntent(Intent intent) {"));
+        Assert.Contains("restartMayBeDropped();", Body("protected void onResume() {"));
+        // A carried launch survives Android creating the activity anew in the same process; a main process that a launch
+        // started meanwhile is not replaced by Restart's own start.
+        Assert.Contains("private static volatile CredentialStore.PendingPair carriedInProcess;", code);
+        var restartCode = Repository.Read("android/src/io/github/morty8170/emberdeck/Restart.java");
+        Assert.Contains("if (!ended.contains(p.pid)) {", restartCode);
+    }
+
+    [Fact]
     public void Every_own_screen_leaves_no_page_running_behind_it()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");

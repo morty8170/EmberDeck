@@ -11,7 +11,7 @@
  * - The entry never ran within 15 s (its file is missing or hangs): E-BOOT-TIMEOUT. Once it runs it signals
  *   data-boot="module" and watches its own load (E-LOAD-TIMEOUT, remoteMain.tsx).
  * The texts fit the way: an iPhone or iPad updates iOS (every browser there is Safari's engine), others the browser; the
- * page over the USB cable (localhost) does not ask about the Wi-Fi. <html lang> follows the language of the texts.
+ * page over the USB cable (127.0.0.1) does not ask about the Wi-Fi. <html lang> follows the language of the texts.
  * Only fixed texts, set with textContent: never the address, its fragment (#pair=, the pairing secret) or an error message
  * (only the host name is read, to tell the cable from the Wi-Fi). Every notice (and the way from it to the diagnosis view)
  * first drops the fragment from the address bar and the history, without reading it (history.replaceState to the path
@@ -40,11 +40,11 @@
     var agent = String(navigator.userAgent || "");
     return /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && (navigator.maxTouchPoints || 0) > 1);
   }
-  /* Over the USB cable the phone opens its own localhost (adb reverse). */
+  /* Over the USB cable the phone opens its own 127.0.0.1 (adb reverse; never the name localhost, ruling R44). */
   function cable() {
     var name = "";
     try { name = String(window.location.hostname || ""); } catch (e) { name = ""; }
-    return name === "localhost" || name === "127.0.0.1" || name === "[::1]";
+    return name === "127.0.0.1" || name === "[::1]";
   }
   var de = german();
   html.setAttribute("lang", de ? "de" : "en");

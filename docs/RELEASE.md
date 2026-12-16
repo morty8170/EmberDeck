@@ -44,7 +44,7 @@ installiertes `adb`. Erwartet: Download nur von `dl.google.com`, Größe und Pr�
 `repository2-3.xml` passen, die Authenticode-Signatur von `adb.exe` wird als „Google LLC“ erkannt, `tools\platform-tools`
 enthält genau `adb.exe`, die zwei DLLs und `NOTICE.txt`, `remote.json` hält die drei SHA-256-Werte. Danach mit einem
 echten Android-Gerät am Kabel: Weiterleitung aktiv, der Schritt **Seite am Handy öffnen und koppeln** öffnet
-`http://localhost:<Port>` im Browser, Kopplung mit Vergleichscode, Ausschalten entfernt die Regel und beendet den eigenen adb-Server. Ergebnis in
+`http://127.0.0.1:<Port>` im Browser (`adb shell ss -ltn` zeigt den Port nur auf `127.0.0.1`), Kopplung mit Vergleichscode, Ausschalten entfernt die Regel und beendet den eigenen adb-Server. Ergebnis in
 `BUGS.md` nachtragen.
 
 **Manueller Rauchtest EmberDeck-App** (vor dem ersten Release mit der App und bei Änderungen an `android/**` oder der

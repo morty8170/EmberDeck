@@ -137,7 +137,7 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
         <small>{codeLeft > 0 && !Number.isNaN(until.getTime())
           ? t("Der Code gilt bis {time}.", { time: until.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })
           : t("Der Code ist abgelaufen.")}</small>
-        {status.usb?.listening && <p className="muted">{t("Per USB-Kabel (Android): am Handy http://localhost:{port} öffnen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>}
+        {status.usb?.listening && <p className="muted">{t("Per USB-Kabel (Android): am Handy http://127.0.0.1:{port} öffnen und auf dieser Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>}
         <p className="device-pair-wait" role="status">{t("Warte auf das Gerät … Zeigt es einen Vergleichscode, bestätige ihn am PC.")}</p>
       </div>
     </div>;

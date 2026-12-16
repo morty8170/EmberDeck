@@ -55,7 +55,7 @@ public static class RemoteUsbOpenStates
     /// (RemotePairing.CableProven): that phone's browser reached EmberDeck; the PC now asks with the comparison code.</summary>
     public const string Confirmed = "confirmed";
     /// <summary>A page went out with 200 on the loopback listener during the opening, but nothing says yet whose it is (a
-    /// second phone on the cable reloading, a browser on the PC itself on localhost): "Seite geladen", not proof.</summary>
+    /// second phone on the cable reloading, a browser on the PC itself on 127.0.0.1): "Seite geladen", not proof.</summary>
     public const string Loaded = "loaded";
     /// <summary>The server refused the page on the loopback listener (the code says why).</summary>
     public const string Refused = "refused";

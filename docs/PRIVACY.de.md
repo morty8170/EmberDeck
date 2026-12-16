@@ -184,7 +184,7 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Rechte-Wahl in deiner Windows-Registry ab (`HKCU\Software\EmberDeck`, Wert `DeviceRights`, eine Wortliste), bis
   EmberDecks erster Start sie übernimmt und entfernt. Nichts davon geht ins Internet.
 - **Die EmberDeck-App (Android, freiwillig):** Die App sammelt nichts und spricht nur mit deinem PC: Sie lädt nichts als
-  EmberDecks eigene Seite (am Kabel `localhost`, im WLAN eine private Adresse deines PCs). Von Android verlangt sie nur
+  EmberDecks eigene Seite (am Kabel `127.0.0.1`, im WLAN eine private Adresse deines PCs). Von Android verlangt sie nur
   das Netzwerk und seinen Zustand. Die Safe-Browsing-Abfragen der WebView (die die Adresse des PCs an Google schicken
   würden) und ihre Nutzungsdaten sind abgeschaltet. Auf dem Handy bewahrt sie Port und WLAN-Adresse des PCs, den
   Kopplungsschlüssel des Geräts und ein paar Zustandsmarken (eine Kabel-Lücke, die Zeit ihres letzten Neustarts) in
@@ -203,7 +203,7 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Adapter- oder Gerätenamen, Seriennummern, Modelle, Kopplungscodes oder Layoutnamen.
 - **Router:** Leite den Port nie im Router weiter. EmberDeck öffnet selbst nie Ports am Router (kein UPnP).
 - **Per USB (Android):** Mit eingeschaltetem **USB-Verbindung erlauben** nutzt EmberDeck `adb` (Googles Werkzeug), um
-  `localhost` des Handys über das Kabel an diesen PC weiterzuleiten, und öffnet dort die Kopplungsseite mit einem
+  `127.0.0.1` des Handys über das Kabel an diesen PC weiterzuleiten (nur am Handy selbst erreichbar), und öffnet dort die Kopplungsseite mit einem
   Einmal-Code oder installiert, aktualisiert und öffnet die EmberDeck-App (beim Öffnen bekommt die App Port und private
   WLAN-Adresse des PCs und einen Einmal-Kopplungscode). Dafür lauscht EmberDeck ein zweites Mal, an `127.0.0.1` und demselben Port, egal wie Windows das
   Netzwerk führt (dafür ist keine Firewall-Regel nötig), und startet den `adb`-Server an `127.0.0.1:5037`, wenn keiner

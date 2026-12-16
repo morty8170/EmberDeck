@@ -1,6 +1,6 @@
 // Helpers of scripts/android/Test-AndroidApp.ps1 (the Android app's emulator test bench). Node 22+ (built-in fetch and
 // WebSocket), no dependencies. Every listener binds 127.0.0.1 only; the emulator reaches it through "adb reverse"
-// (localhost) or its fixed alias for the PC. Nothing here changes EmberDeck; no secret is ever written to stdout.
+// (the phone's 127.0.0.1) or its fixed alias for the PC. Nothing here changes EmberDeck; no secret is ever written to stdout.
 //
 //   node android-cdp.mjs host-call --cdp <port> --method <name> [--args <json> | --args-file <file>]
 //       One bridge command of a Debug host started with --inspect-ui=<port>; prints the result as JSON.
@@ -9,15 +9,19 @@
 //       "adb forward tcp:<port> localabstract:webview_devtools_remote_<pid>"; prints the result as JSON.
 //   node android-cdp.mjs proxy --listen <port> --target <port>
 //       The Wi-Fi way for the emulator: http://<PC alias>:<listen>/ forwarded to the Debug host's loopback listener with
-//       Host, Origin and Referer rewritten to localhost:<target> (WebSocket upgrades included). Runs until killed.
+//       Host, Origin and Referer rewritten to 127.0.0.1:<target> (WebSocket upgrades included; the host refuses the name
+//       localhost since ruling R44). Runs until killed.
 //   node android-cdp.mjs proof-proxy --listen <port> --target <port> [--fake 1 --key-file <file>] [--log <file.jsonl>]
-//       The cable through the test: adb reverse points the phone's localhost:<target> here, everything is passed on
+//       The cable through the test: adb reverse points the phone's 127.0.0.1:<target> here, everything is passed on
 //       unchanged to the Debug host. With --fake 1 (a host without /api/app/proof yet) it answers the app's cable proof
 //       itself from the test device's key in <key-file> ({device, key}, written by the bench), like the host will.
 //       --log notes the time of every cable proof (nothing else), so the bench can act right after one of the app's
 //       5-second checks. Idle connections are closed after 1 s: no WebView connection outlives a takeover for long
 //       (as when the cable is pulled), so the next request really reaches whatever holds the port then. A request for
 //       /emberdeck-reset… gets its connection cut (a failed cable request while the cable stays: no gap).
+//   node android-cdp.mjs reverse --serial emulator-<n> --remote <port> --local <port>
+//       The cable rule as EmberDeck sets it: the phone side on the phone's own 127.0.0.1 only (adb server protocol, see
+//       reverse() below); "busy" (exit 3) when the port is held on the phone already.
 //   node android-cdp.mjs squatter --listen <port> --log <file.jsonl> [--mode wrong|429|stall|reset|keep|sw] [--first load|save|load-only]
 //       A program that took the cable's port over: answers every page and script request (a script that tries to read
 //       the key and to plant its own, in the order --first gives) and the cable proof with a wrong MAC, with 429 for
@@ -94,13 +98,16 @@ async function pageEval() {
     if (!page) await new Promise((r) => setTimeout(r, 500));
   }
   if (!page) throw new Error("No WebView page on the forwarded DevTools port");
-  const value = await evaluate(page.webSocketDebuggerUrl, expression);
+  // A DevTools connection that never answers (seen once while the app restarted) must not stop the bench: the caller's
+  // loops ask again.
+  const value = await Promise.race([evaluate(page.webSocketDebuggerUrl, expression),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("DevTools did not answer within 30 s")), 30000).unref())]);
   process.stdout.write(JSON.stringify(value).replace(/#pair=[A-Za-z0-9_-]+/g, "#pair=<secret>") + "\n");
 }
 
 function proxy() {
   const listen = Number(opt.listen), target = Number(opt.target);
-  const own = `localhost:${target}`;
+  const own = `127.0.0.1:${target}`;
   const rewrite = (headers) => {
     const out = { ...headers, host: own };
     if (out.origin) out.origin = `http://${own}`;
@@ -213,9 +220,12 @@ function squatter() {
     }
     // A chunk the page never asked the PC for ("-cached"), sent to be kept for a year: the app must not serve it from
     // its HTTP cache once the real PC is back (MainActivity.purgeCable, integration I1).
-    const kept = req.url.split("?")[0].includes("-cached") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {};
+    // --cache-root 1 (review FX3 I-1): the page "/" itself is sent to be kept for a year as well, so a later pairing launch
+    // would get it from the WebView's HTTP cache without asking anybody.
+    const path = req.url.split("?")[0];
+    const kept = path.includes("-cached") || (opt["cache-root"] === "1" && path === "/") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {};
     res.writeHead(200, { "Content-Type": js ? "text/javascript" : "text/html; charset=utf-8", ...kept });
-    res.end(js ? script : mode === "sw" ? swPage : "<!doctype html><title>EmberDeck</title><p>squatter</p>");
+    res.end(js ? script : mode === "sw" ? swPage : "<!doctype html><title>EmberDeck</title><p class=\"squatter\">squatter</p>");
   });
   if (mode === "keep") {
     // Connections the WebView opened stay open long after the answer: a later request could reuse them.
@@ -226,6 +236,45 @@ function squatter() {
   server.listen(Number(opt.listen), "127.0.0.1", () => console.log(`squatter (${mode}) 127.0.0.1:${opt.listen}`));
 }
 
-const commands = { "host-call": hostCall, page: pageEval, proxy, "proof-proxy": proofProxy, squatter };
+// The cable as EmberDeck sets it (H-I1, ruling R44; host: AdbServerProtocol): the phone side bound to the phone's own
+// 127.0.0.1 ("tcp:localhost:<remote>"), which adb's client refuses, so the request goes straight to the adb server on
+// 127.0.0.1:5037 for this emulator. Prints "ok", "busy" (the port is held on the phone already: a rule that stands, or a
+// program; exit 3) or "failed: <adb's message>" (exit 1).
+async function reverse() {
+  const serial = String(opt.serial ?? ""), remote = Number(opt.remote), local = Number(opt.local);
+  if (!/^emulator-\d+$/.test(serial) || !(remote >= 1024 && remote <= 65535) || !(local >= 1024 && local <= 65535)) {
+    console.error("reverse: --serial emulator-<n> --remote <port> --local <port>");
+    process.exit(2);
+  }
+  const frame = (s) => Buffer.concat([Buffer.from(s.length.toString(16).padStart(4, "0"), "ascii"), Buffer.from(s, "ascii")]);
+  // The adb server's port: 5037 unless ANDROID_ADB_SERVER_PORT names another (as adb.exe itself reads it).
+  const server = /^[1-9][0-9]{3,4}$/.test(process.env.ANDROID_ADB_SERVER_PORT ?? "") ? Number(process.env.ANDROID_ADB_SERVER_PORT) : 5037;
+  const reply = await new Promise((resolve, reject) => {
+    const socket = net.connect(server, "127.0.0.1");
+    let data = Buffer.alloc(0), sent = false;
+    socket.setTimeout(15000, () => { socket.destroy(); reject(new Error("adb server did not answer")); });
+    socket.on("connect", () => socket.write(frame(`host:transport:${serial}`)));
+    socket.on("data", (chunk) => {
+      data = Buffer.concat([data, chunk]);
+      if (!sent && data.length >= 4) {
+        if (data.subarray(0, 4).toString() !== "OKAY") return;
+        data = data.subarray(4);
+        sent = true;
+        socket.write(frame(`reverse:forward:tcp:localhost:${remote};tcp:${local}`));
+      }
+    });
+    socket.on("end", () => resolve((sent ? "" : "TRANSPORT ") + data.toString("ascii")));
+    socket.on("error", reject);
+  });
+  // The server's OKAY for the service, then the device's own answer.
+  const device = reply.startsWith("OKAY") ? reply.slice(4) : reply;
+  if (device.startsWith("OKAY")) { console.log("ok"); return; }
+  const message = device.startsWith("FAIL") ? device.slice(8) : device;
+  if (/already in use/i.test(message)) { console.log("busy"); process.exit(3); }
+  console.log(`failed: ${message}`);
+  process.exit(1);
+}
+
+const commands = { "host-call": hostCall, page: pageEval, proxy, "proof-proxy": proofProxy, squatter, reverse };
 if (!commands[command]) { console.error("Unknown command. See the header of android-cdp.mjs."); process.exit(2); }
 Promise.resolve(commands[command]()).catch((e) => { console.error(e.message); process.exit(1); });

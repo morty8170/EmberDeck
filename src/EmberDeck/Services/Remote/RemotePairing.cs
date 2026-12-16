@@ -14,7 +14,7 @@ public enum PairResult { Ok, Wrong, Closed, Locked }
 public sealed record PairingOffer(string QrSecretB64, string ManualCode, DateTimeOffset Expires)
 {
     public DateTimeOffset ManualExpires { get; init; }
-    /// <summary>The one-time secret for a pairing over the cable (the USB assistant opens http://localhost:&lt;port&gt;/
+    /// <summary>The one-time secret for a pairing over the cable (the USB assistant opens http://127.0.0.1:&lt;port&gt;/
     /// #pair=… on the phone through adb): 128 bits, valid until <see cref="Expires"/> (120 s), used up with the window,
     /// accepted only on the loopback listener. Null when the window was opened without it.</summary>
     public string? CableSecretB64 { get; init; }

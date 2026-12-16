@@ -94,6 +94,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private static final String USB_STATE = "android.hardware.usb.action.USB_STATE";
     /** A pairing launch that has not reached the cable within this time is dropped. */
     private static final long PAIR_VALID_MS = 60000;
+    /** Restart ends this process within about a second; still running after this, it was dropped (startRestart). */
+    private static final long RESTART_STILL_MS = 2500;
+    /** A launch from the PC reached this process while it restarts: Restart may have been dropped, checked sooner. */
+    private static final long RESTART_RECHECK_MS = 1000;
+    private static final int RESTART_TRIES = 3;
+    /** Behind a slow Restart this process waits this long at most before it ends itself. */
+    private static final long RESTART_GIVE_UP_MS = 10000;
     private static final int PROBE_TIMEOUT_MS = 2000;
     private static final int NONE = 0;
     private static final int SETUP = 1;
@@ -175,7 +182,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private boolean debuggable;
     /**
      * The WebView let a request to the cable's origin through in this process. Its connection pools live as long as the
-     * process (not this activity) and may then keep connections to whatever answered on the cable's port.
+     * process (not this activity) and may then keep connections to whatever answered on the cable's port. Such a process
+     * restarts before it uses the cable after a gap (R23) and before it loads a new pairing launch (F1, handleIntent).
      */
     private static volatile boolean cableUsed;
     /**
@@ -187,6 +195,18 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private volatile boolean gapped;
     /** The process is about to end for a restart after a gap: nothing is loaded or checked any more. */
     private boolean restarting;
+    /** The pairing launch this process put in the prefs for the next one (restart first, F1 and FRA-M2); null: none. */
+    private String carriedPair;
+    /** How often Restart was started for the restart under way (startRestart), and since when it is under way. */
+    private int restartTries;
+    private long restartSince;
+    private final Runnable restartStill = this::restartStill;
+    /**
+     * A pairing launch carried across a restart, taken from the prefs once by the first activity of this process: an
+     * activity Android creates anew in the same process (Restart's own start replacing the one a launch opened) still
+     * loads it, until its page loads (pairingUsed) or it is too old (carriedPairUsable).
+     */
+    private static volatile CredentialStore.PendingPair carriedInProcess;
 
     /** Debug builds only (logcat tag EmberDeckApp, read by Test-AndroidApp.ps1): the way decisions, pairing codes hidden. */
     private void trace(String what) {
@@ -233,8 +253,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
         watchNetwork();
         watchUsb();
-        // A pairing launch that met a cable gap in the previous process (FRA-M2): taken once, only while still fresh.
-        CredentialStore.PendingPair carried = store.takePendingPair();
+        // A pairing launch that met a cable gap (FRA-M2) or a process that used the cable (F1) in the previous process:
+        // taken from the prefs once, only while still fresh; kept for this process (carriedInProcess) until its page loads.
+        CredentialStore.PendingPair taken = store.takePendingPair();
+        if (taken != null) {
+            carriedInProcess = taken;
+        }
+        CredentialStore.PendingPair carried = carriedInProcess;
         if (carried != null && Connection.carriedPairUsable(carried.url(), carried.at(), SystemClock.elapsedRealtime(), PAIR_VALID_MS)
                 && !store.pairingUsed(carried.url())) {
             pendingPair = carried.url();
@@ -249,9 +274,21 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        restartMayBeDropped();
         handleIntent(intent, true);
         if (resumed) {
             connectIfWanted();
+        }
+    }
+
+    /**
+     * A new start or this task back in front while the process restarts: Restart, started a moment ago in its own task,
+     * may have been dropped before Android created it (startRestart) - checked again in RESTART_RECHECK_MS.
+     */
+    private void restartMayBeDropped() {
+        if (restarting) {
+            ui.removeCallbacks(restartStill);
+            ui.postDelayed(restartStill, RESTART_RECHECK_MS);
         }
     }
 
@@ -259,6 +296,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     protected void onResume() {
         super.onResume();
         resumed = true;
+        restartMayBeDropped();
         immersive();
         if (web != null) {
             web.onResume();
@@ -422,12 +460,29 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             // first. The profile is kept (prefs); a pairing code stays unused, so the PC can send the same launch again.
             // A restart never counts as a launch from the PC. A pairing launch goes across the restart in the prefs
             // (FRA-M2: the PC sends it once more at most, which may be this one): the new process loads it if it is
-            // still fresh, bound to this launch's time.
-            if (url.contains("#pair=") && !store.pairingUsed(url)) {
+            // still fresh, bound to this launch's time (a repeat of the one already carried keeps the first time).
+            if (url.equals(carriedPair)) {
+                // The PC's resend while this process restarts for that launch (F1 marks a gap as well, review FX3 I-1).
+                trace("launch repeated: the pairing still waits (across the restart)");
+            } else if (url.contains("#pair=") && !store.pairingUsed(url)) {
+                carriedPair = url;
                 store.savePendingPair(url, url.equals(waiting) ? waitingAt : SystemClock.elapsedRealtime());
             }
             trace("launch during a cable gap: restart first, pairing code not used");
             restartAfterGap("launch from the PC");
+            return;
+        }
+        if (restarting) {
+            // This process ends for a restart: nothing is loaded here any more. A new pairing launch goes across in the
+            // prefs (the same one again - the PC's resend - keeps the time of the first). Restart may have been dropped
+            // meanwhile: onNewIntent (restartMayBeDropped) checks it again sooner.
+            if (url.equals(carriedPair)) {
+                trace("launch repeated: the pairing still waits (across the restart)");
+            } else if (url.contains("#pair=") && !store.pairingUsed(url)) {
+                carriedPair = url;
+                store.savePendingPair(url, SystemClock.elapsedRealtime());
+                trace("launch during the restart: the pairing goes across");
+            }
             return;
         }
         // The address is marked used only when its pairing page loads (navigate): a first cable check that failed does not
@@ -436,13 +491,35 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             needsConnect = false;
             trace("launch repeated: the pairing page stays");
             return;
-        } else if (url.equals(waiting)) {
-            pendingPair = waiting;
-            pendingPairAt = waitingAt;
-            trace("launch repeated: the pairing still waits");
-        } else if (url.contains("#pair=") && !store.pairingUsed(url)) {
+        }
+        boolean repeat = url.equals(waiting);
+        if (repeat || (url.contains("#pair=") && !store.pairingUsed(url))) {
+            long at = repeat ? waitingAt : SystemClock.elapsedRealtime();
+            if (cableUsed) {
+                // F1 (CHKB): this process let cable requests through, and its WebView's connection pools may still hold
+                // a connection to whatever answered on the cable's port then - a program's pairing page that keeps its
+                // connections alive would get this launch's page request, and with it the real pairing code. The pairing
+                // page must come from the PC through the current reverse rule: the process restarts first (no backoff:
+                // the new process has not used the cable, so it never restarts again for this launch) and the launch
+                // goes across in the prefs, bound to its own time (FRA-M2), so the new process loads it on a fresh
+                // network stack. And like after any gap, the new process empties the WebView's HTTP cache and web
+                // storage before its first cable load (review FX3 I-1): a page that program sent to be kept (Cache-Control
+                // max-age) would otherwise be served from the disk cache - which a restart keeps - with the real code.
+                // The gap mark goes to the prefs before the restart; the new process ends it without restarting again
+                // (it has not used the cable: gapOver -> clearGap -> purgeCable). Gap first: savePendingPair commits, and
+                // with it the gap mark that setGap only applies.
+                markGap("pairing launch after cable use");
+                carriedPair = url;
+                store.savePendingPair(url, at);
+                trace("pairing launch after cable use in this process: restart first, pairing code not used");
+                restartNow("pairing launch after cable use");
+                return;
+            }
             pendingPair = url;
-            pendingPairAt = SystemClock.elapsedRealtime();
+            pendingPairAt = at;
+            if (repeat) {
+                trace("launch repeated: the pairing still waits");
+            }
         }
         trace("launch accepted, pairing " + (pendingPair != null));
     }
@@ -664,9 +741,21 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             ui.postDelayed(tick, wait + 100);
             return;
         }
-        restarting = true;
         store.noteRestart(now, RestartBackoff.nextWait(now, lastAt, lastWait));
-        trace("restart after the cable gap (" + why + ")");
+        restartNow("after the cable gap: " + why);
+    }
+
+    /**
+     * Restarts the app's process now (Restart, in its own process; nothing is passed in the intent): after a gap
+     * (restartAfterGap, spaced out) or for a pairing launch in a process that used the cable (F1, handleIntent). What
+     * the next process needs is in the prefs already (profile, gap mark, a carried pairing launch).
+     */
+    private void restartNow(String why) {
+        if (restarting) {
+            return;
+        }
+        restarting = true;
+        trace("restart (" + why + ")");
         ui.removeCallbacks(tick);
         ui.removeCallbacks(blankRetry);
         pendingLoad = null;
@@ -674,20 +763,58 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             web.stopLoading();
             web.loadUrl("about:blank");
         }
-        try {
-            startActivity(new Intent(this, Restart.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-        } catch (RuntimeException e) {
+        restartTries = 0;
+        restartSince = SystemClock.elapsedRealtime();
+        if (!startRestart()) {
             restarting = false;
-            trace("restart could not start: " + e.getClass().getSimpleName());
-            // Never a blank page: the reconnect screen, and the next check tries the restart again (RestartBackoff spaces
-            // the tries out); the gap stays meanwhile.
+            // Never a blank page: the reconnect screen. After a gap the next check tries the restart again (RestartBackoff
+            // spaces the tries out) and the gap stays meanwhile; a pairing launch is never loaded in this process - it
+            // waits in the prefs for the next one (60 s), and the PC can send it again.
             showUnreachable(AppCodes.UNREACHABLE, 0);
             delay = RETRY_MS;
             schedule();
+        }
+    }
+
+    /**
+     * Starts Restart (its own task and process) and checks after RESTART_STILL_MS that it ended this process. A launch
+     * from the PC that reaches this process meanwhile brings its task to the front before Restart came up, and Android
+     * then drops Restart without ever creating it (seen on the emulator with the PC's resend right after its launch): the
+     * check starts it again, RESTART_TRIES times at most, then this process ends itself (the app is then opened again by
+     * hand). False when it could not be started at all.
+     */
+    private boolean startRestart() {
+        restartTries++;
+        try {
+            startActivity(new Intent(this, Restart.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (RuntimeException e) {
+            trace("restart could not start: " + e.getClass().getSimpleName());
+            return false;
+        }
+        ui.removeCallbacks(restartStill);
+        ui.postDelayed(restartStill, RESTART_STILL_MS);
+        return true;
+    }
+
+    /**
+     * This process still runs a while after Restart was started. Shown in front again (resumed): Restart was dropped, it
+     * is started again. Behind Restart (not resumed): Restart is only slow, so no second one is started from here - wait,
+     * RESTART_GIVE_UP_MS at most. (A Restart that is slow while this task is in front can still get a second start; that
+     * one finds the old process gone and leaves a new main process alone, Restart's PID check.) Then, or after
+     * RESTART_TRIES starts, the last resort: this process ends itself.
+     */
+    private void restartStill() {
+        if (resumed && restartTries < RESTART_TRIES) {
+            trace("restart: this process is in front again, Restart started again");
+            if (startRestart()) {
+                return;
+            }
+        } else if (!resumed && SystemClock.elapsedRealtime() - restartSince < RESTART_GIVE_UP_MS) {
+            ui.postDelayed(restartStill, RESTART_STILL_MS);
             return;
         }
-        // Restart ends this process; should it not, this process ends itself (the app is then opened again by hand).
-        ui.postDelayed(() -> Process.killProcess(Process.myPid()), 5000);
+        trace("restart: this process still runs, it ends itself");
+        Process.killProcess(Process.myPid());
     }
 
     /** During a cable gap no page on the cable gets the key (the Wi-Fi way's page has nothing to do with the port). */

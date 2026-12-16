@@ -15,7 +15,7 @@ export interface LoadFailureEnv {
   /** The page's language ("de…" shows German). */
   language: string;
   now: number;
-  /** The page came over the USB cable (the phone's localhost, pairing.ts cablePage): asks about the cable, not the Wi-Fi. */
+  /** The page came over the USB cable (the phone's 127.0.0.1, pairing.ts cablePage): asks about the cable, not the Wi-Fi. */
   cable?: boolean;
 }
 

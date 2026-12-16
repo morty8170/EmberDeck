@@ -107,10 +107,10 @@ function issuesOf(status: RemoteStatus, via: TroubleVia) {
   return { all: ids.length, issues };
 }
 
-/** The address to type on the phone: the PC's own one (Wi-Fi) or the phone's localhost (cable), and the short code
+/** The address to type on the phone: the PC's own one (Wi-Fi) or the phone's 127.0.0.1 (cable), and the short code
  * while a pairing is open. */
 function AddressBox({ status, via }: { status: RemoteStatus; via: TroubleVia }) {
-  const address = via === "usb" ? `http://localhost:${status.port}` : status.listening && status.address ? `http://${status.address}:${status.port}` : null;
+  const address = via === "usb" ? `http://127.0.0.1:${status.port}` : status.listening && status.address ? `http://${status.address}:${status.port}` : null;
   if (!address) return <p className="muted">{t("Der Server läuft gerade nicht im Heimnetz, deshalb gibt es keine Adresse.")}</p>;
   return <div className="remote-address-box trouble-address">
     <small>{t("Am Handy in die Adresszeile des Browsers eintippen:")}</small>

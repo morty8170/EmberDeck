@@ -121,7 +121,7 @@ test.describe("panel", () => {
   test("\"Es klappt nicht?\" in the settings: choose, the checks run, steps with a button follow", async () => {
     // Einstellungen → Handy & Tablet → "Es klappt nicht?" (dialogs/RemoteTroubleshoot.tsx): device, way and what the phone
     // shows, then the PC's checks (remote.diagnose) and the ordered steps. Over the cable a refusal leads to typing the
-    // address; its button shows the phone's localhost address of this copy.
+    // address; its button shows the phone's 127.0.0.1 address of this copy.
     await panel.evaluate(() => window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "remote" })));
     await expect(panel.getByText("Gekoppelte Geräte").first()).toBeVisible({ timeout: 10_000 });
     await panel.getByRole("button", { name: "Es klappt nicht?", exact: true }).first().click();
@@ -144,7 +144,7 @@ test.describe("panel", () => {
     await expect(help.getByRole("list", { name: "Prüfungen" }).getByText("Android-Werkzeug (adb)")).toBeVisible();
     await expect(help.getByRole("list", { name: "Prüfungen" }).getByText("Anfrage vom Handy")).toBeVisible();
     await help.getByRole("button", { name: "Adresse zum Abtippen anzeigen" }).first().click();
-    await expect(help.locator(".trouble-address").getByText(`http://localhost:${phonePort}`)).toBeVisible();
+    await expect(help.locator(".trouble-address").getByText(`http://127.0.0.1:${phonePort}`)).toBeVisible();
     await panel.keyboard.press("Escape");
     await expect(help).toHaveCount(0);
     await panel.keyboard.press("Escape");
@@ -282,7 +282,7 @@ test.describe("setup by device type", () => {
 // the headers a browser sends: an Android intent ("am start", the USB assistant) arrives as Sec-Fetch-Site cross-site.
 test.describe("phone page server", () => {
   test.skip(!optIn, optInNote);
-  const base = () => `http://localhost:${phonePort}`;
+  const base = () => `http://127.0.0.1:${phonePort}`;
   const crossSite = { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", Accept: "text/html" };
 
   test("a top-level navigation to / from another app (cross-site) gets the page", async ({ request }) => {
@@ -416,13 +416,13 @@ for (const target of targets) test.describe(target.name, () => {
     await browser?.close();
   });
 
-  test("pairs by itself on the localhost page with the one-time secret and receives the snapshot", async () => {
-    // The address the USB assistant opens on the phone (and the QR code's, here on localhost): the page on localhost
+  test("pairs by itself on the 127.0.0.1 page with the one-time secret and receives the snapshot", async () => {
+    // The address the USB assistant opens on the phone (and the QR code's, here on 127.0.0.1): the page on 127.0.0.1
     // takes the secret from the address and pairs at once with its own name, asking nothing (remote/PairScreen.tsx,
     // cable); the PC still confirms, here by itself in this test copy (Nur ansehen, the first phone layout).
     const before = new Set((await status()).devices.map((d) => d.id));
     const offer = (await native<Status>("remote.pair.start")).pairing;
-    expect(offer?.url).toMatch(new RegExp(`^http://localhost:${phonePort}/#pair=`));
+    expect(offer?.url).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${phonePort}/#pair=`));
     await phone.goto(offer!.url);
     await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible({ timeout: 20_000 });
     // Nothing was typed: no name field and no code field was needed on the way.
@@ -528,7 +528,7 @@ for (const target of targets) test.describe(target.name, () => {
 
   test("pairs again with the short code and a name of its own on the same page", async () => {
     // The removed device's page offers the form again: no secret is left in it, so it asks for the short code from the
-    // PC ("Per USB-Kabel (Android): … auf der localhost-Seite mit dem kurzen Code koppeln") and takes the name typed.
+    // PC ("Per USB-Kabel (Android): … auf dieser Seite mit dem kurzen Code koppeln") and takes the name typed.
     await expect(phone.getByText("Nicht mit diesem PC gekoppelt – neu koppeln")).toBeVisible();
     const offer = (await native<Status>("remote.pair.start")).pairing;
     expect(offer?.code).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);

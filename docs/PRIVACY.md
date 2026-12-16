@@ -174,7 +174,7 @@ for connections from your own home network. It is described in [Phone and tablet
   Windows registry (`HKCU\Software\EmberDeck`, value `DeviceRights`, a list of words) until EmberDeck's first start
   takes it over and removes it. Nothing about this is sent to the internet.
 - **The EmberDeck app (Android, optional):** the app collects nothing and talks only to your PC: it loads nothing but
-  EmberDeck's own page (over the cable `localhost`, over Wi-Fi a private address of your PC). It asks Android only for
+  EmberDeck's own page (over the cable `127.0.0.1`, over Wi-Fi a private address of your PC). It asks Android only for
   the network and its state. The WebView's Safe Browsing lookups (which would send the PC's address to Google) and its
   usage metrics are switched off. On the phone it keeps the PC's port and Wi-Fi address, the device's pairing key and a
   few state markers (a cable gap, the time of its last restart) in its own app storage, never backed up to the cloud and never moved to another phone; up to five of its own error codes
@@ -195,7 +195,7 @@ for connections from your own home network. It is described in [Phone and tablet
   paths, pairing codes or layout names.
 - **Router:** never forward the port in your router. EmberDeck never opens router ports itself (no UPnP).
 - **Over USB (Android):** with **Allow the USB connection** (**USB-Verbindung erlauben**) on, EmberDeck runs `adb`
-  (Google's tool) to forward the phone's `localhost` to this PC over the cable; it opens the pairing page on the phone
+  (Google's tool) to forward the phone's `127.0.0.1` to this PC over the cable (reachable on the phone itself only); it opens the pairing page on the phone
   with a one-time code, or installs, updates and opens the EmberDeck app (opening it hands the app the PC's port, its
   private Wi-Fi address and a one-time pairing code). For this EmberDeck listens a second time, on `127.0.0.1` and the same port, whatever Windows
   calls the network (no firewall rule is needed for it), and starts the `adb` server on `127.0.0.1:5037` if none runs.

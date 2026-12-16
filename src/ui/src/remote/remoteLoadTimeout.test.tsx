@@ -38,7 +38,7 @@ describe("the interface's file hangs", () => {
 
   it("over the cable asks about the cable, and forgets the code once the file arrives after all (a slow start, no failure)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    at("http://localhost:47823/");
+    at("http://127.0.0.1:47823/");
     // A code of an earlier page load stays: that start really did not get through.
     const earlier = { code: "E-LOAD-TIMEOUT", stage: "load", at: Date.now() - 6 * 60 * 60_000 };
     localStorage.setItem(BOOT_LOG_KEY, JSON.stringify([earlier]));

@@ -1,4 +1,4 @@
-// Keeping the phone's screen on. The Wake Lock API exists only in secure contexts (HTTPS, or localhost over USB); over
+// Keeping the phone's screen on. The Wake Lock API exists only in secure contexts (HTTPS, or 127.0.0.1 over USB); over
 // the home network's plain HTTP the page cannot do it itself (a known limit), so it explains the device's own setting
 // and names USB as the way the screen stays on by itself. The lock lives with the page (RemoteApp.tsx), not with the
 // device sheet: closing the sheet keeps the screen on; over USB it is held from the start.
@@ -17,7 +17,7 @@ export const wakeLockAvailable = () =>
 export interface WakeLock { available: boolean; held: boolean; toggle: () => void }
 
 /** The screen lock of this page: held until turned off; asked for again when the page comes back to the front (the
- * browser lets go of it whenever the page is hidden). `auto` (a secure link: USB, localhost): held from the start. */
+ * browser lets go of it whenever the page is hidden). `auto` (a secure link: USB, 127.0.0.1): held from the start. */
 export function useWakeLock(auto = false): WakeLock {
   const bridge = useMemo(() => appBridge(), []);
   const own = useBridgeAwake(bridge, auto);

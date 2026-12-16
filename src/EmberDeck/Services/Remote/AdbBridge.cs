@@ -13,8 +13,10 @@ public sealed record AdbRun(int ExitCode, string Output, string Error);
 /// to letters, digits, spaces and . + - (at most 40), or null – the name the assistant suggests for the pairing.
 /// <paramref name="Reversed"/>: EmberDeck's adb reverse rule stands for exactly this device (only then does the assistant
 /// open the pairing page on it). <paramref name="App"/>: the EmberDeck app on this device (cable devices only; null: not
-/// looked at, e.g. a wireless or unauthorized device).</summary>
-public sealed record UsbDevice(string Serial, string State, string? Model = null, bool Reversed = false, AndroidAppState? App = null);
+/// looked at, e.g. a wireless or unauthorized device). <paramref name="Wide"/>: its rule listens on every address of the
+/// phone, not only on the phone's own 127.0.0.1 – its adb could not set the loopback rule (H-I1), so devices in the
+/// phone's Wi-Fi may reach the port while the cable is in; the troubleshooter says so (usb-reverse "reverse-wide").</summary>
+public sealed record UsbDevice(string Serial, string State, string? Model = null, bool Reversed = false, AndroidAppState? App = null, bool Wide = false);
 
 /// <summary>The adb side of the USB mode as the status shows it (commands.ts: RemoteUsbStatus). <paramref name="Adb"/>:
 /// "ok", "missing", "hashChanged" (the chosen folder's files changed: choose it again), "versionMismatch" (another adb
@@ -42,7 +44,7 @@ public interface IUsbBridge
     /// <summary>Ends the watch, removes EmberDeck's own rule from the devices that got it and ends the adb server when
     /// EmberDeck started it.</summary>
     Task StopAsync();
-    /// <summary>Opens <paramref name="url"/> (EmberDeck's own localhost pairing address) in the browser of the device on
+    /// <summary>Opens <paramref name="url"/> (EmberDeck's own 127.0.0.1 pairing address) in the browser of the device on
     /// the cable with this serial (adb's VIEW intent); false when the device is not there or did not open it. True only
     /// means Android took the intent – whether the browser reached EmberDeck says the server (RemoteController).</summary>
     Task<bool> OpenAsync(string serial, string url);
@@ -58,8 +60,14 @@ public interface IUsbBridge
 
 /// <summary>
 /// Android over USB (E6, E15, SR-24): every <see cref="Interval"/> "adb devices -l"; each new device on the USB cable in
-/// state "device" gets "adb reverse tcp:&lt;port&gt; tcp:&lt;port&gt;", so the phone's browser reaches the server's
-/// 127.0.0.1 listener as http://localhost:&lt;port&gt;. A device that leaves (cable out, restart) loses its rule with it
+/// state "device" gets the reverse rule "tcp:localhost:&lt;port&gt; → tcp:&lt;port&gt;", so the phone's browser and the
+/// EmberDeck app reach the server's 127.0.0.1 listener as http://127.0.0.1:&lt;port&gt;. That rule listens on the phone's
+/// own 127.0.0.1 only (H-I1, ruling R44; adb's client refuses it, so it goes through the server's protocol,
+/// <see cref="AdbServerProtocol"/>). Port held by an older rule of EmberDeck's (an earlier version, a crash): that rule is
+/// removed and the loopback rule set once more. A phone whose adbd itself refuses to listen on its loopback alone gets
+/// adb's own rule "tcp:&lt;port&gt;" (every address of the phone) and is marked <see cref="UsbDevice.Wide"/>, which the
+/// troubleshooter shows – never silently – and the loopback rule is tried again later (<see cref="WideTries"/>); a
+/// failure of the server or the connection is never a reason for it (the rule is tried again). A device that leaves (cable out, restart) loses its rule with it
 /// and gets it again when it is back. An emulator on this PC (its adb link is 127.0.0.1) is treated like the cable. A
 /// device reached through the network (Wi-Fi: "adb tcpip" is plain text in the network, which SR-25 rules out; mDNS of
 /// "Wireless debugging") is listed as "wireless" and never gets a rule, so it can never open a secure session
@@ -86,6 +94,8 @@ public sealed partial class AdbBridge : IUsbBridge
     internal const int MaxDevices = 16;
     /// <summary>Every this many rounds the rules are read back from adb (another tool may have restarted its server).</summary>
     public const int VerifyEvery = 10;
+    /// <summary>How often a device on adb's own rule (wide) is tried with the loopback rule again while it stays connected.</summary>
+    public const int WideTries = 3;
     private const string Area = "remote-usb";
 
     private readonly AdbLocator _locator;
@@ -98,6 +108,11 @@ public sealed partial class AdbBridge : IUsbBridge
     // The status is published by the round and by the app's changes (AndroidApp) under this lock, so the newer list wins.
     private readonly object _publish = new();
     private readonly HashSet<string> _reversed = new(StringComparer.Ordinal);
+    // The devices of _reversed whose rule is adb's own on every address of the phone (UsbDevice.Wide); the others hold the
+    // loopback rule. Always a subset of _reversed.
+    private readonly HashSet<string> _wide = new(StringComparer.Ordinal);
+    // When a wide device was last tried with the loopback rule, and how often, while it stays connected (WideTries).
+    private readonly Dictionary<string, (DateTimeOffset At, int Tries)> _wideTried = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTimeOffset> _failed = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private CancellationTokenSource? _loop;
@@ -123,19 +138,21 @@ public sealed partial class AdbBridge : IUsbBridge
 
     /// <param name="locator">Finds and starts adb.</param>
     /// <param name="choice">The folder the person chose (remote.json), or null: PATH, then the Android SDK.</param>
-    /// <param name="port">The server's port: the same on the phone (localhost) and on the PC (127.0.0.1).</param>
+    /// <param name="port">The server's port: the same on the phone (its 127.0.0.1) and on the PC (127.0.0.1).</param>
     /// <param name="run">Runs one adb call (tests: a fake); default: <see cref="AdbLocator.Start"/> with a time limit.</param>
     /// <param name="now">The clock (tests).</param>
     /// <param name="app">The EmberDeck app on the devices on the cable (<see cref="App"/>); null: none (no app state, no
     /// app calls).</param>
+    /// <param name="adbServer">The adb server's port on 127.0.0.1 for the loopback rule (<see cref="AdbServerProtocol"/>;
+    /// tests with the real runner: a fake server). Always 5037 otherwise, as adb.exe uses it.</param>
     public AdbBridge(AdbLocator locator, AdbChoice? choice, int port, Func<AdbTool, IReadOnlyList<string>, CancellationToken, Task<AdbRun>>? run = null,
-        Func<DateTimeOffset>? now = null, AndroidAppSupport? app = null)
+        Func<DateTimeOffset>? now = null, AndroidAppSupport? app = null, int adbServer = AdbServerProtocol.ServerPort)
     {
         _locator = locator ?? throw new ArgumentNullException(nameof(locator));
         if (!RemoteConfig.ValidPort(port)) throw new ArgumentException("Invalid port.", nameof(port));
         _choice = choice;
         _port = port;
-        _run = run ?? ProcessRunner(locator, () => _pin);
+        _run = run ?? ProcessRunner(locator, () => _pin, adbServer);
         _now = now ?? (() => DateTimeOffset.UtcNow);
         if (app != null)
         {
@@ -152,7 +169,7 @@ public sealed partial class AdbBridge : IUsbBridge
     /// <summary>The device is listed right now, on the cable, in state "device" (what the last round published).</summary>
     private bool AppReady(string serial) => OnCable(serial) && _status.Devices.Any(d => d.Serial == serial && d.State == "device");
 
-    /// <summary>Ready, and EmberDeck's own rule stands for it: the app's localhost is EmberDeck's.</summary>
+    /// <summary>Ready, and EmberDeck's own rule stands for it: the app's 127.0.0.1 is EmberDeck's.</summary>
     private bool AppForwarded(string serial) => AppReady(serial) && _status.Devices.Any(d => d.Serial == serial && d.Reversed);
 
     /// <summary>One adb call for the app: through the pinned adb of this session like every call (AdbLocator.Start with
@@ -263,7 +280,7 @@ public sealed partial class AdbBridge : IUsbBridge
                 // now is not EmberDeck's to end.
                 if (Started(listed)) await CallAsync(tool, ["kill-server"], CancellationToken.None).ConfigureAwait(false);
                 _ownServer = false;
-                _reversed.Clear();
+                ForgetRules();
                 _failed.Clear();
                 Set(new UsbStatus("versionMismatch", source, [], false));
                 return;
@@ -281,6 +298,8 @@ public sealed partial class AdbBridge : IUsbBridge
             // Only devices on the cable: a rule for a device in the network would make its plain-text link look secure.
             var ready = devices.Where(d => d.State == "device").Select(d => d.Serial).ToHashSet(StringComparer.Ordinal);
             _reversed.RemoveWhere(serial => !ready.Contains(serial));
+            _wide.RemoveWhere(serial => !ready.Contains(serial));
+            foreach (var serial in _wideTried.Keys.Where(serial => !ready.Contains(serial)).ToList()) _wideTried.Remove(serial);
             foreach (var serial in _failed.Keys.Where(serial => !ready.Contains(serial)).ToList()) _failed.Remove(serial);
             _rounds++;
             if (_verifyAsked)
@@ -296,25 +315,49 @@ public sealed partial class AdbBridge : IUsbBridge
             foreach (var serial in ready.Where(s => !_reversed.Contains(s)).ToList())
             {
                 if (_failed.TryGetValue(serial, out var failedAt) && _now() - failedAt < RetryAfter) continue;
-                var reversed = await CallAsync(tool, ["-s", serial, "reverse", Tcp(_port), Tcp(_port)], cancel).ConfigureAwait(false);
-                if (reversed == null) return; // adb failed or changed meanwhile (the status says so)
-                Saw(reversed);
-                if (reversed.ExitCode == 0)
+                var rule = await SetRuleAsync(tool, serial, cancel).ConfigureAwait(false);
+                if (rule == null) return; // adb failed or changed meanwhile (the status says so)
+                if (rule != Rule.Failed)
                 {
                     _reversed.Add(serial);
+                    if (rule == Rule.Wide)
+                    {
+                        _wide.Add(serial);
+                        _wideTried.TryAdd(serial, (_now(), 0));
+                    }
+                    else _wide.Remove(serial);
                     _failed.Remove(serial);
                 }
                 else
                 {
                     _failed[serial] = _now();
                     _verify = true;
-                    Log.Info(Area, "reverse failed: " + reversed.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+            }
+            // A device on adb's own rule is tried with the loopback rule again every RetryAfter, WideTries times while it
+            // stays connected (review FX3 I-2): its adbd may have refused only for a moment. Doing so removes adb's own
+            // rule first, so the port is free for a moment - hence the limit.
+            foreach (var serial in _wide.Where(ready.Contains).ToList())
+            {
+                var (at, tries) = _wideTried.GetValueOrDefault(serial);
+                if (tries >= WideTries || _now() - at < RetryAfter) continue;
+                _wideTried[serial] = (_now(), tries + 1);
+                var rule = await SetRuleAsync(tool, serial, cancel).ConfigureAwait(false);
+                if (rule == null) return;
+                if (rule == Rule.Loopback) _wide.Remove(serial);
+                else if (rule == Rule.Failed)
+                {
+                    // Removed, not set again: like a device without a rule, set again after RetryAfter.
+                    _reversed.Remove(serial);
+                    _wide.Remove(serial);
+                    _failed[serial] = _now();
+                    _verify = true;
                 }
             }
             // The EmberDeck app of each device on the cable: read when new and then every 30 s; an outdated one is updated
             // after the round is published (the installation runs on by itself, outside the turn).
             if (App is { } app) await app.PollAsync(ready, cancel).ConfigureAwait(false);
-            Set(new UsbStatus("ok", source, [.. devices.Select(d => _reversed.Contains(d.Serial) ? d with { Reversed = true } : d)], _reversed.Count > 0));
+            Set(new UsbStatus("ok", source, [.. devices.Select(d => _reversed.Contains(d.Serial) ? d with { Reversed = true, Wide = _wide.Contains(d.Serial) } : d)], _reversed.Count > 0));
             App?.UpdateOutdated();
         }
         finally { _turn.Release(); }
@@ -338,10 +381,77 @@ public sealed partial class AdbBridge : IUsbBridge
             }
             if (HasRule(listed.Output, _port)) continue;
             _reversed.Remove(serial);
+            _wide.Remove(serial);
             if (!_startedNow) _ownServer = false;
         }
         return true;
     }
+
+    /// <summary>What setting a device's rule left: the loopback rule, adb's own rule on every address, or none.</summary>
+    private enum Rule { Loopback, Wide, Failed }
+
+    /// <summary>The adb call of EmberDeck's loopback rule (<see cref="AdbServerProtocol"/> answers it, not adb.exe).</summary>
+    internal static string[] LoopbackRule(string serial, int port) =>
+        ["-s", serial, "reverse", AdbServerProtocol.LoopbackSpec(port), Tcp(port)];
+
+    /// <summary>Sets the rule for one device: the loopback rule; when an older rule holds the port ("Address already in
+    /// use": EmberDeck's own from an earlier version or a crash, or adb's own rule of a device marked wide; newer adbd name
+    /// every rule "tcp:&lt;port&gt;"), that rule is removed and the loopback rule set once more – still busy then, a program on
+    /// the phone holds the port and the rule waits like any failed one. Only the device's own refusal to listen
+    /// ("cannot bind listener", not busy: an adbd that cannot listen on its loopback alone) leads to adb's own rule on every
+    /// address of the phone, marked <see cref="Rule.Wide"/> (the troubleshooter says so). Anything the server or the
+    /// connection did (device not found, "closed" while adbd restarts, a server restarted by another tool, a broken
+    /// answer) says nothing about the phone: the rule failed and is tried again after <see cref="RetryAfter"/> (review FX3
+    /// I-2). Null when adb failed meanwhile.</summary>
+    private async Task<Rule?> SetRuleAsync(AdbTool tool, string serial, CancellationToken cancel)
+    {
+        var loopback = await CallAsync(tool, LoopbackRule(serial, _port), cancel).ConfigureAwait(false);
+        if (loopback == null) return null;
+        Saw(loopback);
+        if (loopback.ExitCode == 0) return Rule.Loopback;
+        if (Busy(loopback))
+        {
+            var removed = await CallAsync(tool, ["-s", serial, "reverse", "--remove", Tcp(_port)], cancel).ConfigureAwait(false);
+            if (removed == null) return null;
+            Saw(removed);
+            if (removed.ExitCode != 0)
+            {
+                Log.Info(Area, "reverse failed: port busy on the device");
+                return Rule.Failed;
+            }
+            loopback = await CallAsync(tool, LoopbackRule(serial, _port), cancel).ConfigureAwait(false);
+            if (loopback == null) return null;
+            Saw(loopback);
+            if (loopback.ExitCode == 0) return Rule.Loopback;
+            if (Busy(loopback))
+            {
+                Log.Info(Area, "reverse failed: port busy on the device");
+                return Rule.Failed;
+            }
+        }
+        if (!DeviceRefused(loopback))
+        {
+            Log.Info(Area, "reverse failed: " + loopback.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return Rule.Failed;
+        }
+        Log.Info(Area, "loopback reverse refused by the device: adb's own rule on every address");
+        var wide = await CallAsync(tool, ["-s", serial, "reverse", Tcp(_port), Tcp(_port)], cancel).ConfigureAwait(false);
+        if (wide == null) return null;
+        Saw(wide);
+        if (wide.ExitCode == 0) return Rule.Wide;
+        Log.Info(Area, "reverse failed: " + wide.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return Rule.Failed;
+    }
+
+    /// <summary>adbd could not bind the port: something holds it on the phone ("cannot bind listener: Address already in
+    /// use"). adb's text on stderr only; stdout is the device's.</summary>
+    private static bool Busy(AdbRun run) => run.Error.Contains("already in use", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The phone's adbd itself refused to listen (its own "FAIL" to the reverse service, exit code
+    /// <see cref="AdbServerProtocol.DeviceRefused"/>, "cannot bind listener" and not busy) - never a failure of the server
+    /// or the connection.</summary>
+    private static bool DeviceRefused(AdbRun run) =>
+        run.ExitCode == AdbServerProtocol.DeviceRefused && run.Error.Contains("cannot bind listener", StringComparison.OrdinalIgnoreCase) && !Busy(run);
 
     /// <summary>The hashes the found adb is started with: the chosen or downloaded folder's, or – found elsewhere – the
     /// ones it has now (a change later in this session refuses it: "hashChanged"). False when it cannot be read.</summary>
@@ -376,10 +486,12 @@ public sealed partial class AdbBridge : IUsbBridge
         Set(new UsbStatus("hashChanged", null, [], false));
     }
 
-    /// <summary>The localhost address of a pairing over the cable: exactly EmberDeck's own form, so nothing but these
-    /// characters ever reaches the device's shell (adb joins "shell" arguments into one command line there). "\z", not
-    /// "$": "$" also matches before a final line break.</summary>
-    [GeneratedRegex(@"^http://localhost:[0-9]{4,5}/#pair=[A-Za-z0-9_-]{22}\z")]
+    /// <summary>The address of a pairing over the cable: exactly EmberDeck's own form, so nothing but these characters ever
+    /// reaches the device's shell (adb joins "shell" arguments into one command line there). Always the literal 127.0.0.1,
+    /// never the name "localhost" (ruling R44): the loopback rule listens on the phone's 127.0.0.1 only, and a browser that
+    /// resolves "localhost" may try ::1 first, where another app on the phone could listen. "\z", not "$": "$" also matches
+    /// before a final line break.</summary>
+    [GeneratedRegex(@"^http://127\.0\.0\.1:[0-9]{4,5}/#pair=[A-Za-z0-9_-]{22}\z")]
     internal static partial Regex PairUrlPattern();
 
     /// <summary>Opens the pairing address in the browser of a device on the cable that is ready ("device"): adb's VIEW
@@ -395,7 +507,7 @@ public sealed partial class AdbBridge : IUsbBridge
         await _turn.WaitAsync().ConfigureAwait(false);
         try
         {
-            // Only a device whose own rule stands: the page it opens is EmberDeck's, not another program's on its localhost.
+            // Only a device whose own rule stands: the page it opens is EmberDeck's, not another program's on its 127.0.0.1.
             if (_tool is not { } tool || !_reversed.Contains(serial) || !_status.Devices.Any(d => d.Serial == serial && d.State == "device")) return false;
             var run = await CallAsync(tool, ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url], CancellationToken.None).ConfigureAwait(false);
             var opened = run is { ExitCode: 0 } && !run.Output.Contains("Error", StringComparison.Ordinal) && !run.Error.Contains("Error", StringComparison.Ordinal);
@@ -408,12 +520,14 @@ public sealed partial class AdbBridge : IUsbBridge
     public void VerifySoon() => _verifyAsked = true;
 
     /// <summary>A line of "reverse --list" ("&lt;transport&gt; tcp:&lt;port&gt; tcp:&lt;port&gt;") with exactly
-    /// EmberDeck's rule: the second and third word, compared whole.</summary>
+    /// EmberDeck's rule: the second and third word, compared whole. The phone side is "tcp:&lt;port&gt;" (newer adbd name
+    /// the loopback rule so too) or "tcp:localhost:&lt;port&gt;" (older adbd keep the name it was set with).</summary>
     internal static bool HasRule(string list, int port)
     {
         var tcp = Tcp(port);
+        var loopback = AdbServerProtocol.LoopbackSpec(port);
         return list.Split('\n').Select(line => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-            .Any(words => words.Length >= 3 && words[1] == tcp && words[2] == tcp);
+            .Any(words => words.Length >= 3 && (words[1] == tcp || words[1] == loopback) && words[2] == tcp);
     }
 
     /// <summary>A call that started a new adb server (EmberDeck's call, after another tool ended the old one): that
@@ -423,7 +537,23 @@ public sealed partial class AdbBridge : IUsbBridge
         if (!Started(run)) return;
         _ownServer = true;
         _startedNow = true;
+        ForgetRules();
+    }
+
+    private void ForgetRules()
+    {
         _reversed.Clear();
+        _wide.Clear();
+        _wideTried.Clear();
+    }
+
+    /// <summary>Removes EmberDeck's rule from one device: "tcp:&lt;port&gt;" (adb's own rule, and the loopback rule as newer
+    /// adbd name it), else – a loopback rule on an older adbd – "tcp:localhost:&lt;port&gt;".</summary>
+    private async Task RemoveRuleAsync(AdbTool tool, string serial)
+    {
+        var removed = await CallAsync(tool, ["-s", serial, "reverse", "--remove", Tcp(_port)], CancellationToken.None).ConfigureAwait(false);
+        if (removed is { ExitCode: not 0 } && !_wide.Contains(serial))
+            await CallAsync(tool, ["-s", serial, "reverse", "--remove", AdbServerProtocol.LoopbackSpec(_port)], CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>adb's own message on stderr; stdout (serials, the device's rule list) is never read for it.</summary>
@@ -464,11 +594,11 @@ public sealed partial class AdbBridge : IUsbBridge
             if (tool != null)
             {
                 foreach (var serial in _reversed.Order(StringComparer.Ordinal).ToList())
-                    await CallAsync(tool, ["-s", serial, "reverse", "--remove", Tcp(_port)], CancellationToken.None).ConfigureAwait(false);
+                    await RemoveRuleAsync(tool, serial).ConfigureAwait(false);
                 if (_ownServer) await CallAsync(tool, ["kill-server"], CancellationToken.None).ConfigureAwait(false);
             }
             _ownServer = false;
-            _reversed.Clear();
+            ForgetRules();
             _failed.Clear();
             var status = _status;
             Set(status with { Devices = [], Reverse = false });
@@ -600,8 +730,16 @@ public sealed partial class AdbBridge : IUsbBridge
 
     /// <summary>The real adb: started by <see cref="AdbLocator.Start"/>, both outputs read, ended after
     /// <see cref="CallTimeout"/> (only this process; a server it started runs on by itself).</summary>
-    private static Func<AdbTool, IReadOnlyList<string>, CancellationToken, Task<AdbRun>> ProcessRunner(AdbLocator locator, Func<AdbChoice?> pin) => async (tool, args, cancel) =>
+    private static Func<AdbTool, IReadOnlyList<string>, CancellationToken, Task<AdbRun>> ProcessRunner(AdbLocator locator, Func<AdbChoice?> pin, int adbServer) => async (tool, args, cancel) =>
     {
+        // The loopback rule: adb's client refuses it, the adb server's protocol takes it (same time limit as a call).
+        if (AdbServerProtocol.TryLoopbackReverse(args, out var serial, out var port))
+        {
+            using var protocolLimit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            protocolLimit.CancelAfter(CallTimeout);
+            try { return await AdbServerProtocol.ReverseLoopbackAsync(serial, port, adbServer, protocolLimit.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new TimeoutException(); }
+        }
         using var process = locator.Start(tool, args, pin()) ?? throw new Win32Exception();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(TimeoutFor(args));

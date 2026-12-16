@@ -1,6 +1,6 @@
 // What a paired phone or tablet keeps for one PC: its device id and key. In a browser per page origin in localStorage (the
 // storage can be missing or throw – private window, blocked site data – and the device then simply counts as unpaired).
-// In the Android app one key in the app's own storage (appBridge.ts), the same over the cable (localhost) and over
+// In the Android app one key in the app's own storage (appBridge.ts), the same over the cable (127.0.0.1) and over
 // Wi-Fi, so the phone is one device for the PC and not two (decision E6) – and only there: code that got into the page
 // while another app held the cable's port could read a copy in the page's storage without the bridge (L1 round 4,
 // integration B7). A key the app does not take right now is kept in memory by the caller and saved again

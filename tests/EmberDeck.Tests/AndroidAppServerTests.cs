@@ -100,7 +100,7 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
     }
 
     private static string LanHost(RemoteServer server) => "127.0.0.1:" + server.Binding!.Port;
-    private static string UsbHost(RemoteServer server) => "localhost:" + server.LoopbackBinding!.Port;
+    private static string UsbHost(RemoteServer server) => "127.0.0.1:" + server.LoopbackBinding!.Port;
 
     private static string Nonce() => RemoteCrypto.B64Url(RemoteCrypto.Random(16));
 

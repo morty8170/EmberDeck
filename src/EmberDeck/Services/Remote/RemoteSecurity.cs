@@ -21,13 +21,15 @@ public static class RemoteSecurity
 
     static string Format(IPAddress a) => a.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{a}]" : a.ToString();
 
-    /// <summary>The Host header must be exactly the bound address and port (anti DNS rebinding); on loopback also localhost names.</summary>
+    /// <summary>The Host header must be exactly the bound address and port (anti DNS rebinding); on loopback the loopback
+    /// literals 127.0.0.1 and [::1], never the name "localhost" (ruling R44: the phone opens http://127.0.0.1:&lt;port&gt;
+    /// over the cable; a page on "localhost" may come from another app on the phone's ::1, so it gets nothing here).</summary>
     public static bool IsAllowedHost(string? host, RemoteBinding binding)
     {
         if (string.IsNullOrEmpty(host)) return false;
         var p = binding.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (string.Equals(host, $"{Format(binding.Address)}:{p}", StringComparison.OrdinalIgnoreCase)) return true;
-        return binding.Loopback && (host == $"localhost:{p}" || host == $"127.0.0.1:{p}" || host == $"[::1]:{p}");
+        return binding.Loopback && (host == $"127.0.0.1:{p}" || host == $"[::1]:{p}");
     }
 
     /// <summary>The Origin header must be exactly <c>http://</c> plus the Host value.</summary>

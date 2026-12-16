@@ -211,7 +211,7 @@ describe("USB assistant", () => {
   it("when the phone does not open the page it shows the address and the short code, never the QR", async () => {
     fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
       if (method === "remote.usb.open") {
-        current = { ...current, pairing: { url: "http://localhost:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" },
+        current = { ...current, pairing: { url: "http://127.0.0.1:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" },
           usb: { ...current.usb, opened: { serial: String((args as { serial: string }).serial), ok: false, state: "failed" } } };
         return current;
       }
@@ -220,7 +220,7 @@ describe("USB assistant", () => {
     current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] });
     await open();
     const box = step("Seite am Handy öffnen und koppeln");
-    expect(box.textContent).toContain("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:47823 eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.");
+    expect(box.textContent).toContain("Das Handy hat die Seite nicht geöffnet. Am Handy http://127.0.0.1:47823 eintippen und auf dieser Seite mit dem kurzen Code koppeln, nicht per QR.");
     expect(box.querySelector(".device-pair-code")?.textContent).toBe("ABCD-EFGH-JKMN-PQRS");
     expect(box.querySelector("svg.pairing-qr, canvas")).toBeNull();
     await click(getByRole("button", "Erneut am Handy öffnen", box));
@@ -228,7 +228,7 @@ describe("USB assistant", () => {
   });
 
   it("says “geöffnet” only once the page reached the PC, else the refusal or that nothing arrived, with the next steps", async () => {
-    const pairing = { url: "http://localhost:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" };
+    const pairing = { url: "http://127.0.0.1:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" };
     const ready = { reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" as const, reversed: true }] };
     const opened = (state: NonNullable<RemoteUsbStatus["opened"]>["state"], code: string | null = null) =>
       status({ ...ready, opened: { serial: "TESTSERIAL01", ok: true, state, code } }, { pairing });
@@ -251,8 +251,8 @@ describe("USB assistant", () => {
     expect(alert.textContent).toContain("Der Browser hat die Seite als Aufruf aus einer anderen App gemeldet.");
     expect(alert.querySelector(".device-pair-address")).toBeNull();
     await click(getByRole("button", "Adresse zum Abtippen anzeigen", alert));
-    // Large and readable, the phone's own localhost without the one-time secret, and the short code (not the QR).
-    expect(box().querySelector(".device-pair-address")?.textContent).toBe("http://localhost:47823");
+    // Large and readable, the phone's own 127.0.0.1 without the one-time secret, and the short code (not the QR).
+    expect(box().querySelector(".device-pair-address")?.textContent).toBe("http://127.0.0.1:47823");
     expect(box().textContent).not.toContain("#pair=");
     expect(box().querySelector(".device-pair-code")?.textContent).toBe("ABCD-EFGH-JKMN-PQRS");
     expect(box().querySelector("svg.pairing-qr, canvas")).toBeNull();
@@ -286,7 +286,7 @@ describe("USB assistant", () => {
   });
 
   it("calls a page that merely reached the PC “erreicht”, and keeps the address in view with several phones on the cable", async () => {
-    const pairing = { url: "http://localhost:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" };
+    const pairing = { url: "http://127.0.0.1:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" };
     const one = [{ serial: "TESTSERIAL01", state: "device" as const, reversed: true }];
     const two = [...one, { serial: "TESTSERIAL02", state: "device" as const, reversed: true }];
     const loaded = (devices: typeof one) => status({ reverse: true, devices, opened: { serial: "TESTSERIAL01", ok: true, state: "loaded" } }, { pairing });
@@ -304,7 +304,7 @@ describe("USB assistant", () => {
     // A second phone forwarded: the page may be the other one's – address and short code stay in view.
     await hostSends(loaded(two));
     expect(box().textContent).toContain("Mehrere Geräte hängen am Kabel.");
-    expect(box().querySelector(".device-pair-address")?.textContent).toBe("http://localhost:47823");
+    expect(box().querySelector(".device-pair-address")?.textContent).toBe("http://127.0.0.1:47823");
     expect(box().querySelector(".device-pair-code")?.textContent).toBe("ABCD-EFGH-JKMN-PQRS");
     // "Nichts angekommen" is only for now: a late page still continues by itself.
     await hostSends(status({ reverse: true, devices: one, opened: { serial: "TESTSERIAL01", ok: true, state: "noResponse" } }, { pairing }));
@@ -474,6 +474,11 @@ describe("USB assistant", () => {
     expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
       "Testmodell · verbunden", "TESTSERIAL02 · Am Handy erlauben", "TESTSERIAL03 · offline", "192.0.2.30:5555 · Nur per USB-Kabel."]);
     expect(section().textContent).toContain("Keine Weiterleitung aktiv.");
+    // Review FX3 M-1: a rule on every address of the phone is named at the device, not only in the help.
+    await hostSends(status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", model: "Testmodell", reversed: true, wide: true }] }));
+    expect(section().querySelector("ul li")?.textContent).toBe("Testmodell · verbunden · Weiterleitung auch im WLAN des Handys erreichbar (Es klappt nicht? erklärt es)");
+    await hostSends(status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", model: "Testmodell", reversed: true }] }));
+    expect(section().querySelector("ul li")?.textContent).toBe("Testmodell · verbunden");
     await hostSends(status({ listening: false, reason: "portInUse", devices: [] }));
     expect(section().textContent).not.toContain("Weiterleitung");
   });

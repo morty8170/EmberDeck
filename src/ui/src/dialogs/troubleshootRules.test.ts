@@ -100,6 +100,14 @@ describe("Es klappt nicht?: the cable", () => {
   it("the forwarding is missing", () => {
     expect(steps(found([["usb-reverse", "reverse-missing"]]), "timeout", "usb", "android")[0]).toMatchObject({ id: "usb-reverse", action: "retry" });
   });
+  it("a forwarding on every address of the phone is said, never hidden (H-I1)", () => {
+    const list = steps(found([["usb-reverse", "reverse-wide"]]), "pc-silent", "usb", "android");
+    expect(list[0]).toMatchObject({ id: "usb-reverse-wide", title: "USB-Weiterleitung auch im WLAN des Handys erreichbar" });
+    expect(list[0].detail).toContain("WLAN des Handys");
+    expect(list[0].action).toBeUndefined();
+    // Only for the cable: the Wi-Fi help does not show it.
+    expect(ids(found([["usb-reverse", "reverse-wide"]]), "pc-silent", "wlan", "android")).not.toContain("usb-reverse-wide");
+  });
   it("the cable's list shows the host's three app checks after the forwarding, Wi-Fi's none of them (lane L2, integration)", () => {
     const usb = checksFor("usb");
     expect(usb.slice(usb.indexOf("usb-reverse"), usb.indexOf("phone-reached") + 1)).toEqual(["usb-reverse", "app-installed", "app-install", "app-start", "phone-reached"]);

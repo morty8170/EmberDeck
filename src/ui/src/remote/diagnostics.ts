@@ -27,7 +27,7 @@ export const REMOTE_CHECK_CODES = [
   "not-listening", "not-available", "port-in-use", "port-reserved",
   "self-unreachable",
   "adb-missing", "adb-hash-changed", "adb-version-mismatch", "adb-failed",
-  "no-device", "device-unauthorized", "device-offline", "device-wireless", "reverse-missing",
+  "no-device", "device-unauthorized", "device-offline", "device-wireless", "reverse-missing", "reverse-wide",
   "page-refused", "no-request", "not-reached", "phone-error", "no-report",
   "app-unavailable", "app-missing", "app-outdated", "app-newer", "app-installing", "app-install-failed", "app-error",
 ] as const;

@@ -488,7 +488,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.Equal((true, true, null, "ok", "chosen", true), (usb.Enabled, usb.Listening, usb.Reason, usb.Adb, usb.Source, usb.Reverse));
         Assert.Equal(["TEST0001 device", "TEST0002 unauthorized"], usb.Devices.Select(d => d.Serial + " " + d.State));
         var json = System.Text.Json.JsonSerializer.Serialize(controller.Status(), JsonOptions.Default);
-        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\",\"model\":null,\"reversed\":false,\"app\":null}", json, StringComparison.Ordinal);
+        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\",\"model\":null,\"reversed\":false,\"app\":null,\"wide\":false}", json, StringComparison.Ordinal);
         Assert.Contains("\"download\":null,\"opened\":null", json, StringComparison.Ordinal);
 
         // What adb reports reaches the interface.
@@ -521,9 +521,9 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.NotNull(_server.LoopbackBinding);
         Assert.True(LastBridge.Running);
 
-        // Pairing over the cable works without the LAN listener: the phone opens localhost.
+        // Pairing over the cable works without the LAN listener: the phone opens its 127.0.0.1.
         var pairing = controller.StartPairing().Pairing!;
-        Assert.StartsWith("http://localhost:47823/#pair=", pairing.Url);
+        Assert.StartsWith("http://127.0.0.1:47823/#pair=", pairing.Url);
     }
 
     [Fact]
@@ -753,9 +753,9 @@ public sealed partial class RemoteControllerTests : IDisposable
         var status = await controller.OpenOnPhone("TEST0001");
         var (serial, url) = Assert.Single(bridge.Opened);
         Assert.Equal("TEST0001", serial);
-        // Over the cable: the phone's own localhost, the one-time cable secret (not the QR secret of the window).
+        // Over the cable: the phone's own 127.0.0.1 (never the name localhost, ruling R44), the one-time cable secret (not the QR secret of the window).
         Assert.Matches(AdbBridge.PairUrlPattern(), url);
-        Assert.StartsWith("http://localhost:47823/#pair=", url);
+        Assert.StartsWith("http://127.0.0.1:47823/#pair=", url);
         Assert.DoesNotContain(url, status.Pairing!.Url);
         // Android took the intent; whether the page loaded says the server (waiting now).
         Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Opening), status.Usb!.Opened);
@@ -872,7 +872,7 @@ public sealed partial class RemoteControllerTests : IDisposable
     [Fact]
     public async Task Only_the_pairing_with_this_openings_cable_secret_confirms_a_served_page_is_only_loaded()
     {
-        // Finding M2: a second phone on the cable reloading its page, or a browser on the PC at localhost, also gets the
+        // Finding M2: a second phone on the cable reloading its page, or a browser on the PC at 127.0.0.1, also gets the
         // page from the loopback listener – that proves nothing about the phone this opening went to.
         var (controller, bridge) = await ReadyToOpen();
         await controller.OpenOnPhone("TEST0001");
@@ -1229,7 +1229,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.False(controller.Status().Listening);
         Assert.True(controller.Status().Usb!.Listening);
         var status = controller.StartPairing();
-        Assert.StartsWith("http://localhost:47823/#pair=", status.Pairing!.Url);
+        Assert.StartsWith("http://127.0.0.1:47823/#pair=", status.Pairing!.Url);
     }
 
     /* ---------------- devices ---------------- */

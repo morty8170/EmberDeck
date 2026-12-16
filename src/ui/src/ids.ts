@@ -1,4 +1,4 @@
-// Ids without crypto.randomUUID: it exists only in secure contexts (https, localhost), and a phone opens the page over
+// Ids without crypto.randomUUID: it exists only in secure contexts (https, 127.0.0.1), and a phone opens the page over
 // plain http in the home network. crypto.getRandomValues works everywhere.
 export function newId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));

@@ -71,14 +71,16 @@ describe("pairing screen", () => {
   });
 
   it("over the cable pairs at once with the secret EmberDeck opened, which is gone from the address", async () => {
-    // EmberDeck's USB assistant opens http://localhost:47823/#pair=<one-time secret> on the phone (adb intent).
+    // EmberDeck's USB assistant opens http://127.0.0.1:47823/#pair=<one-time secret> on the phone (adb intent).
     const replaced: string[] = [];
-    const page = { location: { hash: "#pair=" + vector.secretS, pathname: "/", search: "", hostname: "localhost" },
+    const page = { location: { hash: "#pair=" + vector.secretS, pathname: "/", search: "", hostname: "127.0.0.1" },
       history: { replaceState: (_d: unknown, _u: string, url: string) => { replaced.push(url); } } };
     const secret = takePairSecret(page);
     expect(replaced).toEqual(["/"]);
     expect(cablePage(page.location)).toBe(true);
     expect(cablePage({ hostname: "192.0.2.20" })).toBe(false);
+    // Ruling R44: EmberDeck's cable page is 127.0.0.1 only; a page on "localhost" may come from another app on the phone's ::1.
+    expect(cablePage({ hostname: "localhost" })).toBe(false);
     const link = fakeLink();
     used.mockClear();
     await render(<RemoteLinkContext.Provider value={link}><PairScreen link={link} secret={secret} device={android} onSecretUsed={used} cable /></RemoteLinkContext.Provider>);

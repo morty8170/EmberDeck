@@ -244,7 +244,7 @@ public class AdbLocatorTests
     [InlineData(true, "-t", "3", "-H", "localhost", "-P", "5037", "devices")]
     [InlineData(true, "kill-server")]
     // After the sub-command, -a is the sub-command's: the VIEW intent of "Seite am Handy öffnen" (finding A1-1).
-    [InlineData(true, "-s", "TEST0001", "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
+    [InlineData(true, "-s", "TEST0001", "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
     public void Only_adbs_own_options_before_the_sub_command_are_checked(bool allowed, params string[] args)
     {
         if (allowed) AdbLocator.CheckArguments(args);

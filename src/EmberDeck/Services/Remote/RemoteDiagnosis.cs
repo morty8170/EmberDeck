@@ -114,6 +114,9 @@ public static class RemoteCheckCodes
     public const string DeviceOffline = "device-offline";
     public const string DeviceWireless = "device-wireless";
     public const string ReverseMissing = "reverse-missing";
+    /// <summary>The rule stands, but the phone's adb could not limit it to the phone's own 127.0.0.1 (H-I1): it listens on
+    /// every address of the phone (UsbDevice.Wide), so devices in the phone's Wi-Fi may reach the port while the cable is in.</summary>
+    public const string ReverseWide = "reverse-wide";
     // phone-reached, phone-boot
     public const string PageRefused = "page-refused";
     public const string NoRequest = "no-request";
@@ -141,7 +144,7 @@ public static class RemoteCheckCodes
         NotListening, NotAvailable, PortInUse, PortReserved,
         SelfUnreachable,
         AdbMissing, AdbHashChanged, AdbVersionMismatch, AdbFailed,
-        NoDevice, DeviceUnauthorized, DeviceOffline, DeviceWireless, ReverseMissing,
+        NoDevice, DeviceUnauthorized, DeviceOffline, DeviceWireless, ReverseMissing, ReverseWide,
         PageRefused, NoRequest, NotReached, PhoneError, NoReport,
         AppUnavailable, AppMissing, AppOutdated, AppNewer, AppInstalling, AppInstallFailed, AppError,
     ];

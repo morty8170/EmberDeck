@@ -122,13 +122,13 @@ describe("device centre: USB", () => {
 });
 
 describe("pairing over the cable", () => {
-  it("starts a pairing window with only the cable ready and says how to pair on the localhost page", async () => {
+  it("starts a pairing window with only the cable ready and says how to pair on the 127.0.0.1 page", async () => {
     fakeDeck.reset();
     status = { ...statusOf([]), listening: false, address: null, reason: "publicProfile", category: "public" };
     fakeDeck.actions.run.mockImplementation(async (method: string) => {
       if (method === "remote.status") return status;
       if (method === "remote.pair.start") {
-        status = { ...status, pairing: { url: "http://localhost:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS",
+        status = { ...status, pairing: { url: "http://127.0.0.1:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS",
           expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() } };
         return status;
       }
@@ -138,7 +138,7 @@ describe("pairing over the cable", () => {
     await settle();
     expect(calls("remote.pair.start")).toHaveLength(1);
     expect(document.body.textContent).toContain(
-      "Per USB-Kabel (Android): am Handy http://localhost:47823 öffnen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.");
+      "Per USB-Kabel (Android): am Handy http://127.0.0.1:47823 öffnen und auf dieser Seite mit dem kurzen Code koppeln, nicht per QR.");
     expect(document.body.textContent).not.toContain("Koppeln geht erst, wenn Handy & Tablet bereit ist.");
   });
 });

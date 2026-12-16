@@ -559,7 +559,7 @@ device…** and **Devices & layouts…**. **Run setup again** includes the choic
 ## Keeping the screen awake
 
 A phone that goes dark is no dashboard. Over Wi-Fi a web page **cannot** keep the screen awake (the browser's wake lock
-needs a secure connection or `localhost`). EmberDeck does not pretend otherwise; use the phone's own settings. The setup
+needs a secure connection or a loopback address such as `127.0.0.1`). EmberDeck does not pretend otherwise; use the phone's own settings. The setup
 step **Keep awake** and the device sheet show the same tips for the device.
 
 | Device | What to do |
@@ -652,7 +652,9 @@ file against a checksum built into EmberDeck.
 itself once when the cable works again (a short black screen). A pairing that was running when the cable was pulled
 must be started again on the PC (**Open and pair**); if the PC already lists the device while the phone has no
 pairing, remove the leftover under **Devices & layouts → device → Remove device** (**Gerät entfernen**). A device you
-removed on the PC shows `E-APP-CABLE-PROOF` on the cable; **Open and pair** pairs it anew.
+removed on the PC shows `E-APP-CABLE-PROOF` on the cable; **Open and pair** pairs it anew. If the app has used the cable
+already, it also restarts itself once and empties its cache before a new **Open and pair**, so the pairing page is loaded fresh
+through the cable.
 
 **What the app may do on the phone.** It asks only for the network and its state (Android permissions **Internet** and
 network state). It loads nothing but the PC's own page (on the cable `http://127.0.0.1:<port>`, never the name
@@ -695,10 +697,17 @@ The PC's **Not working?** knows every code of this table with its steps: a code 
 **Settings → Phone & tablet → Over USB (Android)** (**Per USB (Android)**) connects an Android phone or tablet through
 a USB cable instead of the Wi-Fi. Like the whole phone and tablet display it is **optional and off by default**.
 
-With the cable EmberDeck opens a private path from the phone to the PC (`adb reverse`). The phone then opens
-`http://localhost:47823`, which the browser treats as a secure context: the page keeps the screen awake by itself, the
-connection does not use your Wi-Fi at all, and programs can be started from tiles once you allow it for the device.
-(The browser keeps using `localhost`; the optional EmberDeck app opens the same page as `http://127.0.0.1:47823`.)
+With the cable EmberDeck opens a private path from the phone to the PC (`adb reverse`, listening on the phone itself
+only). The phone then opens `http://127.0.0.1:47823`, which the browser treats as a secure context: the page keeps the
+screen awake by itself, the connection does not use your Wi-Fi at all, and programs can be started from tiles once you
+allow it for the device. The browser and the optional EmberDeck app use the same address.
+
+**Paired in the browser over USB before?** The browser way used `http://localhost:47823` before; it now opens
+`http://127.0.0.1:47823`, and EmberDeck no longer loads the old address. For the browser that is a new page, so the
+phone must pair once more: use **Open the page on the phone and pair** below (or type the new address), then remove the
+old device under **Devices & layouts → device → Remove device** (**Gerät entfernen**): its key stays in the browser
+under the old address, which no longer belongs to EmberDeck, so another app on the phone could read it there. An old
+home screen shortcut to `localhost` no longer works; add the new page to the home screen. The EmberDeck app is not affected.
 **This is for Android only: an iPhone cannot be connected by cable, only over Wi-Fi.**
 
 **The assistant.** Under **Settings → Phone & tablet → Over USB (Android)**, or in the device centre under **Pair
@@ -730,7 +739,7 @@ connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a l
    instead** (**Stattdessen die EmberDeck-App verwenden**) back.
 
    **Open the page on the phone and pair** (**Seite am Handy öffnen und koppeln**, the browser way): EmberDeck forwards
-   the phone's `localhost` to the PC and opens `http://localhost:47823` in the phone's browser itself, with a one-time
+   the phone's `127.0.0.1` to the PC and opens `http://127.0.0.1:47823` in the phone's browser itself, with a one-time
    pairing code (valid for 2 minutes, once, only over the cable). The phone pairs without typing; you confirm the
    comparison code on the PC as always. The step says what really happened:
    - **The page was called up on the phone. Waiting for it to reach the PC …** (**Die Seite ist am Handy aufgerufen.
@@ -758,15 +767,15 @@ connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a l
      15 seconds (a new pairing would add the phone a second time). **Open on the phone again** (**Erneut am Handy
      öffnen**) opens it at once.
 
-   Typing the address by hand: open `http://localhost:47823` on the phone and pair **on the localhost page with the
-   short code, not with the QR code** (a QR code of the Wi-Fi address would pair the Wi-Fi page). **Pair device**
+   Typing the address by hand: open `http://127.0.0.1:47823` on the phone and pair **on that page with the short code,
+   not with the QR code** (a QR code of the Wi-Fi address would pair the Wi-Fi page). **Pair device**
    (**Gerät koppeln**) works while only the cable is ready, too. **Not working? Help for the USB cable** (**Es klappt
    nicht? Hilfe für das USB-Kabel**) below the checklist opens [Not working?](#not-working) for the cable.
 5. **Done** (**Fertig**): the device is connected over USB. In the browser, add the page to the phone's home screen
    (Chrome menu → **Add to Home screen**); the app needs no shortcut. The switch **Start programs and shortcuts**
    (**Programme und Shortcuts starten**) can be changed right there.
 
-In the browser, the page on `localhost` is a new address for the phone, so it pairs once more and appears as a device
+In the browser, the page on `127.0.0.1` is a new address for the phone, so it pairs once more and appears as a device
 of its own in the device centre; the EmberDeck app is one device for the cable and the Wi-Fi. Below the steps,
 **Update the app automatically** (**App automatisch aktualisieren**) appears once a phone on the cable can take the
 app. The section also lists every device `adb` sees – **connected** (**verbunden**), **Allow on the
@@ -789,8 +798,14 @@ Please note:
 - **Wireless debugging is not supported.** Devices paired for wireless debugging (or connected with `adb connect`)
   are listed as **USB cable only.** (**Nur per USB-Kabel.**) and never get the forwarding, so they never get a secure
   connection. An Android emulator on the same PC counts like the cable.
+- **The forwarding listens on the phone itself only.** EmberDeck sets its `adb reverse` rule for the phone's own
+  `127.0.0.1`, so while the cable is in, other devices in the phone's Wi-Fi cannot reach the PC through it. If a phone's
+  Android tools cannot do that, EmberDeck uses the ordinary forwarding (on every address of the phone) and **Not
+  working?** says so: **USB forwarding also reachable from the phone's Wi-Fi** (**USB-Weiterleitung auch im WLAN des
+  Handys erreichbar**). Paired devices stay protected by their key, but someone in that Wi-Fi could slow down pairing
+  attempts and the app's cable check; switch the phone's Wi-Fi off while it is on the cable, or update its Android.
 - **Browser way:** while no forwarding is active (cable out, USB mode off), another app on the phone could serve its
-  own page at `http://localhost:47823`, read the device key EmberDeck keeps in the browser there, and later sign in over
+  own page at `http://127.0.0.1:47823`, read the device key EmberDeck keeps in the browser there, and later sign in over
   the cable as that device. What it could do is limited to that device's rights – with every right that includes
   starting shortcuts and scripts, PC actions, PC controls, Discord and AI approvals, always with a notice on the PC and
   only while the PC is unlocked. Restrict the rights of a browser device on the cable, and remove a device you no longer

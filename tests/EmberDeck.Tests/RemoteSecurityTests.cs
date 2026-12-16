@@ -21,10 +21,12 @@ public sealed class RemoteSecurityTests
     public void Host_must_match_binding(string? host, bool ok) =>
         Assert.Equal(ok, RemoteSecurity.IsAllowedHost(host, new(IPAddress.Parse("192.168.0.10"), 47823, false)));
 
+    /// <summary>Ruling R44: the loopback literals only. The name "localhost" is refused – the phone opens
+    /// http://127.0.0.1:&lt;port&gt; over the cable, and a page on "localhost" may come from another app on the phone's ::1.</summary>
     [Theory]
-    [InlineData("localhost:47823", true)] [InlineData("127.0.0.1:47823", true)] [InlineData("[::1]:47823", true)]
-    [InlineData("localhost:80", false)] [InlineData("localhost.evil.example:47823", false)]
-    public void Loopback_binding_also_allows_local_names(string host, bool ok) =>
+    [InlineData("127.0.0.1:47823", true)] [InlineData("[::1]:47823", true)] [InlineData("localhost:47823", false)]
+    [InlineData("127.0.0.1:80", false)] [InlineData("localhost:80", false)] [InlineData("localhost.evil.example:47823", false)]
+    public void Loopback_binding_allows_the_loopback_literals_never_localhost(string host, bool ok) =>
         Assert.Equal(ok, RemoteSecurity.IsAllowedHost(host, new(IPAddress.Loopback, 47823, true)));
 
     [Fact]
@@ -40,9 +42,11 @@ public sealed class RemoteSecurityTests
     public void Crafted_lan_hosts_are_refused(string host) =>
         Assert.False(RemoteSecurity.IsAllowedHost(host, new(IPAddress.Parse("192.0.2.10"), 47823, false)));
 
-    /// <summary>Finding A3-4: crafted Host values on the loopback binding of the USB mode. The local names pass exactly as
-    /// browsers send them (lower case, no trailing dot); anything else is refused, upper case included (fail closed).</summary>
+    /// <summary>Finding A3-4: crafted Host values on the loopback binding of the USB mode. The loopback literals pass exactly
+    /// as browsers send them; anything else is refused, any spelling of "localhost" included (fail closed).</summary>
     [Theory]
+    [InlineData("user@127.0.0.1:47823")] [InlineData("127.0.0.1 :47823")] [InlineData("127.0.0.1\t:47823")] [InlineData("127.0.0.1:47823\t")]
+    [InlineData("127.0.0.1.:47823")] [InlineData("127.0.0.1:047823")]
     [InlineData("user@localhost:47823")] [InlineData("localhost :47823")] [InlineData("localhost\t:47823")] [InlineData("localhost:47823\t")]
     [InlineData("[::ffff:127.0.0.1]:47823")] [InlineData("localhost.:47823")] [InlineData("LOCALHOST:47823")] [InlineData("Localhost:47823")]
     [InlineData("127.1:47823")] [InlineData("127.0.0.2:47823")] [InlineData("[0:0:0:0:0:0:0:1]:47823")] [InlineData("[::1]:047823")]

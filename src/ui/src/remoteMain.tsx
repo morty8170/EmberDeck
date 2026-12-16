@@ -61,7 +61,7 @@ if (link && role !== "inert") {
   let settled = false;
   // A file that hangs (no answer, no error) would leave the page dark for good: after LOAD_TIMEOUT_MS a notice with
   // "Neu laden"; the page keeps waiting, and the interface replaces the notice if the file still arrives.
-  // Over the USB cable (the phone's localhost) the notices ask about the cable, not the Wi-Fi.
+  // Over the USB cable (the phone's 127.0.0.1) the notices ask about the cable, not the Wi-Fi.
   const cable = cablePage(location);
   const slow = window.setTimeout(() => { const r = root(); if (!settled && r) showLoadTimeout(r, german, () => location.reload(), cable); }, LOAD_TIMEOUT_MS);
   void Promise.all([import("./remote/RemoteApp"), editing])
