@@ -360,6 +360,25 @@ describe("swipe (sideways)", () => {
     expect(spies.onTap).not.toHaveBeenCalled();
   });
 
+  it("combines with a vertical value (a cover: up/down the volume, sideways the next title); a horizontal value wins over it", async () => {
+    sized(80, 200);
+    await render(<Tile as="slider" options={(s, value) => ({ onSwipe: s.onSwipe, drag: { axis: "y", value, min: 0, max: 100, label: "Lautstärke", onChange: s.onChange, onCommit: s.onCommit } })} />);
+    // The browser may pan neither way over it; the page swipe passes it by.
+    expect(tile().style.touchAction).toBe("none");
+    expect(tile().dataset.directSideways).toBe("");
+    await pointer("pointerdown", 40, 100); await pointer("pointermove", -20, 104); await pointer("pointerup", -20, 104);
+    expect(spies.onSwipe).toHaveBeenCalledWith(1);
+    await pointer("pointerdown", 40, 150); await pointer("pointermove", 41, 100); await pointer("pointerup", 41, 100);
+    expect(spies.onCommit).toHaveBeenCalledWith(65);
+    cleanup();
+    spies = makeSpies();
+    sized(200, 80);
+    await render(<Tile as="slider" options={(s, value) => ({ onSwipe: s.onSwipe, drag: { axis: "x", value, min: 0, max: 100, label: "Lautstärke", onChange: s.onChange } })} />);
+    await pointer("pointerdown", 100, 40); await pointer("pointermove", 40, 42); await pointer("pointerup", 40, 42);
+    expect(spies.onSwipe).not.toHaveBeenCalled();
+    expect(spies.onChange).toHaveBeenCalled();
+  });
+
   it("keeps the page from turning when the swipe starts on it (usePageSwipe passes sideways controls by)", async () => {
     const turned = vi.fn();
     function Page() {

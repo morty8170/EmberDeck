@@ -18,6 +18,8 @@
 // - A drag is relative, like the iPhone's control centre: the value moves by the finger's way over the element's length
 //   (up and right raise it), in the drag's steps, and onChange only sees new values; release (or a cancel by the
 //   browser) commits the last one.
+// - drag + onSwipe: with a vertical value, moving sideways first is the swipe (touch-action "none"); with a horizontal
+//   value the drag takes sideways and the swipe never comes – give such a widget buttons for previous/next instead.
 // - Only the primary pointer and the main mouse button count.
 // - One hook per surface. A surface inside another one's (an avatar on a swipeable card) takes the touches, taps and
 //   long presses that start on it; the outer surface leaves them alone (each event acts once, innermost first). Events
@@ -196,7 +198,8 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
           swallow();
           if (o.drag) {
             const along = o.drag.axis === "x" ? dx : dy, across = o.drag.axis === "x" ? dy : dx;
-            t.mode = Math.abs(along) >= Math.abs(across) ? "drag" : "cancel";
+            // A vertical value with a swipe: sideways first is the swipe. A horizontal value takes sideways itself.
+            t.mode = Math.abs(along) >= Math.abs(across) ? "drag" : o.onSwipe && o.drag.axis === "y" ? "swipe" : "cancel";
           } else if (o.onSwipe) t.mode = Math.abs(dx) >= Math.abs(dy) ? "swipe" : "cancel";
           else t.mode = "cancel";
           if (t.mode === "drag" || t.mode === "swipe") capture(event);
@@ -270,8 +273,9 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
   }, []);
 
   const { drag, onSwipe, disabled, label } = options;
-  const sideways = drag ? drag.axis === "x" : !!onSwipe;
-  const touchAction = drag ? (drag.axis === "x" ? "pan-y" : "pan-x") : onSwipe ? "pan-y" : "manipulation";
+  const sideways = drag?.axis === "x" || !!onSwipe;
+  // A vertical value with a swipe uses both directions: the browser pans neither way over it.
+  const touchAction = drag ? (drag.axis === "x" ? "pan-y" : onSwipe ? "none" : "pan-x") : onSwipe ? "pan-y" : "manipulation";
   const surface: DirectSurfaceProps = {
     onPointerDown: handlers.onPointerDown, onPointerMove: handlers.onPointerMove, onPointerUp: handlers.onPointerUp,
     onPointerCancel: handlers.onPointerCancel, onLostPointerCapture: handlers.onLostPointerCapture, onPointerLeave: handlers.onPointerLeave,
