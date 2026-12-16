@@ -19,6 +19,9 @@
 //   (up and right raise it), in the drag's steps, and onChange only sees new values; release (or a cancel by the
 //   browser) commits the last one.
 // - Only the primary pointer and the main mouse button count.
+// - One hook per surface. A surface inside another one's (an avatar on a swipeable card) takes the touches, taps and
+//   long presses that start on it; the outer surface leaves them alone (each event acts once, innermost first). Events
+//   from a portal rendered as a child (a sheet, a dialog) never count for the surface.
 //
 // API
 //   const g = useDirectGesture({ onTap?, onLongPress?, onSwipe?(step: 1 | -1), drag?, label?, disabled?, longPressMs? });
@@ -115,6 +118,11 @@ export function stepValue(raw: number, min: number, max: number, step = 1): numb
   return Math.min(max, Math.max(min, Number(stepped.toFixed(10))));
 }
 
+/** Events a surface already acted on, for every surface of the page: `surface` and `button` of one hook may sit on
+ * nested elements (a tile with its switch), and a surface may lie inside another one's (a card with an avatar). An event
+ * bubbles from the inside out, so the innermost surface acts and the ones around it leave it alone. */
+const handled = new WeakSet<Event>();
+
 type Mode = "pending" | "drag" | "swipe" | "cancel" | "done";
 interface Touch { id: number; x: number; y: number; mode: Mode; size: number; start: number; last: number }
 
@@ -124,9 +132,6 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
   const touch = useRef<Touch | null>(null);
   const timer = useRef(0);
   const swallowAt = useRef(0);
-  // Clicks and context menus already acted on: `surface` and `button` may sit on nested elements (a tile with its switch
-  // inside), and the event bubbles through both.
-  const handled = useRef(new WeakSet<Event>());
   const [dragValue, setDragValue] = useState<number | null>(null);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -136,10 +141,10 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
      * tree to this element although it happened outside it in the page. Never a gesture of this surface. */
     const outside = (event: { currentTarget: EventTarget; target: EventTarget }) =>
       !(event.target instanceof Node) || !(event.currentTarget as Node).contains(event.target);
-    /** True the first time this hook sees the event. */
+    /** True the first time any surface sees the event (see `handled`). */
     const first = (event: { nativeEvent: Event }) => {
-      if (handled.current.has(event.nativeEvent)) return false;
-      handled.current.add(event.nativeEvent);
+      if (handled.has(event.nativeEvent)) return false;
+      handled.add(event.nativeEvent);
       return true;
     };
     const stopTimer = () => window.clearTimeout(timer.current);
@@ -167,6 +172,8 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
         if (o.disabled || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0) || outside(event)) return;
         stopTimer();
         swallowAt.current = 0;
+        // A surface inside this one took the touch first (events bubble from the inside): it is that surface's gesture.
+        if (!first(event)) { touch.current = null; return; }
         const box = event.currentTarget.getBoundingClientRect();
         const value = o.drag?.value ?? 0;
         const t: Touch = { id: event.pointerId, x: event.clientX, y: event.clientY, mode: "pending", size: o.drag?.axis === "x" ? box.width : box.height, start: value, last: value };

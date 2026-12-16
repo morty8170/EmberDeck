@@ -136,6 +136,31 @@ describe("tap", () => {
   });
 });
 
+describe("one hook per surface; a surface inside another", () => {
+  it("lets the inner surface take its tap, long press and hold – the outer one stays still", async () => {
+    const outer = makeSpies();
+    function Nested() {
+      const o = useDirectGesture({ onTap: outer.onTap, onLongPress: outer.onLongPress, onSwipe: outer.onSwipe, label: "Karte" });
+      const i = useDirectGesture({ onTap: spies.onTap, onLongPress: spies.onLongPress, label: "Avatar" });
+      return <div className="outer" {...o.surface}><button className="tile" {...i.surface} {...i.button}>A</button></div>;
+    }
+    await render(<Nested />);
+    vi.useFakeTimers();
+    // A swipe on the outer surface first: its click guard must not swallow the inner tap that follows.
+    const outerEl = document.querySelector(".outer")!;
+    const at = (el: Element, type: string, x: number) => act(async () => { el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 50, pointerId: 9, isPrimary: true, pointerType: "touch", button: 0 })); });
+    await at(outerEl, "pointerdown", 200); await at(outerEl, "pointermove", 120); await at(outerEl, "pointerup", 120);
+    expect(outer.onSwipe).toHaveBeenCalledWith(1);
+    await tap();
+    expect([spies.onTap.mock.calls.length, outer.onTap.mock.calls.length]).toEqual([1, 0]);
+    await pointer("pointerdown", 50, 50);
+    await act(async () => { vi.advanceTimersByTime(LONG_PRESS_MS + 50); });
+    await pointer("pointerup", 50, 50);
+    await act(async () => { tile().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    expect([spies.onLongPress.mock.calls.length, outer.onLongPress.mock.calls.length]).toEqual([2, 0]);
+  });
+});
+
 describe("portals inside a surface (React passes their events up the component tree)", () => {
   /** A long-press surface whose child is drawn elsewhere in the page: a plain portal or the widget sheet. */
   function Holder({ sheet }: { sheet: boolean }) {
