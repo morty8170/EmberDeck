@@ -231,10 +231,14 @@ public sealed class AndroidBuildTests
         // Review RA I-2: the page's standby, saver and dimming go with the page. Every own screen gives the brightness
         // back and lets the display go - the reconnect screen after a short retry window, set-up and the WebView screen
         // at once; a page that loads takes it again (the page then keeps it through setKeepAwake).
-        Assert.Contains("ownScreenAwake(kind, wasReconnect);", Body("private void show(View view, int kind, String code) {"));
-        var own = Body("private void ownScreenAwake(int kind, boolean wasReconnect) {");
+        Assert.Contains("ownScreenAwake(kind);", Body("private void show(View view, int kind, String code) {"));
+        var own = Body("private void ownScreenAwake(int kind) {");
         Assert.Contains("brightness(-1);", own);
         Assert.Contains("ScreenAwake.retryLeft(", own);
+        // FRA-M4: the window starts once and ends only with a page that really loaded, not with every load started.
+        Assert.Contains("reconnectSince = ScreenAwake.windowStart(reconnectSince, now);", own);
+        Assert.Matches(@"public void onPageFinished\([\s\S]*?!mainFrameFailed[\s\S]*?reconnectSince = ScreenAwake\.NOT_STARTED;", code);
+        Assert.Contains("mainFrameFailed = false;", Body("private void navigate(String url, int level) {"));
         Assert.Contains("ui.postDelayed(releaseAwake, left);", own);
         Assert.Contains("keepAwake(true);", Body("private void navigate(String url, int level) {"));
         Assert.Contains("ui.removeCallbacks(releaseAwake);", Body("protected void onDestroy() {"));

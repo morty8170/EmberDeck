@@ -14,6 +14,17 @@ final class ScreenAwake {
     private ScreenAwake() {
     }
 
+    /** No reconnect window running: no reconnect screen since the last page that really loaded. */
+    static final long NOT_STARTED = -1;
+
+    /**
+     * When the reconnect window started: {@code current}, or {@code now} if none runs. It ends only with a page that
+     * really loaded (NOT_STARTED again), not with each load that starts and fails (review FRA-M4).
+     */
+    static long windowStart(long current, long now) {
+        return current >= 0 ? current : now;
+    }
+
     /** Milliseconds the reconnect screen shown since {@code since} still keeps the display on at {@code now}; 0: let it go. */
     static long retryLeft(long since, long now) {
         long left = since + RETRY_WINDOW_MS - now;

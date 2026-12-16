@@ -121,7 +121,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private final Runnable blankRetry = this::blankRetry;
     private final Runnable releaseAwake = this::releaseAwake;
     /** When the reconnect screen appeared (elapsedRealtime): it keeps the display on only for a short while (I-2). */
-    private long reconnectSince;
+    private long reconnectSince = ScreenAwake.NOT_STARTED;
+    /** The page the app loaded last failed to load (main frame); such a load does not end the reconnect window (M-4). */
+    private boolean mainFrameFailed;
     /** The first main-frame request after a fresh pairing launch needs no cable proof (EmberDeck just set the cable up). */
     private final AtomicBoolean exemptOnce = new AtomicBoolean();
     /** connect()'s own proof covers exactly the one page load it starts (its origin, a few seconds), then it is used up. */
@@ -722,6 +724,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         keySavedHere = false;
         navigation++;
         exemptOnce.set(level == TRUST_PAIR);
+        mainFrameFailed = false;
         if (level == TRUST_PAIR) {
             store.markPairingUsed(url);
         }
@@ -1132,6 +1135,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         public void onPageFinished(WebView view, String url) {
             if (url != null && url.startsWith("about:") && pendingLoad != null) {
                 ui.post(MainActivity.this::continueAfterBlank);
+            } else if (url != null && !url.startsWith("about:") && !mainFrameFailed && String.valueOf(origin).equals(Connection.originOf(url))) {
+                // A page really loaded: the next reconnect screen starts a new keep-on window (FRA-M4).
+                reconnectSince = ScreenAwake.NOT_STARTED;
             }
         }
 
@@ -1141,6 +1147,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             boolean cableRequest = Connection.isCableOrigin(Connection.originOf(request.getUrl().toString()));
             String description = String.valueOf(error.getDescription());
             if (request.isForMainFrame()) {
+                mainFrameFailed = true;
                 trace("main frame error " + error.getErrorCode() + " " + description + " for " + request.getUrl());
                 if (cableRequest) {
                     // A cable page that failed: its port may be free for another program.
@@ -1174,6 +1181,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         @Override
         public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
             if (request.isForMainFrame()) {
+                mainFrameFailed = true;
                 int proof = proofRefusal;
                 proofRefusal = -1;
                 int status = response.getStatusCode();
@@ -1283,7 +1291,6 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     private void show(View view, int kind, String code) {
-        boolean wasReconnect = screenKind == UNREACHABLE;
         if (screen != null) {
             root.removeView(screen);
         }
@@ -1294,21 +1301,23 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         if (web != null) {
             web.setVisibility(View.INVISIBLE);
         }
-        ownScreenAwake(kind, wasReconnect);
+        ownScreenAwake(kind);
     }
 
     /**
      * Review RA I-2: an own screen has no standby, saver or dimming of the page (they went with it, and React cleanups do
      * not run on unload). The page's window brightness goes back to the system's; the display stays on only on the
      * reconnect screen and only for ScreenAwake.RETRY_WINDOW_MS after it first appeared (set-up, WebView too old: not at
-     * all). The next page takes it again (navigate) and keeps it through setKeepAwake.
+     * all). The window starts once and ends only with a page that really loaded (onPageFinished), not with each load in
+     * between that fails again (FRA-M4). The next page takes the display again (navigate) and keeps it through
+     * setKeepAwake.
      */
-    private void ownScreenAwake(int kind, boolean wasReconnect) {
+    private void ownScreenAwake(int kind) {
         ui.removeCallbacks(releaseAwake);
         brightness(-1);
         long now = SystemClock.elapsedRealtime();
-        if (kind == UNREACHABLE && !wasReconnect) {
-            reconnectSince = now;
+        if (kind == UNREACHABLE) {
+            reconnectSince = ScreenAwake.windowStart(reconnectSince, now);
         }
         long left = kind == UNREACHABLE ? ScreenAwake.retryLeft(reconnectSince, now) : 0;
         keepAwake(left > 0);
