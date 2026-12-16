@@ -1,11 +1,16 @@
 /* Device center (DeviceCenter.tsx): the device bar, the live preview with its tools and the settings of the chosen device
    beside it, as the PC window's main view (usage "devices") or a large dialog; the pairing dialog (PairDialog.tsx).
    Loaded with those parts when they first open (lazy.tsx), not at start. Calm content surfaces without glass; only the
-   small menus float above the preview. Every target is at least 40 px high for touch. */
-.device-center { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; width: 100%; height: 100%; min-height: 0; padding: 12px 16px; outline: none; }
+   small menus float above the preview. Every target is at least 40 px high for touch. As the window's main view the
+   centre has a calm surface of its own: a theme's scene (a moon or sun disc, a bear with its honey pot) stays behind its
+   text instead of showing through it; in the dialog the dialog's surface does that. */
+.device-center { display: flex; flex-direction: column; gap: 14px; width: 100%; height: 100%; min-height: 0; padding: 12px 16px; outline: none;
+  background: #1b181de0; border: 1px solid var(--line); border-radius: var(--card-radius); }
+.reduce-transparency .device-center { background: #1b181d; }
+.device-center > .device-hints { flex: none; }
 .dialog.device-center-dialog { width: min(1280px, 100%); height: min(900px, calc(100dvh - 48px)); }
 .device-center-dialog .dialog-content { display: flex; flex: 1; min-height: 0; padding: 14px 16px; }
-.device-center-dialog .device-center { flex: 1; padding: 0; }
+.device-center-dialog .device-center { flex: 1; padding: 0; background: none; border: 0; border-radius: 0; }
 
 /* Device bar: paired devices, "Gerät koppeln", typical sizes on their own row. */
 .device-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -33,7 +38,7 @@
 .device-hint-text { flex: 1 1 260px; }
 
 /* Preview on the left, the device's settings on the right (stacked on narrow windows). */
-.device-center-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 18px; min-height: 0; }
+.device-center-body { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 18px; min-height: 0; }
 .device-preview { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; min-width: 0; min-height: 0; }
 .device-preview-stage { position: relative; min-height: 0; padding: 12px; border-radius: 22px; background: #ffffff06; border: 1px solid var(--line); }
 .device-preview-pick { position: absolute; inset: 0; cursor: pointer; }
@@ -45,9 +50,29 @@
 /* Editing the device's own layout in the preview (DeviceEditTools.tsx): its tools above the preview. */
 .device-preview.editing { grid-template-rows: auto minmax(0, 1fr) auto; }
 .device-preview.editing .device-preview-stage { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
-.device-edit-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.device-edit-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; container-type: inline-size; font-size: calc(15px * var(--font-scale)); }
 .device-edit-tools .primary-button { margin-left: auto; }
-.device-edit-tools .icon-button { width: 44px; height: 44px; }
+.device-edit-tools .icon-button { width: 44px; min-width: 44px; height: 44px; }
+/* While editing the preview takes the room (lane FX6): the device bar folds away behind "Geräte" (a phone and a chevron
+   at the start of the tools), the tools keep one row with "Fertig" at its end (at the window's first size with their
+   words; narrower, the words fold into the symbols, named by aria-label and title; "Wirklich?" and "Fertig" always
+   show; wrapping only when even that does not fit), the details column is narrower, and an upright preview, which its
+   height limits, has its tools beside it; a turned one, which its width limits, keeps them below. The threshold is the
+   row's fixed part (symbols, paddings, gaps: 505 px) plus its words with "Wirklich?" (17.1 em of the tools' text size,
+   which grows with the window), measured on the host; arming a tool therefore never wraps the row. */
+@container (max-width: calc(508px + 17.2em)) {
+  .device-edit-tools .device-edit-label { display: none; }
+  .device-edit-tools .danger-action .device-edit-label { display: inline; }
+}
+.device-edit-devices { min-width: 56px; padding-inline: 10px; gap: 2px; }
+.device-edit-devices[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.device-center.editing .device-center-body { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); }
+.device-preview.editing[data-orientation="portrait"] { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); }
+.device-preview.editing[data-orientation="portrait"] .device-edit-tools { grid-column: 1 / -1; }
+.device-preview.editing[data-orientation="portrait"] .device-preview-tools { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-end; }
+.device-preview.editing[data-orientation="portrait"] .device-preview-tools .secondary-button { width: 100%; }
+.device-preview.editing[data-orientation="portrait"] .device-preview-size { margin: 0; text-align: center; }
+.device-preview.editing[data-orientation="portrait"] .device-size-list { right: calc(100% + 6px); bottom: 0; left: auto; }
 .device-preview-size { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .device-size-chooser { position: relative; }
 .device-size-list { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 3; display: grid; gap: 4px; min-width: 300px; padding: 6px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 40px #0008; }
@@ -106,6 +131,8 @@
 @media (max-width: 860px) {
   .device-center-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(320px, 55%) auto; overflow: auto; }
   .device-center-side { overflow: visible; }
+  /* Editing: the preview fills the visible height, the details follow below. */
+  .device-center.editing .device-center-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(360px, 100%) auto; }
 }
 @media (max-width: 1100px), (max-height: 650px) {
   .dialog.device-center-dialog { height: calc(100dvh - 16px); }

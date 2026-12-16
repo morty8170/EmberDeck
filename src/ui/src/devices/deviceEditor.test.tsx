@@ -422,6 +422,8 @@ describe("editing a device layout in the preview", () => {
       profileWith([custom(), custom({ id: "dl-second", name: "Zweites", pages: [{ id: "second-1", name: "Eins", widgets: [widget("second-clock", "clock", 0, 0)] }, { id: "second-2", name: "Zwei", widgets: [] }] })]));
     await startEditing(shown);
     await fromFrame({ t: "page", index: 0 });
+    // The device bar folds away while editing (lane FX6); "Geräte" in the tools opens it.
+    await click(getByRole("button", "Geräte", toolbar(shown)));
     await click(getByRole("radio", /^Zweites Handy/, getByRole("radiogroup", "Geräte", shown)));
     expect(editing()).toBe(false);
     expect(queryByRole("toolbar", "Layout bearbeiten", shown)).toBeNull();
@@ -435,6 +437,7 @@ describe("editing a device layout in the preview", () => {
     await click(getByRole("button", "Widget hinzufügen", toolbar(shown)));
     await click(getByRole("button", /^Timer/, getByRole("dialog", "Dein Dashboard erweitern")));
     expect(layoutOf("dl-second").pages![1].widgets.map((w) => w.kind)).toEqual(["timer"]);
+    await click(getByRole("button", "Geräte", toolbar(shown)));
     await click(getByRole("radio", /^Testgerät/, getByRole("radiogroup", "Geräte", shown)));
     await startEditing(shown);
     await click(getByRole("button", "Widget hinzufügen", toolbar(shown)));
