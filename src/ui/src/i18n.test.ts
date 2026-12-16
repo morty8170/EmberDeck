@@ -121,12 +121,12 @@ describe("t()", () => {
     expect(t("")).toBe("");
   });
   it("gives one German word its own English in one place (tIn): the device's „Bedienung“ is Controls, the panel's stays Interaction", () => {
-    expect([t("Bedienung"), tIn("Gerät", "Bedienung")]).toEqual(["Bedienung", "Bedienung"]);
+    expect([t("Bedienung"), tIn("device", "Bedienung")]).toEqual(["Bedienung", "Bedienung"]);
     setLanguage("en");
     expect(t("Bedienung")).toBe("Interaction");
-    expect(tIn("Gerät", "Bedienung")).toBe("Controls");
+    expect(tIn("device", "Bedienung")).toBe("Controls");
     // Without an own entry for that place it is the plain translation.
-    expect(tIn("Gerät", "Speichern")).toBe("Save");
+    expect(tIn("device", "Speichern")).toBe("Save");
   });
   it("translates host messages, also with a variable part", () => {
     setLanguage("en");

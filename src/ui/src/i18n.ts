@@ -80,8 +80,8 @@ export function t(text: string, vars?: Vars): string {
   return keepWords(fill(en[text] ?? enHost[text] ?? fromPattern(text) ?? text, vars));
 }
 
-/** One German word with two meanings needs another English text in one place: `tIn("Gerät", "Bedienung")` looks up
- * "Bedienung@Gerät" in the English catalogs first (the device setting: "Controls"), else translates like t() (the
+/** One German word with two meanings needs another English text in one place: `tIn("device", "Bedienung")` looks up
+ * "Bedienung@device" in the English catalogs first (the device setting: "Controls"), else translates like t() (the
  * widget settings' section keeps "Interaction"). German shows the text as it is. src/i18n.test.ts checks these keys. */
 export function tIn(context: string, text: string, vars?: Vars): string {
   if (current === "de" || !text) return fill(text, vars);
