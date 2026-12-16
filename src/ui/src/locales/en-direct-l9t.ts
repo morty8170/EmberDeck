@@ -7,4 +7,9 @@ export const enDirectL9t: Record<string, string> = {
   "Sleep-Timer-Minuten": "Sleep timer minutes",
   "Sleep-Timer {n} Minuten starten": "Start sleep timer for {n} minutes",
   "Dreh am Ring, um die Minuten zu stellen.": "Turn the ring to set the minutes.",
+  // Notes and checklists read on a device.
+  "{title} ganz lesen": "Read all of {title}",
+  "Noch leer.": "Still empty.",
+  "{n} Notizen": "{n} notes",
+  "Abhaken geht nur am PC.": "Ticking off only works on the PC.",
 };
