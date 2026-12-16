@@ -81,9 +81,37 @@ tablets with the buttons; the measured card is the safety net in every mode.
    the phone page's rim hold (device sheet, 600 ms within 28 px of the edge) leaves them to their own long press.
 
    **One hook per surface.** Each gesture surface has its own `useDirectGesture`; never spread one hook's `surface`
-   on two elements. A surface inside another one's (an avatar on a swipeable card) takes the touches, taps and long
-   presses that start on it and the outer one leaves them alone (each event acts once, innermost first) – so a drag of
-   the outer surface cannot start on the inner one.
+   on two elements. A surface inside another one's (an avatar on a long-press card) takes the touches, taps and long
+   presses that start on it and the outer one leaves them alone (each event acts once, innermost first) – so a drag or
+   swipe of the outer surface cannot start on the inner one. Use a nested surface only when the inner part needs a
+   gesture of its own (its own long press or drag).
+
+   **Tap targets inside a swipe or drag tile: a plain `<button onClick>`, not a nested surface.** The tile's surface
+   then still starts its swipe or drag when the finger lands on the button, and its click guard swallows the button's
+   click after a swipe or drag; a plain tap on the button runs the button (the tile's own `onTap` leaves clicks of a
+   control inside it alone). Give the button a name and 44 px:
+
+   ```tsx
+   // A cover inside a swipeable media card: tap the cover = play/pause, swipe the card (also on the cover) = next/previous.
+   const card = useDirectGesture({ onSwipe: (step) => skip(step), label: t("Titel wechseln") });
+   <div className="media-card" {...card.surface}>
+     <button className="media-cover" onClick={togglePlay} aria-label={playing ? t("Pause") : t("Abspielen")}>
+       <img src={cover} alt="" draggable={false} />
+     </button>
+     <button onClick={() => skip(-1)} aria-label={t("Vorheriger Titel")}>…</button>
+     <button onClick={() => skip(1)} aria-label={t("Nächster Titel")}>…</button>
+   </div>
+
+   // An app icon inside a volume tile: drag up/down on the tile (also on the icon) = volume, tap the icon = mute the app.
+   const tile = useDirectGesture({ drag: { axis: "y", value, min: 0, max: 100, label: t("{app} Lautstärke", { app }),
+     onChange: preview, onCommit: send } });
+   <div className="volume-tile" {...tile.surface}>
+     <div className="volume-level" {...tile.slider} />
+     <button className="volume-app" onClick={toggleMute} aria-pressed={muted} aria-label={t("{app} stummschalten", { app })}>
+       <img src={icon} alt="" draggable={false} />
+     </button>
+   </div>
+   ```
 
    **drag + onSwipe:** with a vertical value, moving sideways first is the swipe (e.g. a cover: volume up and down,
    next title sideways; touch-action `none`). With a horizontal value the drag takes sideways and the swipe never

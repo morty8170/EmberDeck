@@ -144,6 +144,9 @@ type Mode = "pending" | "drag" | "swipe" | "cancel" | "done";
  * the press (clockwise positive). */
 interface Touch { id: number; x: number; y: number; mode: Mode; size: number; start: number; last: number; cx: number; cy: number; angle: number; turned: number }
 
+/** Controls of their own inside a surface: a click on one of them is that control's, not the surface's tap. */
+const interactive = "button, a[href], input, select, textarea, [role=button], [role=switch], [role=checkbox], [role=link]";
+
 /** The angle of a point round a centre in degrees: 0 at 12 o'clock, clockwise positive (−180 … 180). */
 const angleAt = (x: number, y: number, cx: number, cy: number) => Math.atan2(x - cx, cy - y) * 180 / Math.PI;
 
@@ -279,7 +282,14 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
         }
         swallowAt.current = 0;
       },
-      onClick: (event: MouseEvent<HTMLElement>) => { const o = latest.current; if (!o.disabled && !outside(event) && first(event)) o.onTap?.(); },
+      onClick: (event: MouseEvent<HTMLElement>) => {
+        const o = latest.current;
+        if (o.disabled || outside(event) || !first(event)) return;
+        // A plain button inside the surface (a cover in a swipeable card) acts itself: its click is no tap of the card.
+        const control = event.target instanceof Element ? event.target.closest(interactive) : null;
+        if (control && control !== event.currentTarget && event.currentTarget.contains(control)) return;
+        o.onTap?.();
+      },
       onContextMenu: (event: MouseEvent<HTMLElement>) => {
         if (outside(event)) return;
         // Never the browser's own menu on a direct control (Android offers "save picture" on an avatar).

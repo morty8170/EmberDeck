@@ -161,6 +161,45 @@ describe("one hook per surface; a surface inside another", () => {
   });
 });
 
+describe("a plain button inside a swipe or drag tile (the prescribed pattern for tap targets in a tile)", () => {
+  it("cover in a swipeable card: a tap plays (and never also taps the card), a swipe that starts on the cover only swipes", async () => {
+    const play = vi.fn();
+    function Card() {
+      const g = useDirectGesture({ onSwipe: spies.onSwipe, onTap: spies.onTap, label: "Karte" });
+      return <div className="tile" {...g.surface}><button className="cover" onClick={play}>Cover</button></div>;
+    }
+    await render(<Card />);
+    const cover = document.querySelector(".cover")!;
+    const at = (type: string, x: number) => act(async () => { cover.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 50, pointerId: 5, isPrimary: true, pointerType: "touch", button: 0 })); });
+    const clickCover = () => act(async () => { cover.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
+    await at("pointerdown", 100); await at("pointerup", 100); await clickCover();
+    expect([play.mock.calls.length, spies.onTap.mock.calls.length]).toEqual([1, 0]);
+    await at("pointerdown", 200); await at("pointermove", 150); await at("pointermove", 120); await at("pointerup", 120); await clickCover();
+    expect([spies.onSwipe.mock.calls.map(([s]) => s), play.mock.calls.length]).toEqual([[1], 1]);
+    // Beside the cover the card's own tap still works.
+    await tap();
+    expect(spies.onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("app icon in a volume tile: a drag that starts on the icon sets the volume, a tap on it mutes the app", async () => {
+    sized(80, 200);
+    const mute = vi.fn();
+    function Volume() {
+      const [value, setValue] = useState(40);
+      const g = useDirectGesture({ drag: { axis: "y", value, min: 0, max: 100, label: "Lautstärke Spiel", onChange: spies.onChange, onCommit: setValue } });
+      return <div className="tile" {...g.surface}><div {...g.slider} /><button className="icon" onClick={mute}>Spiel</button></div>;
+    }
+    await render(<Volume />);
+    const icon = document.querySelector(".icon")!;
+    const at = (type: string, y: number) => act(async () => { icon.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: 40, clientY: y, pointerId: 6, isPrimary: true, pointerType: "touch", button: 0 })); });
+    const clickIcon = () => act(async () => { icon.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
+    await at("pointerdown", 150); await at("pointermove", 120); await at("pointermove", 100); await at("pointerup", 100); await clickIcon();
+    expect([spies.onChange.mock.calls.at(-1)?.[0], mute.mock.calls.length]).toEqual([65, 0]);
+    await at("pointerdown", 150); await at("pointerup", 150); await clickIcon();
+    expect(mute).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a tap-only surface inside a long-press surface", () => {
   it("claims its holds: Android's hold, a right click or the menu key on it never open the outer long press", async () => {
     const outerHold = vi.fn();
