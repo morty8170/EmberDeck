@@ -14,15 +14,28 @@ import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/
 import { setTransport } from "../transport";
 import type { Monitor, Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
-import { clearRefused, WidgetFrame } from "../widgetContext";
+import { clearRefused, RefusalTextContext, WidgetFrame } from "../widgetContext";
+import type { LinkState, RemoteLink } from "./remoteLink";
 import { remotePcControl, rightFor, supportOf, widgetAvailability } from "./remoteSupport";
 import { defaultScopes } from "./scopes";
+import { RemoteLinkContext } from "./useLink";
 
 const NOW = new Date(2026, 11, 16, 18, 0, 0).getTime();
 const widget = (kind: WidgetKind, config: Widget["config"] = {}, id = `w-${kind}`): Widget => ({ id, kind, x: 0, y: 0, w: 4, h: 3, config });
 const role = (name: "remote" | "preview" | "panel") => setTransport({ kind: name === "remote" ? "socket" : name === "preview" ? "preview" : "webview",
   send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, name);
 const show = (w: Widget) => render(<WidgetFrame widget={w}><WidgetContent widget={w} /></WidgetFrame>);
+/** The device's rights as its ready frame says them, and the refusal text the phone page words (grants.ts). */
+function link(rights: Partial<LinkState>): RemoteLink {
+  const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: [...defaultScopes], secure: false,
+    tier: "control", name: "Demo-Pixel", haScripts: false, pcActions: false, pcControl: true, lastConnected: null, everOpen: true, identify: null, ...rights } as LinkState;
+  return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
+}
+const refusalText = (method: string) => `Für dieses Gerät nicht freigegeben – ${method}`;
+const showWith = (w: Widget, rights: Partial<LinkState>) => render(
+  <RemoteLinkContext.Provider value={link(rights)}><RefusalTextContext.Provider value={refusalText}>
+    <WidgetFrame widget={w}><WidgetContent widget={w} /></WidgetFrame>
+  </RefusalTextContext.Provider></RemoteLinkContext.Provider>);
 const sent = (method: string) => fakeDeck.actions.run.mock.calls.filter(([m]) => m === method).map(([, args]) => args);
 const advance = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
 /** What the host answers, per command (each test sets its own). */
@@ -111,6 +124,21 @@ describe("the kitchen timer on a device", () => {
     expect(fakeDeck.actions.toast.mock.calls.filter(([text]) => text === "Timer abgelaufen")).toHaveLength(1);
   });
 
+  it("counts “while shown” from the PC's clock of its first answer, not its own", async () => {
+    // The PC's clock is 90 s ahead; the timer rang there 30 s before this page first heard from the PC: old news. On the
+    // device's own clock that ring would lie after the page opened.
+    answers["timer.read"] = () => ({ now: NOW + 90_000, timers: { "w-timer": state({ rang: NOW + 60_000 }) } });
+    await show(timer);
+    await advance(3100);
+    await settle();
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    // A ring after that first answer is news.
+    answers["timer.read"] = () => ({ now: NOW + 96_000, timers: { "w-timer": state({ rang: NOW + 95_000 }) } });
+    await advance(3000);
+    await settle();
+    expect(fakeDeck.actions.toast.mock.calls.filter(([text]) => text === "Timer abgelaufen")).toHaveLength(1);
+  });
+
   it("never rings in the device centre's preview", async () => {
     role("preview");
     answers["timer.read"] = () => ({ now: NOW, timers: { "w-timer": state({ end: NOW + 1000 }) } });
@@ -166,6 +194,40 @@ describe("the PC controls on a device", () => {
     await click(getByRole("button", "Display 1 · Hauptmonitor erhöhen"));
     expect(sent("display.brightness")).toContainEqual({ widget: "w-controls", id: "hA", value: 50 });
     expect(sent("display.brightness").filter((args) => (args as { id: string }).id === "hB" && "value" in (args as object))).toEqual([]);
+  });
+
+  it("reads the brightness again while the tile shows", async () => {
+    answers["display.list"] = () => displays;
+    let level = 40;
+    answers["display.brightness"] = (args) => (typeof args.value === "number" ? args.value : args.id === "hA" ? level : null);
+    await show(widget("controls", { controlTiles: ["brightness"] }, "w-controls"));
+    expect(getByRole("button", /^Helligkeit 40 %/)).toBeTruthy();
+    // Changed at the PC (or with the monitor's own buttons): the tile follows within the monitor list's cadence.
+    level = 65;
+    await advance(5000);
+    await settle();
+    expect(getByRole("button", /^Helligkeit 65 %/)).toBeTruthy();
+  });
+
+  it("shows the PC actions among the tiles unavailable without “PC-Aktionen”, and says where to allow them", async () => {
+    const controls = widget("controls", { controlTiles: ["lock", "restart", "dnd"] }, "w-controls");
+    await showWith(controls, { pcActions: false });
+    const lock = getByRole("button", /^Sperren/);
+    expect(lock.getAttribute("aria-disabled")).toBe("true");
+    expect(lock.textContent).toContain("Nicht freigegeben");
+    await click(lock);
+    // No question that would end in a refusal: only the way to the grant, and nothing goes to the PC.
+    expect(queryByRole("dialog")).toBeNull();
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Für dieses Gerät nicht freigegeben – power.action");
+    expect(sent("power.action")).toEqual([]);
+    // "Nicht stören" of the same card works with "PC-Steuerung".
+    expect(getByRole("button", /Nicht stören/).getAttribute("aria-disabled")).toBeNull();
+    cleanup();
+    // With the grant the tiles ask first, as on the panel.
+    await showWith(controls, { pcActions: true });
+    expect(getByRole("button", /^Sperren/).getAttribute("aria-disabled")).toBeNull();
+    await click(getByRole("button", /^Sperren/));
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Sperren?");
   });
 
   it("switches the power plan by its handle", async () => {

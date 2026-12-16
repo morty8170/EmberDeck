@@ -7,6 +7,7 @@ import { Minus, Plus, Sun, SunDim } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { Dialog } from "../dialogs";
 import { t } from "../i18n";
+import { startPolling } from "../polling";
 import { firstDisplay, panelDisplays, useDisplays, type DisplayEntry } from "../remote/displays";
 import { useControlHint, useMayControl } from "../remote/deviceControl";
 import { hostRole } from "../transport";
@@ -27,20 +28,31 @@ function useMonitors(): DisplayEntry[] | null {
   return device ? list?.monitors ?? null : panelDisplays(panel.monitors ?? [], panel.dashboardDeviceName);
 }
 
+/** How often a shown tile or sheet reads the brightness again (a change on the PC or by the monitor's own buttons shows
+ * up), the cadence of the monitor list (remote/displays.ts). */
+const READ_MS = 5000;
+/** A read this soon after a change would show the old level for a moment (DDC/CI monitors take a while). */
+const SETTLE_MS = 2500;
+
 /** Reads and sets the brightness of the monitors (each read is a DDC/CI request on the PC: only when shown). */
 function useLevels() {
   const { run } = useDeckActions();
   const args = useWidgetArgs();
   const [levels, setLevels] = useState<Levels>({});
-  const read = (id: string) => void Promise.resolve(run("display.brightness", args({ id }, ["id"]), { quiet: true })).then((value) => {
-    setLevels((known) => ({ ...known, [id]: typeof value === "number" && Number.isFinite(value) ? value : null }));
-  });
+  const changedAt = useRef(new Map<string, number>());
+  const read = (id: string) => {
+    if (Date.now() - (changedAt.current.get(id) ?? 0) < SETTLE_MS) return;
+    void Promise.resolve(run("display.brightness", args({ id }, ["id"]), { quiet: true })).then((value) => {
+      setLevels((known) => ({ ...known, [id]: typeof value === "number" && Number.isFinite(value) ? value : null }));
+    });
+  };
   const set = (id: string, value: number) => {
     const level = Math.max(0, Math.min(100, Math.round(value)));
+    changedAt.current.set(id, Date.now());
     setLevels((known) => ({ ...known, [id]: level }));
     void Promise.resolve(run("display.brightness", args({ id, value: level }, ["id", "value"]))).then((answer) => {
       // Refused or failed (the PC is locked, the monitor went away): the level as the monitor has it.
-      if (typeof answer !== "number") read(id);
+      if (typeof answer !== "number") { changedAt.current.delete(id); read(id); }
     });
   };
   return { levels, read, set };
@@ -54,7 +66,8 @@ export function BrightnessTile() {
   const mainId = main?.id;
   const readMain = useRef(read);
   readMain.current = read;
-  useEffect(() => { if (mainId) readMain.current(mainId); }, [mainId]);
+  // The main monitor's level while the tile shows and its sheet is closed (the sheet reads every monitor).
+  useEffect(() => (mainId && !open ? startPolling(() => readMain.current(mainId), READ_MS) : undefined), [mainId, open]);
   const level = mainId ? levels[mainId] : undefined;
   const state = !monitors ? "…" : !main ? t("Kein Monitor") : level === undefined ? "…" : level === null ? t("Nicht einstellbar") : `${level} %`;
   return <>
@@ -74,7 +87,7 @@ function BrightnessSheet({ monitors, levels, read, set, onClose }: { monitors: D
   const ids = ordered.map((m) => m.id).join("\n");
   const readAll = useRef(read);
   readAll.current = read;
-  useEffect(() => { for (const id of ids.split("\n")) if (id) readAll.current(id); }, [ids]);
+  useEffect(() => startPolling(() => { for (const id of ids.split("\n")) if (id) readAll.current(id); }, READ_MS), [ids]);
   return <Dialog title={t("Helligkeit")} icon={<Sun size={22} />} onClose={onClose}>
     <div className="brightness-list">
       {ordered.map((monitor) => {

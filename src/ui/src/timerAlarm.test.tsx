@@ -128,7 +128,8 @@ describe("kitchen timer on the panel", () => {
   it("asks the host for every change of the widget", async () => {
     await render(<><Watcher /><TimerWidget widget={timer} /></>);
     await act(async () => { container.querySelector<HTMLButtonElement>("button.play-button")!.click(); });
-    expect(calls("timer.start")).toEqual([{ id: timer.id, dnd: true }]);
+    // With the panel's live "Nicht stören" (a switch not saved yet still counts, as before 0.31).
+    expect(calls("timer.start")).toEqual([{ id: timer.id, dnd: true, dndOn: false }]);
     expect(container.textContent).toContain("Läuft");
     await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Eine Minute mehr"]')!.click(); });
     await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Zurücksetzen"]')!.click(); });

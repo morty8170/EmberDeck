@@ -261,8 +261,9 @@ export type Commands = {
   "dnd.set": { args: { on: boolean }; result: true };
   // ---- the kitchen timers (host TimerService, MainWindow.PcControl.cs; a device names its widget instead of the id) ----
   "timer.read": { args: None; result: KitchenTimers };
-  /** Starts it or lets a paused one go on; `dnd`: the widget's "Nicht stören" while it runs (on only if it was off). */
-  "timer.start": { args: { id: string; dnd?: boolean }; result: KitchenTimers };
+  /** Starts it or lets a paused one go on; `dnd`: the widget's "Nicht stören" while it runs (on only if it was off);
+   * `dndOn`: the panel's live "Nicht stören" (missing: the saved one, as for a device). */
+  "timer.start": { args: { id: string; dnd?: boolean; dndOn?: boolean }; result: KitchenTimers };
   "timer.pause": { args: { id: string }; result: KitchenTimers };
   "timer.reset": { args: { id: string }; result: KitchenTimers };
   /** A new length (the presets), stopped. */

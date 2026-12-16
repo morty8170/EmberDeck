@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Bell, BellOff, LockKeyhole, Mic, MicOff, Minus, Plus, Volume2, VolumeX } from "lucide-react";
 import { micMuteCalls, microphones, mixerSelection, volumeStep } from "../mixer";
 import { TileGrid, usePowerTiles } from "../PowerWidget";
+import { useLinkState } from "../remote/useLink";
 import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "../DeckContext";
 import { OledIcon } from "../DeckIcons";
 import { allPages } from "../deviceLayouts";
@@ -18,16 +19,20 @@ import { t } from "../i18n";
 import { useWidgetArgs } from "../widgetContext";
 import { DeviceMixerSheet } from "./Audio";
 import { VolumeSlider } from "./VolumeSlider";
+import "./pcControl.css";
 
 /** Large touch tile: the single switch widgets and the PC controls use the same look. */
-export function DeckTile({ icon: Icon, title, short, state, pressed, disabled = false, onClick, solo = false, label, level, className = "" }: {
+export function DeckTile({ icon: Icon, title, short, state, pressed, disabled = false, refused = false, onClick, solo = false, label, level, className = "" }: {
   icon: ComponentType<{ size?: number; strokeWidth?: number }>; title: string; state: string; pressed?: boolean; disabled?: boolean;
   onClick: () => void; solo?: boolean; label?: string; level?: number; className?: string;
   /** Shorter wordings of the title for narrow tiles (one line each, longest first) instead of a word broken in two. */
   short?: string[];
+  /** Not for this device (a right it lacks): shown calm and unavailable, a touch only says where to allow it. */
+  refused?: boolean;
 }) {
   return (
-    <button className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={label ?? (short?.length ? `${title}, ${state}` : undefined)} disabled={disabled} onClick={onClick}>
+    <button className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={label ?? (short?.length ? `${title}, ${state}` : undefined)}
+      disabled={disabled} aria-disabled={refused || undefined} data-refused={refused || undefined} onClick={onClick}>
       <span className="deck-tile-inner">
         <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
         <span className="deck-tile-text"><strong>{short?.length ? <FitLabel options={[title, ...short]} /> : title}</strong><small>{state}</small></span>
@@ -152,10 +157,13 @@ export function DndTile({ solo = false }: { solo?: boolean }) {
       void Promise.resolve(run("dnd.set", args({ on: !on }, ["on"]))).then((done) => { if (done !== true) setAsked(null); });
     }} />;
 }
-/** PC controls: the chosen tiles in one card, arranged to fill it (settings icon → "Kacheln"). */
+/** PC controls: the chosen tiles in one card, arranged to fill it (settings icon → "Kacheln"). On a phone or tablet the
+ * PC actions among them need the grant "PC-Aktionen" (R42) as in their own widget: without it they show calm and
+ * unavailable and a touch says where to allow it, instead of asking first and then being refused. */
 export function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
   const tiles = widget.config.controlTiles ?? defaultControlTiles;
   const { tile, dialog } = usePowerTiles();
+  const pcActions = usePcActionsHeld();
   const render = (id: ControlTile) => {
     switch (id) {
       case "volume": return <VolumeTile key={id} onOpen={onOpen} />;
@@ -164,11 +172,19 @@ export function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: ()
       case "dnd": return <DndTile key={id} />;
       case "powerplan": return <PowerPlanTile key={id} />;
       case "brightness": return <BrightnessTile key={id} />;
-      default: return tile(id);
+      default: return pcActions ? tile(id) : <RefusedPowerTile key={id} action={id} />;
     }
   };
   return <><TileGrid count={tiles.length}>{tiles.map(render)}</TileGrid>{dialog}</>;
 }
+/** The panel always; a phone or tablet with "PC-Aktionen" and at least "Bedienen" (as its ready frame says). */
+function usePcActionsHeld(): boolean {
+  const link = useLinkState();
+  const [panel] = useState(() => hostRole() === "panel");
+  return panel || (link?.pcActions === true && (link.tier === "control" || link.tier === "launch"));
+}
+/** A PC action of the PC controls on a device without the grant "PC-Aktionen" (loaded only there). */
+const RefusedPowerTile = lazyPart(() => import("./RefusedPowerTile").then((m) => m.RefusedPowerTile));
 /** OLED protection: on the panel with its own monitors; on a phone or tablet (right "PC-Steuerung") the PC decides the
  * monitor and its key (DeviceOled.tsx, loaded only there). */
 export function OledWidget({ widget, compact = false }: { widget: Widget; compact?: boolean }) {

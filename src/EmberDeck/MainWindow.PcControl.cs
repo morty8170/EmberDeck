@@ -34,7 +34,23 @@ public partial class MainWindow
     /// <summary>"Nicht stören" as last saved (a timer switches it on only when it is off).</summary>
     private bool DndOn => _profile?["settings"]?["dnd"] is JsonValue value && value.TryGetValue<bool>(out var on) && on;
 
-    private object StartKitchenTimer(JsonNode args) => _kitchen.Start(Arg.Str(args, "id"), Arg.Flag(args, "dnd"), DndOn);
+    /// <summary>The panel sends its live "Nicht stören" with its own start ("dndOn", as the widget decided before 0.31);
+    /// a device's start goes by the saved profile, which can lag behind a switch on the panel by its autosave delay.</summary>
+    private object StartKitchenTimer(JsonNode args) =>
+        _kitchen.Start(Arg.Str(args, "id"), Arg.Flag(args, "dnd"), args["dndOn"] is null ? DndOn : Arg.Bool(args, "dndOn"));
+
+    /// <summary>A device changed something of "PC-Steuerung" (RemoteCommands.PcControl.cs): a Windows notification
+    /// "PC-Steuerung vom Gerät" naming the device and what (fixed words, never a window title); the log only notes that one
+    /// came.</summary>
+    private void NoticePcControl(IRemoteCaller caller, string what)
+    {
+        Log.Info("remote", "pc control");
+        if (_closed || _tray == null) return;
+        var name = caller.Device.Name;
+        _tray.Notify(Loc.T("PC-Steuerung vom Gerät", "PC control from a device"),
+            Loc.T($"„{what}“ – ausgelöst von „{name}“.", $"“{what}” – triggered from “{name}”."),
+            () => OpenRemote("center"));
+    }
 
     /// <summary>The panel hands over a timer it kept before this start (TimerService.Adopt).</summary>
     private object AdoptKitchenTimer(JsonNode args) => _kitchen.Adopt(Arg.Str(args, "id"), Arg.Int(args, "duration", 0),

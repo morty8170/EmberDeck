@@ -100,8 +100,11 @@ public sealed class RemoteCommandsPcControlTests
     {
         public readonly List<(string Name, JsonObject Args)> Calls = [];
         public readonly Dictionary<string, Func<JsonObject, object?>> Answers = [];
-        /// <summary>The notices "ausgelöst von …" on the PC, each with the host's calls made so far (the notice comes first).</summary>
+        /// <summary>The notices "PC-Steuerung vom Gerät" on the PC, each with the host's calls made so far (the notice comes
+        /// first).</summary>
         public readonly List<string> Notices = [];
+        /// <summary>The PC actions' notices ("PC-Aktion vom Gerät"): never for "PC-Steuerung".</summary>
+        public readonly List<string> PcActionNotices = [];
         public bool Locked;
         public JsonNode? Profile = JsonNode.Parse(ProfileJson);
         public JsonObject State = JsonNode.Parse($$"""
@@ -130,7 +133,8 @@ public sealed class RemoteCommandsPcControlTests
                 Watch = (_, _) => { },
                 SessionLocked = () => Locked,
                 Session = () => Locked ? SessionPresence.LockedHere: SessionPresence.Unlocked,
-                PcAction = (caller, action) => Notices.Add($"{caller.Device.Name}|{action}|{Calls.Count}"),
+                PcAction = (caller, action) => PcActionNotices.Add(action),
+                PcControl = (caller, what) => Notices.Add($"{caller.Device.Name}|{what}|{Calls.Count}"),
             });
         }
 
@@ -146,10 +150,16 @@ public sealed class RemoteCommandsPcControlTests
     private static string? Str(JsonNode? node) => node?.GetValue<string>();
     // The notices in the host's language (Loc: the profile's, or Windows' display language in a test run).
     private static string Brightness => Loc.T("Helligkeit", "Brightness");
-    private static string Oled => Loc.T("OLED-Schutz", "OLED protection");
-    private static string Dnd => Loc.T("„Nicht stören“", "“Do not disturb”");
+    private static string OledOn => Loc.T("OLED-Schutz ein", "OLED protection on");
+    private static string OledOff => Loc.T("OLED-Schutz aus", "OLED protection off");
+    private static string DndOn => Loc.T("Nicht stören ein", "Do not disturb on");
+    private static string DndOff => Loc.T("Nicht stören aus", "Do not disturb off");
     private static string Plan => Loc.T("Energiesparplan", "Power plan");
-    private static string Kitchen => Loc.T("Küchentimer", "Kitchen timer");
+    private static string TimerStarted => Loc.T("Küchentimer gestartet", "Kitchen timer started");
+    private static string TimerPaused => Loc.T("Küchentimer angehalten", "Kitchen timer paused");
+    private static string TimerReset => Loc.T("Küchentimer zurückgesetzt", "Kitchen timer reset");
+    private static string TimerFive => Loc.T("Küchentimer auf 5 Minuten", "Kitchen timer set to 5 minutes");
+    private static string TimerExtended => Loc.T("Küchentimer verlängert", "Kitchen timer extended");
     private static string Window => Loc.T("Fenster nach vorne", "Window to the front");
 
     /// <summary>The monitors as this device's session knows them (display.list), by label.</summary>
@@ -182,6 +192,9 @@ public sealed class RemoteCommandsPcControlTests
         Assert.Null((await table.RunAsync(phone, "display.list", A("{}")))!["oledTarget"]);
         var other = new Caller(RemoteTier.View, device: "d2");
         Assert.NotEqual(Str(monitors[0]["id"]), Str((await table.RunAsync(other, "display.list", A("{}")))!["monitors"]![0]!["id"]));
+        // Only for a dashboard with PC controls or OLED protection, whatever the device may do.
+        foreach (var tier in new[] { RemoteTier.View, RemoteTier.Launch })
+            Assert.Equal(NotGranted, (await Refused(table, new Caller(tier, RemoteScopes.All, layoutId: "clock-only"), "display.list")).Message);
         Assert.Empty(host.Calls);
     }
 
@@ -228,7 +241,7 @@ public sealed class RemoteCommandsPcControlTests
         Assert.Equal(MonitorB, Str(call["id"]));
         Assert.Equal(27u, call["key"]!.GetValue<uint>());
         Assert.True(call["exitOnInput"]!.GetValue<bool>());
-        Assert.Equal([$"Demo-Pixel|{Oled}|0"], host.Notices);
+        Assert.Equal([$"Demo-Pixel|{OledOn}|0"], host.Notices);
         // The PC controls' tile: no saved monitor, the only one besides EmberDeck's own would be taken – here there are two.
         await Assert.ThrowsAsync<InvalidOperationException>(() => table.RunAsync(phone, "oled.toggle", A("""{"widget":"w-controls"}""")));
         host.State["monitors"]!.AsArray().RemoveAt(0);
@@ -240,6 +253,9 @@ public sealed class RemoteCommandsPcControlTests
         host.State["oledActive"] = true;
         await table.RunAsync(phone, "oled.toggle", A("""{"widget":"w-oled"}"""));
         Assert.Empty(host.Calls[^1].Args);
+        // Every switch of the cover tells the PC (no quiet time: each one is its own action).
+        Assert.Equal([$"Demo-Pixel|{OledOn}|0", $"Demo-Pixel|{OledOn}|1", $"Demo-Pixel|{OledOff}|2"], host.Notices);
+        Assert.Empty(host.PcActionNotices);
         // Not on the device's dashboard, or a tile it does not have: not granted; without the right likewise.
         Assert.Equal(NotGranted, (await Refused(table, phone, "oled.toggle", """{"widget":"w-controls-small"}""")).Message);
         Assert.Equal(NotGranted, (await Refused(table, phone, "oled.toggle", """{"widget":"w-gone"}""")).Message);
@@ -271,8 +287,9 @@ public sealed class RemoteCommandsPcControlTests
         await table.RunAsync(phone, "power.setPlan", A($$"""{"widget":"w-controls","id":"{{plan}}"}"""));
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "power.setPlan", A("""{"widget":"w-plan","id":"custom-plan"}""")));
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Control, RemoteScopes.Default & ~RemoteScopes.System), "power.setPlan", $$"""{"widget":"w-plan","id":"{{plan}}"}""")).Message);
-        // One notice per kind of change and device for a while (a slider or several taps are one action for the PC).
-        Assert.Equal([$"Demo-Pixel|{Dnd}|0", $"Demo-Pixel|{Plan}|2"], host.Notices);
+        // Every switch tells the PC, in plain words (no quotation marks of its own: the notice puts them around it).
+        Assert.Equal([$"Demo-Pixel|{DndOn}|0", $"Demo-Pixel|{DndOff}|1", $"Demo-Pixel|{Plan}|2", $"Demo-Pixel|{Plan}|3"], host.Notices);
+        Assert.DoesNotContain(host.Notices, notice => notice.Contains('„') || notice.Contains('“'));
     }
 
     [Fact]
@@ -296,6 +313,8 @@ public sealed class RemoteCommandsPcControlTests
         var started = (await table.RunAsync(phone, "timer.start", A("""{"widget":"w-timer","id":"w-other","dnd":false}""")))!.AsObject();
         Assert.Equal("w-timer", Str(host.Only("timer.start").Args["id"]));
         Assert.True(host.Only("timer.start").Args["dnd"]!.GetValue<bool>());
+        // Never the PC's "Nicht stören" from the device: the host takes its saved one.
+        Assert.False(host.Only("timer.start").Args.ContainsKey("dndOn"));
         Assert.Equal(clock.AddMinutes(5).ToUnixTimeMilliseconds(), started["timers"]!["w-timer"]!["end"]!.GetValue<long>());
         clock = clock.AddMinutes(5).AddSeconds(1);
         kitchen.Check();
@@ -320,8 +339,9 @@ public sealed class RemoteCommandsPcControlTests
         await table.RunAsync(phone, "timer.pause", A("""{"widget":"w-timer"}"""));
         await table.RunAsync(phone, "timer.reset", A("""{"widget":"w-timer"}"""));
         Assert.Equal(["timer.set", "timer.start", "timer.start", "timer.read", "timer.read", "timer.extend", "timer.pause", "timer.reset"], host.Calls.Select(c => c.Name));
-        // The devices' notices: one per device for the kitchen timer while it is busy with it.
-        Assert.Equal([$"Demo-Pixel|{Kitchen}|0"], host.Notices);
+        // Every change of the timer tells the PC what happened.
+        Assert.Equal([$"Demo-Pixel|{TimerFive}|0", $"Demo-Pixel|{TimerStarted}|1", $"Demo-Pixel|{TimerStarted}|2", $"Demo-Pixel|{TimerExtended}|5",
+            $"Demo-Pixel|{TimerPaused}|6", $"Demo-Pixel|{TimerReset}|7"], host.Notices);
     }
 
     [Fact]
@@ -414,18 +434,56 @@ public sealed class RemoteCommandsPcControlTests
     }
 
     [Fact]
-    public async Task The_notice_names_the_device_once_per_kind_of_change_for_a_while()
+    public async Task A_continuous_input_notifies_once_per_device_and_target_for_a_while()
     {
         var host = new Host();
         var table = host.Table();
         var phone = new Caller(RemoteTier.Control);
-        var monitor = Str((await Displays(table, phone))["Display 1"]["id"]);
-        for (var i = 0; i < 5; i++) await table.RunAsync(phone, "display.brightness", A($$"""{"widget":"w-controls","id":"{{monitor}}","value":{{i * 10}}}"""));
-        await table.RunAsync(phone, "dnd.set", A("""{"widget":"w-dnd","on":true}"""));
+        var displays = await Displays(table, phone);
+        string Monitor(string label) => Str(displays[label]["id"])!;
+        string Set(string label, int value) => $$"""{"widget":"w-controls","id":"{{Monitor(label)}}","value":{{value}}}""";
+        // A slider: five values for one monitor are one notice; another monitor is a change of its own.
+        for (var i = 0; i < 5; i++) await table.RunAsync(phone, "display.brightness", A(Set("Display 1", i * 10)));
+        await table.RunAsync(phone, "display.brightness", A(Set("Display 2", 30)));
+        await table.RunAsync(phone, "display.brightness", A(Set("Display 1", 60)));
+        // "+1 Minute" tapped three times: one notice for that timer.
+        for (var i = 0; i < 3; i++) await table.RunAsync(phone, "timer.extend", A("""{"widget":"w-timer","minutes":1}"""));
+        // Another device is told about on its own.
         var tablet = new Caller(RemoteTier.Control, device: "d2");
         var other = Str((await Displays(table, tablet))["Display 1"]["id"]);
         await table.RunAsync(tablet, "display.brightness", A($$"""{"widget":"w-controls","id":"{{other}}","value":10}"""));
-        Assert.Equal([$"Demo-Pixel|{Brightness}|0", $"Demo-Pixel|{Dnd}|5", $"Demo-Pixel|{Brightness}|6"], host.Notices);
-        Assert.True(RemoteCommandTable.PcControlNoticeQuiet >= TimeSpan.FromMinutes(1));
+        Assert.Equal([$"Demo-Pixel|{Brightness}|0", $"Demo-Pixel|{Brightness}|5", $"Demo-Pixel|{TimerExtended}|7", $"Demo-Pixel|{Brightness}|10"], host.Notices);
+        Assert.Equal(TimeSpan.FromSeconds(30), RemoteCommandTable.PcControlNoticeQuiet);
+    }
+
+    [Fact]
+    public async Task Single_changes_always_notify_and_a_failed_change_does_not_quiet_the_next()
+    {
+        var host = new Host();
+        var failing = true;
+        host.Answers["display.brightness"] = args => failing && args["value"] is not null ? throw new InvalidOperationException("Der Monitor antwortet nicht.") : 50;
+        host.Answers["windows.list"] = _ => JsonNode.Parse("""[{"id":"5","title":"Editor","process":"notepad","minimized":false,"icon":null}]""");
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.Windows);
+        var monitor = Str((await Displays(table, phone))["Display 1"]["id"]);
+        // The monitor did not take it: the next value tells the PC again (only a change that went through counts).
+        await Assert.ThrowsAsync<InvalidOperationException>(() => table.RunAsync(phone, "display.brightness", A($$"""{"widget":"w-controls","id":"{{monitor}}","value":20}""")));
+        failing = false;
+        await table.RunAsync(phone, "display.brightness", A($$"""{"widget":"w-controls","id":"{{monitor}}","value":30}"""));
+        await table.RunAsync(phone, "display.brightness", A($$"""{"widget":"w-controls","id":"{{monitor}}","value":40}"""));
+        Assert.Equal([$"Demo-Pixel|{Brightness}|0", $"Demo-Pixel|{Brightness}|1"], host.Notices);
+        // OLED, the power plan, a window to the front and "Nicht stören" are single actions: each one is told.
+        host.Notices.Clear();
+        var window = Str((await table.RunAsync(phone, "windows.list", A("{}")))![0]!["id"]);
+        var plan = phone.Handles.Handle(RemoteHandles.PowerPlan, "custom-plan");
+        for (var i = 0; i < 2; i++)
+        {
+            await table.RunAsync(phone, "oled.toggle", A("""{"widget":"w-oled"}"""));
+            await table.RunAsync(phone, "power.setPlan", A($$"""{"widget":"w-plan","id":"{{plan}}"}"""));
+            await table.RunAsync(phone, "windows.focus", A($$"""{"widget":"w-windows","id":"{{window}}"}"""));
+            await table.RunAsync(phone, "dnd.set", A("""{"widget":"w-dnd","on":true}"""));
+            await table.RunAsync(phone, "timer.start", A("""{"widget":"w-timer"}"""));
+        }
+        Assert.Equal(10, host.Notices.Count);
     }
 }

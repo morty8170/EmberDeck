@@ -3,8 +3,7 @@
 // panel gets every change from the host ("timers", timerAlarm.ts); a phone, a tablet and the device centre's preview read
 // them while a timer widget is shown (timer.read). Times are the PC's clock: each answer carries the PC's "now", so a
 // device whose clock is a little off still counts down to the same second. A device also rings itself when a timer it
-// shows runs out – a calm visual alarm and a short tone where the browser allows one (Safari plays sound only after a
-// touch, so the tone is prepared by the touch that starts the timer; a phone that never touched it shows the alarm only).
+// shows runs out (TimerWidget; its tone: alarmSound.ts, loaded on a device only).
 import { useSyncExternalStore } from "react";
 
 export type KitchenTimer = {
@@ -67,39 +66,3 @@ const fresh = freshTimer();
 /** Seconds left at `now` (PC clock), rounded up as the widget shows them. */
 export const secondsLeft = (timer: KitchenTimer, now: number) =>
   timer.end !== null ? Math.max(0, Math.ceil((timer.end - now) / 1000)) : timer.remaining;
-
-// ---- the device's own alarm ----
-type AudioCtor = typeof AudioContext;
-let audio: AudioContext | null = null;
-/** Called from a touch on the timer (start, more time …): a browser plays a tone later only if a touch prepared it
- * (Safari, Chrome on Android). Without Web Audio nothing happens; the alarm is visual then. */
-export function prepareAlarmSound() {
-  try {
-    const Ctor = (globalThis as { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor }).AudioContext
-      ?? (globalThis as { webkitAudioContext?: AudioCtor }).webkitAudioContext;
-    if (!Ctor) return;
-    audio ??= new Ctor();
-    // A browser that keeps it silent: the alarm stays visual.
-    if (audio.state === "suspended") void audio.resume().catch(() => undefined);
-  } catch { audio = null; }
-}
-/** Three short tones and a short vibration where the device has them; false when no tone could play. */
-export function soundAlarm(): boolean {
-  try { (navigator as Navigator & { vibrate?: (pattern: number[]) => boolean }).vibrate?.([200, 100, 200]); } catch { /* no vibration (iPhone) */ }
-  if (!audio || audio.state !== "running") return false;
-  try {
-    const start = audio.currentTime + 0.02;
-    for (let i = 0; i < 3; i++) {
-      const at = start + i * 0.35;
-      const tone = audio.createOscillator(), level = audio.createGain();
-      tone.frequency.value = 880;
-      level.gain.setValueAtTime(0.0001, at);
-      level.gain.exponentialRampToValueAtTime(0.3, at + 0.02);
-      level.gain.exponentialRampToValueAtTime(0.0001, at + 0.25);
-      tone.connect(level).connect(audio.destination);
-      tone.start(at);
-      tone.stop(at + 0.3);
-    }
-    return true;
-  } catch { return false; }
-}

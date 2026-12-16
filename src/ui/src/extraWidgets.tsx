@@ -14,7 +14,7 @@ import { useCardSize, useDemand } from "./featureHooks";
 import { eventTime } from "./calendarTime";
 import { startPolling } from "./polling";
 import { HaFineControlSheet, useHold } from "./HaFineControl";
-import { hostNow, prepareAlarmSound, secondsLeft, soundAlarm, takeTimers, useKitchenTimer } from "./kitchenTimer";
+import { hostNow, secondsLeft, takeTimers, useKitchenTimer } from "./kitchenTimer";
 import "./widgets/pcControl.css";
 import { fineControls, opensOnTap, type HaControl } from "./haControls";
 import { Dialog } from "./dialogs";
@@ -191,16 +191,25 @@ const RINGING_MS = 60_000;
 export function TimerWidget({ widget }: { widget: Widget }) {
   const { run, toast } = useDeckActions();
   const args = useWidgetArgs();
+  const profile = useProfile();
   const [role] = useState(hostRole);
   const state = useKitchenTimer(widget.id);
   const [now, setNow] = useState(hostNow);
   const running = state.end !== null;
   const left = secondsLeft(state, now);
+  /** When this widget first heard from the PC, on the PC's clock (the device's own may be off): a ring before that is
+   * old news. Null until the first answer. */
+  const shownSince = useRef<number | null>(null);
   // A phone, a tablet and the preview read the timers of their dashboard while one is shown.
   useEffect(() => {
     if (role === "panel") return;
     let live = true;
-    const load = () => void Promise.resolve(run("timer.read", {}, { quiet: true })).then((answer) => { if (live && answer) takeTimers(answer, true); });
+    const load = () => void Promise.resolve(run("timer.read", {}, { quiet: true })).then((answer) => {
+      if (!live || !answer) return;
+      const pcNow = (answer as { now?: unknown }).now;
+      shownSince.current ??= typeof pcNow === "number" && Number.isFinite(pcNow) ? pcNow : hostNow();
+      takeTimers(answer, true);
+    });
     const stop = startPolling(load, DEVICE_TIMER_READ_MS);
     return () => { live = false; stop(); };
   }, [role, run]);
@@ -220,17 +229,25 @@ export function TimerWidget({ widget }: { widget: Widget }) {
   // ---- the device's own alarm (a real phone or tablet only; the PC and the preview do not ring here) ----
   const [ringing, setRinging] = useState(false);
   const rung = useRef<number | null>(null);
-  const shownSince = useRef(hostNow());
+  // The tone (alarmSound.ts) loads on a device only, ahead of the first touch: Safari prepares sound only in that touch.
+  const sound = useRef<typeof import("./alarmSound") | null>(null);
+  useEffect(() => {
+    // Without it the alarm stays visual.
+    if (role === "remote") void import("./alarmSound").then((m) => { sound.current = m; }, () => undefined);
+  }, [role]);
   const ring = useEffectEvent((at: number) => {
     if (role !== "remote" || (rung.current !== null && Math.abs(at - rung.current) < 5000)) return;
     rung.current = at;
     setRinging(true);
     toast(t("Timer abgelaufen"));
-    soundAlarm();
+    sound.current?.soundAlarm();
   });
   useEffect(() => { if (running && left === 0 && state.end !== null) ring(state.end); }, [running, left, state.end]);
   // It rang on the PC while this page showed it (the next read brings it): once, also when the countdown here missed it.
-  useEffect(() => { if (state.rang && state.rang >= shownSince.current - 2000) ring(state.rang); }, [state.rang]);
+  useEffect(() => {
+    const since = shownSince.current;
+    if (state.rang && since !== null && state.rang >= since - 2000) ring(state.rang);
+  }, [state.rang]);
   useEffect(() => {
     if (!ringing) return;
     const timer = window.setTimeout(() => setRinging(false), RINGING_MS);
@@ -238,9 +255,10 @@ export function TimerWidget({ widget }: { widget: Widget }) {
   }, [ringing]);
   const take = (answer: unknown) => { if (answer) { takeTimers(answer); setNow(hostNow()); } };
   /** A touch on the timer: it ends a device's alarm and lets a tone play later (browsers allow sound after a touch). */
-  const touch = () => { setRinging(false); if (role === "remote") prepareAlarmSound(); };
+  const touch = () => { setRinging(false); if (role === "remote") sound.current?.prepareAlarmSound(); };
   const send = (answer: Promise<unknown> | unknown) => void Promise.resolve(answer).then(take);
-  const start = () => { touch(); send(run("timer.start", args({ id: widget.id, dnd: widget.config.timerDnd ?? false }))); };
+  // The panel says its live "Nicht stören" (as before 0.31: a switch not saved yet counts); a device names the widget only.
+  const start = () => { touch(); send(run("timer.start", args({ id: widget.id, dnd: widget.config.timerDnd ?? false, dndOn: profile.settings.dnd }))); };
   const pause = () => { touch(); send(run("timer.pause", args({ id: widget.id }))); };
   const more = () => { touch(); send(run("timer.extend", args({ id: widget.id, minutes: 1 }, ["minutes"]))); };
   const reset = () => { touch(); send(run("timer.reset", args({ id: widget.id }))); };

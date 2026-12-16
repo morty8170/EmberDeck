@@ -64,6 +64,11 @@ public sealed class RemoteHostHooks
     /// von …" on the PC, never logged) and the action ("lock", "restart" …). Called before the action runs, so the notice
     /// is out before the PC locks, sleeps or shuts down.</summary>
     public Action<IRemoteCaller, string>? PcAction { get; init; }
+    /// <summary>A device changes something of "PC-Steuerung" (RemoteCommands.PcControl.cs, Android app plan): the caller
+    /// (its stored name for the notice "PC-Steuerung vom Gerät … ausgelöst von …" on the PC, never logged) and what, in
+    /// fixed words of the host's language ("Helligkeit", "OLED-Schutz ein" …; never a window title). Called before the
+    /// change runs.</summary>
+    public Action<IRemoteCaller, string>? PcControl { get; init; }
 }
 
 /// <summary>
