@@ -32,8 +32,9 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * 559,595). CSS +500 (phone fit fixes FF2: the Discord head yields before its 44 px buttons, narrow switches show
  * symbols; measured 560,266). CSS +500 (phone fit fixes FF3: prices, GitHub and news rows on small cards; measured
  * 560,885). CSS +500 (phone fit fixes FF1: the timer dial's time and the clock's digits in flat cards; measured
- * 561,142). */
-export const remoteBudget = { js: 1_700_000, css: 561_500 };
+ * 561,142). CSS +1,000 (phone fit fixes FF4: home switches, mixer, network and PC actions in flat cards; measured
+ * 562,278). */
+export const remoteBudget = { js: 1_700_000, css: 562_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
