@@ -783,9 +783,12 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         if (level == TRUST_PAIR) {
             store.markPairingUsed(url);
         }
-        // A page shows again: the display stays on, the page keeps it or lets it go through setKeepAwake (I-2).
-        ui.removeCallbacks(releaseAwake);
-        keepAwake(true);
+        // A page shows again: the display stays on, the page keeps it or lets it go through setKeepAwake (I-2) - but a
+        // load attempt after the reconnect window is over does not light it again (only a page that really loaded,
+        // onPageFinished), so "HEAD answers, page fails" lets the display sleep (FRA follow-up).
+        if (ScreenAwake.takeOnLoad(reconnectSince, SystemClock.elapsedRealtime())) {
+            keepAwake(true);
+        }
         // A pairing launch's cable (EmberDeck just set it up) counts as this PC; a proven load was marked by its proof
         // (noteProof). An unpaired phone never loads the cable otherwise (review RA I-1).
         if (Connection.isCableOrigin(origin) && level == TRUST_PAIR) {
@@ -1191,8 +1194,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             if (url != null && url.startsWith("about:") && pendingLoad != null) {
                 ui.post(MainActivity.this::continueAfterBlank);
             } else if (url != null && !url.startsWith("about:") && !mainFrameFailed && String.valueOf(origin).equals(Connection.originOf(url))) {
-                // A page really loaded: the next reconnect screen starts a new keep-on window (FRA-M4).
+                // A page really loaded: the next reconnect screen starts a new keep-on window (FRA-M4), and the display
+                // stays on again (the page keeps it or lets it go through setKeepAwake).
                 reconnectSince = ScreenAwake.NOT_STARTED;
+                keepAwake(true);
             }
         }
 

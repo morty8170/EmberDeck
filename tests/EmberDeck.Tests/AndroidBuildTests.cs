@@ -255,7 +255,10 @@ public sealed class AndroidBuildTests
         Assert.Matches(@"public void onPageFinished\([\s\S]*?!mainFrameFailed[\s\S]*?reconnectSince = ScreenAwake\.NOT_STARTED;", code);
         Assert.Contains("mainFrameFailed = false;", Body("private void navigate(String url, int level) {"));
         Assert.Contains("ui.postDelayed(releaseAwake, left);", own);
-        Assert.Contains("keepAwake(true);", Body("private void navigate(String url, int level) {"));
+        // FRA follow-up: a load attempt takes the display only outside an expired reconnect window; a page that really
+        // loaded takes it in any case.
+        Assert.Matches(@"if \(ScreenAwake\.takeOnLoad\(reconnectSince, SystemClock\.elapsedRealtime\(\)\)\) \{\s*keepAwake\(true\);", Body("private void navigate(String url, int level) {"));
+        Assert.Matches(@"public void onPageFinished\([\s\S]*?reconnectSince = ScreenAwake\.NOT_STARTED;\s*keepAwake\(true\);", code);
         Assert.Contains("ui.removeCallbacks(releaseAwake);", Body("protected void onDestroy() {"));
     }
 
