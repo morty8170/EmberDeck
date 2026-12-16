@@ -26,10 +26,12 @@ export function useHold(onHold: () => void) {
   };
 }
 
-function Slider({ label, value, min, max, step = 1, unit, onChange }: { label: string; value: number | null | undefined; min: number; max: number; step?: number; unit: string; onChange: (v: number) => void }) {
+/** `refused` counts the values the gate turned down: each one brings the real value back once the finger is off (a
+ * keyboard step has no pointer up that would do it). */
+function Slider({ label, value, min, max, step = 1, unit, refused = 0, onChange }: { label: string; value: number | null | undefined; min: number; max: number; step?: number; unit: string; refused?: number; onChange: (v: number) => void }) {
   const [draft, setDraft] = useState<number | null>(value ?? null);
   const [dragging, setDragging] = useState(false);
-  useEffect(() => { if (!dragging) setDraft(value ?? null); }, [value, dragging]);
+  useEffect(() => { if (!dragging) setDraft(value ?? null); }, [value, dragging, refused]);
   const shown = draft ?? min;
   const text = draft === null ? t("unbekannt") : `${shown.toLocaleString(locale())} ${unit}`;
   return <label className="ha-fine-row">
@@ -62,7 +64,13 @@ export function HaFineBody({ control, gate }: { control: HaControl; gate?: HaFin
   const gateRef = useRef(gate);
   gateRef.current = gate;
   const allowed = (method: "ha.call" | "ha.toggle") => !gateRef.current || gateRef.current(method);
-  const call = (action: HaFineAction, value?: number | string) => allowed("ha.call") ? run("ha.call", { entity: control.id, action, value }) : undefined;
+  // A refused value never reached Home Assistant: the sliders show the real value again (Slider `refused`).
+  const [refused, setRefused] = useState(0);
+  const call = (action: HaFineAction, value?: number | string) => {
+    if (allowed("ha.call")) return run("ha.call", { entity: control.id, action, value });
+    setRefused((n) => n + 1);
+    return undefined;
+  };
   // One "newest wins" sender per slider kind; dropped when the sheet closes.
   const senders = useMemo(() => ({
     brightness: throttleLatest((v: number) => void call("brightness", v), 300),
@@ -74,7 +82,7 @@ export function HaFineBody({ control, gate }: { control: HaControl; gate?: HaFin
   }), [control.id, run]);
   useEffect(() => () => Object.values(senders).forEach((s) => s.cancel()), [senders]);
   const [target, setTarget] = useState(fine?.temperature?.value ?? null);
-  useEffect(() => { setTarget(fine?.temperature?.value ?? null); }, [fine?.temperature?.value]);
+  useEffect(() => { setTarget(fine?.temperature?.value ?? null); }, [fine?.temperature?.value, refused]);
   const unavailable = control.state === "unavailable" || control.state === "unknown";
   return <div className="ha-fine">
       {unavailable && <p className="muted">{t("Das Gerät ist gerade nicht erreichbar.")}</p>}
@@ -82,16 +90,16 @@ export function HaFineBody({ control, gate }: { control: HaControl; gate?: HaFin
       {!unavailable && fine && <>
         {(control.domain === "light" || control.domain === "fan") && <button className="secondary-button" aria-pressed={control.state === "on"}
           onClick={() => { if (allowed("ha.toggle")) void run("ha.toggle", { entity: control.id }); }}><Power size={18} />{control.state === "on" ? t("Ausschalten") : t("Einschalten")}</button>}
-        {fine.brightness !== undefined && <Slider label={t("Helligkeit")} value={fine.brightness} min={1} max={100} unit="%" onChange={senders.brightness} />}
-        {fine.colorTemp && <Slider label={t("Farbtemperatur")} value={fine.colorTemp.value} min={fine.colorTemp.min} max={fine.colorTemp.max} step={50} unit="K" onChange={senders.colorTemp} />}
-        {fine.percentage !== undefined && <Slider label={t("Stufe")} value={fine.percentage} min={0} max={100} unit="%" onChange={senders.percentage} />}
+        {fine.brightness !== undefined && <Slider label={t("Helligkeit")} value={fine.brightness} min={1} max={100} unit="%" refused={refused} onChange={senders.brightness} />}
+        {fine.colorTemp && <Slider label={t("Farbtemperatur")} value={fine.colorTemp.value} min={fine.colorTemp.min} max={fine.colorTemp.max} step={50} unit="K" refused={refused} onChange={senders.colorTemp} />}
+        {fine.percentage !== undefined && <Slider label={t("Stufe")} value={fine.percentage} min={0} max={100} unit="%" refused={refused} onChange={senders.percentage} />}
         {fine.cover && <>
           <div className="button-row">
             {fine.cover.open && <button className="secondary-button" onClick={() => void call("open")}><ArrowUp size={18} />{t("Öffnen")}</button>}
             {fine.cover.stop && <button className="secondary-button" onClick={() => void call("stop")}><Square size={18} />{t("Anhalten")}</button>}
             {fine.cover.close && <button className="secondary-button" onClick={() => void call("close")}><ArrowDown size={18} />{t("Schließen")}</button>}
           </div>
-          {fine.cover.position !== undefined && <Slider label={t("Position (offen)")} value={fine.cover.position} min={0} max={100} unit="%" onChange={senders.position} />}
+          {fine.cover.position !== undefined && <Slider label={t("Position (offen)")} value={fine.cover.position} min={0} max={100} unit="%" refused={refused} onChange={senders.position} />}
         </>}
         {fine.temperature && <div className="ha-fine-row">
           <span className="ha-fine-label">{t("Zieltemperatur")}<small>{control.attributes?.current_temperature !== undefined ? t("Jetzt {value} °C", { value: control.attributes.current_temperature.toLocaleString(locale()) }) : ""}</small></span>
@@ -113,7 +121,7 @@ export function HaFineBody({ control, gate }: { control: HaControl; gate?: HaFin
             {fine.media.playPause && <button className="secondary-button" onClick={() => void call("playPause")}><Pause size={18} />{t("Wiedergabe/Pause")}</button>}
             {fine.media.next && <button className="icon-button" aria-label={t("Weiter")} onClick={() => void call("next")}><SkipForward size={20} /></button>}
           </div>
-          {fine.media.volume !== undefined && <Slider label={t("Lautstärke")} value={fine.media.volume} min={0} max={100} unit="%" onChange={senders.volume} />}
+          {fine.media.volume !== undefined && <Slider label={t("Lautstärke")} value={fine.media.volume} min={0} max={100} unit="%" refused={refused} onChange={senders.volume} />}
         </>}
       </>}
   </div>;
