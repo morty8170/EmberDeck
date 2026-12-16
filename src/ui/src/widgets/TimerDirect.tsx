@@ -101,12 +101,14 @@ export function TimerDial(p: TimerDialProps) {
   const middle = useDirectGesture({ onTap: guard(p.onToggle), label: p.toggleLabel });
   const turning = dial.dragValue;
   const fill = turning !== null ? Math.min(1, turning / TURN) : Math.max(0, Math.min(1, p.fill));
+  const time = turning !== null ? clock(turning * 60) : p.time;
   return <>
     <div className="timer-dial" data-running={p.running || undefined} {...dial.surface}
       style={{ ...dial.surface.style, ["--fill" as string]: `${Math.round(fill * 360)}deg` }}>
       <div className="timer-dial-ring" {...dial.slider} />
       <button className="timer-dial-middle" {...middle.surface} {...middle.button}>
-        <strong aria-live="off">{turning !== null ? clock(turning * 60) : p.time}</strong>
+        {/* Longer than "25:00" ("120:00", "1:05:00"): a smaller share of the dial (timerDirect.css). */}
+        <strong aria-live="off" data-long={time.length > 5 || undefined}>{time}</strong>
         <small role={p.ringing ? "alert" : undefined}>{p.status}</small>
         <span className="timer-dial-icon" aria-hidden="true">{p.pauseIcon ? <Pause size={16} /> : <Play size={16} />}</span>
       </button>

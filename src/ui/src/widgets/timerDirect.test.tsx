@@ -3,6 +3,8 @@
 // or pauses, a small ↺ resets – for the kitchen timer (right „PC-Steuerung“) and the music sleep timer (tier „Bedienen“).
 // Without the right a tap names the way to it; the preview never sends; a tablet card with room keeps the normal look;
 // and the PC's panel is unchanged. Invented data.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
@@ -16,6 +18,7 @@ import { SleepTimerWidget } from "../SleepTimer";
 import { emptySnapshot } from "../snapshotStore";
 import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, click, getByRole, key, queryByRole, render } from "../test/dom";
+import { cssRules } from "../test/cssRules";
 import { asRole } from "../test/roles";
 import type { HostRole } from "../transport";
 import type { DeviceLayout, Snapshot, Widget } from "../types";
@@ -143,6 +146,31 @@ describe("the kitchen timer with the normal controls on a device", () => {
     cleanup();
     await timer({ role: "remote", form: "tablet", width: 180, height: 140 });
     expect(dial()).not.toBeNull();
+  });
+});
+
+describe("the dial's time at a larger text size (phone fit bench: „25:00“ hidden on a tablet card at text 1.4)", () => {
+  // The time grew with the text size (16 % of the dial × --font-scale) past the dial's middle (66 % of the dial), so the
+  // page hid it. It now grows only as far as the middle holds it: a share of the dial that no text size multiplies, a
+  // smaller one for a time with hours or three-digit minutes. The test page applies no stylesheet: the rule is checked.
+  const rules = cssRules(readFileSync(join(__dirname, "timerDirect.css"), "utf8"));
+  const of = (selector: string, prop: string) => rules.find((r) => r.selector === selector && !r.context.length)?.declarations.find((d) => d.prop === prop)?.value;
+
+  it("caps the time at a share of the dial that the text size does not scale", () => {
+    expect(of(".timer-dial-middle strong", "font-size")).toBe("min(calc(clamp(15px, 16cqmin, 40px) * var(--font-scale)), var(--cap, 20cqmin))");
+    expect(of(".timer-dial-middle strong[data-long]", "--cap")).toBe("15cqmin");
+    // Its status line under it (shown from 130 px) likewise keeps its words in the middle instead of ending in "…".
+    expect(of(".timer-dial-middle small", "font-size")).toBe("min(max(12px, calc(12px * var(--font-scale))), 11cqmin)");
+  });
+
+  it("marks a longer time, so it takes the smaller share", async () => {
+    await timer({ role: "remote" });
+    const time = () => document.querySelector<HTMLElement>(".timer-dial-middle strong")!;
+    expect(time().textContent).toBe("25:00");
+    expect(time().dataset.long).toBeUndefined();
+    await act(async () => { takeTimers({ now: Date.now(), timers: { [kitchen.id]: { duration: 120 * 60, end: null, remaining: 120 * 60, dndSet: false, rang: null } } }); });
+    expect(time().textContent).toBe("120:00");
+    expect(time().dataset.long).toBe("true");
   });
 });
 
