@@ -459,16 +459,16 @@ for (const target of targets) test.describe(target.name, () => {
     // The PC's first data come at once on a normal start: past INIT_TIMEOUT_MS (15 s, remote/bootCodes.ts) the dashboard
     // is still there and neither the card "PC antwortet nicht" nor a kept code shows.
     await phone.reload();
-    await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible({ timeout: 20_000 });
+    await showWidget(phone, "e2e-media");
     await phone.waitForTimeout(16_500);
     await expect(phone.getByText("E-INIT-TIMEOUT")).toHaveCount(0);
-    await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible();
+    await showWidget(phone, "e2e-media");
     expect(await phone.evaluate(() => localStorage.getItem("emberdeck.remote.bootlog") ?? "")).not.toContain("E-INIT-TIMEOUT");
   });
 
   test("a control command is refused for Nur ansehen and works for Bedienen", async () => {
     await native("sleep.cancel");
-    const sleep = phone.locator('.grid-stack-item[gs-id="e2e-sleep"]');
+    const sleep = await showWidget(phone, "e2e-sleep");
     const start = sleep.getByRole("button", { name: /^(90 min|Sleep-Timer 30 Minuten starten)$/ });
     await expect(start.first()).toBeVisible({ timeout: 10_000 });
     await start.first().click();
