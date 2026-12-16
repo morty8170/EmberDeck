@@ -182,8 +182,53 @@ tablets with the buttons; the measured card is the safety net in every mode.
   only, hint once, preview never sends, tablet normal, safety net).
 
 After lane L4 the device's Discord card draws its head and people in `DiscordCall`/`DeviceVoiceRoom`
-(`remote/RemoteWidgets.tsx`) instead of `VoiceGrid`: `DiscordCall` decides once
-(`useControlStyle("discord", rootRef, discordNormalSize)`), wraps its count in `DiscordSelfHint` and renders
-`SelfMuteButton` in the own avatar of `DeviceVoiceRoom` (exact lines in the L9a report). The Discord part of lane L9
-builds the rest on it: tap another person (local mute), "+N" with the sheet, the red leave button, the sound switch,
-favourites as chips.
+(`remote/RemoteWidgets.tsx`) instead of `VoiceGrid`. Wiring them is integrator request 6 of the L9a report; the exact
+lines, so this does not depend on the report:
+
+```tsx
+import { useControlStyle } from "../widgets/direct/controlStyle";
+import { discordNormalSize } from "../widgets/Discord";
+import { DiscordSelfHint, SelfMuteButton } from "../widgets/DiscordDirect";
+import { shownSelfMute, useSelfMuteFlip } from "../widgets/discordSelfMute";
+
+export function DiscordCall({ controls }: { controls?: ReactNode } = {}) {
+  useDemand("discord");
+  const root = useRef<HTMLDivElement>(null);                       // before the early return (order of hooks)
+  const direct = useControlStyle("discord", root, discordNormalSize) === "direct";
+  …
+  return <div ref={root} className="remote-discord remote-call">
+    <div className="remote-call-head">
+      <DiscordLogo size={18} />
+      <strong className="remote-call-name" title={discord.voice!.name}>{discord.voice!.name}</strong>
+      <DiscordSelfHint direct={direct}>
+        <span className="remote-call-count" role="img" aria-label={count} title={count}>…as it is…</span>
+      </DiscordSelfHint>
+    </div>
+    {controls && <div className="remote-call-controls">{controls}</div>}
+    <DeviceVoiceRoom members={members} speaking={discordSpeaking ?? []} self={discord.user?.id} direct={direct} />
+  </div>;
+}
+
+// DeviceVoiceRoom({ members, speaking, self, direct }: { …; direct: boolean }):
+const flip = useSelfMuteFlip();
+// per person (pushed = its muted state as it is computed today, deaf included):
+const muted = direct && m.user.id === self ? deaf || shownSelfMute(flip, pushed) : pushed;
+// inside the own .voice-avatar:
+{direct && m.user.id === self && <SelfMuteButton name={name} muted={pushed} />}
+```
+
+The Discord part of lane L9 builds the rest on it: tap another person (local mute), "+N" with `useFitCount`,
+`PlusChip` and the sheet (list yourself there with `<SelfMuteButton name muted />` too – the flip store keeps both
+places in step), the red leave button, the sound switch, favourites as chips; whether the `controls` row stays with
+`direct` is that lane's decision.
+
+## For the widget lanes
+
+- **Texts:** German in `t("…")`; English in a locale file of your own, `src/ui/src/locales/en-direct-<lane>.ts`
+  (`export const enDirect<Lane>: Record<string, string> = { … }`), imported and spread in `en.ts` beside `enDirect`. A
+  text only the PC's device centre shows goes into the lazy `en-remote-pc.ts` (and the module imports it). Never put a
+  `t("…")` literal into a comment (the catalog test reads comments too). One German word with a second meaning in one
+  place: `tIn("<id>", "<text>")` with the key `"<text>@<id>"` (ASCII id).
+- **Panel unchanged:** each widget keeps a test that renders it with the role `panel` and finds no direct control,
+  no mark on the card and no hint; and one test per level on a device (`asRole` from `src/test/roles.ts`).
+- **Discord head:** the lines above are integrator request 6 (they touch lane L4's `RemoteWidgets.tsx`).
