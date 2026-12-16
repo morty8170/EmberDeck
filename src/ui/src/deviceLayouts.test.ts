@@ -125,18 +125,38 @@ describe("smallest sizes on a phone or tablet (A3, task 4.4)", () => {
     // Something after the hardware card joined page 1 instead of starting page 2 behind it.
     expect(kinds[0].some((k) => k === "notes" || k === "timer")).toBe(true);
     expect(kinds.flat().sort()).toEqual(pc.widgets.map((w) => w.kind).sort());
-    // Every page still fits both ways, nothing overlaps, and no page has empty rows below its cards: each card grows into
-    // the free cells below it, upright (6 × 12) and turned (12 × 6).
+    expectNoHalfEmptyPage(pages);
+  });
+
+  /** Every page fits both ways, nothing overlaps, and no page is left half empty: no free cell directly above a card (the
+   * cards are pulled up first) and none below the cards of a column (they grow down), upright (6 × 12) and turned (12 × 6). */
+  function expectNoHalfEmptyPage(pages: Page[]) {
     for (const pg of pages) {
       const port = pg.widgets.map((w) => w.portrait!), land = pg.widgets;
-      for (const [places, cols, rows] of [[port, 6, 12], [land, 12, 6]] as const) {
+      for (const [form, places, cols, rows] of [["upright", port, 6, 12], ["turned", land, 12, 6]] as const) {
         expect(places.some((a, i) => places.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
+        const free = (x: number, y: number) => !places.some((p) => p.x <= x && x < p.x + p.w && p.y <= y && y < p.y + p.h);
+        const above = places.flatMap((p) => Array.from({ length: p.w }, (_, i) => p.x + i).filter((x) => p.y > 0 && free(x, p.y - 1)).map((x) => `${x},${p.y - 1}`));
+        expect([pg.name, form, above]).toEqual([pg.name, form, []]);
         for (let x = 0; x < cols; x++) {
           const covering = places.filter((p) => p.x <= x && x < p.x + p.w);
-          if (covering.length) expect(Math.max(...covering.map((p) => p.y + p.h))).toBe(rows);
+          if (covering.length) expect([pg.name, form, x, Math.max(...covering.map((p) => p.y + p.h))]).toEqual([pg.name, form, x, rows]);
         }
       }
     }
+  }
+
+  it("autoLayoutLeavesNoFollowPageHalfEmpty", () => {
+    // The Start dashboard of a new profile on a phone turned (review W-1): the hardware card (12 × 3 turned) went to page 2
+    // at its PC row 3, rows 0–2 stayed empty, and growing down could not reach them. The cards are pulled up first.
+    const p = defaultProfile();
+    const pages = resolveDeviceLayout(p, newDeviceLayout("phone", "Handy"));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.flatMap((pg) => pg.widgets.map((w) => w.id)).sort()).toEqual(p.layouts.standard[0].widgets.map((w) => w.id).sort());
+    expectNoHalfEmptyPage(pages);
+    // A card below one that moved to a later page does not keep its row with free cells above it either (page 1).
+    const pc = pageOf([["agents", 0, 0, 6, 3], ["clock", 6, 0, 6, 3], ["notes", 0, 3, 6, 3], ["volume", 6, 3, 6, 3]]);
+    expectNoHalfEmptyPage(fitDevicePages([pc], "phone"));
   });
 
   it("autoLayoutNeverExceedsTwelvePagesSoTheCopyStaysValid", () => {
