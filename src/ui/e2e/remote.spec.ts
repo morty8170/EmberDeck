@@ -483,6 +483,9 @@ for (const target of targets) test.describe(target.name, () => {
     const elapsed = Date.now() - started;
     test.info().annotations.push({ type: "measured", description: `hidden on the device after ${elapsed} ms` });
     expect(elapsed, `hidden after ${elapsed} ms`).toBeLessThanOrEqual(2_000);
+    // The clock comes back for the next browser's run of these tests (they expect it on the device): the profile as it was.
+    await native("profile.save", profile);
+    await expect(clock).toBeVisible({ timeout: 5_000 });
     // The panel reads the saved profile again (it would otherwise save its older copy later).
     await panel.reload();
   });
@@ -490,10 +493,16 @@ for (const target of targets) test.describe(target.name, () => {
   test("removing the device on the PC ends its session within 1 s", async () => {
     const started = Date.now();
     await native("remote.device.remove", { id: deviceId });
-    await phone.getByText("Nicht mit diesem PC gekoppelt – neu koppeln").waitFor({ state: "visible", timeout: 5_000 });
+    // Safari on an iPhone (not from the Home Screen) first shows the Home Screen guide of the pairing screen; the message
+    // follows in the browser. The session's end is the first of the two.
+    const removed = phone.getByText("Nicht mit diesem PC gekoppelt – neu koppeln");
+    const guide = phone.getByRole("button", { name: "Im Browser fortfahren" });
+    await removed.or(guide).first().waitFor({ state: "visible", timeout: 5_000 });
     const elapsed = Date.now() - started;
     test.info().annotations.push({ type: "measured", description: `session ended after ${elapsed} ms` });
     expect(elapsed, `session ended after ${elapsed} ms`).toBeLessThanOrEqual(1_000);
+    if (await guide.isVisible().catch(() => false)) await guide.click();
+    await expect(removed).toBeVisible();
     expect((await status()).devices.some((d) => d.id === deviceId)).toBe(false);
     deviceId = "";
   });
