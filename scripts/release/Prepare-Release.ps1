@@ -133,6 +133,21 @@ if ($NoTour -and $tour.needed -and -not $tour.tour) {
     [IO.File]::WriteAllText((Join-Path $dir "v$Version.no-tour.txt"), "version=$Version`nsince=$lastTag`nlayoutFiles=$($layoutChange.files)`nlayoutLines=$($layoutChange.lines)`nreason=$NoTour`n", $utf8)
 } elseif ($NoTour) { Write-Host "-NoTour is not needed: $($tour.message)" }
 
+# Android app, checked before anything changes as well: a release whose app (android/ or the build steps that shape the
+# APK) changed since the last tag needs a higher versionCode in android/version.properties, otherwise EmberDeck never
+# updates the app on the phones; and the release certificate never changes once a release shipped the app.
+$androidSince = $(if ($lastTag) { $lastTag } else { 'the start' })
+$androidChanged = if ($lastTag) { @(git diff --name-only $lastTag -- android scripts/android/Build-Apk.ps1 scripts/android/AndroidTools.ps1) } else { @() }
+$androidBefore = ''
+if ($lastTag -and (git ls-tree --name-only $lastTag -- android/version.properties)) { $androidBefore = (git show "${lastTag}:android/version.properties") -join "`n" }
+$certificateBefore = ''
+if ($lastTag -and (git ls-tree --name-only $lastTag -- android/release-cert.sha256)) { $certificateBefore = (git show "${lastTag}:android/release-cert.sha256") -join "`n" }
+foreach ($android in @((Test-AndroidVersion $androidChanged $androidBefore (Read-Text 'android/version.properties') $androidSince),
+        (Test-AndroidCertificate $certificateBefore (Read-Text 'android/release-cert.sha256') $androidSince))) {
+    if (-not $android.ok) { if ($DryRun) { Write-Warning $android.message } else { throw $android.message } }
+    else { Write-Host "Android app: $($android.message)" }
+}
+
 if ($DryRun) {
     $Version = ([regex]::Match((Read-Text 'src/EmberDeck/EmberDeck.csproj'), '<Version>([^<]+)</Version>')).Groups[1].Value
     Step "1-2/5 Dry run with the current version ${Version}: no version set, no changelog moved, nothing staged"

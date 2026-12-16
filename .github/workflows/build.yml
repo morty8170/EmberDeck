@@ -50,6 +50,15 @@ jobs:
         run: dotnet build src/EmberDeck.Setup/EmberDeck.Setup.csproj -c Release --nologo -p:RestoreLockedMode=true
       - name: CPU sensor service, release build
         run: dotnet build src/EmberDeck.CpuSensor/EmberDeck.CpuSensor.csproj -c Release --nologo -p:RestoreLockedMode=true
+      # The Android app (android/): its logic tests and a debug APK with the runner's own JDK (JAVA_HOME_21_X64) and
+      # Android SDK (ANDROID_HOME); no extra action, nothing downloaded. Release APKs need the signing key and are built
+      # only on the release PC, where scripts/android/Test-AndroidApp.ps1 also runs the app on the emulator.
+      - name: Android app logic tests (runner JDK)
+        shell: powershell
+        run: ./scripts/android/Test-AndroidLogic.ps1
+      - name: Android app debug APK (runner JDK and Android SDK)
+        shell: powershell
+        run: ./scripts/android/Build-Apk.ps1 -Debug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

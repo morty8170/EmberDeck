@@ -83,6 +83,68 @@ public sealed class ReleaseChecksTests
         Assert.Contains(".no-tour.txt", script);
     }
 
+    /// <summary>The Android app (android/) ships inside EmberDeck, and EmberDeck updates it on a phone only when its
+    /// versionCode rises: a release whose app changed since the last tag needs a higher versionCode in
+    /// android/version.properties. Its tests (android/test) do not change the app; a new app needs nothing.</summary>
+    [Fact]
+    public void Android_app_changes_since_the_last_tag_need_a_higher_versionCode()
+    {
+        const string v3 = "(@('versionCode=3', 'versionName=1.2.0', 'bridgeApi=1') -join \"`n\")";
+        const string v4 = "(@('versionCode=4', 'versionName=1.3.0', 'bridgeApi=1') -join \"`n\")";
+        var same = Run($"Test-AndroidVersion @('android/src/io/github/morty8170/emberdeck/MainActivity.java') {v3} {v3} 'v0.31.0'");
+        Assert.False(same["ok"]!.GetValue<bool>());
+        Assert.Contains("versionCode", same["message"]!.GetValue<string>());
+        Assert.Contains("v0.31.0", same["message"]!.GetValue<string>());
+        Assert.Contains("android/version.properties", same["message"]!.GetValue<string>());
+        Assert.True(Run($"(Test-AndroidVersion @('android/res/values/strings.xml', 'android/version.properties') {v3} {v4} 'v0.31.0').ok").GetValue<bool>());
+        // Only tests of the app or other parts of EmberDeck changed: no new app version needed.
+        Assert.True(Run($"(Test-AndroidVersion @('android/test/io/github/morty8170/emberdeck/ConnectionTest.java', 'src/ui/src/App.tsx') {v3} {v3} 'v0.31.0').ok").GetValue<bool>());
+        Assert.True(Run($"(Test-AndroidVersion @() {v3} {v3} 'v0.31.0').ok").GetValue<bool>());
+        // The app is new since the last tag (no version file there).
+        Assert.True(Run($"(Test-AndroidVersion @('android/AndroidManifest.xml') '' {v3} 'v0.30.0').ok").GetValue<bool>());
+        // A lower versionCode never passes (Android refuses a downgrade), nor a missing one.
+        Assert.False(Run($"(Test-AndroidVersion @() {v4} {v3} 'v0.31.0').ok").GetValue<bool>());
+        Assert.False(Run($"(Test-AndroidVersion @('android/AndroidManifest.xml') {v3} 'versionName=1.0.0' 'v0.31.0').ok").GetValue<bool>());
+        // The build steps that shape the APK count like the app's sources; the test bench does not.
+        Assert.False(Run($"(Test-AndroidVersion @('scripts/android/Build-Apk.ps1') {v3} {v3} 'v0.31.0').ok").GetValue<bool>());
+        Assert.False(Run($"(Test-AndroidVersion @('scripts/android/AndroidTools.ps1') {v3} {v3} 'v0.31.0').ok").GetValue<bool>());
+        Assert.True(Run($"(Test-AndroidVersion @('scripts/android/Test-AndroidApp.ps1') {v3} {v3} 'v0.31.0').ok").GetValue<bool>());
+        // A new bridge version changes the app (BuildInfo) as well.
+        const string v3Bridge2 = "(@('versionCode=3', 'versionName=1.2.0', 'bridgeApi=2') -join \"`n\")";
+        Assert.False(Run($"(Test-AndroidVersion @('android/version.properties') {v3} {v3Bridge2} 'v0.31.0').ok").GetValue<bool>());
+    }
+
+    /// <summary>Android installs an update only over the same signing key: the release certificate
+    /// (android/release-cert.sha256) never changes after a release has shipped the app.</summary>
+    [Fact]
+    public void Android_release_certificate_never_changes_after_a_release()
+    {
+        const string a = "'41a271eb277180cfdbd62c2f4355acfb7850972a2176fa48184deaae38030344'";
+        const string b = "'0000000000000000000000000000000000000000000000000000000000000001'";
+        Assert.True(Run($"(Test-AndroidCertificate {a} {a} 'v0.31.0').ok").GetValue<bool>());
+        var changed = Run($"Test-AndroidCertificate {a} {b} 'v0.31.0'");
+        Assert.False(changed["ok"]!.GetValue<bool>());
+        Assert.Contains("android/release-cert.sha256", changed["message"]!.GetValue<string>());
+        Assert.Contains("v0.31.0", changed["message"]!.GetValue<string>());
+        // The first release with the app: nothing to compare with. A missing or broken file never passes.
+        Assert.True(Run($"(Test-AndroidCertificate '' {a} 'v0.30.0').ok").GetValue<bool>());
+        Assert.False(Run($"(Test-AndroidCertificate {a} '' 'v0.31.0').ok").GetValue<bool>());
+        Assert.False(Run($"(Test-AndroidCertificate '' 'abc' 'v0.30.0').ok").GetValue<bool>());
+    }
+
+    [Fact]
+    public void Prepare_release_checks_the_android_version_before_it_changes_anything()
+    {
+        var script = Repository.Read("scripts/release/Prepare-Release.ps1");
+        var check = script.IndexOf("Test-AndroidVersion ", StringComparison.Ordinal);
+        Assert.True(check > 0, "Prepare-Release.ps1 runs Test-AndroidVersion");
+        Assert.True(check < script.IndexOf("Step \"1/5 Version", StringComparison.Ordinal), "the Android check comes before the version is set");
+        Assert.Contains("git diff --name-only $lastTag -- android scripts/android/Build-Apk.ps1 scripts/android/AndroidTools.ps1", script);
+        var certificate = script.IndexOf("Test-AndroidCertificate ", StringComparison.Ordinal);
+        Assert.True(certificate > 0, "Prepare-Release.ps1 runs Test-AndroidCertificate");
+        Assert.True(certificate < script.IndexOf("Step \"1/5 Version", StringComparison.Ordinal), "the certificate check comes before the version is set");
+    }
+
     private static JsonNode Run(string expression) => RunOrNull(expression) ?? throw new Xunit.Sdk.XunitException($"no result: {expression}");
 
     private static JsonNode? RunOrNull(string expression)

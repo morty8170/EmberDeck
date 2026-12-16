@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon for themed icons: one colour, the mark's dark cell left out. Generated from docs/assets/logo.svg (EmberDeck's mark: 120 x 120, scaled 0.45 into the 66 dp safe zone). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.45"
+        android:scaleY="0.45"
+        android:translateX="27"
+        android:translateY="27">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M16.25,7.5 H28.75 A8.75,8.75 0 0 1 37.5,16.25 V28.75 A8.75,8.75 0 0 1 28.75,37.5 H16.25 A8.75,8.75 0 0 1 7.5,28.75 V16.25 A8.75,8.75 0 0 1 16.25,7.5 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M53.75,7.5 H66.25 A8.75,8.75 0 0 1 75,16.25 V28.75 A8.75,8.75 0 0 1 66.25,37.5 H53.75 A8.75,8.75 0 0 1 45,28.75 V16.25 A8.75,8.75 0 0 1 53.75,7.5 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M91.25,7.5 H103.75 A8.75,8.75 0 0 1 112.5,16.25 V28.75 A8.75,8.75 0 0 1 103.75,37.5 H91.25 A8.75,8.75 0 0 1 82.5,28.75 V16.25 A8.75,8.75 0 0 1 91.25,7.5 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M16.25,45 H28.75 A8.75,8.75 0 0 1 37.5,53.75 V66.25 A8.75,8.75 0 0 1 28.75,75 H16.25 A8.75,8.75 0 0 1 7.5,66.25 V53.75 A8.75,8.75 0 0 1 16.25,45 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M53.75,45 H66.25 A8.75,8.75 0 0 1 75,53.75 V66.25 A8.75,8.75 0 0 1 66.25,75 H53.75 A8.75,8.75 0 0 1 45,66.25 V53.75 A8.75,8.75 0 0 1 53.75,45 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M16.25,82.5 H28.75 A8.75,8.75 0 0 1 37.5,91.25 V103.75 A8.75,8.75 0 0 1 28.75,112.5 H16.25 A8.75,8.75 0 0 1 7.5,103.75 V91.25 A8.75,8.75 0 0 1 16.25,82.5 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M53.75,82.5 H66.25 A8.75,8.75 0 0 1 75,91.25 V103.75 A8.75,8.75 0 0 1 66.25,112.5 H53.75 A8.75,8.75 0 0 1 45,103.75 V91.25 A8.75,8.75 0 0 1 53.75,82.5 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M91.25,82.5 H103.75 A8.75,8.75 0 0 1 112.5,91.25 V103.75 A8.75,8.75 0 0 1 103.75,112.5 H91.25 A8.75,8.75 0 0 1 82.5,103.75 V91.25 A8.75,8.75 0 0 1 91.25,82.5 Z" />
+    </group>
+</vector>

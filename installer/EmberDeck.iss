@@ -138,7 +138,13 @@ Name: "remote"; Description: "{cm:RemoteTask}"; Flags: unchecked; Check: IsAdmin
 #endif
 [Files]
 ; AfterInstall: the branded front end can cancel a new installation while files are copied (rolled back).
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: CheckCancel
+Source: "{#PublishDir}\*"; Excludes: "\android\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: CheckCancel
+#ifndef NoAndroidApp
+; The Android app (scripts/android/Build-Apk.ps1 -Release, signed with the release key): EmberDeck puts it on a phone
+; over the USB cable, only with the SHA-256 built into the program. Named on its own, so a release without it stops here.
+; scripts/Build.ps1 passes /DNoAndroidApp only for CI cross-checks without the key (never published).
+Source: "{#PublishDir}\android\EmberDeck.apk"; DestDir: "{app}\android"; Flags: ignoreversion; AfterInstall: CheckCancel
+#endif
 ; The CPU sensor service runs as LocalSystem, so its program files must stay in the protected Program Files folder.
 Source: "..\artifacts\cpu-publish\*"; DestDir: "{commonpf64}\EmberDeck\Sensor"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsAdminInstallMode
 Source: "..\LICENSE"; DestDir: "{app}"

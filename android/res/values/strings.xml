@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English (default). German in values-de; EmberDeck's controls are named as its English interface names them. -->
+<resources>
+    <string name="app_name" translatable="false">EmberDeck</string>
+    <string name="setup_title">Connect to your PC</string>
+    <string name="setup_text">Connect the phone to the PC with a USB cable and open in EmberDeck Settings → Phone &amp; tablet → Over USB (Android).</string>
+    <string name="setup_wifi_label">Wi-Fi address of the PC</string>
+    <string name="setup_wifi_hint">Address and port</string>
+    <string name="setup_connect">Connect</string>
+    <string name="setup_wifi_invalid">That is not a home network address of a PC. EmberDeck shows the right one under Settings → Phone &amp; tablet.</string>
+    <string name="unreachable_title">PC not reachable</string>
+    <string name="unreachable_text">EmberDeck on the PC does not answer. Is EmberDeck running, and is the phone on the USB cable or in the same Wi-Fi as the PC? The app tries again every 5 seconds.</string>
+    <string name="cable_proof_text">Something answered on the USB cable that could not prove to be EmberDeck on this PC. The app uses nothing from it and tries again every 5 seconds. Reconnect the cable, or open the app from EmberDeck on the PC.</string>
+    <string name="http_error_title">EmberDeck refused the page</string>
+    <string name="http_error_text">EmberDeck on the PC refused the page for this phone (HTTP %1$d). The app tries again every 5 seconds.</string>
+    <string name="unreachable_retry">Try again now</string>
+    <string name="unreachable_change">Change Wi-Fi address</string>
+    <string name="webview_old_title">Android System WebView is too old</string>
+    <string name="webview_old_text">EmberDeck needs a newer Android System WebView. Update “Android System WebView” in the Play Store, then open EmberDeck again.</string>
+    <string name="webview_old_store">Open Play Store</string>
+    <string name="code_label">Code: %1$s</string>
+    <string name="press_back_again">Press back again to exit</string>
+</resources>

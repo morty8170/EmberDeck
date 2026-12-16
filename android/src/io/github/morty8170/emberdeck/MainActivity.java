@@ -1,0 +1,1356 @@
+package io.github.morty8170.emberdeck;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.Proxy;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Collections;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * The app's only screen: EmberDeck's phone page from the PC in a full-screen WebView, or one of the app's own screens
+ * (NativeScreen). EmberDeck opens it over the cable through the entrance .OpenFromPc (adb shell only: action OPEN, string
+ * extras "url" = the cable address, optionally "lan" = the PC's Wi-Fi address); only a fresh start through that
+ * entrance counts, never one replayed from Recents or after the process was killed. The app loads the cable way when it
+ * answers (and, once paired, proves to be this PC: CableProof), otherwise the Wi-Fi way, checks the shown way every
+ * 5 seconds and switches back to the cable as soon as it answers again. After a cable gap (the cable's port may have been
+ * free for another program) a process that used the cable restarts (Restart) before it uses the cable again, so the
+ * WebView never reuses a connection that such a program kept open (ruling R23).
+ */
+public final class MainActivity extends Activity implements NativeScreen.Actions {
+    static final String ACTION_OPEN = "io.github.morty8170.emberdeck.OPEN";
+    static final String EXTRA_URL = "url";
+    static final String EXTRA_LAN = "lan";
+    /** The only entrance whose launch values count (manifest: activity-alias with android.permission.DUMP). */
+    static final String FROM_PC = "io.github.morty8170.emberdeck.OpenFromPc";
+    /** Marks an intent this activity has already read (it is never read twice). */
+    private static final String CONSUMED = "io.github.morty8170.emberdeck.consumed";
+    private static final long RETRY_MS = 5000;
+    private static final long BUSY_MAX_MS = 30000;
+    /** A busy cable (proof 429, 503, timeout) is kept at most this long after the last good proof, or this many checks. */
+    private static final long BUSY_CAP_MS = 20000;
+    private static final int BUSY_CAP_CHECKS = 3;
+    /** connect()'s proof covers the page load it starts only within this time. */
+    private static final long PROOF_TOKEN_MS = 5000;
+    /** A key access on the cable waits at most this long for its own cable proof (the bridge thread blocks meanwhile). */
+    private static final long KEY_PROOF_MS = 2000;
+    /** Sticky system broadcast with the extra "connected": the USB cable (and with it adb reverse) is there or not. */
+    private static final String USB_STATE = "android.hardware.usb.action.USB_STATE";
+    /** A pairing launch that has not reached the cable within this time is dropped. */
+    private static final long PAIR_VALID_MS = 60000;
+    private static final int PROBE_TIMEOUT_MS = 2000;
+    private static final int NONE = 0;
+    private static final int SETUP = 1;
+    private static final int UNREACHABLE = 2;
+    private static final int WEBVIEW_OLD = 3;
+    /** Trust of the shown document for the key: none, EmberDeck's own pairing launch, proven (cable proof or Wi-Fi). */
+    private static final int TRUST_NONE = 0;
+    private static final int TRUST_PAIR = 1;
+    private static final int TRUST_PROVEN = 2;
+    /** Cable proof results: this PC; PC busy (429, 503, timeout: retry, keep the cable); something else answers; gone. */
+    private static final int PROOF_OK = 0;
+    private static final int PROOF_BUSY = 1;
+    private static final int PROOF_FOREIGN = 2;
+    private static final int PROOF_GONE = 3;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService probes = Executors.newSingleThreadExecutor();
+    /** The bridge's own cable proofs (never queued behind a slow 5-second check on the probe thread). */
+    private final ExecutorService keyProofs = Executors.newSingleThreadExecutor();
+    /**
+     * The latest word on the cable (CableTrust: tickets keep the four reporting threads in order). While it is not proven
+     * and a key is stored, no page gets the key and every cable request is answered 503 (shouldInterceptRequest).
+     */
+    private final CableTrust cableTrust = new CableTrust();
+    private final SecureRandom random = new SecureRandom();
+    private final Runnable tick = this::tick;
+    private final Runnable blankRetry = this::blankRetry;
+    /** The first main-frame request after a fresh pairing launch needs no cable proof (EmberDeck just set the cable up). */
+    private final AtomicBoolean exemptOnce = new AtomicBoolean();
+    /** connect()'s own proof covers exactly the one page load it starts (its origin, a few seconds), then it is used up. */
+    private final AtomicReference<ProofToken> provenLoad = new AtomicReference<>();
+
+    private record ProofToken(String origin, long at) {
+    }
+    private FrameLayout root;
+    private WebView web;
+    private View screen;
+    private int screenKind = NONE;
+    private String screenCode;
+    private CredentialStore store;
+    private volatile Profile profile;
+    /** Origin ("http://host:port") the shown document was loaded for; null while none or while switching. */
+    private volatile String origin;
+    private volatile int trust = TRUST_NONE;
+    /** The shown document stored the key itself (a pairing launch's page may read only that key, never an older one). */
+    private volatile boolean keySavedHere;
+    /** Counts documents: a key access belongs to the document it was allowed for (keyReadToken/keyWriteToken/keySaved). */
+    private volatile int navigation;
+    private int busyChecks;
+    /** Why the cable proof refused the last page load (PROOF_*), for the screen it leads to. */
+    private volatile int proofRefusal = -1;
+    private volatile String webViewVersion = "";
+    /** The launch address with #pair=, loaded once when the cable answers soon after the launch. */
+    private String pendingPair;
+    private long pendingPairAt;
+    /** The address to load once about:blank has replaced the previous document. */
+    private String pendingLoad;
+    private int pendingTrust;
+    private boolean needsConnect = true;
+    private int generation;
+    private int failures;
+    private long delay = RETRY_MS;
+    private String lastNoted;
+    private boolean resumed;
+    private long lastBack;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private BroadcastReceiver usbReceiver;
+    private boolean usbConnected;
+    private boolean debuggable;
+    /**
+     * The WebView let a request to the cable's origin through in this process. Its connection pools live as long as the
+     * process (not this activity) and may then keep connections to whatever answered on the cable's port.
+     */
+    private static volatile boolean cableUsed;
+    /**
+     * A cable gap (ruling R23): the cable's port may have been free for any program on the phone - USB gone, a cable
+     * check that was not good, a failed cable page, a refused cable connection. Kept in the app's prefs (across the
+     * restart too). While set, every cable request is answered 503 and no page on the cable gets the key; it ends with
+     * the first good check: at once in a process that never used the cable, otherwise by restarting the process.
+     */
+    private volatile boolean gapped;
+    /** The process is about to end for a restart after a gap: nothing is loaded or checked any more. */
+    private boolean restarting;
+
+    /** Debug builds only (logcat tag EmberDeckApp, read by Test-AndroidApp.ps1): the way decisions, pairing codes hidden. */
+    private void trace(String what) {
+        if (debuggable) {
+            android.util.Log.d("EmberDeckApp", what.replaceAll("#pair=[A-Za-z0-9_-]+", "#pair=<secret>"));
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        // The app's own HttpURLConnection use is probe() and prove(): each must test a fresh connection.
+        System.setProperty("http.keepAlive", "false");
+        store = new CredentialStore(this);
+        profile = store.loadProfile();
+        gapped = store.gap();
+        trace("start: cable gap " + gapped + ", cable used in this process " + cableUsed);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.background));
+        setContentView(root);
+        Window window = getWindow();
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WindowManager.LayoutParams attributes = window.getAttributes();
+        attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        window.setAttributes(attributes);
+        immersive();
+
+        PackageInfo provider = WebView.getCurrentWebViewPackage();
+        webViewVersion = provider != null && provider.versionName != null ? provider.versionName : "";
+        if (!webViewVersion.isEmpty() && !Connection.webViewRecentEnough(webViewVersion)) {
+            webViewMissing();
+            return;
+        }
+        try {
+            if (debuggable) {
+                WebView.setWebContentsDebuggingEnabled(true);
+            }
+            createWebView();
+        } catch (RuntimeException e) {
+            // No usable WebView provider on this phone.
+            webViewMissing();
+            return;
+        }
+        watchNetwork();
+        watchUsb();
+        // A restored activity (process killed, task reopened from Recents) replays its old intent: never read again.
+        handleIntent(getIntent(), state == null);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent, true);
+        if (resumed) {
+            connectIfWanted();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        immersive();
+        if (web != null) {
+            web.onResume();
+        }
+        connectIfWanted();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        ui.removeCallbacks(tick);
+        if (web != null) {
+            web.onPause();
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        ui.removeCallbacks(tick);
+        ui.removeCallbacks(blankRetry);
+        if (networkCallback != null) {
+            try {
+                getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback);
+            } catch (RuntimeException ignored) {
+                // already gone
+            }
+        }
+        if (usbReceiver != null) {
+            try {
+                unregisterReceiver(usbReceiver);
+            } catch (RuntimeException ignored) {
+                // already gone
+            }
+        }
+        probes.shutdownNow();
+        keyProofs.shutdownNow();
+        if (web != null) {
+            root.removeView(web);
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            immersive();
+        }
+    }
+
+    /** First press: a short hint; a second press within 2 seconds closes the app. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastBack < 2000) {
+            finish();
+            return;
+        }
+        lastBack = now;
+        Toast.makeText(this, R.string.press_back_again, Toast.LENGTH_SHORT).show();
+    }
+
+    /* ---------------- connection ---------------- */
+
+    /**
+     * Launch values count only for a fresh start through .OpenFromPc (adb shell): not for a restored activity, not for a
+     * start from Recents (FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY), never twice for the same intent, and only when all values
+     * are valid (extras "url" and "lan"; the intent's data is ignored). Then they become the profile (a new Wi-Fi
+     * address replaces the old one, so the key follows the PC), and a pairing code that was never used before is loaded
+     * once. Any other start only connects with the stored profile.
+     */
+    private void handleIntent(Intent intent, boolean fresh) {
+        needsConnect = true;
+        // Component and action first: the extras of any other start (another app's intent) are never even read.
+        if (intent == null || !fromPc(intent) || !ACTION_OPEN.equals(intent.getAction())) {
+            trace("start without launch values");
+            return;
+        }
+        String url;
+        String lan;
+        boolean consumed;
+        try {
+            consumed = intent.getBooleanExtra(CONSUMED, false);
+            url = intent.getStringExtra(EXTRA_URL);
+            lan = intent.getStringExtra(EXTRA_LAN);
+        } catch (RuntimeException e) {
+            trace("launch values unreadable");
+            return;
+        }
+        if (!fresh || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || consumed) {
+            trace("launch replay ignored (entrance)");
+            return;
+        }
+        try {
+            intent.putExtra(CONSUMED, true);
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (!Connection.launchAccepted(url, lan)) {
+            trace("launch values refused");
+            return;
+        }
+        Profile next = Connection.fromLaunch(url, lan, profile);
+        if (!next.equals(profile)) {
+            profile = next;
+            store.saveProfile(next);
+        }
+        pendingPair = null;
+        if (gapped && cableUsed) {
+            // EmberDeck has set the cable up again, but this process may keep connections from the gap: it restarts
+            // first. The profile is kept (prefs); a pairing code stays unused, so the PC can send the same launch again.
+            // A restart never counts as a launch from the PC.
+            trace("launch during a cable gap: restart first, pairing code not used");
+            restartAfterGap("launch from the PC");
+            return;
+        }
+        if (url.contains("#pair=") && store.firstUseOfPairing(url)) {
+            pendingPair = url;
+            pendingPairAt = SystemClock.elapsedRealtime();
+        }
+        trace("launch accepted, pairing " + (pendingPair != null));
+    }
+
+    private boolean fromPc(Intent intent) {
+        ComponentName component = intent.getComponent();
+        return component != null && getPackageName().equals(component.getPackageName()) && FROM_PC.equals(component.getClassName());
+    }
+
+    private void connectIfWanted() {
+        if (screenKind == WEBVIEW_OLD || web == null || restarting) {
+            return;
+        }
+        if (needsConnect || (origin == null && screenKind != SETUP && pendingLoad == null)) {
+            needsConnect = false;
+            connect();
+        } else {
+            schedule();
+        }
+    }
+
+    /**
+     * Chooses the way: the cable when it answers (once paired: and proves to be this PC; not needed for EmberDeck's own
+     * pairing launch), else the Wi-Fi address; neither: the reconnect screen.
+     */
+    private void connect() {
+        if (web == null || screenKind == WEBVIEW_OLD || restarting) {
+            return;
+        }
+        Profile p = profile;
+        if (p == null) {
+            showSetup(null);
+            return;
+        }
+        if (pendingPair != null && SystemClock.elapsedRealtime() - pendingPairAt > PAIR_VALID_MS) {
+            pendingPair = null;
+        }
+        String[] key = pendingPair == null ? store.loadKey() : null;
+        int gen = ++generation;
+        probes.execute(() -> {
+            // A good proof overtaken by a failure recorded meanwhile (another thread) does not count: asked once more.
+            int result;
+            boolean counts;
+            int attempts = 0;
+            do {
+                long ticket = cableTrust.begin();
+                result = checkCable(p.port(), key);
+                counts = noteProof(ticket, key, result);
+            } while (result == PROOF_OK && !counts && ++attempts < 2);
+            if (result != PROOF_OK) {
+                markGap("connect: cable check " + result);
+            }
+            boolean cable = result == PROOF_OK && counts;
+            // Still overtaken: the cable answered, but no proof counts yet - like a busy PC.
+            int proof = result == PROOF_OK && !counts ? PROOF_BUSY : result;
+            String target = Connection.start(p, cable);
+            boolean ok = cable || (target != null && probe(target));
+            ui.post(() -> {
+                if (gen == generation && !isFinishing() && !isDestroyed()) {
+                    chosen(ok ? target : null, cable, cable && key != null, proof);
+                }
+            });
+        });
+    }
+
+    private void chosen(String target, boolean cable, boolean proven, int proof) {
+        trace("chosen target=" + target + " cable=" + cable + " proven=" + proven + " proof=" + proof);
+        if (cable && gapped && !gapOver("connect")) {
+            // The process restarts (or waits for its turn); nothing is loaded meanwhile.
+            return;
+        }
+        // The cable answered, but not with a good proof (a wrong one, or still busy after the busy limit): never the
+        // general "unreachable", always the cable proof's own code.
+        boolean refused = proof == PROOF_FOREIGN || proof == PROOF_BUSY;
+        if (refused) {
+            noteOnce(AppCodes.CABLE_PROOF);
+        }
+        String url = target;
+        int level = TRUST_PROVEN;
+        if (cable && pendingPair != null) {
+            url = pendingPair;
+            level = TRUST_PAIR;
+        } else if (cable && !proven) {
+            // Not paired yet: nothing to protect, the page may only store a first key.
+            level = TRUST_NONE;
+        }
+        // A pairing launch is good for the first choice after it only.
+        pendingPair = null;
+        if (target == null) {
+            showUnreachable(refused ? AppCodes.CABLE_PROOF : AppCodes.UNREACHABLE, 0);
+            delay = proof == PROOF_BUSY ? Math.min(delay * 2, BUSY_MAX_MS) : RETRY_MS;
+            schedule();
+            return;
+        }
+        delay = RETRY_MS;
+        busyChecks = 0;
+        provenLoad.set(cable && proven ? new ProofToken(Connection.originOf(url), SystemClock.elapsedRealtime()) : null);
+        load(url, level);
+        schedule();
+    }
+
+    /**
+     * Records the result of a cable proof that began with {@code ticket} (any thread) and says whether it counts: a good
+     * one marks the cable as this PC unless a failure was recorded since it began (CableTrust); anything else - busy,
+     * wrong, timed out, gone - takes that mark away at once (no key for any page, every cable request 503) and doubts
+     * the shown document if it protects a key. Without a key nothing was proven and nothing is recorded.
+     */
+    private boolean noteProof(long ticket, String[] key, int proof) {
+        if (key == null) {
+            return proof == PROOF_OK;
+        }
+        if (proof == PROOF_OK) {
+            return cableTrust.ok(ticket, SystemClock.elapsedRealtime());
+        }
+        cableTrust.fail(ticket, navigation, protectsKey());
+        return false;
+    }
+
+    private boolean cableProven() {
+        return cableTrust.proven();
+    }
+
+    /** Any thread: marks a cable gap (kept in the prefs) - the cable's port may have been free for another program. */
+    private void markGap(String why) {
+        if (!gapped) {
+            gapped = true;
+            store.setGap(true);
+            trace("cable gap: " + why);
+        }
+    }
+
+    /** UI thread: the gap ends without a restart (this process never let a cable request through). */
+    private void clearGap() {
+        gapped = false;
+        store.setGap(false);
+        trace("cable gap over: the cable was not used in this process, no restart");
+    }
+
+    /**
+     * UI thread: the cable is usable again while a gap is marked. A process that never let a cable request through holds
+     * no connection to whatever had the port: the gap simply ends (true, go on). Any other process restarts first
+     * (false): its WebView might reuse a connection that the program on the port kept open. That is one restart per gap
+     * at most - the new process has not used the cable yet.
+     */
+    private boolean gapOver(String why) {
+        if (!gapped) {
+            return true;
+        }
+        trace("cable usable again after a gap (" + why + "), cable used in this process " + cableUsed);
+        if (!cableUsed) {
+            clearGap();
+            return true;
+        }
+        restartAfterGap(why);
+        return false;
+    }
+
+    /**
+     * Restarts the app's process (Restart, in its own process; nothing is passed in the intent). A cable that keeps
+     * failing spaces the restarts out (RestartBackoff): until it is time, the gap stays - no cable request, no key on the
+     * cable - and the check that is then due tries again. The time of the restart goes to the prefs at once (commit),
+     * with the gap mark and the profile.
+     */
+    private void restartAfterGap(String why) {
+        if (restarting) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        long lastAt = store.restartAt();
+        long lastWait = store.restartWait();
+        long wait = RestartBackoff.waitFor(now, lastAt, lastWait);
+        if (wait > 0) {
+            trace("restart after the cable gap in " + wait + " ms (the cable keeps failing)");
+            ui.removeCallbacks(tick);
+            ui.postDelayed(tick, wait + 100);
+            return;
+        }
+        restarting = true;
+        store.noteRestart(now, RestartBackoff.nextWait(now, lastAt, lastWait));
+        trace("restart after the cable gap (" + why + ")");
+        ui.removeCallbacks(tick);
+        ui.removeCallbacks(blankRetry);
+        pendingLoad = null;
+        if (web != null) {
+            web.stopLoading();
+            web.loadUrl("about:blank");
+        }
+        try {
+            startActivity(new Intent(this, Restart.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (RuntimeException e) {
+            restarting = false;
+            trace("restart could not start: " + e.getClass().getSimpleName());
+            return;
+        }
+        // Restart ends this process; should it not, this process ends itself (the app is then opened again by hand).
+        ui.postDelayed(() -> Process.killProcess(Process.myPid()), 5000);
+    }
+
+    /** During a cable gap no page on the cable gets the key (the Wi-Fi way's page has nothing to do with the port). */
+    private boolean gapBlocksKey() {
+        return gapped && Connection.isCableOrigin(origin);
+    }
+
+    /**
+     * The key the shown document's cable is proven with: none for a pairing launch's page before it stored its own key
+     * (an older key may belong to a pairing the PC has forgotten) and none while the phone holds no key.
+     */
+    private String[] proofKey() {
+        return trust == TRUST_PAIR && !keySavedHere ? null : store.loadKey();
+    }
+
+    /** The shown document is on the cable and has a key to lose (only such a document is doubted when the cable fails). */
+    private boolean protectsKey() {
+        return Connection.isCableOrigin(origin) && proofKey() != null;
+    }
+
+    /**
+     * HEAD on the cable, then (with a key) the cable proof. Something that answers HEAD but breaks the proof off (reset,
+     * cut, refused; not a timeout) is something on the port that cannot prove: PROOF_FOREIGN, never "unreachable".
+     */
+    private int checkCable(int port, String[] key) {
+        if (!probe(Connection.cableUrl(port))) {
+            return PROOF_GONE;
+        }
+        if (key == null) {
+            return PROOF_OK;
+        }
+        int proof = prove(port, key);
+        return proof == PROOF_GONE ? PROOF_FOREIGN : proof;
+    }
+
+    /**
+     * Shows a page. The previous document never meets the new origin's trust: it is replaced by about:blank first, and
+     * only when about:blank has really finished loading (onPageFinished) is the new origin bound and its address loaded.
+     */
+    private void load(String url, int level) {
+        failures = 0;
+        hideScreen();
+        web.setVisibility(View.VISIBLE);
+        origin = null;
+        trust = TRUST_NONE;
+        keySavedHere = false;
+        navigation++;
+        trace("load " + url + " trust=" + level);
+        pendingLoad = url;
+        pendingTrust = level;
+        web.stopLoading();
+        web.loadUrl("about:blank");
+        ui.removeCallbacks(blankRetry);
+        ui.postDelayed(blankRetry, 3000);
+    }
+
+    /** about:blank has finished loading (onPageFinished): the previous document is gone, load what waits. */
+    private void continueAfterBlank() {
+        ui.removeCallbacks(blankRetry);
+        if (pendingLoad != null && web != null) {
+            navigate(pendingLoad, pendingTrust);
+        }
+    }
+
+    /** about:blank did not report back in 3 seconds: ask for it again (never load without it). */
+    private void blankRetry() {
+        if (pendingLoad != null && web != null) {
+            trace("about:blank again");
+            web.stopLoading();
+            web.loadUrl("about:blank");
+            ui.postDelayed(blankRetry, 3000);
+        }
+    }
+
+    private void navigate(String url, int level) {
+        pendingLoad = null;
+        lastNoted = null;
+        origin = Connection.originOf(url);
+        trust = level;
+        keySavedHere = false;
+        navigation++;
+        exemptOnce.set(level == TRUST_PAIR);
+        // A pairing launch's cable (EmberDeck just set it up) and an unpaired phone count as this PC; a proven load was
+        // marked by its proof (noteProof).
+        if (Connection.isCableOrigin(origin) && (level == TRUST_PAIR || !store.hasKey())) {
+            cableTrust.exempt();
+        }
+        web.loadUrl(url);
+    }
+
+    private void schedule() {
+        ui.removeCallbacks(tick);
+        if (resumed) {
+            ui.postDelayed(tick, delay);
+        }
+    }
+
+    /**
+     * Every 5 seconds: on the reconnect screen try again; with a page check its way (on the cable, once a key belongs to
+     * the shown document or the phone, with the cable proof, so a program that took the port over is noticed) and prefer
+     * the cable. A busy cable (proof answered 429/503 or timed out) keeps the page, but without the key and without any
+     * cable request (noteProof), and only for BUSY_CAP_MS after the last good proof or BUSY_CAP_CHECKS checks; then it
+     * counts as failed (connect(): E-APP-CABLE-PROOF or the Wi-Fi way). A cable page that went through a time without a
+     * good proof (doubted: parts of it may have failed or come from whatever held the port) is loaded afresh as soon as
+     * the cable proves again.
+     */
+    private void tick() {
+        if (!resumed || web == null || screenKind == SETUP || screenKind == WEBVIEW_OLD || restarting) {
+            return;
+        }
+        if (pendingLoad != null) {
+            schedule();
+            return;
+        }
+        Profile p = profile;
+        String current = origin;
+        if (screenKind == UNREACHABLE || current == null || p == null) {
+            connect();
+            return;
+        }
+        int gen = generation;
+        int document = navigation;
+        boolean onCable = Connection.isCableOrigin(current);
+        // A pairing page proves the cable once it stored its own key (an older stored key may belong to a pairing the PC
+        // has forgotten and would fail while the new pairing runs).
+        String[] key = proofKey();
+        probes.execute(() -> {
+            long ticket = cableTrust.begin();
+            int proof = checkCable(p.port(), key);
+            boolean counts = noteProof(ticket, key, proof);
+            if (proof != PROOF_OK) {
+                markGap("check: cable " + proof);
+            }
+            // A page without a proof to lose (a pairing launch's page before it stored its own key, a phone without a key)
+            // gets back what navigate() gave it as soon as the cable answers: it is never left unproven for good.
+            if (key == null && onCable && proof == PROOF_OK) {
+                cableTrust.ok(ticket, SystemClock.elapsedRealtime());
+            }
+            boolean cable = proof == PROOF_OK && counts;
+            boolean shown = onCable ? cable : probe(current + "/");
+            trace("check cable=" + onCable + " proof=" + proof + " counts=" + counts);
+            ui.post(() -> {
+                if (gen != generation || isFinishing() || isDestroyed()) {
+                    return;
+                }
+                if (proof != PROOF_BUSY) {
+                    busyChecks = 0;
+                }
+                if (gapped && cable) {
+                    // Usable again after a gap: a process that used the cable restarts, a clean one loads it afresh.
+                    if (gapOver("check")) {
+                        connect();
+                    }
+                    return;
+                }
+                if (onCable && cable && document == navigation && cableTrust.doubted(document)) {
+                    // The cable proves again, but this page lived through a time without a proof: never trusted again,
+                    // a fresh load (it also brings back parts of the page that failed meanwhile).
+                    trace("cable proven again: fresh load of the doubted page");
+                    connect();
+                } else if (!onCable && cable) {
+                    connect();
+                } else if (shown) {
+                    failures = 0;
+                    delay = RETRY_MS;
+                    schedule();
+                } else if (onCable && proof == PROOF_BUSY) {
+                    // No backoff here: the page waits without key and cable requests, so the limit comes in the
+                    // regular 5-second rhythm (about 15 to 25 seconds after the last good proof).
+                    busyChecks++;
+                    if (busyChecks >= BUSY_CAP_CHECKS || SystemClock.elapsedRealtime() - cableTrust.provenAt() > BUSY_CAP_MS) {
+                        trace("busy cable for too long");
+                        busyChecks = 0;
+                        connect();
+                    } else {
+                        delay = RETRY_MS;
+                        schedule();
+                    }
+                } else if (++failures >= 2) {
+                    connect();
+                } else {
+                    schedule();
+                }
+            });
+        });
+    }
+
+    /**
+     * A HEAD request to EmberDeck's page over a new connection: true for 200 within 2 seconds (never through a proxy).
+     * Never a kept-alive connection: one opened through adb reverse outlives the cable rule and would still answer.
+     */
+    private static boolean probe(String url) {
+        HttpURLConnection c = null;
+        try {
+            c = open(url);
+            c.setRequestMethod("HEAD");
+            return c.getResponseCode() == 200;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        } finally {
+            if (c != null) {
+                c.disconnect();
+            }
+        }
+    }
+
+    /**
+     * The cable proof (CableProof) against http://localhost:port: PROOF_OK only for EmberDeck holding this device's key;
+     * PROOF_BUSY for 429, 503 or a timeout; PROOF_FOREIGN for a wrong MAC, 404 or any other answer; PROOF_GONE when
+     * nothing answers.
+     */
+    private int prove(int port, String[] key) {
+        String nonce = CableProof.newNonce(random);
+        HttpURLConnection c = null;
+        try {
+            c = open(Connection.cableUrl(port) + CableProof.PATH.substring(1));
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            byte[] body = CableProof.requestBody(key[0], nonce).getBytes(StandardCharsets.UTF_8);
+            c.setFixedLengthStreamingMode(body.length);
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(body);
+            }
+            int status = c.getResponseCode();
+            if (status == 429 || status == 503) {
+                return PROOF_BUSY;
+            }
+            String answer = status == 200 ? read(c.getInputStream(), 1024) : null;
+            return CableProof.verify(key[1], nonce, status, answer) ? PROOF_OK : PROOF_FOREIGN;
+        } catch (SocketTimeoutException e) {
+            return PROOF_BUSY;
+        } catch (IOException | RuntimeException e) {
+            return PROOF_GONE;
+        } finally {
+            if (c != null) {
+                c.disconnect();
+            }
+        }
+    }
+
+    private static HttpURLConnection open(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(Proxy.NO_PROXY);
+        c.setRequestProperty("Connection", "close");
+        c.setConnectTimeout(PROBE_TIMEOUT_MS);
+        c.setReadTimeout(PROBE_TIMEOUT_MS);
+        c.setInstanceFollowRedirects(false);
+        c.setUseCaches(false);
+        return c;
+    }
+
+    private static String read(InputStream in, int limit) throws IOException {
+        try (InputStream stream = in) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[256];
+            int n;
+            while ((n = stream.read(buffer)) > 0) {
+                if (out.size() + n > limit) {
+                    return null;
+                }
+                out.write(buffer, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void watchNetwork() {
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network network) {
+                ui.post(MainActivity.this::networkChanged);
+            }
+
+            @Override
+            public void onLost(Network network) {
+                ui.post(MainActivity.this::networkChanged);
+            }
+        };
+        try {
+            getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networkCallback);
+        } catch (RuntimeException e) {
+            networkCallback = null;
+        }
+    }
+
+    private void networkChanged() {
+        if (resumed && web != null && (screenKind == NONE || screenKind == UNREACHABLE)) {
+            ui.removeCallbacks(tick);
+            ui.postDelayed(tick, 500);
+        }
+    }
+
+    /** The next check of the way in 300 ms instead of the regular 5 seconds (any thread). */
+    private void checkSoon() {
+        ui.removeCallbacks(tick);
+        ui.postDelayed(tick, 300);
+    }
+
+    /**
+     * The USB cable going away ends adb reverse at once and frees the cable's port for any program on the phone: that
+     * counts as a failed cable check right then, not only at the next 5-second check. Only a change from connected to
+     * not connected counts (the sticky state at registration is the starting point); without the broadcast (no USB on
+     * this device) nothing changes.
+     */
+    private void watchUsb() {
+        usbReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                boolean connected = intent.getBooleanExtra("connected", false);
+                boolean lost = usbConnected && !connected && !isInitialStickyBroadcast();
+                usbConnected = connected;
+                if (lost) {
+                    usbLost();
+                }
+            }
+        };
+        try {
+            IntentFilter filter = new IntentFilter(USB_STATE);
+            Intent current = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ? registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                    : registerReceiver(usbReceiver, filter);
+            usbConnected = current != null && current.getBooleanExtra("connected", false);
+            trace("usb " + (current == null ? "state unknown" : usbConnected ? "connected" : "not connected"));
+        } catch (RuntimeException e) {
+            usbReceiver = null;
+        }
+    }
+
+    /** UI thread (the receiver's): the cable is gone, the shown cable page (with a key) is unproven and doubted. */
+    private void usbLost() {
+        trace("usb disconnected");
+        markGap("usb disconnected");
+        cableTrust.fail(cableTrust.begin(), navigation, protectsKey());
+        if (resumed) {
+            checkSoon();
+        }
+    }
+
+    /* ---------------- WebView ---------------- */
+
+    private void createWebView() {
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.background));
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setGeolocationEnabled(false);
+        s.setSupportMultipleWindows(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.addJavascriptInterface(new AppBridge(this), "EmberDeckApp");
+        web.setWebViewClient(new Client());
+        web.setVisibility(View.INVISIBLE);
+        root.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private static WebResourceResponse refused(int status, String reason) {
+        return new WebResourceResponse("text/plain", "utf-8", status, reason, Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    private final class Client extends WebViewClient {
+        /**
+         * The page navigates only within the origin the app loaded it for; anything else (links, other sites, intents,
+         * the other way to the PC) opens nothing. Only the app switches between cable and Wi-Fi (load()).
+         */
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            String url = request.getUrl().toString();
+            String bound = origin;
+            return bound == null || !Connection.allowedNavigation(profile, url) || !bound.equals(Connection.originOf(url));
+        }
+
+        /**
+         * No request of the page leaves the profile's two origins (403; data: and blob: stay local). A main-frame load on
+         * the cable once paired needs a cable proof of its own (a page reload included): connect()'s proof covers
+         * exactly the load it started (a token used up here, a few seconds old at most), and the first load of a fresh
+         * pairing launch needs none. Every other cable request (scripts loaded later, pictures, fetch) is answered 503
+         * while the latest proof is not good (cableProven()). A request decided here before the next check noticed a
+         * takeover still reaches whatever holds the port, and what it serves runs in the page: that code never gets or
+         * replaces the key, because every key access proves the cable afresh (provenForKey), and a page that went
+         * through a failed check is never trusted again (doubted, loaded afresh). During a cable gap no cable request goes
+         * out at all, and every request that does go out marks this process as having used the cable (cableUsed: after
+         * the next gap it restarts before it uses the cable again). Note: WebSocket connections (ws://) never pass through
+         * here; the phone page's CSP limits them to ws: and its code to its own origin.
+         */
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            String scheme = request.getUrl().getScheme();
+            String url = request.getUrl().toString();
+            if (("http".equals(scheme) || "https".equals(scheme)) && !Connection.allowedNavigation(profile, url)) {
+                return refused(403, "Forbidden");
+            }
+            String target = Connection.originOf(url);
+            if (!Connection.isCableOrigin(target)) {
+                return null;
+            }
+            if (gapped) {
+                if (request.isForMainFrame()) {
+                    proofRefusal = PROOF_BUSY;
+                }
+                return refused(503, "Busy");
+            }
+            if (request.isForMainFrame()) {
+                ProofToken token = provenLoad.getAndSet(null);
+                if (exemptOnce.getAndSet(false)) {
+                    cableUsed = true;
+                    return null;
+                }
+                String[] key = store.loadKey();
+                Profile p = profile;
+                if (key == null || p == null) {
+                    cableUsed = true;
+                    return null;
+                }
+                if (token != null && target.equals(token.origin()) && SystemClock.elapsedRealtime() - token.at() < PROOF_TOKEN_MS) {
+                    cableUsed = true;
+                    return null;
+                }
+                long ticket = cableTrust.begin();
+                int proof = prove(p.port(), key);
+                if (noteProof(ticket, key, proof)) {
+                    if (trust == TRUST_NONE) {
+                        trust = TRUST_PROVEN;
+                    }
+                    cableUsed = true;
+                    return null;
+                }
+                if (proof != PROOF_OK) {
+                    markGap("page load: cable proof " + proof);
+                }
+                // A good proof overtaken by a failure recorded meanwhile counts as busy (the next check decides).
+                int refusal = proof == PROOF_OK ? PROOF_BUSY : proof;
+                trust = TRUST_NONE;
+                proofRefusal = refusal;
+                return refusal == PROOF_BUSY ? refused(503, "Busy") : refused(403, "Forbidden");
+            }
+            if (!cableProven() && store.hasKey()) {
+                return refused(503, "Busy");
+            }
+            cableUsed = true;
+            return null;
+        }
+
+        /** A document the app did not load for its origin gets no trust (defensive; navigation rules prevent it). */
+        @Override
+        public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+            if (url != null && !url.startsWith("about:") && !String.valueOf(origin).equals(Connection.originOf(url))) {
+                origin = null;
+                trust = TRUST_NONE;
+            }
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            if (url != null && url.startsWith("about:") && pendingLoad != null) {
+                ui.post(MainActivity.this::continueAfterBlank);
+            }
+        }
+
+        /** The page itself could not load: the app's reconnect screen, never the WebView's error page. */
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            boolean cableRequest = Connection.isCableOrigin(Connection.originOf(request.getUrl().toString()));
+            String description = String.valueOf(error.getDescription());
+            if (request.isForMainFrame()) {
+                trace("main frame error " + error.getErrorCode() + " " + description + " for " + request.getUrl());
+                if (cableRequest) {
+                    // A cable page that failed: its port may be free for another program.
+                    markGap("cable page failed (" + error.getErrorCode() + ")");
+                }
+                ui.post(() -> pageFailed(AppCodes.UNREACHABLE, 0));
+                return;
+            }
+            if (!cableRequest) {
+                return;
+            }
+            if (description.contains("net::ERR_CONNECTION_REFUSED")) {
+                // Nothing listened on the cable's port at that moment: any program could have taken it.
+                markGap("cable connection refused");
+            }
+            // Any failed cable request (refused, reset, cut off, empty answer, timed out; the cable may be gone and its port
+            // free for another program): a document with a key to lose gets no key and no cable request until a new
+            // proof, which is asked for at once. A document without one (a pairing launch's page before it stored its own
+            // key, a phone without a key) keeps the cable: nothing could ever prove it again (it has no key the PC is sure
+            // to know).
+            if (protectsKey()) {
+                trace("cable request failed (" + error.getErrorCode() + " " + description + "): unproven until the next proof");
+                cableTrust.fail(cableTrust.begin(), navigation, true);
+                checkSoon();
+            } else {
+                trace("cable request failed (" + error.getErrorCode() + " " + description + "): no key to lose, cable kept");
+            }
+        }
+
+        /** EmberDeck (or the cable proof) refused the page itself: the app's screen with a code, never an error page. */
+        @Override
+        public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+            if (request.isForMainFrame()) {
+                int proof = proofRefusal;
+                proofRefusal = -1;
+                int status = response.getStatusCode();
+                String code = proof == PROOF_FOREIGN || proof == PROOF_BUSY ? AppCodes.CABLE_PROOF : proof >= 0 ? AppCodes.UNREACHABLE : AppCodes.HTTP;
+                ui.post(() -> pageFailed(code, status));
+            }
+        }
+
+        /** The WebView's renderer ended: a new WebView, the code noted for the PC. */
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            AppCodes.note(AppCodes.RENDERER, System.currentTimeMillis());
+            if (view == web) {
+                origin = null;
+                trust = TRUST_NONE;
+                pendingLoad = null;
+                root.removeView(web);
+                web.destroy();
+                web = null;
+                createWebView();
+                connect();
+            }
+            return true;
+        }
+    }
+
+    private void pageFailed(String code, int status) {
+        if (web == null) {
+            return;
+        }
+        showUnreachable(code, status);
+        schedule();
+    }
+
+    /* ---------------- screens ---------------- */
+
+    private void showSetup(String error) {
+        origin = null;
+        trust = TRUST_NONE;
+        show(NativeScreen.setup(this, this, error), SETUP, null);
+    }
+
+    private void showUnreachable(String code, int status) {
+        trace("screen " + code + " " + status);
+        origin = null;
+        trust = TRUST_NONE;
+        navigation++;
+        pendingLoad = null;
+        provenLoad.set(null);
+        noteOnce(code);
+        if (screenKind != UNREACHABLE || !code.equals(screenCode)) {
+            // The page behind the screen stops (no hidden page that reconnects on its own and talks to the bridge);
+            // the next way found loads it fresh.
+            if (web != null) {
+                web.stopLoading();
+                web.loadUrl("about:blank");
+            }
+            show(NativeScreen.unreachable(this, this, code, status), UNREACHABLE, code);
+        }
+    }
+
+    /** Notes a code for the PC once per outage (until a way is found again), not on every retry. */
+    private void noteOnce(String code) {
+        if (!code.equals(lastNoted)) {
+            lastNoted = code;
+            AppCodes.note(code, System.currentTimeMillis());
+        }
+    }
+
+    private void webViewMissing() {
+        AppCodes.note(AppCodes.WEBVIEW_OLD, System.currentTimeMillis());
+        show(NativeScreen.webViewOld(this, this), WEBVIEW_OLD, AppCodes.WEBVIEW_OLD);
+    }
+
+    private void show(View view, int kind, String code) {
+        if (screen != null) {
+            root.removeView(screen);
+        }
+        screen = view;
+        screenKind = kind;
+        screenCode = code;
+        root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (web != null) {
+            web.setVisibility(View.INVISIBLE);
+        }
+    }
+
+    private void hideScreen() {
+        if (screen != null) {
+            root.removeView(screen);
+            screen = null;
+        }
+        screenKind = NONE;
+        screenCode = null;
+    }
+
+    /**
+     * The person typed the PC's Wi-Fi address. The trusted profile's own Wi-Fi address keeps its key; any other address
+     * is a new, unpaired PC (ruling R22): the stored key is dropped and the page pairs with the short code.
+     */
+    @Override
+    public void connectManual(String input) {
+        Profile p = Connection.fromManual(input);
+        if (p == null) {
+            showSetup(getString(R.string.setup_wifi_invalid));
+            return;
+        }
+        if (!Connection.typedKeepsKey(profile, p)) {
+            store.clearKey();
+        }
+        profile = p;
+        store.saveProfile(p);
+        hideScreen();
+        connect();
+    }
+
+    @Override
+    public void retryNow() {
+        delay = RETRY_MS;
+        connect();
+    }
+
+    @Override
+    public void changeAddress() {
+        showSetup(null);
+    }
+
+    @Override
+    public void openStore() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.webview")));
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.webview")));
+            } catch (ActivityNotFoundException ignored) {
+                // no store and no browser: the text says what to do
+            }
+        }
+    }
+
+    /* ---------------- window and bridge ---------------- */
+
+    private void immersive() {
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                drawBehindBars(window);
+            }
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.systemBars());
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            legacyImmersive(window.getDecorView());
+        }
+    }
+
+    /** Android 11 to 14 (from 15 on, edge to edge is the default and this call is deprecated). */
+    @SuppressWarnings("deprecation")
+    private static void drawBehindBars(Window window) {
+        window.setDecorFitsSystemWindows(false);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void legacyImmersive(View decor) {
+        decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+
+    void keepAwake(boolean on) {
+        if (on) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    void orientation(String mode) {
+        int value = "portrait".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                : "landscape".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        setRequestedOrientation(value);
+    }
+
+    void brightness(float level) {
+        WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        attributes.screenBrightness = level < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : level;
+        getWindow().setAttributes(attributes);
+    }
+
+    String via() {
+        return Connection.isCableOrigin(origin) ? "cable" : "wifi";
+    }
+
+    /** One of the profile's origins, and on the cable only while the latest cable check was good (cableProven()). */
+    private boolean boundAndCurrent() {
+        String bound = origin;
+        return bound != null && Connection.allowedNavigation(profile, bound + "/") && (!Connection.isCableOrigin(bound) || cableProven());
+    }
+
+    /**
+     * The document a key read belongs to, or -1 when the shown page may not read the key: one of the profile's origins
+     * and proven (cable proof, or the trusted profile's Wi-Fi address); on the cable not while the latest proof is not
+     * good and never for a page that lived through a time without one (doubted); a pairing launch's page only the key it
+     * stored itself, never one stored before. The read itself still proves the cable (provenForKey).
+     */
+    int keyReadToken() {
+        int document = navigation;
+        int level = trust;
+        return boundAndCurrent() && !gapBlocksKey() && !cableTrust.doubted(document) && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere)) ? document : -1;
+    }
+
+    /**
+     * The document a key write belongs to (a positive number), or -1 when the shown page may not store or clear the key:
+     * allowed for a proven page, a pairing launch's page, or any page while none is stored (never for a doubted page,
+     * never on the cable during a gap). The write itself still proves the cable with the old key (writeProven).
+     */
+    int keyWriteToken() {
+        int document = navigation;
+        return boundAndCurrent() && !gapBlocksKey() && !cableTrust.doubted(document) && (trust != TRUST_NONE || !store.hasKey()) ? document : -1;
+    }
+
+    /**
+     * Proof on access (bridge thread): on the cable, a key read, write or clear first proves the cable afresh with
+     * {@code key} (at most KEY_PROOF_MS), so whatever took the port over since the last check never gets the key and
+     * never plants its own. True only for a good proof that counts (CableTrust), while {@code document} is still shown and
+     * not doubted; a failed proof is recorded like any other (no key, cable requests 503, the next check at once). On
+     * the Wi-Fi way (the trusted profile's own address) there is no cable to prove: true while the document is shown.
+     */
+    boolean provenForKey(int document, String[] key) {
+        String bound = origin;
+        if (!Connection.isCableOrigin(bound)) {
+            return bound != null && document == navigation;
+        }
+        Profile p = profile;
+        if (p == null || key == null || gapped) {
+            return false;
+        }
+        long ticket = cableTrust.begin();
+        int proof = proveWithin(p.port(), key);
+        if (!noteProof(ticket, key, proof)) {
+            trace("key access refused: cable proof " + proof);
+            if (proof != PROOF_OK) {
+                markGap("key access: cable proof " + proof);
+            }
+            checkSoon();
+            return false;
+        }
+        return document == navigation && bound.equals(origin) && !gapped && !cableTrust.doubted(document);
+    }
+
+    /**
+     * Proof on access for a key write or clear: replacing or clearing a stored key on the cable needs a fresh proof with
+     * that old key. A first key needs none (the existing exemption: EmberDeck's own pairing launch before its page stored
+     * a key of its own - an older key may belong to a pairing the PC has forgotten -, or a phone without a key).
+     */
+    boolean writeProven(int document) {
+        String[] old = proofKey();
+        return old == null ? document == navigation : provenForKey(document, old);
+    }
+
+    /** prove() with a deadline for the bridge thread: a proof that takes longer than KEY_PROOF_MS counts as busy. */
+    private int proveWithin(int port, String[] key) {
+        Future<Integer> pending;
+        try {
+            pending = keyProofs.submit(() -> prove(port, key));
+        } catch (RejectedExecutionException e) {
+            return PROOF_GONE;
+        }
+        try {
+            return pending.get(KEY_PROOF_MS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            pending.cancel(true);
+            return PROOF_BUSY;
+        } catch (InterruptedException e) {
+            pending.cancel(true);
+            Thread.currentThread().interrupt();
+            return PROOF_BUSY;
+        } catch (ExecutionException e) {
+            return PROOF_GONE;
+        }
+    }
+
+    /** A key was stored for document {@code token} (AppBridge.saveKey); it counts only if that page is still shown. */
+    void keySaved(int token) {
+        if (token == navigation) {
+            keySavedHere = true;
+        }
+    }
+
+    CredentialStore store() {
+        return store;
+    }
+
+    String webViewVersion() {
+        return webViewVersion;
+    }
+}

@@ -1,0 +1,162 @@
+package io.github.morty8170.emberdeck;
+
+import java.util.Objects;
+
+/**
+ * Connection rules of the app (Connection.java): which addresses it loads, which way it chooses and where it may
+ * navigate. Private addresses here are artificial test values (a LAN address is what the rule is about).
+ */
+final class ConnectionTest {
+    private static final String LAN = "http://192.168.1.10:47823/";
+
+    void testAcceptsLocalhostWithPairFragment() {
+        check(Connection.validCableUrl("http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"), "localhost with #pair=");
+        check(Connection.validCableUrl("http://localhost:47823/#pair=a_-9"), "#pair= with - and _");
+        check(Connection.validCableUrl("http://localhost:47823/"), "localhost without fragment");
+        check(Connection.validCableUrl("http://127.0.0.1:49401/"), "127.0.0.1");
+    }
+
+    void testRejectsForeignHostAndUserinfo() {
+        check(!Connection.validCableUrl("http://evil.example/"), "foreign host");
+        check(!Connection.validCableUrl("http://a@localhost:47823/"), "userinfo");
+        check(!Connection.validCableUrl("http://localhost:47823@example.com/"), "userinfo after the port");
+        check(!Connection.validCableUrl("http://localhost.evil.example:47823/"), "look-alike host");
+        check(!Connection.validCableUrl("https://localhost:47823/"), "https");
+        check(!Connection.validCableUrl("http://localhost:47823/x"), "another path");
+        check(!Connection.validCableUrl("http://localhost:47823/?a=1"), "query");
+        check(!Connection.validCableUrl("http://localhost:47823/#pair="), "empty pair code");
+        check(!Connection.validCableUrl("http://localhost:47823/#other=1"), "other fragment");
+        check(!Connection.validCableUrl("http://localhost:80/"), "port below 1024");
+        check(!Connection.validCableUrl("http://localhost:70000/"), "port above 65535");
+        check(!Connection.validCableUrl(null), "null");
+    }
+
+    void testRejectsPublicLan() {
+        check(!Connection.validLan("http://8.8.8.8:47823/"), "public address");
+        check(Connection.validLan(LAN), "192.168.x.x");
+        check(Connection.validLan("http://10.0.2.2:47823/"), "10.x.x.x");
+        check(Connection.validLan("http://172.16.0.5:47823/"), "172.16.x.x");
+        check(!Connection.validLan("http://172.32.0.5:47823/"), "172.32 is public");
+        check(!Connection.validLan("http://127.0.0.1:47823/"), "loopback is not the Wi-Fi way");
+        check(!Connection.validLan("http://192.168.1.10:80/"), "port below 1024");
+        check(!Connection.validLan("http://192.168.1.10:47823/x"), "another path");
+        check(!Connection.validLan("http://192.168.001.10:47823/"), "leading zero");
+        check(!Connection.validLan("http://192.168.1.300:47823/"), "octet above 255");
+        check(!Connection.validLan("http://user@192.168.1.10:47823/"), "userinfo");
+        check(!Connection.validLan("https://192.168.1.10:47823/"), "https");
+        check(!Connection.validLan(null), "null");
+    }
+
+    void testPrefersCableWhenReachable() {
+        equal("http://localhost:47823/", Connection.start(new Profile(47823, LAN), true));
+        equal("http://localhost:47823/", Connection.start(new Profile(47823, null), true));
+    }
+
+    void testChoosesWifiWhenCableGone() {
+        equal(LAN, Connection.start(new Profile(47823, LAN), false));
+        // Without a Wi-Fi way the app shows its reconnect screen (no address).
+        equal(null, Connection.start(new Profile(47823, null), false));
+    }
+
+    void testNoProfileGivesSetup() {
+        equal(null, Connection.start(null, true));
+        equal(null, Connection.start(null, false));
+    }
+
+    void testNavigationOnlyToProfileOrigins() {
+        Profile p = new Profile(47823, LAN);
+        check(Connection.allowedNavigation(p, "http://192.168.1.10:47823/x"), "LAN origin");
+        check(Connection.allowedNavigation(p, "http://localhost:47823/assets/a.js"), "cable origin");
+        check(Connection.allowedNavigation(p, "http://127.0.0.1:47823/"), "cable origin by address");
+        check(!Connection.allowedNavigation(p, "http://192.168.1.11:47823/"), "other LAN host");
+        check(!Connection.allowedNavigation(p, "https://example.com/"), "foreign site");
+        check(!Connection.allowedNavigation(p, "http://localhost:47824/"), "other port");
+        check(!Connection.allowedNavigation(p, "http://192.168.1.10:47823@example.com/"), "userinfo trick");
+        check(!Connection.allowedNavigation(p, "http://localhost:47823.example.com/"), "look-alike host");
+        check(!Connection.allowedNavigation(p, "https://localhost:47823/"), "other scheme");
+        check(!Connection.allowedNavigation(p, "intent://x#Intent;end"), "intent");
+        check(!Connection.allowedNavigation(null, "http://localhost:47823/"), "no profile");
+        check(!Connection.allowedNavigation(new Profile(47823, null), LAN), "no LAN in the profile");
+    }
+
+    void testOldWebViewRejected() {
+        check(!Connection.webViewRecentEnough("121.0.6167.0"), "121");
+        check(Connection.webViewRecentEnough("124.0.1"), "124");
+        check(Connection.webViewRecentEnough("122.0.6261.64"), "122");
+        check(!Connection.webViewRecentEnough(""), "empty");
+        check(!Connection.webViewRecentEnough(null), "null");
+    }
+
+    void testLaunchKeepsOldProfileOnInvalidValues() {
+        Profile old = new Profile(47823, LAN);
+        equal(old, Connection.fromLaunch("http://evil.example/", null, old));
+        equal(old, Connection.fromLaunch("http://localhost:47823/", "http://8.8.8.8:47823/", old));
+        equal(null, Connection.fromLaunch(null, null, null));
+        equal(new Profile(49401, "http://10.0.2.2:49402/"),
+                Connection.fromLaunch("http://localhost:49401/#pair=AbCd", "http://10.0.2.2:49402/", old));
+        // No Wi-Fi address given: the cable way only (a stale Wi-Fi address is not kept).
+        equal(new Profile(47823, null), Connection.fromLaunch("http://localhost:47823/", null, old));
+        equal(new Profile(47823, null), Connection.fromLaunch("http://localhost:47823/", "", old));
+    }
+
+    void testRejectsPortsWithLeadingZero() {
+        check(!Connection.validCableUrl("http://localhost:01024/"), "cable port 01024");
+        check(!Connection.validCableUrl("http://localhost:047823/"), "cable port 047823");
+        check(!Connection.validLan("http://192.168.1.10:04782/"), "LAN port 04782");
+        check(Connection.validCableUrl("http://localhost:1024/"), "cable port 1024");
+        check(Connection.validLan("http://192.168.1.10:65535/"), "LAN port 65535");
+    }
+
+    void testLaunchAcceptedOnlyWithValidValues() {
+        check(Connection.launchAccepted("http://localhost:47823/#pair=AbCd", null), "cable with pairing code");
+        check(Connection.launchAccepted("http://localhost:47823/", ""), "cable, no Wi-Fi");
+        check(Connection.launchAccepted("http://localhost:47823/", LAN), "cable and Wi-Fi");
+        check(!Connection.launchAccepted("http://localhost:47823/#pair=AbCd", "http://8.8.8.8:47823/"), "public Wi-Fi address");
+        check(!Connection.launchAccepted("http://evil.example/#pair=AbCd", null), "foreign host");
+        check(!Connection.launchAccepted(null, LAN), "no address");
+    }
+
+    void testOriginOfAnAddress() {
+        equal("http://localhost:47823", Connection.originOf("http://localhost:47823/#pair=AbCd"));
+        equal("http://192.168.1.10:47823", Connection.originOf("http://192.168.1.10:47823/assets/a.js?x=1"));
+        equal(null, Connection.originOf("about:blank"));
+        equal(null, Connection.originOf(null));
+        check(Connection.isCableOrigin("http://localhost:47823"), "localhost is the cable");
+        check(Connection.isCableOrigin("http://127.0.0.1:47823"), "127.0.0.1 is the cable");
+        check(!Connection.isCableOrigin("http://192.168.1.10:47823"), "LAN is not the cable");
+        check(!Connection.isCableOrigin(null), "null");
+    }
+
+    void testManualWifiAddress() {
+        equal(LAN, Connection.normalizeLan("192.168.1.10:47823"));
+        equal(LAN, Connection.normalizeLan(" http://192.168.1.10:47823 "));
+        equal(LAN, Connection.normalizeLan("http://192.168.1.10:47823/"));
+        equal(LAN, Connection.normalizeLan("192.168.1.10"));
+        equal(null, Connection.normalizeLan("8.8.8.8:47823"));
+        equal(null, Connection.normalizeLan("example.com"));
+        equal(null, Connection.normalizeLan(""));
+        equal(new Profile(47823, LAN), Connection.fromManual("192.168.1.10:47823"));
+        equal(null, Connection.fromManual("8.8.8.8"));
+    }
+
+    void testTypedAddressKeepsTheKeyOnlyForTheTrustedWifiAddress() {
+        Profile trusted = new Profile(47823, LAN);
+        check(Connection.typedKeepsKey(trusted, Connection.fromManual("192.168.1.10:47823")), "the trusted Wi-Fi address");
+        check(!Connection.typedKeepsKey(trusted, Connection.fromManual("192.168.1.11:47823")), "another address");
+        check(!Connection.typedKeepsKey(trusted, Connection.fromManual("192.168.1.10:47824")), "another port");
+        check(!Connection.typedKeepsKey(new Profile(47823, null), Connection.fromManual("192.168.1.10:47823")), "no trusted Wi-Fi address");
+        check(!Connection.typedKeepsKey(null, Connection.fromManual("192.168.1.10:47823")), "no profile");
+    }
+
+    private static void check(boolean condition, String what) {
+        if (!condition) {
+            throw new AssertionError(what);
+        }
+    }
+
+    private static void equal(Object expected, Object actual) {
+        if (!Objects.equals(expected, actual)) {
+            throw new AssertionError("expected <" + expected + "> but was <" + actual + ">");
+        }
+    }
+}

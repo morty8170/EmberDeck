@@ -45,6 +45,22 @@ paths = ['''tests/EmberDeck\.Tests/RemoteSecurityTests\.cs''']
 targetRules = ["emberdeck-private-network-address"]
 
 [[allowlists]]
+description = "ConnectionTest.java proves that the Android app loads only private Wi-Fi addresses of the PC (RFC 1918 ranges) and only its profile's two origins. Only these artificial sample values (two neighbours, one 172.16 address, the malformed 192.168.001.10 and 192.168.1.300 the app must refuse, and 10.0.2.2, the Android emulator's fixed alias of the PC); no real network."
+condition = "AND"
+paths = ['''android/test/io/github/morty8170/emberdeck/ConnectionTest\.java''']
+regexTarget = "match"
+regexes = ['''^(192\.168\.1\.10|192\.168\.1\.11|172\.16\.0\.5|192\.168\.001\.10|192\.168\.1\.300|10\.0\.2\.2)$''']
+targetRules = ["emberdeck-private-network-address"]
+
+[[allowlists]]
+description = "The emulator test bench (Test-AndroidApp.ps1 and its test app android/test/probe/Probe.java) uses 10.0.2.2, the Android emulator's fixed address of the PC it runs on, as a stand-in Wi-Fi address; it is the same on every PC and names no network."
+condition = "AND"
+paths = ['''scripts/android/Test-AndroidApp\.ps1''', '''android/test/probe/Probe\.java''']
+regexTarget = "match"
+regexes = ['''^10\.0\.2\.2$''']
+targetRules = ["emberdeck-private-network-address"]
+
+[[allowlists]]
 description = "featureConfig.test.ts checks that feed addresses in every private, loopback, link-local and CGNAT range count as home network (same rule as SafeHttp.LooksLocal); the range samples are artificial."
 paths = ['''src/ui/src/featureConfig\.test\.ts''']
 targetRules = ["emberdeck-private-network-address"]

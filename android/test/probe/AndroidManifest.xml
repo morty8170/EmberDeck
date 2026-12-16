@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test only (scripts/android/Test-AndroidApp.ps1, never shipped): an ordinary app without special permissions that
+     tries to pass addresses and a pairing code to EmberDeck's app. Built and installed by the test bench, then removed. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.morty8170.emberdeck.probe">
+
+    <queries>
+        <package android:name="io.github.morty8170.emberdeck" />
+    </queries>
+
+    <application android:label="EmberDeck probe">
+        <activity
+            android:name=".Probe"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
