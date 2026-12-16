@@ -286,6 +286,34 @@ function installBench(init: BenchInit) {
   };
 }
 
+/** What a paired phone shows that the preview does not, so the sizes are measured with it (runs in the frame): the
+ * device's Discord buttons where the device may use them – one row of three small round buttons, lane L8b's
+ * DiscordControls, in the slot the Discord card keeps for them (RemoteWidgets.tsx DiscordCall, DiscordIdle). Own class
+ * of the slot, laid out by the page's stylesheet. */
+function standIns(want: { controls: boolean }): boolean {
+  let changed = false;
+  for (const card of document.querySelectorAll<HTMLElement>(".remote-discord")) {
+    const row = card.querySelector("[data-pf-controls]");
+    if (!want.controls) {
+      if (row) { row.remove(); changed = true; }
+      card.querySelector<HTMLElement>("[data-pf-hidden]")?.style.removeProperty("display");
+      continue;
+    }
+    if (row) continue;
+    const buttons = `<div class="remote-call-controls" data-pf-controls>${'<button type="button" aria-label="Demo" style="width:40px;height:40px;padding:0;border-radius:50%;flex:none"></button>'.repeat(3)}</div>`;
+    const head = card.querySelector(".remote-call-head"), lines = card.querySelector<HTMLElement>(".discord-idle-state");
+    if (head) head.insertAdjacentHTML("afterend", buttons);
+    // Outside a call the buttons take the read-only lines' place.
+    else if (lines) { lines.style.display = "none"; lines.dataset.pfHidden = ""; lines.insertAdjacentHTML("afterend", buttons); }
+    else card.insertAdjacentHTML("beforeend", buttons);
+    // The card fits its levels again when its size changes (fitLevel.ts useFitLevel): one frame a pixel lower.
+    card.style.height = "calc(100% - 1px)";
+    requestAnimationFrame(() => card.style.removeProperty("height"));
+    changed = true;
+  }
+  return changed;
+}
+
 // ---- Measuring (runs in the frame; self-contained) ----
 interface Finding { target: string; page: number; screen: string; text: number; kind: string; id?: string; problem: string; detail: string; axis?: "x" | "y" }
 type Measured = Omit<Finding, "target" | "page" | "screen" | "text">;
@@ -360,6 +388,22 @@ function measure(): Measured[] {
       if (!box) continue;
       if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)
         add("content larger than card", `${name(box)} ${box.scrollWidth}x${box.scrollHeight} > ${box.clientWidth}x${box.clientHeight}`, box.scrollWidth - box.clientWidth > box.scrollHeight - box.clientHeight ? "x" : "y");
+    }
+    // Buttons and other controls must be seen whole: a clipped round button has no text that could be found cut (the
+    // Discord card's row of buttons, for example).
+    for (const el of card.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role='button'], [role='slider']")) {
+      if (!shown(el) || offscreen(el, card) || el.closest("[inert]")) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) continue;
+      const clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom };
+      for (let p = el.parentElement; p && p !== card; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (!/(hidden|clip)/.test(s.overflowX + s.overflowY)) continue;
+        const b = p.getBoundingClientRect();
+        clip.left = Math.max(clip.left, b.left); clip.top = Math.max(clip.top, b.top); clip.right = Math.min(clip.right, b.right); clip.bottom = Math.min(clip.bottom, b.bottom);
+      }
+      const x = Math.max(clip.left - r.left, r.right - clip.right), y = Math.max(clip.top - r.top, r.bottom - clip.bottom);
+      if (x > 1 || y > 1) add("control cut", `${name(el)} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(Math.max(x, y))} px outside`, x > y ? "x" : "y");
     }
     // Text the page hid because it was still cut off at the smallest level (fitLevel.ts hideCutEntries): it fits only
     // by leaving it out, so the card is too small for it.
@@ -503,6 +547,7 @@ async function runTarget(target: Target) {
           if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
           const t0 = Date.now();
           await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+          if (await frame.evaluate(standIns, { controls: target.rights === "all" })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
           const t1 = Date.now();
           const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker)];
           if (process.env.EMBERDECK_PHONEFIT_TRACE) console.log(`trace ${screen.name} t${text}: settle ${t1 - t0} ms, measure ${Date.now() - t1} ms`);
@@ -642,6 +687,7 @@ test("smallest sizes", async () => {
           for (let index = 0; index < pages.length; index++) {
             if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
             await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
+            if (await frame.evaluate(standIns, { controls: true })) await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
             for (const f of await frame.evaluate(measure)) {
               if (!f.id) continue;
               const label = entries[Number(f.id.split("-").pop())].label;
@@ -682,6 +728,7 @@ test("debug one case", async () => {
   for (let index = 0; index < devicePages.length; index++) {
     if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
     await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+    if (await frame.evaluate(standIns, { controls: target.rights === "all" })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
     await page.waitForTimeout(1000);
     all.push(...await frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
       const body = item.querySelector<HTMLElement>(".widget-body");

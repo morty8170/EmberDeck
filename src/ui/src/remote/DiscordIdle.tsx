@@ -3,7 +3,7 @@
 // once the PC joins a voice channel. No switches of its own: the device's Discord buttons, where the device may use
 // them, come in through `controls` (in place of the read-only lines). Without a link to Discord it says so. It fits its
 // card like everything on the phone page (fitLevel.ts): a smaller card drops the long hint, then the state in the middle,
-// then the lines at the bottom – the name and the connection always stay.
+// then the lines at the bottom and the line under the name – the name and the device's buttons always stay.
 import { useRef, type ReactNode } from "react";
 import { HeadphoneOff, Headphones, Mic, MicOff } from "lucide-react";
 import { DiscordLogo } from "../DeckIcons";
@@ -11,7 +11,8 @@ import { t } from "../i18n";
 import type { DiscordState } from "../types";
 import { useFitLevel } from "./fitLevel";
 
-/** Levels (remote.css): everything; the state without its symbol and hint; the bottom lines; the name alone. */
+/** Levels (remote.css): everything; the state without its symbol and hint; the bottom lines; the name alone (with the
+ * device's buttons, which never go). */
 const idleLevels = ["full", "short", "state", "who"] as const;
 
 export function DiscordIdle({ discord, controls }: { discord: DiscordState | undefined; controls?: ReactNode }) {

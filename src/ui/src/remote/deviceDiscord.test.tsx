@@ -154,6 +154,18 @@ describe("Discord in a call fits its card on a device (A3, E8)", () => {
     await render(<DiscordIdle discord={signedIn} controls={<button>Demo</button>} />);
     expect(document.querySelector(".discord-idle .remote-call-controls button")?.textContent).toBe("Demo");
   });
+
+  it("discordControlsStayAtTheSmallestLevel", () => {
+    // The smallest level outside a call drops the read-only lines and the line under the name – never the device's
+    // buttons (review fix 5).
+    const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+    const hiding = rules.filter((r) => r.selector.includes(".discord-idle") && r.declarations.some((d) => d.prop === "display" && d.value === "none"));
+    expect(hiding.length).toBeGreaterThan(0);
+    for (const rule of hiding) expect(rule.selector).not.toContain("remote-call-controls");
+    const smallest = hiding.find((r) => r.selector.startsWith('.discord-idle[data-fit="who"]'))?.selector ?? "";
+    expect(smallest).toContain(".discord-idle-state");
+    expect(smallest).toContain(".discord-idle-who small");
+  });
 });
 
 describe("audio devices on a device", () => {
