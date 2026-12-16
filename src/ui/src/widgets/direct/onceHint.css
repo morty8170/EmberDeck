@@ -1,0 +1,13 @@
+/* The one-time hint of a direct control (OnceHint.tsx): a calm pill at the bottom of the card, over its content without
+   moving it; taps go through it, only the close button takes them. */
+.once-hint { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 4; display: flex; align-items: center; gap: 4px;
+  width: max-content; max-width: calc(100% - 16px); margin: 0 auto; padding: 0 0 0 12px; border-radius: 999px;
+  background: #2b2530; color: var(--text, #f1f1f3); box-shadow: 0 4px 16px #0006; border: 1px solid #ffffff1a;
+  font-size: calc(12px * var(--font-scale)); line-height: 1.3; pointer-events: none; }
+.once-hint-text { min-width: 0; padding: 6px 0; overflow-wrap: anywhere; }
+.once-hint-close { pointer-events: auto; display: grid; place-items: center; flex: 0 0 auto; min-width: 44px; min-height: 44px; border-radius: 999px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .once-hint { animation: once-hint-in 240ms ease-out; }
+}
+@keyframes once-hint-in { from { opacity: 0; transform: translateY(6px); } }
