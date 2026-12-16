@@ -80,7 +80,9 @@ public sealed class AdbBridgeTests
             var output = "";
             if (serial != null && line.EndsWith($" reverse tcp:localhost:{Port} tcp:{Port}", StringComparison.Ordinal))
             {
-                if (LoopbackRefusal(serial) is { } refusal) return Task.FromResult(new AdbRun(1, "", started + "error: " + refusal + "\n"));
+                // The device's own refusal is exit code 1; the server's or the connection's ("adb server …") 2.
+                if (LoopbackRefusal(serial) is { } refusal)
+                    return Task.FromResult(new AdbRun(refusal.StartsWith("adb server", StringComparison.Ordinal) ? 2 : 1, "", started + "error: " + refusal + "\n"));
                 Rules.Add(serial);
                 Wide.Remove(serial);
             }
@@ -854,14 +856,78 @@ public sealed class AdbBridgeTests
         Assert.Equal(D("TEST0001", "device", reversed: true), Assert.Single(bridge.Status.Devices));
         Assert.Equal(1, adb.Count(WideReverse("TEST0001")));
 
-        // The same for an adb server that does not speak the protocol (the bridge cannot tell it from the device).
-        var other = new FakeAdb { Devices = List(("TEST0002", "device")), LoopbackRefusal = _ => "adb server not reachable (SocketException)" };
+        // Review FX3 I-2: the stop removes adb's own rule by its name only.
+        var other = new FakeAdb { Devices = List(("TEST0002", "device")), LoopbackRefusal = _ => "cannot bind listener: listening on specified hostname currently unsupported" };
         var second = Bridge(other);
         await second.PollAsync();
         Assert.Equal(D("TEST0002", "device", reversed: true, wide: true), Assert.Single(second.Status.Devices));
         await second.StopAsync();
         Assert.Equal(1, other.Count(Remove("TEST0002")));
         Assert.Equal(0, other.Count($"-s TEST0002 reverse --remove tcp:localhost:{Port}"));
+    }
+
+    [Fact]
+    public async Task A_failure_of_the_adb_server_or_the_connection_is_never_a_reason_for_every_address()
+    {
+        // Review FX3 I-2: another tool restarted the adb server, adbd restarts ("FAIL closed"), or the answer broke off -
+        // nothing about the phone. The rule failed and is tried again; adb's own rule on every address is never set.
+        foreach (var failure in new[] { "adb server not reachable (SocketException)", "adb server: closed", "adb server: device 'TEST0001' not found" })
+        {
+            var adb = new FakeAdb { Devices = List(("TEST0001", "device")), LoopbackRefusal = _ => failure };
+            var bridge = Bridge(adb);
+            await bridge.PollAsync();
+            Assert.Equal(["devices -l", Reverse("TEST0001")], adb.Taken());
+            Assert.False(bridge.Status.Reverse, failure);
+            Assert.Equal(D("TEST0001", "device"), Assert.Single(bridge.Status.Devices));
+            await bridge.PollAsync();
+            Assert.Equal(1, adb.Count(Reverse("TEST0001")));
+            adb.LoopbackRefusal = _ => null;
+            _now += AdbBridge.RetryAfter;
+            await bridge.PollAsync();
+            Assert.Equal(D("TEST0001", "device", reversed: true), Assert.Single(bridge.Status.Devices));
+            Assert.Equal(0, adb.Count(WideReverse("TEST0001")));
+        }
+    }
+
+    [Fact]
+    public async Task A_device_on_every_address_is_tried_with_the_loopback_rule_again_a_few_times()
+    {
+        // Review FX3 I-2: wide is not for the whole cable session. Every RetryAfter (WideTries times while it stays
+        // connected) adb's own rule is removed and the loopback rule tried again; still refused, adb's own rule again.
+        var refuse = true;
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.LoopbackRefusal = serial => adb.Rules.Contains(serial) ? "cannot bind listener: Address already in use"
+            : refuse ? "cannot bind listener: listening on specified hostname currently unsupported" : null;
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        Assert.True(Assert.Single(bridge.Status.Devices).Wide);
+        await Rounds(bridge, 3);
+        Assert.Equal(1, adb.Count(WideReverse("TEST0001")));
+        for (var i = 1; i <= AdbBridge.WideTries; i++)
+        {
+            _now += AdbBridge.RetryAfter;
+            await bridge.PollAsync();
+            Assert.Equal(i, adb.Count(Remove("TEST0001")));
+            Assert.Equal(i + 1, adb.Count(WideReverse("TEST0001")));
+            Assert.Equal(D("TEST0001", "device", reversed: true, wide: true), Assert.Single(bridge.Status.Devices));
+        }
+        // Then it stays until the cable is plugged in again.
+        _now += AdbBridge.RetryAfter;
+        await Rounds(bridge, 2);
+        Assert.Equal(AdbBridge.WideTries, adb.Count(Remove("TEST0001")));
+
+        // A device whose adbd refused only for a moment: the next try is the loopback rule, no longer marked.
+        var other = new FakeAdb { Devices = List(("TEST0002", "device")) };
+        other.LoopbackRefusal = serial => other.Rules.Contains(serial) ? "cannot bind listener: Address already in use"
+            : refuse ? "cannot bind listener: listening on specified hostname currently unsupported" : null;
+        var second = Bridge(other);
+        await second.PollAsync();
+        Assert.True(Assert.Single(second.Status.Devices).Wide);
+        refuse = false;
+        _now += AdbBridge.RetryAfter;
+        await second.PollAsync();
+        Assert.Equal(D("TEST0002", "device", reversed: true), Assert.Single(second.Status.Devices));
+        Assert.Empty(other.Wide);
     }
 
     [Fact]
@@ -902,7 +968,7 @@ public sealed class AdbBridgeTests
         Assert.Equal(0, adb.Count(WideReverse("TEST0001")));
 
         // The device left between the list and the rule.
-        var gone = new FakeAdb { Devices = List(("TEST0002", "device")), LoopbackRefusal = _ => "device 'TEST0002' not found" };
+        var gone = new FakeAdb { Devices = List(("TEST0002", "device")), LoopbackRefusal = _ => "adb server: device 'TEST0002' not found" };
         var other = Bridge(gone);
         await other.PollAsync();
         Assert.Equal(["devices -l", Reverse("TEST0002")], gone.Taken());

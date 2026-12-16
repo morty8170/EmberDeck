@@ -15,7 +15,9 @@ namespace EmberDeck.Services.Remote;
 /// EmberDeck's pinned adb just talked to in the same round ("devices -l"); ADB_* variables are never read, as
 /// <see cref="AdbLocator"/> scrubs them for adb.exe. The bridge asks for it as the adb call
 /// <c>-s &lt;serial&gt; reverse tcp:localhost:&lt;port&gt; tcp:&lt;port&gt;</c> (<see cref="TryLoopbackReverse"/>), and the answer comes
-/// back as adb's would: exit code 0, or 1 with adb's "error: …" text on stderr (the device's or the server's message).
+/// back like adb's: exit code 0, <see cref="DeviceRefused"/> with the device's own "error: …" text, or
+/// <see cref="ServerFailed"/> for anything the server or the connection did (review FX3 I-2: only the device's refusal
+/// says the phone cannot listen on its loopback alone).
 /// <para>Protocol: a request is its length as four hex digits plus the text; the server answers "OKAY", or "FAIL" with a
 /// length and a message. "host:transport:&lt;serial&gt;" selects the device, then the service opens on it; the device answers
 /// with its own "OKAY" (newer adbd add the port as a length-prefixed text) or "FAIL" plus message, and closes. Nothing
@@ -52,33 +54,52 @@ internal static partial class AdbServerProtocol
     [GeneratedRegex(@"^tcp:localhost:([1-9][0-9]{0,4})\z")]
     private static partial Regex LoopbackPattern();
 
+    /// <summary>Exit code of the device's own refusal (its "FAIL" to the reverse service): the only answer that says
+    /// something about the phone's adbd.</summary>
+    internal const int DeviceRefused = 1;
+    /// <summary>Exit code of everything else that kept the rule from being set: the server's "FAIL" (device not found,
+    /// "closed" while adbd restarts), a server that cannot be reached, or one that answers out of protocol or breaks off
+    /// before the device answered. Nothing about the phone: the bridge tries the loopback rule again later.</summary>
+    internal const int ServerFailed = 2;
+
     /// <summary>Sets the loopback rule for <paramref name="serial"/> through the adb server on 127.0.0.1:<paramref name="server"/>
-    /// (tests: a fake server). A server that cannot be reached or answers out of protocol comes back as exit code 1 with
-    /// "error: adb server …" (the bridge then sets adb's own rule and says so); cancellation passes.</summary>
+    /// (tests: a fake server). Exit code 0 once the device said "OKAY" (what follows - the optional port - may be cut off,
+    /// the rule stands), <see cref="DeviceRefused"/> with the device's message, else <see cref="ServerFailed"/> with
+    /// "error: adb server …"; cancellation passes.</summary>
     internal static async Task<AdbRun> ReverseLoopbackAsync(string serial, int port, int server, CancellationToken cancel)
     {
+        NetworkStream stream;
+        TcpClient? client = null;
         try
         {
-            using var client = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
+            client = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
             await client.ConnectAsync(IPAddress.Loopback, server, cancel).ConfigureAwait(false);
-            var stream = client.GetStream();
+            stream = client.GetStream();
             await SendAsync(stream, "host:transport:" + serial, cancel).ConfigureAwait(false);
-            if (await StatusAsync(stream, cancel).ConfigureAwait(false) is { } noDevice) return Failed(noDevice);
+            if (await StatusAsync(stream, cancel).ConfigureAwait(false) is { } noDevice) return Failed(ServerFailed, "adb server: " + noDevice);
             await SendAsync(stream, LoopbackService(port), cancel).ConfigureAwait(false);
-            if (await StatusAsync(stream, cancel).ConfigureAwait(false) is { } notOpened) return Failed(notOpened);
+            if (await StatusAsync(stream, cancel).ConfigureAwait(false) is { } notOpened) return Failed(ServerFailed, "adb server: " + notOpened);
             // The device's own answer (adbd's reverse service).
-            if (await StatusAsync(stream, cancel).ConfigureAwait(false) is { } refused) return Failed(refused);
-            var rest = await RestAsync(stream, cancel).ConfigureAwait(false);
-            return new AdbRun(0, rest, "");
+            if (await StatusAsync(stream, cancel).ConfigureAwait(false) is { } refused) return Failed(DeviceRefused, refused);
         }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { client?.Dispose(); throw; }
         catch (Exception ex) when (ex is SocketException or IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException)
         {
-            return new AdbRun(1, "", "error: adb server not reachable (" + ex.GetType().Name + ")\n");
+            client?.Dispose();
+            return Failed(ServerFailed, "adb server not reachable (" + ex.GetType().Name + ")");
+        }
+        using (client)
+        {
+            // The device said OKAY: the rule stands, whatever happens to the rest of its answer.
+            string rest;
+            try { rest = await RestAsync(stream, cancel).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException
+                || (ex is OperationCanceledException && !cancel.IsCancellationRequested)) { rest = ""; }
+            return new AdbRun(0, rest, "");
         }
     }
 
-    private static AdbRun Failed(string message) => new(1, "", "error: " + message + "\n");
+    private static AdbRun Failed(int code, string message) => new(code, "", "error: " + message + "\n");
 
     /// <summary>A request: four hex digits of length, then the text (ASCII: serials and specs only).</summary>
     private static async Task SendAsync(Stream stream, string text, CancellationToken cancel)

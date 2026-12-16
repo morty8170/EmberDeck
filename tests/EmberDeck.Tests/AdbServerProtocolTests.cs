@@ -112,7 +112,8 @@ public sealed class AdbServerProtocolTests
         using var server = new FakeAdbServer();
         server.Answer = request => request.StartsWith("host:", StringComparison.Ordinal) ? FakeAdbServer.Fail("device 'TEST0009' not found") : "OKAYOKAY";
         var run = await AdbServerProtocol.ReverseLoopbackAsync("TEST0009", Port, server.Port, CancellationToken.None);
-        Assert.Equal(new AdbRun(1, "", "error: device 'TEST0009' not found\n"), run);
+        // The server's refusal says nothing about the phone (review FX3 I-2): exit code 2, never the device's 1.
+        Assert.Equal(new AdbRun(AdbServerProtocol.ServerFailed, "", "error: adb server: device 'TEST0009' not found\n"), run);
         Assert.Equal(["host:transport:TEST0009"], server.Requests());
     }
 
@@ -125,7 +126,7 @@ public sealed class AdbServerProtocolTests
         var port = ((IPEndPoint)free.LocalEndpoint).Port;
         free.Stop();
         var none = await AdbServerProtocol.ReverseLoopbackAsync("TEST0001", Port, port, CancellationToken.None);
-        Assert.Equal(1, none.ExitCode);
+        Assert.Equal(AdbServerProtocol.ServerFailed, none.ExitCode);
         Assert.StartsWith("error: adb server not reachable", none.Error, StringComparison.Ordinal);
 
         using var server = new FakeAdbServer();
@@ -133,12 +134,30 @@ public sealed class AdbServerProtocolTests
         {
             server.Answer = request => request.StartsWith("host:", StringComparison.Ordinal) ? "OKAY" : answer;
             var odd = await AdbServerProtocol.ReverseLoopbackAsync("TEST0001", Port, server.Port, CancellationToken.None);
-            Assert.Equal(1, odd.ExitCode);
+            Assert.Equal(AdbServerProtocol.ServerFailed, odd.ExitCode);
             Assert.StartsWith("error: adb server not reachable", odd.Error, StringComparison.Ordinal);
         }
         // The connection closed before the device answered.
         server.Answer = request => request.StartsWith("host:", StringComparison.Ordinal) ? "OKAY" : null;
-        Assert.Equal(1, (await AdbServerProtocol.ReverseLoopbackAsync("TEST0001", Port, server.Port, CancellationToken.None)).ExitCode);
+        Assert.Equal(AdbServerProtocol.ServerFailed, (await AdbServerProtocol.ReverseLoopbackAsync("TEST0001", Port, server.Port, CancellationToken.None)).ExitCode);
+        // The server closes the service before the device answered (adbd restarting): "FAIL closed" is the server's.
+        server.Answer = request => request.StartsWith("host:", StringComparison.Ordinal) ? "OKAY" : FakeAdbServer.Fail("closed");
+        Assert.Equal(new AdbRun(AdbServerProtocol.ServerFailed, "", "error: adb server: closed\n"), await AdbServerProtocol.ReverseLoopbackAsync("TEST0001", Port, server.Port, CancellationToken.None));
+        // After the device's OKAY the rule stands: a cut-off rest (the optional port) is still success.
+        server.Answer = request => request.StartsWith("host:", StringComparison.Ordinal) ? "OKAY" : "OKAYOKAY00";
+        Assert.Equal(new AdbRun(0, "", ""), await AdbServerProtocol.ReverseLoopbackAsync("TEST0001", Port, server.Port, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_server_that_stays_silent_is_ended_by_the_time_limit()
+    {
+        // Review FX3 M-4: the bridge's runner cancels after its call limit (TimeoutException there); nothing waits for ever.
+        using var server = new FakeAdbServer();
+        server.Answer = _ => "";
+        using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AdbServerProtocol.ReverseLoopbackAsync("TEST0001", Port, server.Port, limit.Token));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
     }
 
     [Fact]
