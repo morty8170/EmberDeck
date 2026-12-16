@@ -1,5 +1,5 @@
 // The device centre's side panel (decision A5): everything about the chosen device, stored on the PC. The layout part
-// (hidden widgets, text size, orientation, automatic views, start page, standby) goes into the profile, the device's own
+// (hidden widgets, text size, orientation, „Bedienung“, automatic views, start page, standby) goes into the profile, the device's own
 // part (name, layout used, rights, data areas) into the device list (remote.device.set); see deviceLayoutEdit.ts. With
 // a preview size instead of a device it says what the preview shows and offers the pairing. "Rechte" ("Was darf dieses
 // Gerät?" as one list of switches, RightsPart.tsx) and "Datenbereiche" are sections of their own that a jump bar at the
@@ -18,6 +18,7 @@ import { deviceSizeLabel, type DeviceSize, type DeviceSizeId } from "../preview/
 import { useRadioGroup } from "../radioGroup";
 import { defaultStandby } from "../remote/Standby";
 import type { DeviceLayout, Orientation } from "../types";
+import { ControlModeChoice } from "./ControlModeChoice";
 import { CustomLayoutPart } from "./CustomLayoutPart";
 import { devicesUsing, withHidden, type DeviceEdit } from "./deviceLayoutEdit";
 import { formLabel } from "./labels";
@@ -214,6 +215,7 @@ export function DevicePanel({ device, status, take, edit, editor }: {
       <ChoiceChips<Orientation> label={t("Ausrichtung")} value={shown.orientation ?? "auto"}
         options={[["auto", t("Automatisch")], ["portrait", t("Hochformat")], ["landscape", t("Querformat")]]}
         onChange={(orientation) => changeLayout((l) => { l.orientation = orientation; })} />
+      <ControlModeChoice layout={shown} onChange={(mode) => changeLayout((l) => { l.controlMode = mode; })} />
       <Toggle label={t("Automatische Ansichten")} detail={t("Wechselt wie am PC zu Spiel, Medien oder Standby. Aus: immer Start.")}
         checked={shown.autoViews !== false} onChange={(autoViews) => changeLayout((l) => { l.autoViews = autoViews; })} />
       {pages.length > 1 && <ChoiceChips<number> label={t("Startseite")} value={Math.min(shown.startPage ?? 0, pages.length - 1)}

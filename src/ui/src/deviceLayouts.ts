@@ -74,6 +74,8 @@ export function deviceFontScale(layout: DeviceLayout, _viewport?: { width: numbe
 // ---- Checks (used by checkProfile in profile.ts; pure, no profile needed) ----
 const orientations = ["auto", "landscape", "portrait"];
 const savers = ["off", "clock", "black"];
+/** "Bedienung" (DeviceLayout.controlMode; what each means: widgets/direct/controlStyle.ts), automatic first. */
+export const controlModes = ["auto", "direct", "buttons"] as const satisfies readonly NonNullable<DeviceLayout["controlMode"]>[];
 const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length >= 1 && v.length <= max;
 const finite = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
 
@@ -95,6 +97,7 @@ export function invalidDeviceLayoutFields(layout: DeviceLayout): (keyof DeviceLa
   if (layout.columns !== undefined && layout.columns !== 6 && layout.columns !== 12 && layout.columns !== 24) bad.push("columns");
   if (layout.autoViews !== undefined && typeof layout.autoViews !== "boolean") bad.push("autoViews");
   if (layout.startPage !== undefined && !(Number.isInteger(layout.startPage) && finite(layout.startPage, 0, maxDeviceLayoutPages - 1))) bad.push("startPage");
+  if (layout.controlMode !== undefined && !(controlModes as readonly unknown[]).includes(layout.controlMode)) bad.push("controlMode");
   const s = layout.standby;
   if (s !== undefined && !(s && typeof s === "object" && typeof s.dimNight === "boolean" && typeof s.shift === "boolean"
     && savers.includes(s.saver) && finite(s.saverMinutes, 1, 720))) bad.push("standby");

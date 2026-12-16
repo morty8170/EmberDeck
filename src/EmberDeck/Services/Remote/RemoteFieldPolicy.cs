@@ -365,10 +365,11 @@ public static partial class RemoteFieldPolicy
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Fields of the assigned device layout (DeviceLayout in types.ts) a device gets. "seenPanelWidgets" is
-    /// editing state of the PC.</summary>
+    /// editing state of the PC. "controlMode" is the layout's „Bedienung“ (a plain value, no secret).</summary>
     public static readonly FrozenSet<string> DeviceLayoutKeys = new[]
     {
         "id", "name", "form", "mode", "hidden", "pages", "fontScale", "orientation", "columns", "autoViews", "startPage", "standby",
+        "controlMode",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Profile layouts (modes in types.ts) a device gets, each with the widget allowlist applied.</summary>
