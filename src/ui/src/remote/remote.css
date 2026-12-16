@@ -197,6 +197,8 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   .net-rates.direct strong { font-size: min(calc(clamp(22px, min(9cqw, 22cqh), 52px) * var(--font-scale)), calc((50cqw - 43px) / (.66 * var(--rate-chars)))); }
   .net-rates.direct small { font-size: max(11px, min(calc(11px * var(--font-scale)), calc((50cqw - 43px) / 3))); }
 }
+/* Wide but flat ones (440 × 159 at text 1.4): the label's word yields, its arrow stays (the box's name says it). */
+@container deck-widget (max-height: 170px) { .net-rates.direct .net-rate-label { font-size: 0; gap: 0; } }
 
 /* The mixer card on a device: compact strips, centred beside "+N" (which opens the mixer sheet). On an iPhone a single
    strip filled half the card with an empty border around a wide fader (first test on an iPhone). The PC keeps its look. */

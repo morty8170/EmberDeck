@@ -345,6 +345,9 @@ describe("the buttons over the network and weather cards (fix round 1)", () => {
       && r.selector.includes(".net-rates.direct") && r.selector.endsWith(box))?.declarations.find((d) => d.prop === "font-size")?.value ?? "";
     expect(narrow("strong")).toMatch(/^min\(.*var\(--rate-chars\)/);
     expect(narrow("small")).toMatch(/min\(/);
+    // A wide but flat card (440 × 159 at text 1.4): the label's word yields, its arrow stays (the box's name says it).
+    const flatLabel = rules.find((r) => r.context.some((c) => /deck-widget \(max-height: 170px\)/.test(c)) && r.selector === ".net-rates.direct .net-rate-label");
+    expect(flatLabel?.declarations).toContainEqual({ prop: "font-size", value: "0", important: false });
     cleanup();
     // The PC's panel keeps its look: no length on its card.
     await card(widget("network"), { role: "panel" });
