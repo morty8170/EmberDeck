@@ -14,7 +14,8 @@
 #               the values of src/ui/src/deviceLayouts.ts phoneMinimums)
 #   -NormalSizes   (-Target phone) instead: the smallest card that shows each direct-control widget's normal controls
 #               whole (normal-sizes.json: box and box / --font-scale, the values of the *NormalSize constants,
-#               src/ui/src/widgets/direct/README.md step 1); -Only media,discord limits it to these entries
+#               src/ui/src/widgets/direct/README.md step 1); -Only media,discord limits it to these entries; with
+#               $env:EMBERDECK_PHONEFIT_NORMAL_TEXT = '1.4' at the largest text size (the constants take the larger value)
 #   -Shards 2   that many hosts (ports -Port, -Port+1, ...) check their share of the templates and views at the same time
 #               (fit.showcase.ts, EMBERDECK_FIT_SHARD); together exactly what one host checks. 1 = one host as before.
 param([switch]$SkipBuild, [switch]$Quick, [string]$Only, [int]$Port = 9232, [ValidateSet('en', 'de', 'both')][string]$Language = 'en', [ValidateRange(1, 4)][int]$Shards = 2,

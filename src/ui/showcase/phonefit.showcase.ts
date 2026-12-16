@@ -886,11 +886,14 @@ test("normal sizes", async () => {
   test.setTimeout(4 * 60 * 60_000);
   const frame = await frameOf();
   const roomy = { width: 590, height: 560 };
+  // EMBERDECK_PHONEFIT_NORMAL_TEXT=1.4: the same at the largest text size (a look that does not grow evenly with the text
+  // needs more there; the constants take the larger box ÷ --font-scale of both).
+  const text = Number(process.env.EMBERDECK_PHONEFIT_NORMAL_TEXT ?? "1") || 1;
   const result: Record<string, unknown> = {};
   const configure = async (entry: Entry, id: string, forced: boolean) => {
     await frame.evaluate((on) => on ? document.documentElement.setAttribute("data-control-normal", "") : document.documentElement.removeAttribute("data-control-normal"), forced);
     const profile = baseProfile();
-    profile.deviceLayouts = [{ ...layoutHead("phone", 1), controlMode: "buttons", mode: "custom", columns: 12, seenPanelWidgets: [],
+    profile.deviceLayouts = [{ ...layoutHead("phone", text), controlMode: "buttons", mode: "custom", columns: 12, seenPanelWidgets: [],
       pages: [{ id: "pf-normal", name: "Normal", widgets: [{ ...newWidget(entry.kind), id, x: 0, y: 0, w: 12, h: 6, portrait: { x: 0, y: 0, w: 6, h: 12 }, config: structuredClone(entry.config) }] }] }];
     await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights.all });
   };
@@ -898,7 +901,7 @@ test("normal sizes", async () => {
     await page.evaluate(({ w, h }) => (window as any).__phonefit.size(w, h), { w: width, h: height });
     await settle(frame, width, height, [id]);
     if (await frame.evaluate(standIns, { controls: true, chip: null })) await settle(frame, width, height, [id]);
-    const found = [...await frame.evaluate(measure), ...await frame.evaluate(legibility)].filter((f) => f.id === id || f.kind === "-");
+    const found = [...await frame.evaluate(measure), ...(legibilityAt(text) ? await frame.evaluate(legibility) : [])].filter((f) => f.id === id || f.kind === "-");
     return { found, state: await frame.evaluate(cardState, id) };
   };
   /** The smallest value in [lo, hi] (steps of 4) for which ok() holds, given that it holds at hi; null if not even there. */

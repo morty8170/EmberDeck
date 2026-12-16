@@ -17,4 +17,4 @@ export const micNormalSize = { width: 123, height: 59 } as const;
 /** The mixer card's faders: two whole strips with their name and mute button. */
 export const mixerNormalSize = { width: 134, height: 172 } as const;
 /** The audio devices' list: two whole entries. */
-export const audioDevicesNormalSize = { width: 172, height: 104 } as const;
+export const audioDevicesNormalSize = { width: 172, height: 134 } as const;
