@@ -117,24 +117,25 @@ function freeCells(taken: readonly Cells[], w: number, h: number, cols: number, 
 const roundUp = (n: number, step: number) => Math.ceil(n / step) * step;
 
 /** Where a widget goes on a device page turned: its own place grown to the smallest size, else the first free place at
- * that size. */
-function landscapePlace(widget: Widget, unit: GridUnit, form: Form, step: number, taken: readonly Cells[]): Cells | null {
+ * that size, else the first free place at its smallest size there (`compact`: its smallest size right away). */
+function landscapePlace(widget: Widget, unit: GridUnit, form: Form, step: number, taken: readonly Cells[], compact = false): Cells | null {
   const min = phoneMinSize(widget.kind, form, false, unit.fine);
-  const w = Math.min(unit.cols, roundUp(Math.max(widget.w, min.w), step)), h = Math.min(unit.rows, Math.max(widget.h, min.h));
+  const w = Math.min(unit.cols, roundUp(compact ? min.w : Math.max(widget.w, min.w), step)), h = Math.min(unit.rows, compact ? min.h : Math.max(widget.h, min.h));
   const own = { x: widget.x, y: widget.y, w, h };
   if (own.x % step === 0 && inside(own, unit.cols, unit.rows) && !overlapsAny(own, taken)) return own;
-  return freeCells(taken, w, h, unit.cols, unit.rows, step);
+  return freeCells(taken, w, h, unit.cols, unit.rows, step)
+    ?? freeCells(taken, Math.min(unit.cols, roundUp(min.w, step)), Math.min(unit.rows, min.h), unit.cols, unit.rows, step);
 }
 /** Where a widget goes upright: a stored place of its own when it is large enough and free, else half or the whole width
  * (as portrait.ts arranges a page) at its height, down to its smallest size there. */
-function portraitPlace(widget: Widget, unit: GridUnit, form: Form, taken: readonly Cells[]): Cells | null {
+function portraitPlace(widget: Widget, unit: GridUnit, form: Form, taken: readonly Cells[], compact = false): Cells | null {
   const min = phoneMinSize(widget.kind, form, true, unit.fine);
   const cols = unit.portraitCols, rows = unit.portraitRows;
   const stored = widget.portrait;
-  if (stored && stored.w >= min.w && stored.h >= min.h && inside(stored, cols, rows) && !overlapsAny(stored, taken)) return { ...stored };
+  if (!compact && stored && stored.w >= min.w && stored.h >= min.h && inside(stored, cols, rows) && !overlapsAny(stored, taken)) return { ...stored };
   const half = cols / 2;
-  const wantW = Math.max(min.w, widget.w >= 5 * unit.factor ? cols : half);
-  const wantH = Math.min(rows, Math.max(min.h, widget.h, (portraitMinRows[widget.kind] ?? 0) * unit.factor));
+  const wantW = compact ? min.w : Math.max(min.w, widget.w >= 5 * unit.factor ? cols : half);
+  const wantH = compact ? min.h : Math.min(rows, Math.max(min.h, widget.h, (portraitMinRows[widget.kind] ?? 0) * unit.factor));
   for (let w = Math.min(cols, wantW); w >= min.w; w--)
     for (let h = wantH; h >= min.h; h--) {
       const place = freeCells(taken, w, h, cols, rows, 1);
@@ -146,50 +147,61 @@ function portraitPlace(widget: Widget, unit: GridUnit, form: Form, taken: readon
 /**
  * The pages of an automatic layout as a device of `form` shows them: every widget at least its smallest size there
  * (phoneMinSize), turned (its landscape place) and upright (its own portrait place, so the grid never leaves one out).
- * Widgets keep their place where it is free, else take the next free one; one that no longer fits its page starts the
- * next page (in reading order), so nothing is cut off or left out. A page that fits as it is comes back unchanged; its
- * upright places are stored only where portrait.ts would arrange a widget below its smallest size there or leave one
- * out. The pages given are not changed.
+ * Widgets keep their place where it is free, else take the next free one (at their smallest size when that is all that
+ * is left); one that no longer fits its page waits for the next page while the widgets after it still fill this one (in
+ * reading order), so no page is left half empty, and nothing is cut off or left out. A page that fits as it is comes
+ * back unchanged; its upright places are stored only where portrait.ts would arrange a widget below its smallest size
+ * there or leave one out. Never more than twelve pages (maxDeviceLayoutPages, what an own layout may hold: "Anpassen"
+ * copies these pages): beyond that every widget takes its smallest size, and a PC page that still needs more pages than
+ * are left is shown as it is (the grid's note names what does not fit). The pages given are not changed.
  */
 export function fitDevicePages(pages: readonly Page[], form: Form, step: 1 | 2 = 1): Page[] {
+  const fitted = pages.map((page) => fitDevicePage(page, form, step, false));
+  if (fitted.flat().length <= maxDeviceLayoutPages) return fitted.flat();
+  const compact = pages.map((page) => fitDevicePage(page, form, step, true));
   const out: Page[] = [];
-  for (const page of pages) {
-    const unit = unitOf(page);
-    const columnStep = unit.fine ? 1 : step;
-    const order = [...page.widgets].sort((a, b) => a.y - b.y || a.x - b.x);
-    let part: { widgets: Widget[]; land: Cells[]; port: Cells[] } = { widgets: [], land: [], port: [] };
-    const parts: Widget[][] = [];
-    for (const widget of order) {
-      let land = landscapePlace(widget, unit, form, columnStep, part.land);
-      let port = land && portraitPlace(widget, unit, form, part.port);
-      if (!land || !port) {
-        if (part.widgets.length) parts.push(part.widgets);
-        part = { widgets: [], land: [], port: [] };
-        land = landscapePlace(widget, unit, form, columnStep, []);
-        port = portraitPlace(widget, unit, form, []);
-      }
-      // Larger than its raster even alone (cannot happen with the catalogue's sizes): shown at its own place.
-      land ??= { x: 0, y: 0, w: Math.min(widget.w, unit.cols), h: Math.min(widget.h, unit.rows) };
-      port ??= { x: 0, y: 0, w: unit.portraitCols, h: Math.min(unit.portraitRows, widget.h) };
-      part.land.push(land);
-      part.port.push(port);
-      part.widgets.push({ ...widget, ...land, portrait: port });
+  // Each PC page keeps at least one page; a page's own split only while the pages after it still have theirs.
+  compact.forEach((split, i) => out.push(...(out.length + split.length + (pages.length - i - 1) <= maxDeviceLayoutPages ? split : [pages[i]])));
+  return out;
+}
+
+function fitDevicePage(page: Page, form: Form, step: 1 | 2, compact: boolean): Page[] {
+  const out: Page[] = [];
+  const unit = unitOf(page);
+  const columnStep = unit.fine ? 1 : step;
+  let rest = [...page.widgets].sort((a, b) => a.y - b.y || a.x - b.x);
+  const parts: Widget[][] = [];
+  while (rest.length || !parts.length) {
+    const part: { widgets: Widget[]; land: Cells[]; port: Cells[] } = { widgets: [], land: [], port: [] };
+    const add = (widget: Widget, land: Cells, port: Cells) => { part.land.push(land); part.port.push(port); part.widgets.push({ ...widget, ...land, portrait: port }); };
+    const later: Widget[] = [];
+    for (const widget of rest) {
+      const land = landscapePlace(widget, unit, form, columnStep, part.land, compact);
+      const port = land && portraitPlace(widget, unit, form, part.port, compact);
+      if (land && port) add(widget, land, port); else later.push(widget);
     }
-    if (part.widgets.length || !parts.length) parts.push(part.widgets);
-    // Upright places only when needed: where portrait.ts arranges every widget of the part at its smallest size or larger,
-    // the widgets keep what they had (portrait.ts places them; a stored place of their own stays).
-    const ownPortrait = (widgets: Widget[]): Widget[] => {
-      const bare = widgets.map((w) => ({ ...w, portrait: page.widgets.find((o) => o.id === w.id)?.portrait }));
-      const places = portraitLayout(bare, unit);
-      return bare.every((w) => { const p = places.get(w.id), min = phoneMinSize(w.kind, form, true, unit.fine); return p && p.w >= min.w && p.h >= min.h; }) ? bare : widgets;
-    };
-    parts.forEach((group, index) => {
-      // The widgets in the page's own order (the reading order only decided where they go).
-      const widgets = ownPortrait(group);
-      const placed = page.widgets.flatMap((w) => widgets.filter((p) => p.id === w.id));
-      out.push(index === 0 ? { ...page, widgets: placed } : { ...page, id: `${page.id}~${index + 1}`, name: `${page.name} ${index + 1}`, widgets: placed });
-    });
+    // Larger than its raster even alone (cannot happen with the catalogue's sizes): shown at its own place.
+    if (!part.widgets.length && later.length) {
+      const widget = later.shift()!;
+      add(widget, landscapePlace(widget, unit, form, columnStep, [], compact) ?? { x: 0, y: 0, w: Math.min(widget.w, unit.cols), h: Math.min(widget.h, unit.rows) },
+        portraitPlace(widget, unit, form, [], compact) ?? { x: 0, y: 0, w: unit.portraitCols, h: Math.min(unit.portraitRows, widget.h) });
+    }
+    parts.push(part.widgets);
+    rest = later;
   }
+  // Upright places only when needed: where portrait.ts arranges every widget of the part at its smallest size or larger,
+  // the widgets keep what they had (portrait.ts places them; a stored place of their own stays).
+  const ownPortrait = (widgets: Widget[]): Widget[] => {
+    const bare = widgets.map((w) => ({ ...w, portrait: page.widgets.find((o) => o.id === w.id)?.portrait }));
+    const places = portraitLayout(bare, unit);
+    return bare.every((w) => { const p = places.get(w.id), min = phoneMinSize(w.kind, form, true, unit.fine); return p && p.w >= min.w && p.h >= min.h; }) ? bare : widgets;
+  };
+  parts.forEach((group, index) => {
+    // The widgets in the page's own order (the reading order only decided where they go).
+    const widgets = ownPortrait(group);
+    const placed = page.widgets.flatMap((w) => widgets.filter((p) => p.id === w.id));
+    out.push(index === 0 ? { ...page, widgets: placed } : { ...page, id: `${page.id}~${index + 1}`, name: `${page.name} ${index + 1}`, widgets: placed });
+  });
   return out;
 }
 

@@ -201,6 +201,16 @@ const targets: Target[] = [
       return p;
     },
   })),
+  // The new profile's own Start dashboard as the automatic layout (what a newly paired phone shows first, all rights).
+  {
+    id: "default-1", rights: "all",
+    profile(form, fontScale) {
+      const p = baseProfile();
+      for (const w of p.layouts.standard.flatMap((pg) => pg.widgets)) w.config = { ...structuredClone(demoConfig[w.kind] ?? {}), ...w.config };
+      p.deviceLayouts = [layoutHead(form, fontScale)];
+      return p;
+    },
+  },
   // The widget matrix: three sizes, as a device that may only look and with every right.
   ...(["view", "all"] as const).flatMap((r) => (["min", "default", "half"] as const).map((size): Target => ({
     id: `matrix-${r}-${size}`, rights: r,
