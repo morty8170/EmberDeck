@@ -145,6 +145,103 @@ public sealed class ReleaseChecksTests
         Assert.True(certificate < script.IndexOf("Step \"1/5 Version", StringComparison.Ordinal), "the certificate check comes before the version is set");
     }
 
+    /// <summary>The emulator test never passes silently: exit code 2 (no emulator) blocks unless -SkipAndroidE2E gives a
+    /// reason; the logic tests cannot be skipped; a build without the APK blocks.</summary>
+    [Fact]
+    public void Android_tests_and_the_apk_block_a_release_instead_of_passing_silently()
+    {
+        Assert.True(Run("(Test-AndroidLogicRun 0).ok").GetValue<bool>());
+        Assert.False(Run("(Test-AndroidLogicRun 1).ok").GetValue<bool>());
+        Assert.True(Run("(Test-AndroidE2ERun 0 $null).ok").GetValue<bool>());
+        var noEmulator = Run("Test-AndroidE2ERun 2 $null");
+        Assert.False(noEmulator["ok"]!.GetValue<bool>());
+        Assert.Contains("-SkipAndroidE2E", noEmulator["message"]!.GetValue<string>());
+        Assert.False(Run("(Test-AndroidE2ERun 1 $null).ok").GetValue<bool>());
+        var skipped = Run("Test-AndroidE2ERun 2 'no emulator, tested on a real phone'");
+        Assert.True(skipped["ok"]!.GetValue<bool>());
+        Assert.True(skipped["skipped"]!.GetValue<bool>());
+        Assert.Contains("real phone", skipped["message"]!.GetValue<string>());
+        Assert.False(Run("(Test-AndroidE2ERun 2 '  ').ok").GetValue<bool>()); // a reason is required
+        Assert.True(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk' 'AB12' 'AB12').ok").GetValue<bool>());
+        Assert.False(Run("(Test-AndroidApkBuilt $false 'artifacts/android/EmberDeck.apk' '' '-').ok").GetValue<bool>());
+        // A stale APK of an earlier build (hash differs from the shipped one, or none shipped) never passes.
+        Assert.False(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk' 'AB12' 'CD34').ok").GetValue<bool>());
+        Assert.False(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk' 'AB12' '-').ok").GetValue<bool>());
+    }
+
+    /// <summary>-RecordGate re-records a green gate without running it again, but never invents an Android result: it
+    /// carries over a passed (or skipped-with-reason) one for the same tree and refuses everything else.</summary>
+    [Fact]
+    public void Record_gate_carries_over_the_android_result_and_never_invents_one()
+    {
+        const string tree = "abc123";
+        var passed = Run($"Get-AndroidGateCarry \"version=0.31.0`ntree={tree}`nreport=r.md`nandroid=passed`n\" '{tree}'");
+        Assert.True(passed["ok"]!.GetValue<bool>());
+        Assert.Equal("android=passed\n", passed["lines"]!.GetValue<string>());
+        var skipped = Run($"Get-AndroidGateCarry \"tree={tree}`nandroid=e2e-skipped`nandroidE2ESkipReason=no emulator, real phone`n\" '{tree}'");
+        Assert.True(skipped["ok"]!.GetValue<bool>());
+        Assert.Contains("androidE2ESkipReason=no emulator, real phone", skipped["lines"]!.GetValue<string>());
+        // Refused: no record, a record without Android, another tree, an empty current tree.
+        foreach (var refused in new[] { "Get-AndroidGateCarry '' 'abc123'", "Get-AndroidGateCarry \"tree=abc123`n\" 'abc123'", $"Get-AndroidGateCarry \"tree=other`nandroid=passed`n\" '{tree}'", "Get-AndroidGateCarry \"tree=abc123`nandroid=passed`n\" ''" })
+        {
+            var result = Run(refused);
+            Assert.False(result["ok"]!.GetValue<bool>(), refused);
+            Assert.Contains("needs a full run (step 3b)", result["message"]!.GetValue<string>());
+        }
+        Assert.Contains("Get-AndroidGateCarry", Repository.Read("scripts/release/Prepare-Release.ps1"));
+    }
+
+    /// <summary>The gate record is what Publish-Release.ps1 trusts. It may only exist after the gate AND every Android
+    /// check passed: parsed structurally (AST), the one call that writes it (besides -RecordGate) comes after each throw
+    /// of step 3b and outside the gate block, and an older record is removed before anything runs.</summary>
+    [Fact]
+    public void The_gate_record_is_written_only_after_the_android_checks_passed()
+    {
+        var script = Path.Combine(Repository.Root, "scripts", "release", "Prepare-Release.ps1");
+        var result = Run($$"""
+            & {
+            $e = $null; $t = $null
+            $ast = [Management.Automation.Language.Parser]::ParseFile('{{script}}', [ref]$t, [ref]$e)
+            function Ancestors($n) { $p = $n.Parent; while ($p) { $p; $p = $p.Parent } }
+            $calls = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Write-GateRecord' }, $true))
+            $writes = @($calls | Where-Object { -not (@(Ancestors $_) | Where-Object { $_ -is [Management.Automation.Language.IfStatementAst] -and $_.Clauses[0].Item1.Extent.Text -eq '$RecordGate' }) })
+            $throws = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.ThrowStatementAst] -and ($n.Extent.Text -match 'e2eRun|logicRun|apkBuilt') }, $true))
+            [pscustomobject]@{
+                errors = @($e).Count
+                writes = $writes.Count
+                firstWriteLine = $(if ($writes.Count) { $writes[0].Extent.StartLineNumber } else { 0 })
+                lastAndroidThrowLine = $(if ($throws.Count) { ($throws | ForEach-Object { $_.Extent.StartLineNumber } | Measure-Object -Maximum).Maximum } else { 0 })
+                throwCount = $throws.Count
+                inGateBlock = @($writes | Where-Object { @(Ancestors $_) | Where-Object { $_ -is [Management.Automation.Language.IfStatementAst] -and $_.Extent.Text -match 'Invoke-SecurityAudit' } }).Count
+            }
+            }
+            """);
+        Assert.Equal(0, result["errors"]!.GetValue<int>());
+        Assert.Equal(1, result["writes"]!.GetValue<int>());
+        Assert.Equal(3, result["throwCount"]!.GetValue<int>());      // APK, logic tests, emulator test
+        Assert.True(result["firstWriteLine"]!.GetValue<int>() > result["lastAndroidThrowLine"]!.GetValue<int>(), "gate record written before the Android checks finished");
+        Assert.Equal(0, result["inGateBlock"]!.GetValue<int>());
+        Assert.Contains("gate.txt\") -Force", Repository.Read("scripts/release/Prepare-Release.ps1")); // older record removed first
+        Assert.Contains("$gate.android", Repository.Read("scripts/release/Publish-Release.ps1"));
+    }
+
+    [Fact]
+    public void Prepare_release_runs_the_four_android_checks_also_in_a_dry_run_and_the_tools_install_the_toolchain()
+    {
+        var script = Repository.Read("scripts/release/Prepare-Release.ps1");
+        var step = script.IndexOf("Step '3b/5", StringComparison.Ordinal);
+        Assert.True(step > script.IndexOf("Step '3/5", StringComparison.Ordinal) && step < script.IndexOf("Step '4/5", StringComparison.Ordinal));
+        var section = script[step..script.IndexOf("Step '4/5", StringComparison.Ordinal)];
+        foreach (var part in new[] { "Test-AndroidApkBuilt", "Test-AndroidLogic.ps1", "Test-AndroidApp.ps1", "Test-AndroidE2ERun" }) Assert.Contains(part, section);
+        Assert.DoesNotContain("-not $DryRun) { Write-Warning", section);
+        Assert.Contains("[string]$SkipAndroidE2E", script);
+        Assert.Contains("Install-AndroidToolchain.ps1", Repository.Read("scripts/release/Install-ReleaseTools.ps1"));
+        var workflow = Repository.Read(".github/workflows/build.yml");
+        Assert.Contains("Test-AndroidLogic.ps1", workflow);
+        Assert.Contains("Build-Apk.ps1 -Debug", workflow);
+        Assert.DoesNotContain("continue-on-error", workflow);
+    }
+
     private static JsonNode Run(string expression) => RunOrNull(expression) ?? throw new Xunit.Sdk.XunitException($"no result: {expression}");
 
     private static JsonNode? RunOrNull(string expression)

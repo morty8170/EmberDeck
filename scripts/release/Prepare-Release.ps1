@@ -12,9 +12,15 @@
 #      checksums) and prints the next steps and the time every step took
 # Usage:  powershell -File scripts/release/Prepare-Release.ps1 -Version 0.18.0
 #         -NotesOnly   only (re)write the release notes for an existing build
-#         -RecordGate  only record that the gate passed for the current (committed or staged) content
+#         -RecordGate  only record that the gate passed for the current (committed or staged) content; needs an existing
+#                      record of this version with a passed Android check (step 3b) for the same tree, which it carries
+#                      over - otherwise a full run is needed
 #         -SkipGate    skip step 3 (only for trying the script; a release must not be published without the gate)
 #         -NoTour "<reason>"   release without a what's-new tour although the interface changed visibly (step 2)
+#         -SkipAndroidE2E "<reason>"   no emulator test of the Android app (step 3b); without an emulator the release
+#                      is blocked instead of passing silently. The app's four checks: APK built and signed with the
+#                      release certificate, versionCode raised (certificate unchanged), Test-AndroidLogic.ps1 and
+#                      Test-AndroidApp.ps1 green. -DryRun lists and runs them as well.
 #         -Fresh       reuse nothing: every test and the screen fit run again
 #         -DryRun      trial run without -Version: sets no version, moves no changelog, stages and commits nothing,
 #                      writes no gate record and no release notes; the gate builds into artifacts/dry-run/ (without
@@ -31,6 +37,10 @@ param(
     # artifacts/release-notes/v<version>.no-tour.txt.
     [string]$NoTour,
     [switch]$Fresh,
+    # Why the app was not tested on the Android emulator (step 3b), for example "no emulator on this PC, tested on a
+    # real phone". Without it a missing emulator blocks the release; the reason is kept in
+    # artifacts/release-notes/v<version>.no-android-e2e.txt.
+    [string]$SkipAndroidE2E,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -107,17 +117,24 @@ function Write-ReleaseNotes([string]$v) {
 
 # Records which version and which content (git tree of the staged state) passed the release gate. The version step stages
 # its files, so committing them ("Release <version>") yields exactly this tree; Publish-Release.ps1 compares it with HEAD.
-function Write-GateRecord([string]$v) {
+function Write-GateRecord([string]$v, [string]$androidExtra = '') {
     $report = Get-ChildItem (Join-Path $root 'artifacts/security') -Filter 'gate-release-*.md' | Sort-Object LastWriteTime | Select-Object -Last 1
     if (-not $report -or -not (Select-String -Path $report.FullName -Pattern '\*\*PASSED\*\*' -Quiet)) { throw 'No PASSED release gate report found.' }
     $dir = Join-Path $root 'artifacts/release-notes'
     New-Item -ItemType Directory -Force $dir | Out-Null
     $tree = (git write-tree).Trim()
-    [IO.File]::WriteAllText((Join-Path $dir "v$v.gate.txt"), "version=$v`ntree=$tree`nreport=$($report.Name)`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $dir "v$v.gate.txt"), "version=$v`ntree=$tree`nreport=$($report.Name)`n$androidExtra", $utf8)
 }
 
 if ($NotesOnly) { Write-Host "Release notes: $(Write-ReleaseNotes $Version)"; exit 0 }
-if ($RecordGate) { Write-GateRecord $Version; Write-Host "Gate record written for $Version."; exit 0 }
+if ($RecordGate) {
+    # Re-records an already green gate for the current content without running it again, but never invents an Android
+    # result: the existing record must carry a passed (or skipped-with-reason) Android check for exactly this tree.
+    $old = Join-Path $root "artifacts/release-notes/v$Version.gate.txt"
+    $carry = Get-AndroidGateCarry $(if (Test-Path -LiteralPath $old) { [IO.File]::ReadAllText($old, $utf8) } else { '' }) (git write-tree).Trim()
+    if (-not $carry.ok) { throw $carry.message }
+    Write-GateRecord $Version $carry.lines; Write-Host "Gate record written for $Version (Android result carried over: $($carry.android))."; exit 0
+}
 
 # What's-new tour, checked before anything changes: an interface that changed visibly since the last tag (the same
 # measure as the full screen-fit advice in step 4) needs a tour for the new minor version in newsTour.ts, or a reason
@@ -186,6 +203,8 @@ Write-Host "newsTour.ts: $($tour.message)"
 }
 
 Step '3/5 Release security gate (tests, scans, installer build, artifact checks, SBOM)'
+# The gate record is written only after step 3b (Android) passed; an older record of this version never stays valid.
+if (-not $DryRun) { Remove-Item -LiteralPath (Join-Path $root "artifacts/release-notes/v$Version.gate.txt") -Force -ErrorAction SilentlyContinue }
 if ($SkipGate) { Write-Warning 'Gate skipped (-SkipGate). Do not publish this build.' }
 else {
     if (git status --porcelain -- . ':!src/EmberDeck/EmberDeck.csproj' ':!src/ui/package.json' ':!src/ui/package-lock.json' ':!CHANGELOG.md') {
@@ -197,7 +216,49 @@ else {
     if ($DryRun) { $gateArgs += '-DryRun' }
     powershell @gateArgs
     if ($LASTEXITCODE) { throw 'Release gate BLOCKED. Fix the failing checks (report in artifacts/security/) and run again.' }
-    if (-not $DryRun) { Write-GateRecord $Version }
+}
+
+Step '3b/5 Android app (APK, logic tests, emulator test)'
+# The four Android checks of every release (the version and certificate checks ran before step 1):
+#   1. APK built and signed with the release certificate (Build.ps1 -Installer + the gate's artifact check)
+#   2. versionCode raised when android/** or the APK build steps changed since the last tag; certificate unchanged
+#   3. scripts/android/Test-AndroidLogic.ps1 green
+#   4. scripts/android/Test-AndroidApp.ps1 green on the emulator (or -SkipAndroidE2E "<reason>", never a silent pass)
+$apkPath = 'artifacts/android/EmberDeck.apk'
+$apkFile = Join-Path $root $apkPath
+$apkShipped = Join-Path $root 'artifacts/publish/android/EmberDeck.apk'
+$apkBuilt = Test-AndroidApkBuilt (Test-Path -LiteralPath $apkFile) $apkPath `
+    $(if (Test-Path -LiteralPath $apkFile) { (Get-FileHash -Algorithm SHA256 -LiteralPath $apkFile).Hash } else { '' }) `
+    $(if (Test-Path -LiteralPath $apkShipped) { (Get-FileHash -Algorithm SHA256 -LiteralPath $apkShipped).Hash } else { '-' })
+if ($SkipGate) { Write-Warning 'Android check 1 (APK build and signature) belongs to the gate, which was skipped.' }
+elseif (-not $apkBuilt.ok) { throw $apkBuilt.message }
+else { Write-Host "Android 1/4 APK: $($apkBuilt.message)" -ForegroundColor Green }
+Write-Host "Android 2/4 version and certificate: checked before step 1 (versionCode raised when the app changed since $androidSince; certificate unchanged)"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android/Test-AndroidLogic.ps1
+$logicRun = Test-AndroidLogicRun $LASTEXITCODE
+if (-not $logicRun.ok) { throw $logicRun.message }
+Write-Host "Android 3/4 logic tests: $($logicRun.message)" -ForegroundColor Green
+$skipE2E = $PSBoundParameters.ContainsKey('SkipAndroidE2E')
+$e2eExit = 0
+if (-not $skipE2E) {
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android/Test-AndroidApp.ps1
+    $e2eExit = $LASTEXITCODE
+}
+$e2eRun = Test-AndroidE2ERun $e2eExit $(if ($skipE2E) { $SkipAndroidE2E } else { $null })
+if (-not $e2eRun.ok) { throw $e2eRun.message }
+if ($e2eRun.skipped) {
+    Write-Warning "Android 4/4 emulator test: $($e2eRun.message)"
+    if (-not $DryRun) {
+        $dir = Join-Path $root 'artifacts/release-notes'; New-Item -ItemType Directory -Force $dir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $dir "v$Version.no-android-e2e.txt"), "version=$Version`nreason=$($SkipAndroidE2E.Trim())`n", $utf8)
+    }
+} else { Write-Host "Android 4/4 emulator test: $($e2eRun.message)" -ForegroundColor Green }
+# Only now (gate passed and every Android check passed or was skipped with a reason) does the release get its gate record;
+# Publish-Release.ps1 shows the skip reason.
+if (-not $DryRun -and -not $SkipGate) {
+    $androidRecord = "android=$(if ($e2eRun.skipped) { 'e2e-skipped' } else { 'passed' })`n"
+    if ($e2eRun.skipped) { $androidRecord += "androidE2ESkipReason=$((("$SkipAndroidE2E".Trim()) -replace '[\r\n\\]+', ' '))`n" }
+    Write-GateRecord $Version $androidRecord
 }
 
 Step '4/5 Documentation and media'
