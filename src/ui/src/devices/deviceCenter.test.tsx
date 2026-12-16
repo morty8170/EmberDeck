@@ -368,15 +368,16 @@ describe("device center", () => {
     expect((focused.mock.contexts.at(-1) as HTMLElement | undefined)?.textContent).toBe("Datenbereiche");
   });
 
-  it("says in the list of widgets why one stays on the PC (review M6)", async () => {
+  it("says in the list of widgets why one is missing on the device (review M6)", async () => {
     const profile = profileWith();
     profile.layouts.standard[0].widgets.push({ ...newWidget("oled", 8, 0), id: "w-oled" }, { ...newWidget("notifications", 0, 4), h: 2, id: "w-notifications" });
     const shown = await renderCenter(statusOf([device()]), profile);
     const list = shown.querySelector<HTMLElement>(".device-hidden-list")!;
-    // DEVELOPMENT MARKER (Android app plan): notifications come with lane L8c; until then they say so.
-    expect(list.textContent).toContain("Auf dem PC verfügbar. Kommt mit diesem Update.");
-    // OLED protection works on a device with the right "PC-Steuerung" (lane L8a), which this one does not hold.
+    // Every dashboard widget works on a device behind a right or data area (E10): OLED protection with the right
+    // "PC-Steuerung" (lane L8a), notifications with their data area (lane L8c) – this device holds neither.
     expect(list.textContent).toContain("OLED-SchutzFür dieses Gerät nicht freigegeben");
+    expect(list.textContent).toContain("MitteilungenFür dieses Gerät nicht freigegeben");
+    expect(list.textContent).not.toContain("Auf dem PC verfügbar");
   });
 
   it("keeps the chosen device when another one connects, and the remove question stays with its device", async () => {

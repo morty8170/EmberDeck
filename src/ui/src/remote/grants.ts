@@ -119,6 +119,10 @@ export function widgetWay(widget: Widget, state: LinkState | null): GrantWay {
 /** A right of its own (beyond "PC-Aktionen") whose device entries send <method> (remoteGranted: "PC-Steuerung",
  * "Discord bedienen", "KI-Freigaben"), or null. */
 function commandRight(method: string): DeviceRight | null {
+  // A command that a base entry also sends, or one of the tiers' (the PC controls' volume tile: "audio.set"), belongs to
+  // the tier, not to the right whose entry repeats it (integration of lanes L5a and L8a).
+  if (controlCommands.has(method) || launchCommands.has(method)) return null;
+  if (remoteKinds().some(([, entry]) => entry.support === "live" && entry.commands.includes(method as never))) return null;
   for (const right of ["pcControl", "discordControl", "agentApprovals"] as const)
     if (Object.values(remoteGranted[right]).some((entry) => entry?.commands.includes(method as never))) return right;
   return null;

@@ -39,9 +39,6 @@ export type DeviceGrants = Partial<Record<DeviceRight, boolean>>;
 
 const live = (scopes: readonly Scope[], commands: readonly Command[], config: readonly (keyof WidgetConfig)[]): LiveKind => ({ support: "live", scopes, commands, config });
 const pcOnly = (why: string): PcOnlyKind => ({ support: "pc-only", why });
-/** DEVELOPMENT MARKER (see the top of this file): the target entry of a kind whose device side a lane still builds. Its
- * commands and configuration fields are completed by that lane when it removes the marker. */
-const pending = (entry: LiveKind): LiveKind => ({ ...entry, pendingOnDevice: true });
 
 /** Configuration fields every widget has. */
 export const commonConfig: readonly (keyof WidgetConfig)[] = ["title", "cardStyle", "accent", "hideTitle"];

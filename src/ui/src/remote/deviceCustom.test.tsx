@@ -70,7 +70,7 @@ describe("built widgets on a device", () => {
   it("are live with Programme starten, otherwise they name the way to it", async () => {
     await onPhone("custom", "control");
     expect(placeholder()?.dataset.kind).toBe("not-shared");
-    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Demo-Pixel“ → Rechte → Programme starten freigeben.");
+    expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Demo-Pixel“ → Rechte → Programme und Shortcuts starten freigeben.");
     cleanup();
     await onPhone("custom", "launch");
     expect(placeholder()).toBeNull();
