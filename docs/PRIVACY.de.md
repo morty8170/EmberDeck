@@ -165,10 +165,11 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Lieblingskanal beitreten) und **KI-Freigaben** (Anfragen von
   Claude Code und Codex annehmen oder ablehnen). Ohne **Bedienen** sieht ein Gerät nur zu (**Nur ansehen**). Starts,
   PC-Aktionen, PC-Steuerung (Helligkeitsregler und der Knopf **Eine Minute mehr** des Timers gebündelt innerhalb von
-  30 Sekunden), Discord-Aktionen und Antworten auf KI-Anfragen zeigen eine Windows-Mitteilung mit dem Gerätenamen;
-  Musik, Lautstärke, Audiogerät, Sleep-Timer und Smart Home wirken wie am Panel ohne. Über WLAN gehen diese Befehle wie
-  alles dort unverschlüsselt. Der erste Start der Version, die diese Rechte brachte, hat jedem gekoppelten Gerät einmalig alle
-  gegeben und das gesagt. Nie vom Gerät: Einstellungen, das Profil, Zugangsdaten, Updates, Dateien, Kopplung und
+  30 Sekunden), Discord-Aktionen, Antworten auf KI-Anfragen, das Einschalten eines Mikrofons sowie Bausteine eigener
+  Widgets, die ein Audioprofil, das Mikrofon, den Sleep-Timer oder Smart Home schalten, zeigen eine Windows-Mitteilung
+  mit dem Gerätenamen; Musik, Lautstärke, Stummschalten, Audiogerät sowie Sleep-Timer und Smart Home aus ihren eigenen
+  Widgets wirken wie am Panel ohne. Über WLAN gehen diese Befehle wie alles dort unverschlüsselt. Der erste Start der
+  Version, die diese Rechte brachte, hat jedem gekoppelten Gerät einmalig alle gegeben und das gesagt. Nie vom Gerät: Einstellungen, das Profil, Zugangsdaten, Updates, Dateien, Kopplung und
   Rechte; keine Thermostate, Schlösser, Alarmanlagen oder Kameras.
 - **Die eigenen Rechte des Geräts:** Beim Verbinden erfährt ein Gerät seinen am PC gespeicherten Namen und was es darf
   (seine Rechte und Datenbereiche), damit es sie im Geräte-Blatt zeigen und sagen kann, wo am PC etwas Abgelehntes

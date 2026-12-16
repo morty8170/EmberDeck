@@ -206,7 +206,7 @@ public sealed partial class RemoteCommandTable
         ["media.control"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.control", MediaControl(c.Args))),
         ["media.source"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.source", MediaSource(c))),
         ["spotify.act"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("spotify.act", SpotifyAct(c.Args))),
-        ["audio.set"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("audio.set", AudioSet(c))),
+        ["audio.set"] = Control(RemoteScopes.Media, (t, c) => t.SetAudio(c)),
         ["audio.default"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("audio.default", new() { ["deviceId"] = Resolve(c, RemoteHandles.AudioDevice, "deviceId") })),
         ["ha.toggle"] = Control(RemoteScopes.HomeAssistant, async (t, c) => await t.Host("ha.toggle", new() { ["entity"] = t.ToggleEntity(c) })),
         ["ha.call"] = Control(RemoteScopes.HomeAssistant, async (t, c) => await t.Host("ha.call", t.HaCall(c))),
@@ -595,6 +595,20 @@ public sealed partial class RemoteCommandTable
         if (Arg.OptNumber(c.Args, "volume") is { } volume) set["volume"] = double.IsFinite(volume) && volume is >= 0 and <= 1 ? (float)volume : throw Arg.Invalid("volume");
         if (c.Args["mute"] is not null) set["mute"] = Arg.Bool(c.Args, "mute");
         return set;
+    }
+
+    /// <summary>"audio.set" of a device. A device never opens the PC's microphone silently (final review H-M2; the
+    /// microphone tile is a direct control on phones): unmuting a microphone of the snapshot (a Capture device that is not
+    /// known to be open already) shows the notice on the PC first ("Mikrofon an"), as the built widget's block "Mikro
+    /// stumm" (RemoteCommands.Launch.cs MuteMicrophones) and Discord do. Muting, the volume and speakers stay quiet.</summary>
+    private async Task<JsonNode?> SetAudio(Call c)
+    {
+        var set = AudioSet(c);
+        if (set["mute"] is JsonValue mute && !mute.GetValue<bool>() && set["sessionId"] is null
+            && (Field(_hooks.Snapshot()["audio"], "devices") as JsonArray ?? []).OfType<JsonObject>()
+                .Any(d => Text(d["id"]) == Text(set["deviceId"]) && Text(d["flow"]) == "Capture" && Flag(d["mute"]) != false))
+            _hooks.Launched?.Invoke(c.Caller, "audio.set", Loc.T("Mikrofon an", "Microphone on"));
+        return await Host("audio.set", set);
     }
 
     /// <summary>The Windows id behind a handle this session handed out; a Windows id itself, a handle of another kind

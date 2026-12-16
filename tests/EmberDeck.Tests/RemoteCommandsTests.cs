@@ -864,6 +864,29 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
+    public async Task A_device_never_unmutes_the_pcs_microphone_silently()
+    {
+        // Final review H-M2: the microphone tile (direct on phones) opens a muted microphone with "audio.set" mute:false –
+        // the notice on the PC comes first, as for the built widget's block "Mikro stumm" and Discord. Muting, the volume,
+        // a speaker and a microphone that is open already change nothing a person at the PC must learn.
+        var host = new Host();
+        host.State = A("""{"audio":{"devices":[{"id":"mic-1","flow":"Capture","mute":true},{"id":"mic-2","flow":"Capture","mute":false},{"id":"out-1","flow":"Render","mute":true}]}}""");
+        var seen = new List<int>();
+        host.Answers["audio.set"] = _ => { seen.Add(host.Notices.Count); return true; };
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.Control);
+        string Handle(string id) => phone.Handles.Handle(RemoteHandles.AudioDevice, id);
+        await table.RunAsync(phone, "audio.set", A($$"""{"deviceId":"{{Handle("mic-1")}}","mute":false}"""));
+        Assert.Equal(["Testgerät|audio.set|" + Loc.T("Mikrofon an", "Microphone on")], host.Notices);
+        Assert.Equal([1], seen);
+        foreach (var quiet in new[] { $$"""{"deviceId":"{{Handle("mic-1")}}","mute":true}""", $$"""{"deviceId":"{{Handle("mic-1")}}","volume":0.5}""",
+            $$"""{"deviceId":"{{Handle("out-1")}}","mute":false}""", $$"""{"deviceId":"{{Handle("mic-2")}}","mute":false}""" })
+            await table.RunAsync(phone, "audio.set", A(quiet));
+        Assert.Single(host.Notices);
+        Assert.Equal(5, host.Calls.Count(c => c.Name == "audio.set"));
+    }
+
+    [Fact]
     public async Task Weather_read_takes_the_saved_place_and_keeps_the_coordinates()
     {
         var host = new Host();

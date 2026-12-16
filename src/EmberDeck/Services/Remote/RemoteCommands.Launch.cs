@@ -339,9 +339,10 @@ public sealed partial class RemoteCommandTable
     }
 
     /// <summary>"Mikro stumm" like the microphone tile (mixer.ts microphones/micMuteCalls): the default microphone and the
-    /// one Windows uses for calls; muted when all of them are, so the press mutes them all or opens them all. A device
-    /// never opens the PC's microphone silently: the notice on the PC names what the press does, before it runs (lane L8
-    /// rule, review RB M1).</summary>
+    /// one Windows uses for calls; muted when all of them are, so the press mutes them all or opens them all. The notice on
+    /// the PC names what the press does, before it runs (lane L8 rule, review RB M1); the host's "audio.set" is called
+    /// directly here, so the microphone tile's own notice (RemoteCommands.cs SetAudio, final review H-M2) does not come
+    /// twice. Both ways together: a device never opens the PC's microphone silently.</summary>
     private async Task<JsonNode?> MuteMicrophones(Call c)
     {
         var capture = (Field(_hooks.Snapshot()["audio"], "devices") as JsonArray ?? []).OfType<JsonObject>().Where(d => Text(d["flow"]) == "Capture").ToList();
