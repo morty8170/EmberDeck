@@ -7,6 +7,7 @@ import { deviceMinSize, shownLayoutForm } from "./deviceLayouts";
 import { useProfile } from "./DeckContext";
 import type { Orientation, Page, Widget } from "./types";
 import { portraitLayout, resolveOrientation, type Placement } from "./portrait";
+import { collisionFreePlaces } from "./gridPlaces";
 import { pushNeighbours, roomToTheRight, type PushEngine } from "./gridPush";
 import { invalidNodes, rasterSize } from "./layoutEdit";
 import { unitOf, type Columns } from "./gridUnit";
@@ -68,11 +69,11 @@ export function WidgetGrid({
   const unit = unitOf(page);
   const shownColumns: Columns = unit.fine ? 24 : columns === 24 ? 12 : columns;
   const { cols, rows, scale } = rasterSize({ portrait, columns: shownColumns });
-  const places = useMemo(() => portrait ? portraitLayout(page.widgets, unit) : null, [portrait, page.widgets, unit]);
-  /** Place of a widget in the raster shown (raster units), or null when it does not fit in portrait. */
-  const geometry = (widget: Widget): Placement | null => places
-    ? places.get(widget.id) ?? null
-    : { x: widget.x / scale, y: widget.y, w: widget.w / scale, h: widget.h };
+  // Upright portrait.ts's places, turned the widgets' own; either way never a collision for GridStack (gridPlaces.ts).
+  const places = useMemo(() => collisionFreePlaces(page.widgets.map((w) => w.id), portrait ? portraitLayout(page.widgets, unit)
+    : new Map(page.widgets.map((w) => [w.id, { x: w.x / scale, y: w.y, w: w.w / scale, h: w.h }])), cols, rows), [portrait, page.widgets, unit, scale, cols, rows]);
+  /** Place of a widget in the raster shown (raster units), or null when it does not fit (portrait, or no room left). */
+  const geometry = (widget: Widget): Placement | null => places.get(widget.id) ?? null;
   const geometryRef = useRef(geometry);
   geometryRef.current = geometry;
   const [invalid, setInvalid] = useState<string[]>([]);
@@ -83,6 +84,19 @@ export function WidgetGrid({
   const structure = shown.map((x) => x.id).join(",");
   useLayoutEffect(() => {
     if (!root.current) return;
+    // GridStack reads the cards' places from their gs-* attributes. When the page keeps its id but gets other cards (the
+    // preview switching from a phone to a tablet, a card added on the PC while the automatic layout moves the others),
+    // React keeps the elements of the cards that stay and writes their new places – and then the old GridStack, destroyed
+    // without its DOM, writes its OLD places back into them (and drops their minimums). Read as they were, cards overlap,
+    // and on a full page GridStack recursed until the stack ran out (lane FX7). So every card gets its place as drawn here.
+    for (const el of root.current.querySelectorAll<HTMLElement>(":scope > .grid-stack-item")) {
+      const id = el.getAttribute("gs-id") ?? "";
+      const widget = pageRef.current.widgets.find((w) => w.id === id);
+      const place = widget && geometryRef.current(widget), min = minCells.current.get(id);
+      if (!place || !min) continue;
+      const attrs = { x: place.x, y: place.y, w: place.w, h: place.h, "min-w": min.minW, "min-h": min.minH, "max-w": cols, "max-h": rows };
+      for (const [key, value] of Object.entries(attrs)) el.setAttribute(`gs-${key}`, String(value));
+    }
     const instance = GridStack.init(
       {
         column: cols,
