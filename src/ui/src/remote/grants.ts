@@ -77,8 +77,9 @@ export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "c
 export const pcOnlyReason = msg("Dieser Teil bleibt am PC.");
 
 /** Where on the PC a refused right is switched on: the device centre's section ("Rechte" or "Datenbereiche"), with the
- * switches in it (German, as msg() keys); "both" when it cannot be told apart. */
-export interface GrantWay { section: "rights" | "scopes" | "both"; items: readonly string[] }
+ * switches in it (German, as msg() keys); "both" when it cannot be told apart. `then`: a second switch that is off as well
+ * (a widget missing its data area and its right: both named, review M-5). */
+export interface GrantWay { section: "rights" | "scopes" | "both"; items: readonly string[]; then?: GrantWay }
 
 const canControl = (state: LinkState | null) => state?.tier === "control" || state?.tier === "launch";
 /** The tier "Programme und Shortcuts starten": shortcut and game tiles start (over USB and Wi-Fi, R44). */
@@ -101,13 +102,17 @@ export function deviceGrants(state: LinkState | null): Required<DeviceGrants> {
 export const rightWay = (state: LinkState | null, right: RightKey): GrantWay =>
   ({ section: "rights", items: right === "control" || right === "launch" || canControl(state) ? [rightLabels[right]] : [rightLabels.control, rightLabels[right]] });
 
-/** The way for a widget the device shows as not shared: its data areas that are off, or the right that makes it live. */
+/** The way for a widget the device shows as not shared: its data areas that are off, the right that makes it live, or
+ * both when both are off (otherwise the widget would still refuse after the first switch). */
 export function widgetWay(widget: Widget, state: LinkState | null): GrantWay {
   const everything: DeviceGrants = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
   const entry = supportOf(widget, everything);
   const missing = entry.support === "live" ? entry.scopes.filter((scope) => !(state?.scopes ?? []).includes(scope)) : [];
-  if (missing.length) return { section: "scopes", items: missing.map((scope) => scopeLabels[scope]) };
   const right = rightFor(widget);
+  if (missing.length) {
+    const scopes: GrantWay = { section: "scopes", items: missing.map((scope) => scopeLabels[scope]) };
+    return right && !deviceGrants(state)[right] ? { ...scopes, then: rightWay(state, right) } : scopes;
+  }
   return right ? rightWay(state, right) : { section: "both", items: [] };
 }
 
@@ -147,10 +152,13 @@ export function commandWay(method: string, state: LinkState | null): GrantWay {
  * gives the name on the phone page). */
 export const deviceLabel = (name: string | null | undefined) => (name ? t("„{name}“", { name }) : t("dieses Gerät"));
 const deviceText = (state: LinkState | null) => deviceLabel(state?.name);
-const sectionText = (way: GrantWay) => [
-  way.section === "rights" ? t("Rechte") : way.section === "scopes" ? t("Datenbereiche") : t("Rechte bzw. Datenbereiche"),
-  ...(way.items.length ? [way.items.map((item) => t(item)).join(", ")] : []),
-].join(" → ");
+const sectionText = (way: GrantWay): string => {
+  const first = [
+    way.section === "rights" ? t("Rechte") : way.section === "scopes" ? t("Datenbereiche") : t("Rechte bzw. Datenbereiche"),
+    ...(way.items.length ? [way.items.map((item) => t(item)).join(", ")] : []),
+  ].join(" → ");
+  return way.then ? t("{first} und {second}", { first, second: sectionText(way.then) }) : first;
+};
 
 /** "Am PC unter Geräte & Layouts → „iPhone“ → Datenbereiche → Discord-Sprachkanal freigeben." */
 export const wayText = (state: LinkState | null, way: GrantWay) =>
