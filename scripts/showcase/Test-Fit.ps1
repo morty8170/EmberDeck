@@ -29,7 +29,8 @@ try {
     }
     $hostPath = Join-Path $root 'src/EmberDeck/bin/Debug/net10.0-windows10.0.19041.0/EmberDeck.exe'
     $languages = if ($Language -eq 'both') { @('en', 'de') } else { @($Language) }
-    $spec = if ($Target -eq 'phone') { 'phonefit.showcase.ts' } else { 'fit.showcase.ts' }
+    # Playwright takes the file as a pattern: "fit.showcase.ts" alone would also run phonefit.showcase.ts.
+    $spec = if ($Target -eq 'phone') { 'phonefit\.showcase\.ts' } else { '\bfit\.showcase\.ts' }
     $kind = if ($Target -eq 'phone') { 'phonefit' } else { 'fit' }
     foreach ($lang in $languages) {
         # Fresh results: old screenshots must not look like new failures.
