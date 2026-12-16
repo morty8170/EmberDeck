@@ -140,8 +140,9 @@ function portraitPlace(widget: Widget, unit: GridUnit, form: Form, taken: readon
  * The pages of an automatic layout as a device of `form` shows them: every widget at least its smallest size there
  * (phoneMinSize), turned (its landscape place) and upright (its own portrait place, so the grid never leaves one out).
  * Widgets keep their place where it is free, else take the next free one; one that no longer fits its page starts the
- * next page (in reading order), so nothing is cut off or left out. A page that fits as it is comes back unchanged apart
- * from its portrait places. The pages given are not changed.
+ * next page (in reading order), so nothing is cut off or left out. A page that fits as it is comes back unchanged; its
+ * upright places are stored only where portrait.ts would arrange a widget below its smallest size there or leave one
+ * out. The pages given are not changed.
  */
 export function fitDevicePages(pages: readonly Page[], form: Form, step: 1 | 2 = 1): Page[] {
   const out: Page[] = [];
@@ -168,8 +169,20 @@ export function fitDevicePages(pages: readonly Page[], form: Form, step: 1 | 2 =
       part.widgets.push({ ...widget, ...land, portrait: port });
     }
     if (part.widgets.length || !parts.length) parts.push(part.widgets);
-    parts.forEach((widgets, index) => {
+    // Upright places only when needed: where portrait.ts arranges every widget of the part at its smallest size or larger,
+    // the widgets keep what they had (portrait.ts places them; a stored place of their own stays).
+    const ownPortrait = (widgets: Widget[]): Widget[] => {
+      const bare = widgets.map((w) => {
+        const { portrait: _computed, ...rest } = w;
+        const before = page.widgets.find((o) => o.id === w.id)?.portrait;
+        return before ? { ...rest, portrait: before } : rest;
+      });
+      const places = portraitLayout(bare, unit);
+      return bare.every((w) => { const p = places.get(w.id), min = phoneMinSize(w.kind, form, true, unit.fine); return !!p && p.w >= min.w && p.h >= min.h; }) ? bare : widgets;
+    };
+    parts.forEach((group, index) => {
       // The widgets in the page's own order (the reading order only decided where they go).
+      const widgets = ownPortrait(group);
       const placed = page.widgets.flatMap((w) => widgets.filter((p) => p.id === w.id));
       out.push(index === 0 ? { ...page, widgets: placed } : { ...page, id: `${page.id}~${index + 1}`, name: `${page.name} ${index + 1}`, widgets: placed });
     });

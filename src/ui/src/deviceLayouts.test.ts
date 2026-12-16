@@ -1,6 +1,7 @@
 // Device layouts (phone and tablet) in the profile: resolution, checks like the panel's pages, import safety.
 import { describe, expect, it } from "vitest";
-import { allPages, deviceFontScale, newDeviceLayout, phoneMinSize, resolveDeviceLayout } from "./deviceLayouts";
+import { allPages, deviceFontScale, fitDevicePages, newDeviceLayout, phoneMinSize, resolveDeviceLayout } from "./deviceLayouts";
+import { portraitLayout } from "./portrait";
 import { defaultProfile, markImportedActions, newWidget, repairProfile, validateProfile, widgetCatalog } from "./profile";
 import { shareableProfile } from "./profileShare";
 import { profileTooLarge } from "./sizeLimits";
@@ -88,14 +89,17 @@ describe("smallest sizes on a phone or tablet (A3, task 4.4)", () => {
       // Every widget is still there – on a later page when it no longer fits – and none twice.
       expect(widgets.map((w) => w.id).sort()).toEqual(p.layouts.standard[0].widgets.map((w) => w.id).sort());
       for (const page of pages) {
+        // Upright: a stored place where portrait.ts would not do, else portrait.ts's own (it shows every widget).
+        const upright = portraitLayout(page.widgets);
         for (const w of page.widgets) {
           const land = phoneMinSize(w.kind, form, false, false), port = phoneMinSize(w.kind, form, true, false);
           expect([w.kind, w.w >= land.w && w.h >= land.h, w.x + w.w <= 12 && w.y + w.h <= 6]).toEqual([w.kind, true, true]);
-          // Upright too: its own place, at least the smallest size there, inside the 6 × 12 raster.
-          expect(w.portrait).toBeDefined();
-          expect([w.kind, w.portrait!.w >= port.w && w.portrait!.h >= port.h, w.portrait!.x + w.portrait!.w <= 6 && w.portrait!.y + w.portrait!.h <= 12]).toEqual([w.kind, true, true]);
+          // Upright too: at least the smallest size there, inside the 6 × 12 raster.
+          const place = w.portrait ?? upright.get(w.id);
+          expect(place).toBeDefined();
+          expect([w.kind, place!.w >= port.w && place!.h >= port.h, place!.x + place!.w <= 6 && place!.y + place!.h <= 12]).toEqual([w.kind, true, true]);
         }
-        const land = page.widgets, port = page.widgets.map((w) => w.portrait!);
+        const land = page.widgets, port = page.widgets.map((w) => w.portrait ?? upright.get(w.id)!);
         expect(land.some((a, i) => land.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
         expect(port.some((a, i) => port.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
       }
@@ -107,6 +111,18 @@ describe("smallest sizes on a phone or tablet (A3, task 4.4)", () => {
     const calm = resolveDeviceLayout(p, newDeviceLayout("tablet", "Tablet"));
     expect(calm).toHaveLength(1);
     expect(calm[0].widgets.map(({ x, y, w, h }) => [x, y, w, h])).toEqual([[0, 0, 6, 3], [6, 0, 6, 3], [0, 3, 12, 3]]);
+  });
+
+  it("fittingPageKeepsPortraitTsPositions", () => {
+    // A page that fits a phone upright as portrait.ts arranges it keeps that arrangement: no stored upright places
+    // (review minor 7) – they would freeze it against later changes of portrait.ts.
+    const fitting = pageOf([["clock", 0, 0, 6, 4], ["weather", 6, 0, 6, 4], ["media", 0, 4, 12, 2]]);
+    const [out] = fitDevicePages([fitting], "tablet");
+    expect(out.widgets.some((w) => w.portrait)).toBe(false);
+    expect([...portraitLayout(out.widgets)]).toEqual([...portraitLayout(fitting.widgets)]);
+    // A widget's own stored upright place stays.
+    const own = { ...fitting, widgets: fitting.widgets.map((w, i) => i === 0 ? { ...w, portrait: { x: 0, y: 0, w: 6, h: 4 } } : w) };
+    expect(fitDevicePages([own], "tablet")[0].widgets[0].portrait).toEqual({ x: 0, y: 0, w: 6, h: 4 });
   });
 });
 
