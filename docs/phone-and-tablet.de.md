@@ -258,8 +258,8 @@ EmberDeck-Fenster am PC zur Gerätezentrale; bei **Beides** öffnet sie sich als
     einmal angeboten: **hinzufügen** legt eine Kopie auf die Seiten des Geräts, **ignorieren** lässt es dauerhaft weg.
   - **Layout übernehmen von …**: kopiert die Seiten eines anderen Geräte-Layouts in dieses (mit **Rückgängig** gleich
     danach).
-- **Weiteres je Gerät:** Name, **Textgröße**, **Ausrichtung** (automatisch, Hochformat, Querformat), **Automatische
-  Ansichten** (an oder aus), **Startseite**, **Nacht abdunkeln** (22 bis 7 Uhr), **Bildschirmschoner** (aus, Uhr oder
+- **Weiteres je Gerät:** Name, **Textgröße**, **Ausrichtung** (automatisch, Hochformat, Querformat), **Audio-Insel**
+  (**Wie am PC**, **An** oder **Aus**), **Automatische Ansichten** (an oder aus), **Startseite**, **Nacht abdunkeln** (22 bis 7 Uhr), **Bildschirmschoner** (aus, Uhr oder
   Schwarz) nach einer Anzahl Minuten, **Pixelverschiebung**, **Rechte**, **Datenbereiche** und **Gerät entfernen**.
   Eine Knopfreihe oben in den Einstellungen des Geräts springt direkt zu **Rechte**, **Datenbereiche**, **Layout**,
   **Anzeige** und **Standby**.
@@ -383,10 +383,12 @@ gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem Update](#rechte-nac
   der Mitte dieses Streifens; antippen zeigt den Titel und mit **Bedienen** Wiedergabe, Pause und Titelsprung. Der
   Streifen behält seine Zeile überall, wo die Insel erscheinen kann, auch solange nichts läuft, damit die Karten nie
   springen, wenn Musik startet oder endet. Er klappt nur weg (der Punkt sitzt dann in der oberen Ecke), wo keine Insel
-  erscheinen kann und sonst nichts in ihm steht: mit ausgeschalteter Audio-Insel (**Einstellungen → Darstellung →
-  Audio-Insel**, gilt für das Panel und jedes Gerät) oder auf Seiten und Ansichten, die sie nie zeigen (die Ansichten
-  Medien, Standby, Entwicklung und Discord, eine Start-Seite mit dem Medien-Widget). Für mehr Platz in der
-  EmberDeck-App am Kabel die Audio-Insel ausschalten.
+  erscheinen kann und sonst nichts in ihm steht: mit ausgeschalteter Audio-Insel oder auf Seiten und Ansichten, die sie
+  nie zeigen (die Ansichten Medien, Standby, Entwicklung und Discord, eine Start-Seite mit dem Medien-Widget). Jedes
+  Gerät hat seine eigene Wahl in der Gerätezentrale unter **Anzeige** → **Audio-Insel**: **Wie am PC** folgt
+  **Einstellungen → Darstellung → Audio-Insel** am PC, **An** und **Aus** gelten nur für dieses Gerät, egal was am PC
+  eingestellt ist. Die Live-Vorschau zeigt die Änderung sofort. Für mehr Platz in der EmberDeck-App am Kabel die
+  Audio-Insel dieses Geräts auf **Aus** stellen.
 - Langes Drücken auf den Rand des Handy-Bildschirms (oder der Knopf **Dieses Gerät** für Tastatur und Screenreader)
   öffnet das **Geräte-Blatt**: Seite oder Ansicht wählen, sehen, was der PC diesem Gerät erlaubt (Rechte und
   Datenbereiche, nur lesend, mit dem Weg zum Ändern), Hilfe zum Wachhalten, **Gerät vergessen**. Alles Weitere richtest
