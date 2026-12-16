@@ -14,8 +14,8 @@ import { t } from "../i18n";
 import { widgetCatalog } from "../profile";
 import type { AgentState, DiscordVoiceMember, Widget } from "../types";
 import { DeviceLaunchContext, useRefusal } from "../widgetContext";
-import { approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
-import type { AgentCounts } from "./deviceData";
+import { agentsNormalSize, approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
+import { agentCounts, type AgentCounts } from "./deviceData";
 import { DiscordIdle } from "./DiscordIdle";
 import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_ROOM, fitLists, hideCutEntries, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
 import { launchGranted, wayText, widgetShown, type WidgetShown } from "./grants";
@@ -298,20 +298,11 @@ export function DiscordCall({ controls }: { controls?: ReactNode } = {}) {
   </div>;
 }
 
-const activeStates = new Set(["starting", "running", "waiting"]);
-/** Counts of an agent: from the device's reduced state, or (in the preview) from the sessions the panel has. */
-export function agentCounts(state: AgentState & Partial<AgentCounts>) {
-  const sessions = state.sessions ?? [];
-  return {
-    sessions: state.sessionCount ?? sessions.length,
-    active: state.activeCount ?? sessions.filter((s) => activeStates.has(s.status)).length,
-    waiting: state.waitingCount ?? sessions.filter((s) => s.status === "waiting").length,
-  };
-}
+// (agentCounts lives in deviceData.ts beside the counts it reads; the approvals card uses it too.)
+export { agentCounts };
 
-/** What the agent's status needs in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
-export const agentsNormalSize = { width: 240, height: 170 } as const;
-// With direct controls the status card is one button: counts and usage limits in a sheet (widgets/infoDirect.tsx).
+// With direct controls the status card is one button: counts and usage limits in a sheet (widgets/infoDirect.tsx);
+// the approvals card does the same (DeviceApprovals.tsx, agentsNormalSize).
 function AgentStatus({ widget }: { widget: Widget }) {
   useDemand("agents");
   const root = useRef<HTMLDivElement>(null);

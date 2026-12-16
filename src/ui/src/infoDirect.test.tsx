@@ -20,9 +20,9 @@ import { clearRefused, WidgetFrame, WidgetGateContext } from "./widgetContext";
 import { calendarWeek, marketsStatus, rowsThatFit } from "./widgets/infoDirect";
 
 const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 3, config });
-function fakeLink(tier: string): RemoteLink {
+function fakeLink(tier: string, approvals = false): RemoteLink {
   const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system", "games", "agents", "photos"],
-    secure: false, tier, name: "Demo-Pixel", lastConnected: null, everOpen: true, identify: null } as unknown as LinkState;
+    secure: false, tier, agentApprovals: approvals, name: "Demo-Pixel", lastConnected: null, everOpen: true, identify: null } as unknown as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }
 
@@ -49,8 +49,8 @@ const limits = { rateLimits: { primary: { usedPercent: 40, windowDurationMins: 3
 const agentSnapshot = { ...emptySnapshot, codex: { ...emptySnapshot.codex, status: "ready", sessions: [], limits, limitsAt: new Date(now).toISOString(), sessionCount: 2, activeCount: 1, waitingCount: 0 } } as unknown as Snapshot;
 
 /** The widget in a card of `width` × `height` px on the PC's panel or a device with a layout of `form`. */
-async function mount(w: Widget, { role = "remote", form = "phone", width = 320, height = 116, snapshot = emptySnapshot, tier = "launch", answers = {} }:
-  { role?: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; snapshot?: Snapshot; tier?: string; answers?: Record<string, unknown> } = {}) {
+async function mount(w: Widget, { role = "remote", form = "phone", width = 320, height = 116, snapshot = emptySnapshot, tier = "launch", answers = {}, approvals = false }:
+  { role?: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; snapshot?: Snapshot; tier?: string; answers?: Record<string, unknown>; approvals?: boolean } = {}) {
   asRole(role);
   const profile = defaultProfile();
   if (role !== "panel") profile.deviceLayouts = [newDeviceLayout(form, "Gerät")];
@@ -60,7 +60,7 @@ async function mount(w: Widget, { role = "remote", form = "phone", width = 320, 
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
   const card = <div className="app"><div className="grid-stack-item-content"><div className="widget-body">
     <WidgetFrame widget={w}><WidgetContent widget={w} /></WidgetFrame></div></div></div>;
-  await render(role === "panel" ? card : <RemoteLinkContext.Provider value={fakeLink(tier)}>
+  await render(role === "panel" ? card : <RemoteLinkContext.Provider value={fakeLink(tier, approvals)}>
     <WidgetGateContext.Provider value={role === "remote" ? RemoteGate : null}>{card}</WidgetGateContext.Provider></RemoteLinkContext.Provider>);
   await settle();
   await settle();
@@ -221,6 +221,50 @@ describe("an agent's status", () => {
   it("keeps the plain status card on a tablet with room", async () => {
     await mount(widget("agents", { agent: "codex" }), { form: "tablet", width: 400, height: 300, snapshot: agentSnapshot });
     expect(queryByRole("button", "Codex – Details")).toBeNull();
+  });
+  it("is unchanged on the PC's panel", async () => {
+    await mount(widget("agents", { agent: "codex" }), { role: "panel", snapshot: agentSnapshot });
+    expect(document.querySelector(".development-card")).not.toBeNull();
+    expect(document.querySelector(".info-open")).toBeNull();
+  });
+});
+
+describe("an agent's card with the right “KI-Freigaben” (the approvals card)", () => {
+  const request = { id: "hR0000000000000001", agent: "Codex", project: "demo", kind: "command", tool: null, detail: "npm test", reason: "Tests ausführen",
+    where: null, files: [], moreFiles: 0, complete: true, external: false, confirm: false, choices: ["accept", "decline"], at: null };
+  const approvals = (open: unknown[], extra: Parameters<typeof mount>[1] = {}) =>
+    mount(widget("agents", { agent: "codex" }), { tier: "control", approvals: true, snapshot: agentSnapshot, answers: { "agents.requests": open }, ...extra });
+
+  it("opens the counts and limits with a tap on the card while nothing waits", async () => {
+    await approvals([]);
+    expect(document.querySelector(".device-approvals")?.textContent).toContain("Keine offenen Freigaben");
+    const open = getByRole("button", "Codex – Details");
+    expect(open.parentElement?.classList.contains("device-approvals")).toBe(true);
+    await click(open);
+    expect(sheet()?.querySelector(".info-detail-facts")?.textContent).toBe("Sitzungen2Aktiv1Warten auf dich0");
+    expect(allByRole("group", sheet()!)).toHaveLength(2);
+  });
+  it("puts the details on the head while a request waits; the request keeps its own buttons and answers", async () => {
+    await approvals([request]);
+    const open = getByRole("button", "Codex – Details");
+    // Only the head line opens the details: the request with "Ablehnen" / "Zulassen" lies outside the button's place.
+    expect(open.parentElement?.classList.contains("device-approvals-head")).toBe(true);
+    expect([...document.querySelectorAll(".device-approval button")].map((b) => b.textContent)).toEqual(["Ablehnen", "Zulassen"]);
+    await click(open);
+    expect(sheet()?.querySelector("h2")?.textContent).toBe("Codex");
+    await click(getByRole("button", "Schließen", sheet()!));
+    await click(getByRole("button", "Ablehnen"));
+    expect(fakeDeck.actions.run.mock.calls.filter(([m]) => m === "agents.decide").map(([, args]) => args)).toEqual([{ widget: "w-agents", request: request.id, choice: "decline" }]);
+  });
+  it("keeps the approvals card as it is on a tablet with room", async () => {
+    await approvals([request], { form: "tablet", width: 400, height: 400 });
+    expect(queryByRole("button", "Codex – Details")).toBeNull();
+    expect([...document.querySelectorAll(".device-approval button")].map((b) => b.textContent)).toEqual(["Ablehnen", "Zulassen"]);
+  });
+  it("shows the plain status card with its details without the right", async () => {
+    await mount(widget("agents", { agent: "codex" }), { tier: "control", approvals: false, snapshot: agentSnapshot });
+    expect(document.querySelector(".device-approvals")).toBeNull();
+    expect(getByRole("button", "Codex – Details").parentElement?.classList.contains("remote-agent")).toBe(true);
   });
 });
 
