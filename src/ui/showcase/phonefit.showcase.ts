@@ -884,6 +884,8 @@ test("normal sizes", async () => {
     }
     const fin = at ? await probe(minId, at.w, at.h) : null;
     const box = fin?.state;
+    // A picture of the smallest card for a look (the normal controls whole, nothing cut).
+    if (fin) await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `normal-${entry.label.replace(/:/g, "-")}.png`), timeout: 10_000 }).catch(() => undefined);
     const scaled = (s: CardState) => ({ width: Math.ceil(s.width / s.scale), height: Math.ceil(s.height / s.scale) });
     result[entry.label] = { kind: entry.kind, direct: true, scale: box?.scale ?? old.scale,
       old: { box: { width: old.width, height: old.height }, ...scaled(old), normalAtRoomy: first.state.style === "normal" },
