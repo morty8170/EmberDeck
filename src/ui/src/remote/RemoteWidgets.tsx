@@ -131,8 +131,9 @@ function DeviceLists() {
       el.hidden = false;
       paged = found.length > 0;
       const at = el.getBoundingClientRect();
-      // Screen pixels to the body's own (a smaller level draws it smaller).
-      const scale = body.offsetWidth ? body.getBoundingClientRect().width / body.offsetWidth || 1 : 1;
+      // Screen pixels to the anchor's own: a smaller level draws the body smaller, the anchor undoes that (remote.css), so
+      // the buttons and their 44 px targets keep their size.
+      const scale = (body.offsetWidth ? body.getBoundingClientRect().width / body.offsetWidth || 1 : 1) * (parseFloat(getComputedStyle(el).zoom) || 1);
       const next = found.map((f): PagedList => {
         const dots = f.list.matches(".shortcut-grid");
         return { more: f.more, pages: f.pages, at: f.at, dots, top: Math.round((f.bottom - at.top) / scale - (dots ? DOTS_HEIGHT : MORE_HEIGHT) - 2),

@@ -230,6 +230,10 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .widget-body[data-fit="z80"] { zoom: .8; }
 .widget-body[data-fit="z70"] { zoom: .7; }
 .remote-more-anchor { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
+/* "+N" and the dots keep their 44 px targets on every level: their anchor undoes the body's zoom (review K-2). */
+[data-fit="z90"] > .remote-more-anchor { zoom: 1.1111; }
+[data-fit="z80"] > .remote-more-anchor { zoom: 1.25; }
+[data-fit="z70"] > .remote-more-anchor { zoom: 1.4286; }
 .remote-more { position: absolute; translate: -100% 0; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
   border-radius: 999px; border: 1px solid #ffffff1f; background: #1b1c22e6; color: var(--muted); font-size: calc(12px * var(--font-scale)); white-space: nowrap; }
 /* Their touch target is 44 px high (30 + 14, the dots 14 + 30), reaching up into the room the list keeps free for it
