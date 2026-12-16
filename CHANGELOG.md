@@ -227,8 +227,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   devices stayed protected by their keys). The browser on the cable uses `127.0.0.1` as well, so no other app on the
   phone can catch it on `localhost`. If a phone's Android tools cannot limit the forwarding this way, EmberDeck uses the
   ordinary forwarding and **Not working?** (*Es klappt nicht?*) says so: **USB forwarding also reachable from the
-  phone's Wi-Fi** (*USB-Weiterleitung auch im WLAN des Handys erreichbar*). Tried in the Android emulator, not yet on a
-  real phone.
+  phone's Wi-Fi** (*USB-Weiterleitung auch im WLAN des Handys erreichbar*). The rule's address was measured in the
+  Android emulator with EmberDeck's own code; the whole USB mode with it and a real phone are not tried yet.
 - **Open and pair loads its page fresh in the app:** if the app has used the cable before (for example for a page that
   another app put on the cable's port), it restarts itself once and empties its cache before it loads a new **Open and
   pair** (*Öffnen und koppeln*). The pairing page then comes through the cable as EmberDeck has just set it up – never
