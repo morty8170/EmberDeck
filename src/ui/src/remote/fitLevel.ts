@@ -172,12 +172,28 @@ export function cutTexts(root: HTMLElement, first = false): HTMLElement[] {
   return found;
 }
 
-/** The last level of all: a text still cut off at the smallest level is hidden (remote.css: [data-device-cut]) instead
- * of showing half of it. Cleared again at the start of every fitting. */
+/** The last level of all: a text still cut off at the smallest level is hidden for the eye only (remote.css:
+ * [data-device-cut], screen readers still read it) instead of showing half of it; the nearest part with a name, or else
+ * the part around it, gets the whole text as its tooltip. The value says which way it ran out ("x": across, "y": down),
+ * for the phone fit test. Cleared again at the start of every fitting. */
 export function hideCutEntries(root: HTMLElement) {
-  for (const text of cutTexts(root)) text.dataset.deviceCut = "";
+  for (const text of cutTexts(root)) {
+    text.dataset.deviceCut = text.scrollWidth > text.clientWidth + 1 ? "x" : "y";
+    const words = text.textContent?.trim() ?? "";
+    const named = text.parentElement?.closest<HTMLElement>("[title],[aria-label]");
+    const holder = named && root.contains(named) ? named : text.parentElement;
+    if (!holder || !words || [holder.title, holder.getAttribute("aria-label") ?? ""].some((name) => name.includes(words))) continue;
+    holder.dataset.deviceTitle = holder.title;
+    holder.title = holder.title ? `${holder.title} · ${words}` : words;
+  }
 }
-export const clearCutEntries = (root: HTMLElement) => root.querySelectorAll<HTMLElement>("[data-device-cut]").forEach((el) => { delete el.dataset.deviceCut; });
+export function clearCutEntries(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>("[data-device-cut]").forEach((el) => { delete el.dataset.deviceCut; });
+  root.querySelectorAll<HTMLElement>("[data-device-title]").forEach((el) => {
+    if (el.dataset.deviceTitle) el.title = el.dataset.deviceTitle; else el.removeAttribute("title");
+    delete el.dataset.deviceTitle;
+  });
+}
 
 /** A text the widget ends after a few lines (-webkit-line-clamp) keeps its whole wording as its tooltip, as the media
  * title does: set where the widget has none and the text is really shortened. */

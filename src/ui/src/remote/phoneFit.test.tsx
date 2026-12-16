@@ -14,7 +14,7 @@ import { setTransport } from "../transport";
 import type { Widget } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
-import { entryPages, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
+import { clearCutEntries, entryPages, hideCutEntries, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -60,6 +60,29 @@ describe("text that a line clamp ends", () => {
     // As high as its line: the clamp ends the text, nothing is cut.
     boxHeight = 16;
     expect(textCut(root)).toBe(false);
+  });
+
+  it("cutTextIsHiddenForTheEyeOnlyAndKeepsItsTooltip", () => {
+    // Still cut at the smallest level: hidden for the eye (screen readers keep it), its part gets the whole text as
+    // tooltip; a part whose name already says it gets none. The next fitting starts clean.
+    const root = document.createElement("div");
+    root.innerHTML = '<div class="holder"><span class="clamped" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">52 °C</span></div>'
+      + '<div aria-label="GPU 53 °C"><span class="clamped" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">53 °C</span></div>';
+    document.body.append(root);
+    boxHeight = 10;
+    hideCutEntries(root);
+    const [first, second] = [...root.querySelectorAll<HTMLElement>(".clamped")];
+    expect(first.dataset.deviceCut).toBe("y");
+    expect(second.dataset.deviceCut).toBe("y");
+    expect(root.querySelector<HTMLElement>(".holder")!.title).toBe("52 °C");
+    expect(second.parentElement!.hasAttribute("title")).toBe(false);
+    const css = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+    const cut = css.find((r) => r.selector.endsWith("[data-device-cut]"))?.declarations ?? [];
+    expect(cut).toEqual(expect.arrayContaining([{ prop: "clip-path", value: "inset(50%)", important: false }, { prop: "position", value: "absolute", important: false }]));
+    expect(cut.some((d) => d.prop === "visibility" || d.prop === "display")).toBe(false);
+    clearCutEntries(root);
+    expect(root.querySelector("[data-device-cut]")).toBeNull();
+    expect(root.querySelector(".holder")!.hasAttribute("title")).toBe(false);
   });
 });
 
@@ -237,7 +260,7 @@ describe("shortcut tiles on a phone", () => {
     expect(visible()).toEqual(["Kachel 1", "Kachel 2", "Kachel 3", "Kachel 4"]);
     const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
     expect(rules.find((r) => r.selector.includes("[data-device-list][data-device-list]"))?.declarations).toContainEqual({ prop: "overflow", value: "hidden", important: false });
-    // Entries of other pages, and a text still cut at the smallest level, are hidden whole.
-    expect(rules.find((r) => r.selector.includes("[data-device-hidden]") && r.selector.includes("[data-device-cut]"))?.declarations).toContainEqual({ prop: "visibility", value: "hidden", important: false });
+    // Entries of other pages are hidden whole (a text still cut at the smallest level only for the eye, above).
+    expect(rules.find((r) => r.selector.endsWith("[data-device-hidden]"))?.declarations).toContainEqual({ prop: "visibility", value: "hidden", important: false });
   });
 });

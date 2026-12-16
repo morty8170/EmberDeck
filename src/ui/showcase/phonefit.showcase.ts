@@ -361,6 +361,10 @@ function measure(): Measured[] {
       if (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)
         add("content larger than card", `${name(box)} ${box.scrollWidth}x${box.scrollHeight} > ${box.clientWidth}x${box.clientHeight}`, box.scrollWidth - box.clientWidth > box.scrollHeight - box.clientHeight ? "x" : "y");
     }
+    // Text the page hid because it was still cut off at the smallest level (fitLevel.ts hideCutEntries): it fits only
+    // by leaving it out, so the card is too small for it.
+    for (const el of card.querySelectorAll<HTMLElement>("[data-device-cut]"))
+      add("text hidden to fit", `${name(el)} "${(el.textContent ?? "").trim().slice(0, 40)}"`, el.dataset.deviceCut === "x" ? "x" : "y");
     const scrollers: Element[] = [];
     for (const el of card.querySelectorAll("*")) {
       if (!shown(el)) continue;

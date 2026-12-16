@@ -208,7 +208,10 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
    (the mixer list, the device sheet) lie outside the cards and keep scrolling. Attributes twice: above the panel's
    own list rules without !important. */
 .app[data-role="device"] .widget [data-device-list][data-device-list] { overflow: hidden; scroll-behavior: auto; }
-.app[data-role="device"] .widget :is([data-device-hidden], [data-device-cut]) { visibility: hidden; }
+.app[data-role="device"] .widget [data-device-hidden] { visibility: hidden; }
+/* A text still cut off at the smallest level: hidden for the eye only (screen readers keep it, fitLevel.ts gives its
+   part the whole text as tooltip). */
+.app[data-role="device"] .widget [data-device-cut] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The last way to fit (remote/fitLevel.ts bodyLevels): when a widget's own small variants still cut text off, its whole
    body shows a little smaller, step by step, instead of cutting it. */
 .widget-body[data-fit="z90"] { zoom: .9; }
