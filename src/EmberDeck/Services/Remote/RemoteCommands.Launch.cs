@@ -379,10 +379,13 @@ public sealed partial class RemoteCommandTable
                 var handle = Arg.Str(c.Args, "id");
                 if (!c.Caller.Handles.TryResolve(RemoteHandles.DiscordChannel, handle, out var channel)) throw Arg.Invalid("id");
                 if (DiscordFavorites().Any(f => Text(f["id"]) == channel)) return await RunDiscord(c, "join", channel);
-                // The way back ("Wieder beitreten"): only the channel this session just left, never a call the PC's
-                // user joined since; spent once the join ran (a refusal by the lock or the notice keeps it).
+                // The way back ("Wieder beitreten"): only the channel this session just left, never out of another call
+                // the PC's user joined since (the state still naming the call just left is fine: it may not have
+                // caught up yet, and joining the channel Discord is in changes nothing); spent once the join ran (a
+                // refusal by the lock or the notice keeps it).
                 if (!JustLeft(c, channel)) throw Arg.Invalid("id");
-                if (Text(Field(Field(_hooks.Snapshot()["discord"], "voice"), "id")) is { Length: > 0 }) throw new RemoteRefused("Der PC ist schon in einem Gespräch.");
+                if (Text(Field(Field(_hooks.Snapshot()["discord"], "voice"), "id")) is { Length: > 0 } now && now != channel)
+                    throw new RemoteRefused("Der PC ist schon in einem Gespräch.");
                 var joined = await RunDiscord(c, "join", channel);
                 lock (_leftCalls) _leftCalls.Remove(c.Caller.SessionId);
                 return joined;
