@@ -58,10 +58,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* The burn-in shift: the workspace carries the cards, the page dots and the grid note with it. */
 .app[data-role="device"] .workspace { translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out, opacity .3s; }
 .app[data-role="device"].reduce-motion .workspace { transition: none; }
-.app[data-role="device"] .page-dots { margin-bottom: 4px; }
-/* Their touch target (styles/themefx.css: 44 px, 17 below the dots) ends in that margin: the page is never larger than
-   the screen, not even where it clips itself (31 px high, upwards as on the panel). */
-.app[data-role="device"] .page-dots button::before { bottom: -4px; }
+/* Room for the page dots' touch target (styles/themefx.css: 44 px, 17 below the dots, review K-3): it ends in this
+   margin, so the page is never larger than the screen, not even where it clips itself. */
+.app[data-role="device"] .page-dots { margin-bottom: 17px; }
 /* Old data while the link is checked or rebuilt ("Verbinde …"). */
 .remote-hold[data-stale] .app[data-role="device"] .workspace { opacity: .55; filter: saturate(.4); }
 
@@ -234,6 +233,10 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .widget-body[data-fit="z80"] { zoom: .8; }
 .widget-body[data-fit="z70"] { zoom: .7; }
 .remote-more-anchor { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
+/* "+N" and the dots keep their 44 px targets on every level: their anchor undoes the body's zoom (review K-2). */
+[data-fit="z90"] > .remote-more-anchor { zoom: 1.1111; }
+[data-fit="z80"] > .remote-more-anchor { zoom: 1.25; }
+[data-fit="z70"] > .remote-more-anchor { zoom: 1.4286; }
 .remote-more { position: absolute; translate: -100% 0; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
   border-radius: 999px; border: 1px solid #ffffff1f; background: #1b1c22e6; color: var(--muted); font-size: calc(12px * var(--font-scale)); white-space: nowrap; }
 /* Their touch target is 44 px high (30 + 14, the dots 14 + 30), reaching up into the room the list keeps free for it
@@ -363,13 +366,14 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 
 /* Discord outside a call on a device (DiscordIdle.tsx): who is signed in at the top, the state in the middle of the
    card, the microphone and the sound as plain read-only lines at the bottom (no switches). Smaller cards step down
-   (data-fit, remote/fitLevel.ts): the hint and the symbol go first, then the state, then the bottom lines and the line
-   under the name; the name and the device's Discord buttons (the controls slot) always stay. */
+   (data-fit, remote/fitLevel.ts): the hint and the symbol go first, then the state, then the bottom lines and (connected
+   only) the line under the name; the name, the device's Discord buttons (the controls slot) and, without a connection,
+   "Nicht verbunden" always stay (an outage stays visible). */
 .discord-idle { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
 .discord-idle > * { flex: none; }
 .discord-idle[data-fit="short"] .discord-idle-main > :is(svg, span) { display: none; }
 .discord-idle:is([data-fit="state"], [data-fit="who"]) .discord-idle-main { display: none; }
-.discord-idle[data-fit="who"] :is(.discord-idle-state, .discord-idle-who small) { display: none; }
+.discord-idle[data-fit="who"][data-ready] :is(.discord-idle-state, .discord-idle-who small) { display: none; }
 .discord-idle-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .discord-idle-avatar { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: #ffffff12; color: #c9ced8; }
 .discord-idle-avatar img { width: 100%; height: 100%; object-fit: cover; }

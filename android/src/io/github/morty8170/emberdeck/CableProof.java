@@ -12,7 +12,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * The cable proof: http://localhost:port is only EmberDeck while adb reverse holds that port on the phone. Without the
+ * The cable proof: http://127.0.0.1:port is only EmberDeck while adb reverse holds that port on the phone. Without the
  * cable any app on the phone may listen there. So before a page on the cable origin gets a stored key, EmberDeck on
  * the PC proves that it knows this device's key: the app sends {"device","nonce"} (32 fresh random bytes, base64url) to
  * POST /api/app/proof and expects 200 {"mac"} = base64url(HMAC-SHA256(key bytes, "emberdeck-cable-proof\n" + nonce)).

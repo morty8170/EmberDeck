@@ -57,54 +57,36 @@
 .app .info-box { background: #2a252b; border-color: #51464e; }
 .app .section-divider { background: #3e363c; }
 /* Shortcut editor */
-.shortcut-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 12px; }
 .shortcut-card { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 10px 14px; text-align: left; background: #2a252b; border: 1px solid #51464e; border-radius: 18px; }
-.shortcut-card.add { border-style: dashed; color: var(--accent); }
 .shortcut-card-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .shortcut-card-text strong { font-size: calc(15px * var(--font-scale)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .shortcut-card-text small { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
-.shortcut-card-edit { color: var(--muted); }
 .shortcut-preview-tile { width: 48px; height: 48px; flex-shrink: 0; display: grid; place-items: center; border-radius: 14px; background: color-mix(in srgb, var(--accent) 22%, #2a252b); color: var(--accent); overflow: hidden; }
 .shortcut-preview-tile img { width: 70%; height: 70%; object-fit: contain; }
-.shortcut-editor-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
 .shortcut-editor-head h3 { margin: 0; }
 .flip { transform: rotate(180deg); }
-.shortcut-preview { display: flex; gap: 14px; align-items: flex-end; }
-.shortcut-preview .shortcut-preview-tile { width: 64px; height: 64px; margin-bottom: 18px; }
 .editor-label { margin: 4px 0 10px; font-size: calc(14px * var(--font-scale)); color: #d9ccd4; }
-.shortcut-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.shortcut-types.compact { margin-bottom: 18px; }
 .shortcut-types > button { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #2a252b; border: 1px solid #51464e; border-radius: 16px; font-size: calc(14px * var(--font-scale)); }
 .shortcut-types > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #2a252b); color: #fff; }
-.editor-hint { margin: 8px 0 14px; }
 .disclosure { display: flex; align-items: center; gap: 8px; background: none; border: 0; color: #d9ccd4; margin-top: 14px; }
 .disclosure[aria-expanded=true] svg { transform: rotate(90deg); }
-.shortcut-advanced { margin-top: 8px; }
 .app .dialog-content { background: #1a171cf0; }
 .app .dialog-header { border-bottom: 1px solid #3e363c; }
 .app .segmented { background: #17151a; border: 1px solid #4a4148; }
 .app .segmented > button.active { background: color-mix(in srgb, var(--accent) 22%, #2a252b); color: #fff; }
 .app .session-list > button, .app .new-session { background: #2a252b; border-color: #51464e; }
 /* Automatic mode rules */
-.mode-rules { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
-.mode-rule { background: #2a252b; border: 1px solid #51464e; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-.mode-rule.off { opacity: .6; }
-.mode-rule-head { display: flex; align-items: center; gap: 12px; }
 .mode-rank { width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 650; }
 .mode-rule-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mode-rule-title strong { font-size: calc(15px * var(--font-scale)); }
 .mode-rule-title small { color: var(--muted); font-size: calc(12.5px * var(--font-scale)); }
-.mode-rule-move { display: flex; gap: 6px; }
 .mode-rule-move .icon-button { width: 48px; min-width: 48px; height: 48px; }
 .rotate-up { transform: rotate(90deg); }
-.mode-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .mode-chips > button { min-height: 48px; padding: 0 16px; border-radius: 14px; background: #1c191e; border: 1px solid #4a4148; color: #d9ccd4; }
 .mode-chips > button[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #2a252b); color: #fff; }
 .mode-rule .field { margin-bottom: 0; }
 .mode-switch input { appearance: none; position: relative; width: 52px; height: 30px; min-height: 30px; background: #454b57; border: 0; border-radius: 20px; cursor: pointer; flex-shrink: 0; }
-.mode-switch input::after { content: ""; position: absolute; left: 4px; top: 4px; width: 22px; height: 22px; border-radius: 50%; background: #d9dce2; transition: transform .15s; }
 .mode-switch input:checked { background: var(--accent); }
-.mode-switch input:checked::after { transform: translateX(22px); background: #31261b; }
 .mode-switch { display: grid; place-items: center; min-width: 56px; min-height: 48px; cursor: pointer; }
 /* Edit mode keeps the normal geometry: same header height, no extra bars, so content is not clipped. */
 .app.is-editing .grid-stack { min-height: 0; }
@@ -122,7 +104,6 @@
 .app .shortcut-grid.quick-shortcuts.fill > .shortcut-button, .app .shortcut-grid.quick-shortcuts.fill > .shortcut-all { min-height: 52px; height: auto; grid-column: auto; }
 .app .shortcut-all { display: flex; align-items: center; justify-content: center; gap: 8px; background: #ffffff08; border: 1px dashed #51464e; border-radius: 16px; color: var(--accent); font-size: calc(14px * var(--font-scale)); }
 /* Dock order: live preview of the bar plus a vertical list with up/down. */
-.dock-preview { display: flex; gap: 6px; padding: 8px; margin: 10px 0 4px; background: #17151a; border: 1px solid #4a4148; border-radius: 18px; overflow-x: auto; }
 .dock-preview > span { flex: 1; min-width: 64px; text-align: center; padding: 8px 6px; border-radius: 12px; background: #2a252b; font-size: calc(13px * var(--font-scale)); white-space: nowrap; }
 .order-rank { width: 28px; height: 28px; flex-shrink: 0; border-radius: 9px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: calc(13px * var(--font-scale)); }
 .page-setting .icon-button { width: 52px; min-width: 52px; height: 52px; }

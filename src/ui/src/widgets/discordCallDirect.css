@@ -30,6 +30,9 @@
   background: rgb(255 255 255 / .06); color: inherit; cursor: pointer; }
 .direct-round[aria-pressed="true"] { background: color-mix(in srgb, #ff5a4f 22%, transparent); border-color: color-mix(in srgb, #ff5a4f 45%, transparent); }
 .direct-chips { flex: 1 1 0; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow: hidden; }
+/* The PC did not answer the favourites: a calm line that reads them again on a tap (44 px high, ends with "…"). */
+.direct-retry { min-width: 0; height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit;
+  font-size: calc(13px * var(--font-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .direct-chips > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(13px * var(--font-scale, 1)); }
 /* 124 px each (CHIP); a row narrower than one chip still shows one (fitCount keeps a column), shrunk beside "+N". */
 .direct-chips > .plus-chip { flex: none; }
@@ -37,6 +40,7 @@
   border: 1px solid var(--line, rgb(255 255 255 / .12)); background: rgb(255 255 255 / .06); color: inherit; font: inherit; font-size: calc(14px * var(--font-scale, 1)); cursor: pointer; }
 .direct-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .direct-chip > svg { flex: none; color: #f0b232; }
+.direct-back > svg { color: inherit; }
 .direct-chip-row > .direct-chip { width: 100%; }
 /* The read-only "Mikro: … / Ton: …" lines would say what the round switches show. */
 .discord-idle:has(.direct-idle) .discord-idle-state { display: none; }

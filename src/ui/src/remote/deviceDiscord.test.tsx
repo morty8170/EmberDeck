@@ -149,6 +149,20 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     expect(calls()).toEqual([{ method: "discord.action", args: { action: "leave" } }]);
   });
 
+  it("say calmly when the favourites could not be read – never as „no favourites“ – and read them again on a tap", async () => {
+    answers.favorites = undefined;
+    await controls(signedIn);
+    expect(document.querySelector(".discord-controls-join small")).toBeNull();
+    const retry = getByRole("button", "Favoriten nicht geladen – erneut versuchen");
+    answers.favorites = { channels: [{ id: "hA1", name: "Lounge", guildName: "Demo-Server" }] };
+    const reads = () => calls().filter((c) => (c.args as { action: string }).action === "favorites").length;
+    const before = reads();
+    await click(retry);
+    expect(reads()).toBe(before + 1);
+    expect(getByRole("button", "Lounge auf Demo-Server beitreten")).not.toBeNull();
+    expect(queryByRole("button", "Favoriten nicht geladen – erneut versuchen")).toBeNull();
+  });
+
   it("take the flipped state back when the PC refused (the deck said why)", async () => {
     answers.mute = undefined;
     await controls(signedIn);
@@ -275,6 +289,9 @@ describe("Discord in a call fits its card on a device (A3, E8)", () => {
     const smallest = hiding.find((r) => r.selector.startsWith('.discord-idle[data-fit="who"]'))?.selector ?? "";
     expect(smallest).toContain(".discord-idle-state");
     expect(smallest).toContain(".discord-idle-who small");
+    // Without a connection the line under the name ("Nicht verbunden") is the only sign of the outage left at that level:
+    // it stays (review W-2, outages stay visible). Only the connected card drops it.
+    for (const rule of hiding.filter((r) => r.selector.includes(".discord-idle-who small"))) expect(rule.selector).toContain("[data-ready]");
   });
 });
 

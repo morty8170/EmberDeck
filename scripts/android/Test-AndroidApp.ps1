@@ -988,8 +988,9 @@ try {
         $oldHash = if (Test-Path -LiteralPath $keyFile) { -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($keyFile))) | ForEach-Object { $_.ToString('x2') }) } else { '' }
         $keyHashExpression = @'
 (async () => {
-  const k = window.EmberDeckApp.loadKey();
-  const hash = /"key"/.test(k) ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k)))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
+  const answer = window.EmberDeckApp.loadKey();
+  const k = /"key"/.test(answer) ? answer : "";
+  const hash = k ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k)))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
   return { origin: location.origin, page: !!document.querySelector(".remote-hold") || !!document.querySelector(".remote-pair"), hash };
 })()
 '@

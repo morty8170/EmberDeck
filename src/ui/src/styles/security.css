@@ -1,6 +1,7 @@
 /* Einstellungen → Sicherheit & Kompatibilität (SecurityPanel.tsx), moved from onboarding/setup.css: it loads with the
    panel, a part that loads when first opened (SettingsDialog.tsx), not with the start (the start budget, bundleBudget.ts).
-   The rows reuse .help-checks (setup.css, at start), so these rules always come after it. */
+   The rows reuse .help-checks (setup.css at start, its own rules in settings-window.css with the settings window, which
+   loads before this panel), so these rules always come after them. */
 /* Sicherheit & Kompatibilität: calm content surfaces like the checks above; colour only carries the state
    (green = fine, amber = proven block, grey = hint). Rows reflow on narrow panels instead of shrinking the text. */
 .security-status { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; align-items: start; padding: 16px 18px; margin: 4px 0 12px; border-radius: 18px; background: #ffffff08; border: 1px solid #ffffff14; }

@@ -63,22 +63,12 @@
 .widget-section-chevron { flex: none; color: var(--accent); transition: transform .15s; }
 .widget-section[open] > summary .widget-section-chevron { transform: rotate(90deg); }
 /* ===== Hotkeys, profiles, PC actions (0.8.0) ===== */
-.hotkey-list { display: grid; gap: 6px; margin: 10px 0; }
-.hotkey-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(150px, 220px) auto auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 14px; background: #ffffff06; }
-.hotkey-row.problem { box-shadow: inset 0 0 0 1px #ff9b8f80; }
-.hotkey-name { font-size: calc(15px * var(--font-scale)); }
-.hotkey-combo { min-height: 46px; padding: 6px 12px; border-radius: 12px; background: #ffffff0d; border: 1px solid #ffffff22; font-variant-numeric: tabular-nums; font-weight: 600; }
 .hotkey-combo.recording { border-color: var(--accent); color: var(--accent); animation: live-pulse-border 1.2s ease-in-out infinite; }
 @keyframes live-pulse-border { 50% { border-color: transparent; } }
-.hotkey-state { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
-.hotkey-row.problem .hotkey-state { color: #ff9b8f; }
-.profile-slots { display: grid; gap: 8px; margin: 8px 0; }
-.profile-slot { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 12px; border-radius: 14px; background: #ffffff07; border: 1px solid #ffffff14; }
 .profile-slot.active { border-color: var(--accent); }
 .profile-slot > strong, .profile-slot > input { flex: 1; min-width: 0; }
 .profile-slot > small { color: var(--accent); font-weight: 600; }
 .profile-slot svg { color: var(--accent); flex-shrink: 0; }
-.backup-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .backup-list button { min-height: 46px; display: flex; align-items: center; gap: 6px; }
 .app .tile-grid.power-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
 @container deck-widget (max-aspect-ratio: 1/1) { .app .tile-grid.power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); } }
@@ -89,8 +79,7 @@
 .app .deck-tile.power-shutdown .deck-tile-icon, .app .deck-tile.power-restart .deck-tile-icon { color: #ff9b8f; }
 .power-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .power-confirm button { min-height: 60px; font-size: calc(17px * var(--font-scale)); }
-.primary-button.danger { background: #e8665a; color: #fff; }.stat-picker { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
-.stat-pick { display: flex; align-items: center; gap: 2px; border-radius: 14px; background: #ffffff07; border: 1px solid #ffffff18; padding: 2px; }
+.primary-button.danger { background: #e8665a; color: #fff; }
 .stat-pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .stat-pick > button[role=switch] { min-height: 46px; display: flex; align-items: center; gap: 6px; padding: 6px 12px; }
 .stat-pick .icon-button { width: 44px; min-width: 44px; height: 44px; }

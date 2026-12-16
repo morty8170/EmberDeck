@@ -1,7 +1,7 @@
 package io.github.morty8170.emberdeck;
 
 /**
- * Whether the cable (http://localhost:port) is proven to be this PC right now, kept in order although four threads
+ * Whether the cable (http://127.0.0.1:port) is proven to be this PC right now, kept in order although four threads
  * report on it: the probe thread (connect, the 5-second check), the WebView's request thread (a main-frame load's own
  * proof), the bridge thread (every key access proves afresh) and the UI thread (a failed cable request, USB gone).
  *

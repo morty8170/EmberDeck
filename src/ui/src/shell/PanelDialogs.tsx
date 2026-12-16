@@ -15,6 +15,7 @@ import { mixerSelection } from "../mixer";
 import { notOnPhone } from "../notOnPhone";
 import { MediaAppIcon } from "../NowPlaying";
 import { addBreadcrumb } from "../report/breadcrumbs";
+import { hostRole } from "../transport";
 import { modeLabels, modes, type Mode, type Page, type Usage } from "../types";
 import { MediaWidget, ShortcutsWidget } from "../widgets";
 import { HardwareDialog } from "./HardwareDialog";
@@ -31,8 +32,12 @@ function SettingsFrame({ children }: { children: ReactNode }) {
 const SettingsDialog = lazyPart(notOnPhone("dialogs/SettingsDialog.tsx", () => import("../dialogs/SettingsDialog").then((m) => m.SettingsDialog)), {
   frame: (content, state) => (state === "waiting" ? null : <SettingsFrame>{content}</SettingsFrame>),
 });
-// "Hilfe & Info", the window's last section: loads with the window (preloaded as it opens), in its place.
+// "Hilfe & Info", the window's last section: loads with the window, in its place.
 const HelpPanel = lazyPart(notOnPhone("onboarding/HelpPanel.tsx", () => import("../onboarding/HelpPanel").then((m) => m.HelpPanel)));
+/** On the panel both are fetched this long after the dialogs' layer mounts (the dashboard shows by then): not part of
+ * the start, yet already there when the window is first opened, so it never opens to an empty moment. A phone or
+ * tablet (their loaders refuse there) and the device centre's preview frame never fetch them. */
+export const settingsPreloadMs = 1500;
 
 export function PanelDialogs({
   panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onRerunSetup,
@@ -75,6 +80,13 @@ export function PanelDialogs({
   const close = () => onPanel(null);
   // "Problem melden" remembers which dialog was opened (its id).
   useEffect(() => { if (panel) addBreadcrumb("dialog", "open", panel); }, [panel]);
+  useEffect(() => {
+    // The panel only: a phone never opens the settings, nor does the device centre's preview frame.
+    if (hostRole() !== "panel") return;
+    const timer = window.setTimeout(() => { SettingsDialog.preload(); HelpPanel.preload(); }, settingsPreloadMs);
+    return () => window.clearTimeout(timer);
+  }, []);
+  // Opened before the timer ran (a tap in the first moment): the help loads beside the window.
   useEffect(() => { if (panel === "settings") HelpPanel.preload(); }, [panel]);
   return <>
     {panel === "views" && <Dialog icon={<LayoutDashboard size={24}/>} title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={close}>

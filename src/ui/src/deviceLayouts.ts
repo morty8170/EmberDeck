@@ -152,29 +152,43 @@ function portraitPlace(widget: Widget, unit: GridUnit, form: Form, taken: readon
  * reading order), so no page is left half empty, and nothing is cut off or left out. A page that fits as it is comes
  * back unchanged; its upright places are stored only where portrait.ts would arrange a widget below its smallest size
  * there or leave one out. Never more than twelve pages (maxDeviceLayoutPages, what an own layout may hold: "Anpassen"
- * copies these pages): beyond that every widget takes its smallest size, and a PC page that still needs more pages than
- * are left is shown as it is (the grid's note names what does not fit). The pages given are not changed.
+ * copies these pages): beyond that a PC page that needs fewer pages with every widget at its smallest size is split that
+ * way (one that fits as it is stays as it is), and a PC page that still needs more pages than are left is shown as on the
+ * PC: nothing is lost and the copy stays a valid own layout, but its widgets keep their PC sizes there, also below their
+ * smallest size on the device, without a note (the grid names only widgets without a place). The pages given are not
+ * changed.
  */
 export function fitDevicePages(pages: readonly Page[], form: Form, step: 1 | 2 = 1): Page[] {
   const fitted = pages.map((page) => fitDevicePage(page, form, step, false));
   if (fitted.flat().length <= maxDeviceLayoutPages) return fitted.flat();
-  const compact = pages.map((page) => fitDevicePage(page, form, step, true));
   const out: Page[] = [];
   // Each PC page keeps at least one page; a page's own split only while the pages after it still have theirs.
-  compact.forEach((split, i) => out.push(...(out.length + split.length + (pages.length - i - 1) <= maxDeviceLayoutPages ? split : [pages[i]])));
+  fitted.forEach((own, i) => {
+    const compact = own.length > 1 ? fitDevicePage(pages[i], form, step, true) : own;
+    const split = compact.length < own.length ? compact : own;
+    out.push(...(out.length + split.length + (pages.length - i - 1) <= maxDeviceLayoutPages ? split : [pages[i]]));
+  });
   return out;
 }
 
-/** Every place grows down into the free cells below it (row by row, to `rows`), so a page has no empty rows below its
- * cards. Changes the places given. */
-function growDown(places: Cells[], rows: number) {
-  for (let grown = true; grown;) {
-    grown = false;
-    for (const place of places) {
-      const below = { x: place.x, y: place.y + place.h, w: place.w, h: 1 };
-      if (below.y < rows && !overlapsAny(below, places)) { place.h++; grown = true; }
+/** Fills a page the fitting changed, so none is left half empty: every place is pulled up while the row above it is free
+ * (by row, like GridStack's gravity: a card that kept its PC row on a later page moves to the top), then grows down into
+ * the free rows below it and last sideways into free columns (in `step`, the shown raster). Changes the places given. */
+function fillPage(places: Cells[], cols: number, rows: number, step: number) {
+  for (const place of [...places].sort((a, b) => a.y - b.y || a.x - b.x))
+    while (place.y > 0 && !overlapsAny({ ...place, y: place.y - 1, h: 1 }, places)) place.y--;
+  const grow = (cell: (p: Cells) => Cells, apply: (p: Cells) => void) => {
+    for (let grown = true; grown;) {
+      grown = false;
+      for (const place of places) {
+        const free = cell(place);
+        if (inside(free, cols, rows) && !overlapsAny(free, places)) { apply(place); grown = true; }
+      }
     }
-  }
+  };
+  grow((p) => ({ ...p, y: p.y + p.h, h: 1 }), (p) => { p.h++; });
+  grow((p) => ({ ...p, x: p.x + p.w, w: step }), (p) => { p.w += step; });
+  grow((p) => ({ ...p, x: p.x - step, w: step }), (p) => { p.x -= step; p.w += step; });
 }
 
 function fitDevicePage(page: Page, form: Form, step: 1 | 2, compact: boolean): Page[] {
@@ -202,8 +216,9 @@ function fitDevicePage(page: Page, form: Form, step: 1 | 2, compact: boolean): P
     rest = later;
   }
   // A page that fits as it is keeps its upright places from portrait.ts (where they reach every widget's smallest size;
-  // a stored place of its own stays). A page the fitting changed fills its free rows: every card grows down into the free
-  // cells below it, turned and upright, so no page is left half empty (the large turned sizes leave room upright).
+  // a stored place of its own stays). A page the fitting changed is filled (fillPage), turned and upright: its cards move
+  // up and grow into the free cells below and beside them, so no page is left half empty (also a later page, whose cards
+  // came with their PC rows; the large turned sizes leave room upright).
   const unchanged = parts.length === 1 && parts[0].every((w) => { const o = page.widgets.find((p) => p.id === w.id)!; return o.x === w.x && o.y === w.y && o.w === w.w && o.h === w.h; });
   const ownPortrait = (widgets: Widget[]): Widget[] => {
     const bare = widgets.map((w) => ({ ...w, portrait: page.widgets.find((o) => o.id === w.id)?.portrait }));
@@ -212,8 +227,8 @@ function fitDevicePage(page: Page, form: Form, step: 1 | 2, compact: boolean): P
   };
   const filled = (widgets: Widget[]): Widget[] => {
     const land = widgets.map(({ x, y, w, h }) => ({ x, y, w, h })), port = widgets.map((w) => ({ ...w.portrait! }));
-    growDown(land, unit.rows);
-    growDown(port, unit.portraitRows);
+    fillPage(land, unit.cols, unit.rows, columnStep);
+    fillPage(port, unit.portraitCols, unit.portraitRows, 1);
     return widgets.map((w, i) => ({ ...w, ...land[i], portrait: port[i] }));
   };
   parts.forEach((group, index) => {

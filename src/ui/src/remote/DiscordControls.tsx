@@ -12,6 +12,7 @@ import { useDeckActions } from "../DeckContext";
 import { t } from "../i18n";
 import { hostRole } from "../transport";
 import type { DiscordState } from "../types";
+import "../locales/en-direct-l9d";
 import "./discordControls.css";
 import { useLinkState } from "./useLink";
 
@@ -25,7 +26,9 @@ export function DiscordControls({ discord }: { discord: DiscordState | undefined
   const inCall = ready && !!discord?.voice?.id;
   const { run } = useDeckActions();
   const [busy, setBusy] = useState(false);
-  const [favorites, setFavorites] = useState<DiscordFavorite[] | null>(null);
+  // "failed": the PC did not answer – said as such, never as "no favourites" (a tap reads them again).
+  const [favorites, setFavorites] = useState<DiscordFavorite[] | null | "failed">(null);
+  const [attempt, setAttempt] = useState(0);
   // Flipped at once, the pushed Discord state confirms or corrects it (as on the PC).
   const [optimistic, setOptimistic] = useState<{ mute?: boolean; deaf?: boolean } | null>(null);
   useEffect(() => { setOptimistic(null); }, [discord?.audio?.mute, discord?.audio?.deaf]);
@@ -33,9 +36,9 @@ export function DiscordControls({ discord }: { discord: DiscordState | undefined
     if (!allowed || !ready || inCall || hostRole() !== "remote") return;
     let live = true;
     void run("discord.action", { action: "favorites" }, { quiet: true })
-      .then((answer) => { if (live) setFavorites(Array.isArray(answer?.channels) ? answer.channels : []); });
+      .then((answer) => { if (live) setFavorites(Array.isArray(answer?.channels) ? answer.channels : "failed"); });
     return () => { live = false; };
-  }, [allowed, ready, inCall, run]);
+  }, [allowed, ready, inCall, run, attempt]);
   if (!allowed || !ready) return null;
   const audio = discord?.audio && { ...discord.audio, ...optimistic };
   const act = async (action: "mute" | "deafen" | "leave" | "join", id?: string) => {
@@ -54,7 +57,10 @@ export function DiscordControls({ discord }: { discord: DiscordState | undefined
         {audio?.deaf ? <HeadphoneOff aria-hidden="true" /> : <Headphones aria-hidden="true" />}<span>{t("Ton aus")}</span></button>
       {inCall && <button disabled={busy} onClick={() => void act("leave")}><PhoneOff aria-hidden="true" /><span>{t("Gespräch verlassen")}</span></button>}
     </div>
-    {!inCall && favorites !== null && <div className="discord-controls-join">
+    {!inCall && favorites === "failed" && <div className="discord-controls-join">
+      <button onClick={() => { setFavorites(null); setAttempt((n) => n + 1); }}><span>{t("Favoriten nicht geladen – erneut versuchen")}</span></button>
+    </div>}
+    {!inCall && Array.isArray(favorites) && <div className="discord-controls-join">
       {favorites.length ? favorites.slice(0, shownFavorites).map((channel) => <button key={channel.id} disabled={busy}
         aria-label={t("{name} auf {guildName} beitreten", { name: channel.name, guildName: channel.guildName })} onClick={() => void act("join", channel.id)}>
         <Star size={16} fill="currentColor" aria-hidden="true" /><span>{channel.name}</span></button>)

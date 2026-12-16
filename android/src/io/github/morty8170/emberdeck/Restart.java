@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * Restarts the app's main process after a cable gap (MainActivity, ruling R23). The WebView keeps its connections to
- * http://localhost:port in pools that live as long as the main process; after a time in which another program on the
+ * http://127.0.0.1:port in pools that live as long as the main process; after a time in which another program on the
  * phone could hold that port, only a new process is sure to have none of them. This activity runs in its own
  * short-lived process (":restart", started by MainActivity without any extras): it ends the main process, waits until
  * Android has let it go, then opens MainActivity fresh in a new task without launch values. The gap mark and the profile

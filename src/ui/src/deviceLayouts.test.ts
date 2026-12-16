@@ -125,18 +125,38 @@ describe("smallest sizes on a phone or tablet (A3, task 4.4)", () => {
     // Something after the hardware card joined page 1 instead of starting page 2 behind it.
     expect(kinds[0].some((k) => k === "notes" || k === "timer")).toBe(true);
     expect(kinds.flat().sort()).toEqual(pc.widgets.map((w) => w.kind).sort());
-    // Every page still fits both ways, nothing overlaps, and no page has empty rows below its cards: each card grows into
-    // the free cells below it, upright (6 × 12) and turned (12 × 6).
+    expectNoHalfEmptyPage(pages);
+  });
+
+  /** Every page fits both ways, nothing overlaps, and no page is left half empty: no free cell directly above a card (the
+   * cards are pulled up first) and none below the cards of a column (they grow down), upright (6 × 12) and turned (12 × 6). */
+  function expectNoHalfEmptyPage(pages: Page[]) {
     for (const pg of pages) {
       const port = pg.widgets.map((w) => w.portrait!), land = pg.widgets;
-      for (const [places, cols, rows] of [[port, 6, 12], [land, 12, 6]] as const) {
+      for (const [form, places, cols, rows] of [["upright", port, 6, 12], ["turned", land, 12, 6]] as const) {
         expect(places.some((a, i) => places.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
+        const free = (x: number, y: number) => !places.some((p) => p.x <= x && x < p.x + p.w && p.y <= y && y < p.y + p.h);
+        const above = places.flatMap((p) => Array.from({ length: p.w }, (_, i) => p.x + i).filter((x) => p.y > 0 && free(x, p.y - 1)).map((x) => `${x},${p.y - 1}`));
+        expect([pg.name, form, above]).toEqual([pg.name, form, []]);
         for (let x = 0; x < cols; x++) {
           const covering = places.filter((p) => p.x <= x && x < p.x + p.w);
-          if (covering.length) expect(Math.max(...covering.map((p) => p.y + p.h))).toBe(rows);
+          if (covering.length) expect([pg.name, form, x, Math.max(...covering.map((p) => p.y + p.h))]).toEqual([pg.name, form, x, rows]);
         }
       }
     }
+  }
+
+  it("autoLayoutLeavesNoFollowPageHalfEmpty", () => {
+    // The Start dashboard of a new profile on a phone turned (review W-1): the hardware card (12 × 3 turned) went to page 2
+    // at its PC row 3, rows 0–2 stayed empty, and growing down could not reach them. The cards are pulled up first.
+    const p = defaultProfile();
+    const pages = resolveDeviceLayout(p, newDeviceLayout("phone", "Handy"));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.flatMap((pg) => pg.widgets.map((w) => w.id)).sort()).toEqual(p.layouts.standard[0].widgets.map((w) => w.id).sort());
+    expectNoHalfEmptyPage(pages);
+    // A card below one that moved to a later page does not keep its row with free cells above it either (page 1).
+    const pc = pageOf([["agents", 0, 0, 6, 3], ["clock", 6, 0, 6, 3], ["notes", 0, 3, 6, 3], ["volume", 6, 3, 6, 3]]);
+    expectNoHalfEmptyPage(fitDevicePages([pc], "phone"));
   });
 
   it("autoLayoutNeverExceedsTwelvePagesSoTheCopyStaysValid", () => {
@@ -160,6 +180,26 @@ describe("smallest sizes on a phone or tablet (A3, task 4.4)", () => {
     // The copy of "Anpassen" is an own layout the profile check takes.
     const own = { ...layout, id: "lay-own", mode: "custom" as const, pages: copy(pages).map((pg, i) => ({ ...pg, id: `own-${i}`, widgets: pg.widgets.map((w) => ({ ...w, id: `own-${w.id}` })) })) };
     expect(() => validateProfile({ ...p, deviceLayouts: [own] })).not.toThrow();
+  });
+
+  it("overTwelvePagesAPageThatFitsKeepsItsSizes", () => {
+    // Beyond twelve pages every PC page was laid out again at the smallest sizes, also one that fits a single page as it
+    // is: it saved nothing and only got narrower (review K-1). Only a page that needs fewer pages that way takes them.
+    const p = defaultProfile();
+    const dense = (n: number) => ({ ...pageOf([["sensors", 0, 0, 6, 3], ["news", 6, 0, 6, 3], ["audiodevices", 0, 3, 6, 3], ["agents", 6, 3, 6, 3]]),
+      id: `pg-${n}`, name: `Seite ${n}` });
+    const calm = { ...pageOf([["clock", 0, 0, 6, 6], ["media", 6, 0, 6, 6]]), id: "pg-calm", name: "Ruhig" };
+    p.layouts.standard = [calm, ...Array.from({ length: 7 }, (_, n) => {
+      const pg = dense(n);
+      return { ...pg, widgets: pg.widgets.map((w) => ({ ...w, id: `${w.id}-${n}` })) };
+    })];
+    expect(fitDevicePages([calm], "phone")).toHaveLength(1);
+    const pages = resolveDeviceLayout(p, newDeviceLayout("phone", "Handy"));
+    expect(pages.length).toBeLessThanOrEqual(12);
+    expect(pages.flatMap((pg) => pg.widgets.map((w) => w.id)).sort()).toEqual(p.layouts.standard.flatMap((pg) => pg.widgets.map((w) => w.id)).sort());
+    // Shown exactly as with few pages: its own places turned, portrait.ts's upright (nothing stored).
+    expect(pages[0]).toEqual(fitDevicePages([calm], "phone")[0]);
+    expect(pages[0].widgets.map(({ kind, x, y, w, h, portrait }) => [kind, x, y, w, h, portrait])).toEqual([["clock", 0, 0, 6, 6, undefined], ["media", 6, 0, 6, 6, undefined]]);
   });
 
   it("fittingPageKeepsPortraitTsPositions", () => {

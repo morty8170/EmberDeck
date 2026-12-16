@@ -4,9 +4,9 @@
    narrow or in portrait. Motion is opacity/transform only.
    This file loads at start (App.tsx): the setup's layer while Setup.tsx loads, the steps' rules that compete with a
    later start rule of the same specificity, the tour, hint cards, help, toasts and recovery. The rules that apply only
-   inside the steps load with the setup (setup-steps.css, the start budget in bundleBudget.ts) and then come after every
-   start stylesheet, so a rule moves there only when no later rule of its specificity sets one of its properties on the
-   same element. */
+   inside the steps load with the setup (styles/setup-steps.css, the start budget in bundleBudget.ts) and then come after
+   every start stylesheet, so a rule moves there only when no later rule of its specificity sets one of its properties on
+   the same element; the same holds for the rules only "Hilfe & Info" uses (styles/settings-window.css). */
 .setup ::selection, .tour-card ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); color: #fff; }
 .setup, .setup *, .help-chapters { scrollbar-color: #ffffff2e transparent; }
 .setup { position: fixed; inset: 0; z-index: var(--z-setup); display: grid; place-items: stretch; padding: clamp(10px, 1.6vw, 22px);
@@ -150,20 +150,13 @@
 /* Help & Info */
 .help-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 14px; }
 .help-actions > button { min-height: 56px; padding: 0 18px; border-radius: 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-.help-chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; margin-bottom: 14px; }
 .help-chapters button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; min-height: 64px; padding: 10px 14px; border-radius: 16px; text-align: left; background: #ffffff09; border: 1px solid #ffffff18; }
 .help-chapters small { grid-column: 1; color: #b4abb1; font-size: calc(12.5px * var(--font-scale)); }
 .help-chapters svg { grid-row: 1 / span 2; grid-column: 2; color: #7bd88f; }
-.help-checks { display: grid; gap: 6px; margin-bottom: 14px; }
 .help-checks > div { display: grid; grid-template-columns: 22px minmax(120px, 170px) minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 56px; padding: 6px 8px 6px 12px; border-radius: 14px; background: #ffffff08; }
-.help-checks .state-ok { color: #7bd88f; }
-.help-checks .state-off { color: #8c838a; }
-.help-checks .state-warn { color: #f0b45a; }
 .help-checks strong { font-size: calc(14px * var(--font-scale)); }
 .help-checks span { color: #c9c0c6; font-size: calc(13.5px * var(--font-scale)); line-height: 1.4; }
 .help-checks button { min-height: 48px; padding: 0 12px; border-radius: 12px; color: var(--accent); font-weight: 600; }
-.whats-new { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; color: #d5ccd2; line-height: 1.45; }
-.danger-zone { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .danger-zone > button { min-height: 52px; padding: 0 16px; border-radius: 16px; font-weight: 600; }
 .danger-zone > button.confirm { background: color-mix(in srgb, #ff5a4f 30%, transparent); color: #fff; }
 /* A toast with an action ("Details" after a start Windows blocked): text and a real button side by side. */

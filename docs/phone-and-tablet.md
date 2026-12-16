@@ -335,7 +335,7 @@ What each widget does with direct controls:
 
 | Widget | Direct controls |
 | --- | --- |
-| **Discord** (optional, right **Control Discord**) | Tap yourself: the PC's microphone off or on. Tap another person: mute them for you on the PC (Discord's local mute, the others still hear them; tap again to hear them). The head line has the sound switch and a small red button to leave the call; the notice after leaving offers **Rejoin** (**Wieder beitreten**) for 60 seconds. **+N** opens everyone, with the same taps. Outside a call: microphone and sound switches and the voice channels saved as favourites on the PC as chips to join (**Save favourites on the PC.**, **Favoriten merkst du am PC.**, when there are none). Without the right, the people stay visible and a tap says where to allow it. |
+| **Discord** (optional, right **Control Discord**) | Tap yourself: the PC's microphone off or on. Tap another person: mute them for you on the PC (Discord's local mute, the others still hear them; tap again to hear them). The head line has the sound switch and a small red button to leave the call; the notice after leaving offers **Rejoin** (**Wieder beitreten**), and for about a minute the card shows a chip **Rejoin …** (**… wieder beitreten**) with the call's name. **+N** opens everyone, with the same taps. Outside a call: microphone and sound switches and the voice channels saved as favourites on the PC as chips to join (**Save favourites on the PC.**, **Favoriten merkst du am PC.**, when there are none; **Favourites not loaded – try again**, **Favoriten nicht geladen – erneut versuchen**, when the PC did not answer). Without the right, the people stay visible and a tap says where to allow it. |
 | **Media** (right **Control**) | Tap the cover: play or pause. Swipe across the card: next or previous track. Tap the title: a sheet with album and app, the timeline, shuffle and repeat where the player offers them and, with the optional Spotify connection, the heart, **Up next** (**Als Nächstes**) and the **Spotify library** (**Spotify-Bibliothek**). Volume and the Windows output device stay with the **Volume**, **Audio mixer** and **Audio device** widgets. |
 | **Volume** (right **Control**) | Drag up or down on the tile: the volume. Tap the speaker symbol: output off or on. Tap elsewhere: the mixer in a sheet. |
 | **Audio mixer** (right **Control**) | One tile per channel: drag on it for the volume, tap the round symbol to mute that app (Windows gives no app icons, so the symbol is the app's first letter). **+N** opens every channel. |
@@ -655,7 +655,8 @@ pairing, remove the leftover under **Devices & layouts → device → Remove dev
 removed on the PC shows `E-APP-CABLE-PROOF` on the cable; **Open and pair** pairs it anew.
 
 **What the app may do on the phone.** It asks only for the network and its state (Android permissions **Internet** and
-network state). It loads nothing but the PC's own page (on the cable `localhost`, on Wi-Fi a private address), turns off
+network state). It loads nothing but the PC's own page (on the cable `http://127.0.0.1:<port>`, never the name
+`localhost`; on Wi-Fi a private address), turns off
 the WebView's Safe Browsing lookups and usage metrics, and nothing of it is backed up or moved to another phone. The
 pairing key lives in the app's own storage, never in the page's storage. EmberDeck opens it through an entrance that
 only the adb shell can start, so another app on the phone cannot hand it an address or a pairing code. On the cable the
@@ -697,6 +698,7 @@ a USB cable instead of the Wi-Fi. Like the whole phone and tablet display it is 
 With the cable EmberDeck opens a private path from the phone to the PC (`adb reverse`). The phone then opens
 `http://localhost:47823`, which the browser treats as a secure context: the page keeps the screen awake by itself, the
 connection does not use your Wi-Fi at all, and programs can be started from tiles once you allow it for the device.
+(The browser keeps using `localhost`; the optional EmberDeck app opens the same page as `http://127.0.0.1:47823`.)
 **This is for Android only: an iPhone cannot be connected by cable, only over Wi-Fi.**
 
 **The assistant.** Under **Settings → Phone & tablet → Over USB (Android)**, or in the device centre under **Pair
