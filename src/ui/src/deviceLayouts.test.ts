@@ -125,10 +125,17 @@ describe("smallest sizes on a phone or tablet (A3, task 4.4)", () => {
     // Something after the hardware card joined page 1 instead of starting page 2 behind it.
     expect(kinds[0].some((k) => k === "notes" || k === "timer")).toBe(true);
     expect(kinds.flat().sort()).toEqual(pc.widgets.map((w) => w.kind).sort());
-    // Every page still fits both ways, nothing overlaps.
+    // Every page still fits both ways, nothing overlaps, and no page has empty rows below its cards: each card grows into
+    // the free cells below it, upright (6 × 12) and turned (12 × 6).
     for (const pg of pages) {
-      const upright = portraitLayout(pg.widgets);
-      for (const w of pg.widgets) expect(w.portrait ?? upright.get(w.id)).toBeDefined();
+      const port = pg.widgets.map((w) => w.portrait!), land = pg.widgets;
+      for (const [places, cols, rows] of [[port, 6, 12], [land, 12, 6]] as const) {
+        expect(places.some((a, i) => places.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
+        for (let x = 0; x < cols; x++) {
+          const covering = places.filter((p) => p.x <= x && x < p.x + p.w);
+          if (covering.length) expect(Math.max(...covering.map((p) => p.y + p.h))).toBe(rows);
+        }
+      }
     }
   });
 

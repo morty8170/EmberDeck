@@ -165,6 +165,18 @@ export function fitDevicePages(pages: readonly Page[], form: Form, step: 1 | 2 =
   return out;
 }
 
+/** Every place grows down into the free cells below it (row by row, to `rows`), so a page has no empty rows below its
+ * cards. Changes the places given. */
+function growDown(places: Cells[], rows: number) {
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const place of places) {
+      const below = { x: place.x, y: place.y + place.h, w: place.w, h: 1 };
+      if (below.y < rows && !overlapsAny(below, places)) { place.h++; grown = true; }
+    }
+  }
+}
+
 function fitDevicePage(page: Page, form: Form, step: 1 | 2, compact: boolean): Page[] {
   const out: Page[] = [];
   const unit = unitOf(page);
@@ -189,16 +201,24 @@ function fitDevicePage(page: Page, form: Form, step: 1 | 2, compact: boolean): P
     parts.push(part.widgets);
     rest = later;
   }
-  // Upright places only when needed: where portrait.ts arranges every widget of the part at its smallest size or larger,
-  // the widgets keep what they had (portrait.ts places them; a stored place of their own stays).
+  // A page that fits as it is keeps its upright places from portrait.ts (where they reach every widget's smallest size;
+  // a stored place of its own stays). A page the fitting changed fills its free rows: every card grows down into the free
+  // cells below it, turned and upright, so no page is left half empty (the large turned sizes leave room upright).
+  const unchanged = parts.length === 1 && parts[0].every((w) => { const o = page.widgets.find((p) => p.id === w.id)!; return o.x === w.x && o.y === w.y && o.w === w.w && o.h === w.h; });
   const ownPortrait = (widgets: Widget[]): Widget[] => {
     const bare = widgets.map((w) => ({ ...w, portrait: page.widgets.find((o) => o.id === w.id)?.portrait }));
     const places = portraitLayout(bare, unit);
     return bare.every((w) => { const p = places.get(w.id), min = phoneMinSize(w.kind, form, true, unit.fine); return p && p.w >= min.w && p.h >= min.h; }) ? bare : widgets;
   };
+  const filled = (widgets: Widget[]): Widget[] => {
+    const land = widgets.map(({ x, y, w, h }) => ({ x, y, w, h })), port = widgets.map((w) => ({ ...w.portrait! }));
+    growDown(land, unit.rows);
+    growDown(port, unit.portraitRows);
+    return widgets.map((w, i) => ({ ...w, ...land[i], portrait: port[i] }));
+  };
   parts.forEach((group, index) => {
     // The widgets in the page's own order (the reading order only decided where they go).
-    const widgets = ownPortrait(group);
+    const widgets = unchanged ? ownPortrait(group) : filled(group);
     const placed = page.widgets.flatMap((w) => widgets.filter((p) => p.id === w.id));
     out.push(index === 0 ? { ...page, widgets: placed } : { ...page, id: `${page.id}~${index + 1}`, name: `${page.name} ${index + 1}`, widgets: placed });
   });
