@@ -90,7 +90,7 @@ export function phoneMinSize(kind: WidgetKind, form: Form, portrait: boolean, fi
  * centre's preview the edited one) – the same the editor's refusal reads (useDeviceLayoutEditor.ts: layout.form). Without
  * a layout the page's own size decides (600 CSS px on the short side and more: a tablet, remote/device.ts viewportForm). */
 export const shownLayoutForm = (profile: Profile): Form =>
-  shownDeviceLayout(profile, Math.min(globalThis.innerWidth ?? 0, globalThis.innerHeight ?? 0) >= 600 ? "tablet" : "phone").form;
+  profile.deviceLayouts?.[0]?.form ?? (Math.min(innerWidth, innerHeight) >= 600 ? "tablet" : "phone");
 
 /** The smallest size a card on a phone or tablet page of `form` may be resized to in the editor (Grid.tsx): its smallest
  * size there, but never more than its size now (GridStack would grow it by itself), never below the catalogue's. */
@@ -176,13 +176,9 @@ export function fitDevicePages(pages: readonly Page[], form: Form, step: 1 | 2 =
     // Upright places only when needed: where portrait.ts arranges every widget of the part at its smallest size or larger,
     // the widgets keep what they had (portrait.ts places them; a stored place of their own stays).
     const ownPortrait = (widgets: Widget[]): Widget[] => {
-      const bare = widgets.map((w) => {
-        const { portrait: _computed, ...rest } = w;
-        const before = page.widgets.find((o) => o.id === w.id)?.portrait;
-        return before ? { ...rest, portrait: before } : rest;
-      });
+      const bare = widgets.map((w) => ({ ...w, portrait: page.widgets.find((o) => o.id === w.id)?.portrait }));
       const places = portraitLayout(bare, unit);
-      return bare.every((w) => { const p = places.get(w.id), min = phoneMinSize(w.kind, form, true, unit.fine); return !!p && p.w >= min.w && p.h >= min.h; }) ? bare : widgets;
+      return bare.every((w) => { const p = places.get(w.id), min = phoneMinSize(w.kind, form, true, unit.fine); return p && p.w >= min.w && p.h >= min.h; }) ? bare : widgets;
     };
     parts.forEach((group, index) => {
       // The widgets in the page's own order (the reading order only decided where they go).
