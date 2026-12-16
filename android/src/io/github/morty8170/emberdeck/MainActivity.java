@@ -316,6 +316,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     @Override
     protected void onDestroy() {
+        stopBrightnessWatch();
         ui.removeCallbacks(tick);
         ui.removeCallbacks(blankRetry);
         ui.removeCallbacks(releaseAwake);
@@ -1621,10 +1622,61 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         setRequestedOrientation(value);
     }
 
+    /** The page's night dimming (a ceiling, see BrightnessCap): the phone's own setting when it is darker, never more. */
+    private float brightnessCap = BrightnessCap.SYSTEM;
+    /** The phone's own setting as it was when the ceiling was applied; the user's slider moves it. */
+    private float brightnessSystem = BrightnessCap.UNKNOWN;
+    private android.database.ContentObserver brightnessWatch;
+
     void brightness(float level) {
+        brightnessCap = level;
+        brightnessSystem = systemBrightness();
+        applyBrightness();
+        // While dimmed, the phone's own brightness slider ends the dimming at once (it is the user's choice).
+        if (level >= 0 && brightnessWatch == null) {
+            brightnessWatch = new android.database.ContentObserver(ui) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    float now = systemBrightness();
+                    if (brightnessCap >= 0 && BrightnessCap.userMoved(brightnessSystem, now)) {
+                        brightnessCap = BrightnessCap.SYSTEM;
+                    }
+                    brightnessSystem = now;
+                    applyBrightness();
+                }
+            };
+            try {
+                getContentResolver().registerContentObserver(android.provider.Settings.System.getUriFor(
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS), false, brightnessWatch);
+            } catch (RuntimeException ignored) {
+                brightnessWatch = null;
+            }
+        } else if (level < 0) {
+            stopBrightnessWatch();
+        }
+    }
+
+    private void applyBrightness() {
         WindowManager.LayoutParams attributes = getWindow().getAttributes();
-        attributes.screenBrightness = level < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : level;
+        float window = BrightnessCap.window(brightnessCap, brightnessSystem);
+        attributes.screenBrightness = window < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : window;
         getWindow().setAttributes(attributes);
+    }
+
+    private float systemBrightness() {
+        return BrightnessCap.systemLevel(android.provider.Settings.System.getInt(getContentResolver(),
+                android.provider.Settings.System.SCREEN_BRIGHTNESS, -1));
+    }
+
+    private void stopBrightnessWatch() {
+        if (brightnessWatch != null) {
+            try {
+                getContentResolver().unregisterContentObserver(brightnessWatch);
+            } catch (RuntimeException ignored) {
+                // already gone
+            }
+            brightnessWatch = null;
+        }
     }
 
     String via() {

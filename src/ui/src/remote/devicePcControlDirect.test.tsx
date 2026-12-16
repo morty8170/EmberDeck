@@ -102,6 +102,20 @@ describe("the brightness with the direct controls on a phone", () => {
     expect(sets("display.brightness", "value")).toEqual([{ widget: "w-controls", id: "hA", value: 70 }]);
   });
 
+  it("follows the monitor's real level after a change from either side (the PC's own buttons, a second device)", async () => {
+    let real = 40;
+    answers["display.brightness"] = (args) => (typeof args.value === "number" ? (real = args.value) : real);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await show(controls);
+    const slider = getByRole("slider", "Helligkeit von Display 1");
+    expect(slider.getAttribute("aria-valuenow")).toBe("40");
+    await act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    expect(getByRole("slider", "Helligkeit von Display 1").getAttribute("aria-valuenow")).toBe("45");
+    real = 20; // changed on the PC meanwhile
+    await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+    expect(getByRole("slider", "Helligkeit von Display 1").getAttribute("aria-valuenow")).toBe("20");
+  });
+
   it("keeps the keys of a real slider and opens every monitor with a tap", async () => {
     await show(controls);
     const slider = getByRole("slider", "Helligkeit von Display 1");
