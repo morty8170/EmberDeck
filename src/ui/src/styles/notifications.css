@@ -40,6 +40,10 @@
 .notification-item.stale {
   opacity: 0.6;
 }
+/* The card on a phone or tablet while its list loads or is empty (phone fit bench FF3): no fixed height, and in a flat
+   card without the symbol, so the sentence fits (the panel keeps its look). */
+.app[data-role="device"] [data-widget-kind="notifications"] .empty-state { min-height: 0; }
+@container deck-widget (max-height: 90px) { .app[data-role="device"] [data-widget-kind="notifications"] .empty-state svg { display: none; } }
 .discord-windows {
   margin: 16px 0;
 }
