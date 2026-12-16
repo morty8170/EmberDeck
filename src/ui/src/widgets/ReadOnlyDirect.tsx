@@ -1,5 +1,4 @@
-// Direct controls of the read-only cards on a phone or tablet (lane L9i1, "Das Ding selbst ist der Knopf"): hardware,
-// network, drives and batteries become tiles – every value a button that opens a sheet with its large history or its
+// Direct controls of the read-only cards on a phone or tablet (lane L9i1, "Das Ding selbst ist der Knopf"): network, drives and batteries become tiles – every value a button that opens a sheet with its large history or its
 // details; what does not fit the card becomes "+N" and opens a sheet with everything (the only place that scrolls, E8).
 // Nothing is cut: a tile shows the value, the sheet the whole name and every detail. The weather card keeps its look and
 // opens the hours and the next days (WeatherSheet). Failures stay visible: a note line above the tiles and in the sheet.
@@ -7,16 +6,13 @@
 // Loaded only on a device whose card uses the direct controls (readOnlyDirectParts.ts, lazyPart.tsx); the PC's panel never
 // loads it. Read-only: nothing here sends anything, so the preview shows the same.
 import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { Activity, AlertTriangle, ArrowDownToLine, ArrowUpToLine, Ban, Battery, Clock, CloudSun, HardDrive, Router, Unplug, Wifi, Zap } from "lucide-react";
-import { CpuIcon, GpuIcon, RamIcon } from "../DeckIcons";
+import { AlertTriangle, ArrowDownToLine, ArrowUpToLine, Ban, Battery, Clock, CloudSun, HardDrive, Router, Unplug, Wifi, Zap } from "lucide-react";
 import { batteryBand, bytes, usedPercent, type BatteryDevice, type BatteryState, type Drive } from "../featureConfig";
-import { graphicsTemperature, mainGpuLoad, processorTemperature, thresholdUnit } from "../hardware";
-import { gpuSensorLabels, hardwareLabels } from "../hardwareNames";
 import { language, locale, t } from "../i18n";
 import { rate as netRate, rateUnitLabel } from "../network";
 import { num } from "../numberFormat";
 import { batteryName, connectionLabel, healthLabel, mediaLabel, providerLabel, rate as driveRate, typeIcons, typeLabel } from "../SystemWidgets";
-import type { Sensor, Snapshot, Weather } from "../types";
+import type { Snapshot, Weather } from "../types";
 import { weatherCondition } from "../weather";
 import "../locales/en-direct-l9i1-sheet";
 import { PlusChip, useFitCount } from "./direct/PlusChip";
@@ -173,55 +169,6 @@ function Facts({ rows }: { rows: [string, ReactNode | null | undefined | false][
   const shown = rows.filter(([, value]) => value != null && value !== false && value !== "");
   if (!shown.length) return null;
   return <dl className="info-facts">{shown.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
-}
-
-/* ===================================== Hardware ===================================== */
-const whole = (value: number) => value.toLocaleString(locale(), { maximumFractionDigits: 0 });
-const sensorValue = (sensor: Sensor) => sensor.value === null ? "—"
-  : sensor.value.toLocaleString(locale(), { maximumFractionDigits: sensor.unit === "%" ? 0 : 1 });
-
-/** `stale`: the PC's values are older than 10 s (every tile says "Veraltet"); `onNote`: the way to the failure's help (the
- * normal look's "Details"). */
-export function SensorsDirect({ sensors, snapshot, samples, warning, hardwareNames, note, stale = false, onNote }: {
-  sensors: Sensor[]; snapshot: Pick<Snapshot, "sensors" | "hardwareNames">; samples: Record<string, number[]>;
-  warning?: number; hardwareNames: boolean; note: string | null; stale?: boolean; onNote?: () => void;
-}) {
-  const tiles = sensors.map((sensor): InfoTile => {
-    const category = sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : mainGpuLoad(sensor) ? "GPU" : null;
-    const Icon: ComponentType<{ size?: number; strokeWidth?: number }> = category === "CPU" ? CpuIcon : category === "RAM" ? RamIcon : category === "GPU" ? GpuIcon : Activity;
-    const names = category ? hardwareLabels(category, sensor, snapshot, hardwareNames) : sensor.id.startsWith("/gpu-") ? gpuSensorLabels(sensor) : [t(sensor.name)];
-    const label = category ?? names[names.length - 1];
-    const title = category && names[0] !== category ? `${category} · ${names[0]}` : names[0];
-    const temperature = category === "CPU" ? processorTemperature(snapshot.sensors) : category === "GPU" ? graphicsTemperature(snapshot.sensors, sensor.group) : undefined;
-    const ramUsed = category === "RAM" ? snapshot.sensors.find((s) => s.id === "windows/ram/used")?.value : null;
-    const ramTotal = category === "RAM" ? snapshot.sensors.find((s) => s.id === "windows/ram/total")?.value : null;
-    const range = sensor.unit === "°C" && sensor.min != null && sensor.max != null ? sensor : temperature?.min != null && temperature.max != null ? temperature : null;
-    const warm = sensor.value !== null && warning !== undefined && thresholdUnit(sensor.unit) && sensor.value >= warning;
-    const value = sensorValue(sensor);
-    const format = (v: number) => `${v.toLocaleString(locale(), { maximumFractionDigits: sensor.unit === "%" ? 0 : 1 })} ${sensor.unit}`.trim();
-    const missing = sensor.value === null;
-    return {
-      id: sensor.id, label, title, value, unit: missing ? undefined : sensor.unit,
-      level: sensor.unit === "%" && !missing ? sensor.value : null,
-      // A missing value says so; an old one (the read hangs) is marked on every tile, never shown as current.
-      spoken: missing ? t("Nicht verfügbar") : undefined,
-      state: missing ? t("Kein Wert") : stale ? t("Veraltet") : warm ? t("Warnung") : undefined,
-      stateSpoken: missing ? null : undefined,
-      tone: missing ? "unavailable" : stale ? "stale" : warm ? "warning" : "",
-      icon: <Icon size={14} strokeWidth={1.8} />,
-      detail: <>
-        <Big value={value} unit={sensor.value === null ? t("Nicht verfügbar") : sensor.unit} />
-        <BigGraph values={samples[sensor.id] ?? []} format={format} range={sensor.unit === "%" ? [0, 100] : undefined} />
-        <Facts rows={[
-          [t("Temperatur"), temperature?.value != null && `${whole(temperature.value)} °C`],
-          [t("Speicher"), ramUsed != null && ramTotal != null && `${num(ramUsed, 1)} / ${Math.round(ramTotal)} ${t("GB")}`],
-          [range === sensor ? t("Seit dem Start") : t("Temperatur seit dem Start"), range && <span role="img" aria-label={t("Tiefstwert {min} °C, Höchstwert {max} °C", { min: whole(range.min!), max: whole(range.max!) })}>↓ {whole(range.min!)} · ↑ {whole(range.max!)}</span>],
-          [t("Quelle"), sensor.group && sensor.group !== category && (hardwareNames || !category) ? sensor.group : null],
-        ]} />
-      </>,
-    };
-  });
-  return <InfoTiles kind="sensors" title={t("Hardware")} icon={<Activity size={20} />} tiles={tiles} note={note} onNote={onNote} />;
 }
 
 /* ===================================== Network ===================================== */

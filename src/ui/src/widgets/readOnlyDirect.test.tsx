@@ -4,7 +4,6 @@
 // card with room keep the normal look. Invented data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { newDeviceLayout } from "../deviceLayouts";
@@ -106,69 +105,36 @@ describe("the read-only cards on the PC's panel", () => {
 });
 
 describe("the read-only cards with the normal look on a device", () => {
-  it.each(kinds)("%s keeps a tablet card with room as on the PC", async (kind, config) => {
+  it.each(kinds.filter(([kind]) => kind !== "sensors"))("%s keeps a tablet card with room as on the PC", async (kind, config) => {
     await card(widget(kind, config), { role: "remote", form: "tablet", width: 640, height: 420 });
     expect(cardEl().dataset.controlStyle).toBe("normal");
     expect(tiles()).toEqual([]);
     expect(document.querySelector(".info-cover")).toBeNull();
   });
 
-  it.each(kinds)("%s switches a too small tablet card to the direct controls (the safety net)", async (kind, config) => {
+  it.each(kinds.filter(([kind]) => kind !== "sensors"))("%s switches a too small tablet card to the direct controls (the safety net)", async (kind, config) => {
     await card(widget(kind, config), { role: "remote", form: "tablet", width: 200, height: 110 });
     expect(cardEl().dataset.controlStyle).toBe("direct");
     expect(document.querySelector(".info-cards, .info-cover")).not.toBeNull();
   });
 });
 
-describe("hardware with the direct controls on a phone", () => {
-  it("makes every value a button, the rest \"+N\"; a tap opens the large history of that value", async () => {
-    await card(widget("sensors", { sensorIds: sensors.map((s) => s.id) }), { role: "remote" });
-    expect(cardEl().dataset.controlStyle).toBe("direct");
-    // 240 × 180: three columns, two rows of tiles – five values and "+3".
-    expect(tiles()).toHaveLength(5);
-    expect(more()?.textContent).toBe("+3");
-    const cpu = getByRole("button", /^CPU: 42 %/);
-    await click(cpu);
-    expect(sheet()).not.toBeNull();
-    expect(getByRole("dialog").getAttribute("aria-labelledby")).toBeTruthy();
-    expect(sheet()!.querySelector(".info-big")?.textContent).toBe("42%");
-    // One reading so far: the history says it fills up; the next reading draws it, live in the open sheet.
-    expect(sheet()!.querySelector(".info-graph-empty")).not.toBeNull();
-    const later = Date.now() + 60_000;
-    vi.spyOn(Date, "now").mockReturnValue(later);
-    await act(async () => { fakeDeck.actions.patchSnapshot({ sensors: sensors.map((s) => s.id === "windows/cpu/load" ? { ...s, value: 55 } : s) }); });
-    expect(sheet()!.querySelector(".info-graph-plot")?.getAttribute("aria-label")).toBe("Verlauf: Tiefstwert 42 %, Höchstwert 55 %");
-    expect(sheet()!.querySelector(".info-big")?.textContent).toBe("55%");
+describe("hardware keeps its rows on a device (0.31.1: CPU, RAM, GPU with load bars and temperatures as on the panel)", () => {
+  const rows = () => [...document.querySelectorAll<HTMLElement>(".sensor-list .sensor-row")];
+  it("shows the load bars and the temperatures instead of tiles, on a phone and in the preview", async () => {
+    for (const role of ["remote", "preview"] as const) {
+      await card(widget("sensors", { sensorIds: ["windows/cpu/load", "windows/ram/load", "/gpu-demo/0/load/0"] }), { role });
+      expect(tiles()).toEqual([]);
+      expect(more()).toBeNull();
+      expect(rows()).toHaveLength(3);
+      expect(document.querySelectorAll(".sensor-list .meter")).toHaveLength(3);
+      expect(cardEl().dataset.controlStyle).toBeUndefined();
+      cleanup();
+    }
   });
-
-  it("lists every value in the \"+N\" sheet, the missing one as missing", async () => {
-    await card(widget("sensors", { sensorIds: sensors.map((s) => s.id) }), { role: "remote" });
-    await click(more()!);
-    const sections = sheet()!.querySelectorAll(".info-section");
-    expect(sections).toHaveLength(sensors.length);
-    expect(sheet()!.textContent).toContain("Lüfter 3");
-    expect(sheet()!.textContent).toContain("Nicht verfügbar");
-    // The temperature range since the start comes with it.
-    expect(sheet()!.textContent).toContain("↓ 31 · ↑ 47");
-  });
-
-  it("with one place only the tile and \"+N\" share it, so the chip stays in the card (fitCount, lane L9l)", async () => {
-    await card(widget("sensors", { sensorIds: sensors.map((s) => s.id) }), { role: "remote", width: 80, height: 70 });
-    const last = document.querySelector(".info-tiles > .info-tiles-last")!;
-    expect(last.querySelectorAll(".info-tile")).toHaveLength(1);
-    expect(last.querySelector(".plus-chip")?.textContent).toBe(`+${sensors.length - 1}`);
-    expect(document.querySelectorAll(".info-tiles > li")).toHaveLength(1);
-  });
-
-  it("shows everything without \"+N\" when all values fit", async () => {
-    await card(widget("sensors", { sensorIds: sensors.slice(0, 3).map((s) => s.id) }), { role: "remote" });
-    expect(tiles()).toHaveLength(3);
-    expect(more()).toBeNull();
-  });
-
-  it("shows the tiles in the device centre's preview, too", async () => {
-    await card(widget("sensors", { sensorIds: sensors.map((s) => s.id) }), { role: "preview" });
-    expect(tiles().length).toBeGreaterThan(0);
+  it("shows the graphs when the card is set to graphs", async () => {
+    await card(widget("sensors", { sensorIds: ["windows/cpu/load"], display: "graph" }), { role: "remote" });
+    expect(document.querySelector(".sensor-list.graphs .sparkline-placeholder, .sensor-list.graphs .sparkline")).not.toBeNull();
   });
 });
 
@@ -234,46 +200,29 @@ describe("batteries with the direct controls on a phone", () => {
   });
 });
 
-describe("hardware values that are old, missing or failing (fix round 1)", () => {
+describe("hardware values that are old, missing or failing", () => {
   const three = { sensorIds: sensors.slice(0, 3).map((s) => s.id) };
 
-  it("marks and names every tile old while the PC's values are stale", async () => {
+  it("greys and dates the rows while the PC's values are stale", async () => {
     await card(widget("sensors", three), { role: "remote", snap: { sensorsStale: true, sensorsAt: Date.UTC(2026, 11, 16, 9, 30) } as Partial<Snapshot> });
-    expect(tiles()).toHaveLength(3);
-    for (const tile of tiles()) {
-      expect(tile.classList.contains("stale")).toBe(true);
-      expect(stateOf(tile)).toBe("Veraltet");
-      expect(label(tile)).toMatch(/, Veraltet – Details zeigen$/);
-    }
-    expect(cardEl().querySelector(".info-note")?.textContent).toMatch(/^Veraltet · Stand /);
+    expect(document.querySelector(".sensor-list.stale")).not.toBeNull();
+    expect(document.querySelector(".sensor-source")?.textContent).toMatch(/^Veraltet · Stand /);
   });
 
-  it("names a missing value as missing, on the tile and for screen readers", async () => {
+  it("names a missing value as missing", async () => {
     await card(widget("sensors", { sensorIds: ["/demo/fan/3"] }), { role: "remote" });
-    expect(label(tiles()[0])).toBe("Lüfter 3: Nicht verfügbar – Details zeigen");
-    expect(stateOf(tiles()[0])).toBe("Kein Wert");
+    expect(document.querySelector(".sensor-row")?.textContent).toContain("Nicht verfügbar");
   });
 
-  it("keeps the way to the failure's details, as the normal look has it", async () => {
+  it("keeps the way to the failure's details", async () => {
     const onOpen = vi.fn();
     await card(widget("sensors", three), { role: "remote", onOpen, snap: { sensorError: "Die Sensoren antworten nicht." } as Partial<Snapshot> });
     await click(getByRole("button", "Die Sensoren antworten nicht. · Details"));
     expect(onOpen).toHaveBeenCalledTimes(1);
-    expect(sheet()).toBeNull();
   });
 });
 
 describe("warnings in words, not by colour alone (fix round 1)", () => {
-  it("hardware above the warning level", async () => {
-    await card(widget("sensors", { sensorIds: ["windows/cpu/load", "windows/ram/load"], warning: 50 }), { role: "remote" });
-    const [cpu, ram] = tiles();
-    expect(label(cpu)).toBe("CPU: 42 % – Details zeigen");
-    expect(stateOf(cpu)).toBeUndefined();
-    expect(label(ram)).toBe("RAM: 61 %, Warnung – Details zeigen");
-    expect(stateOf(ram)).toBe("Warnung");
-    expect(ram.querySelector(".info-tile-state svg")).not.toBeNull();
-  });
-
   it("a drive almost full or filling up", async () => {
     const drive = (letter: string, free: number) => ({ letter, label: "", format: "NTFS", total: 1e12, free, media: "ssd", ready: true });
     await card(widget("storage", { storageWarn: 50 }), { role: "remote",

@@ -6,6 +6,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Hardware card on phones and tablets** shows CPU, RAM and GPU again with their load bars (or graphs) and
+  temperatures, as on the PC; 0.31.0 had turned them into tiles. On a small card the phone page steps the same look
+  down to smaller levels instead of cutting or scrolling it; stale and failed readings stay visible.
+
 ## [0.31.0] - 2026-12-16
 
 ### Added
