@@ -140,10 +140,12 @@ public sealed partial class RemoteServer
     /// ("Geräte &amp; Layouts → &lt;name&gt; → Rechte", R43) and shows its rights read-only in its sheet; and, when this
     /// EmberDeck ships the app, its version code (<c>appShipped</c>, <see cref="AppShipped"/>, read by the caller before it
     /// takes the session lock: <see cref="AppShippedNow"/>).</summary>
-    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, int? appShipped)
+    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, int? appShipped, string? mac)
     {
         var ready = ReadyFields(device, session);
         if (appShipped is { } shipped) ready["appShipped"] = shipped;
+        // The sign-in's answer with the device's key (RemoteAuth.ReadyMac): the device trusts the frame only with it.
+        ready["mac"] = mac;
         return ready;
     }
 
@@ -496,7 +498,7 @@ public sealed partial class RemoteServer
         }
         var name = device.Name;
         Post(() => SessionOpened?.Invoke(name), "opened");
-        var ready = ReadyFrame(device, admitted.Session, AppShippedNow());
+        var ready = ReadyFrame(device, admitted.Session, AppShippedNow(), pending.Auth.ReadyMac);
         ready["session"] = admitted.Token;
         await JsonAsync(response, StatusCodes.Status200OK, ready).ConfigureAwait(false);
     }

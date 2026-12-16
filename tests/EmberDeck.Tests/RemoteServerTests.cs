@@ -312,6 +312,8 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var (client, nonceS, nonceC) = await SendAuth(server, key, device, host);
         var ready = (await client.Next())!;
         Assert.Equal("ready", ready["t"]!.GetValue<string>());
+        // Every ready frame answers the sign-in with the device's key (integration B13): the device trusts it only so.
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "ready", nonceS, nonceC)), ready["mac"]!.GetValue<string>());
         return new SignedIn(client, ready, RemoteCrypto.Hmac(key ?? Key, "sess", nonceS, nonceC));
     }
 
@@ -1691,6 +1693,8 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var ready = await HttpAuth(server, pending, nonceS, nonceC, key, device, host);
         Assert.Equal(200, ready.Status);
         Assert.Equal("ready", ready.Body!["t"]!.GetValue<string>());
+        // Over HTTP the same answer with the device's key (integration B13).
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "ready", nonceS, nonceC)), ready.Body["mac"]!.GetValue<string>());
         return new HttpSignedIn(ready.Body["session"]!.GetValue<string>(), ready.Body, RemoteCrypto.Hmac(key ?? Key, "sess", nonceS, nonceC));
     }
 

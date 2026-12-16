@@ -163,10 +163,13 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     pageVersion: options.pageVersion,
     onPairWait: (compare) => s.set({ compare }),
     onPaired: (c) => { unsaved = saveCredentials(c) ? null : c; s.set({ paired: true, pairing: false, compare: null, problem: null, pairReason: null }); },
-    onUnpaired: (code) => {
+    onUnpaired: (code, forget) => {
       const { paired: removed, compare } = s.get();
       unsaved = null;
-      clearCredentials();
+      // The key goes only when the PC proved itself with it before it said so (or the key is unusable): a bare close code
+      // can come from anything that answers (a program on the cable's port, the network), and must not cost the pairing.
+      // Kept, it is tried again on the next load; a new pairing replaces it (integration I1, B13).
+      if (forget) clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused", pairReason: removed ? null : pairReasonOf(code, !!compare) });
     },
     onReady: (info) => {

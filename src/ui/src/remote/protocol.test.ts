@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import vector from "./protocol-vector-v1.json";
-import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, hmacParts, pairProof, sessionKey } from "./protocol";
+import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, hmacParts, pairProof, readyMac, sessionKey } from "./protocol";
 
 const S = fromB64u(vector.secretS);
 
@@ -30,6 +30,8 @@ describe("protocol vector v1", () => {
   it("mac matches protocol vector v1", () => {
     const K = fromB64u(vector.deviceKey);
     expect(authMac(K, vector.nonceS, vector.nonceC)).toBe(vector.authMac);
+    // The host's ready frame answers the sign-in with Hmac(K, "ready", nonceS, nonceC) (integration B13).
+    expect(readyMac(K, vector.nonceS, vector.nonceC)).toBe(vector.readyMac);
     const Ks = sessionKey(K, vector.nonceS, vector.nonceC);
     expect(b64u(Ks)).toBe(vector.sessionKey);
     expect(commandMac(Ks, vector.seq, vector.method, vector.args)).toBe(vector.commandMac);

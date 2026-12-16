@@ -1,7 +1,7 @@
 // The transport behind the bridge: ids without crypto.randomUUID, pending calls on a lost link, init after a
 // reconnect, and the same commands over the WebView2 and the socket transport.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authMac, b64u, commandMac, compareCode, fromB64u, sessionKey } from "./remote/protocol";
+import { authMac, b64u, commandMac, compareCode, fromB64u, readyMac, sessionKey } from "./remote/protocol";
 import vector from "./remote/protocol-vector-v1.json";
 import type { HostRequest, HostTransport, TransportState } from "./transportTypes";
 import type { SocketLike } from "./remote/socketTransport";
@@ -17,7 +17,14 @@ class FakeSocket implements SocketLike {
   constructor(public url: string) { FakeSocket.all.push(this); }
   send(data: string) { this.sent.push(JSON.parse(data)); }
   close() { this.closed = true; }
-  serverSend(frame: unknown) { this.onmessage?.({ data: JSON.stringify(frame) }); }
+  serverSend(frame: unknown) {
+    const f = frame as Record<string, unknown>;
+    if (f && f.t === "ready" && !("mac" in f)) {
+      const auth = [...this.sent].reverse().find((x) => x.t === "auth");
+      if (auth) frame = { ...f, mac: readyMac(fromB64u(vector.deviceKey), vector.nonceS, auth.nonceC as string) };
+    }
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
   serverClose(code: number) { this.onclose?.({ code }); }
 }
 

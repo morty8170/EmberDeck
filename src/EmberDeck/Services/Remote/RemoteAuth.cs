@@ -62,6 +62,13 @@ public sealed class RemoteAuth
     /// <summary>The session key Ks (tests compare it with the protocol vector).</summary>
     internal byte[]? SessionKey { get { lock (_gate) return _sessionKey?.ToArray(); } }
 
+    /// <summary>What the ready frame carries as <c>mac</c> after a sign-in: base64url of Hmac(K, "ready", nonceS, nonceC).
+    /// Only a host that holds the device's key can give it, so the device trusts the frame – and a close code after it –
+    /// only with it (integration I1, B13: a program on the cable's port or the network cannot pass for the PC). Null
+    /// before a sign-in.</summary>
+    public string? ReadyMac { get { lock (_gate) return _readyMac; } }
+    private string? _readyMac;
+
     /// <summary>A fresh server nonce for this connection (base64url, 128 bits). It starts over: a previous unused nonce
     /// is void and a signed-in session ends (fail closed: no command passes until the device signs in again).</summary>
     public string NewChallenge() => NewChallenge(RemoteCrypto.B64Url(RemoteCrypto.Random(NonceBytes)));
@@ -138,6 +145,7 @@ public sealed class RemoteAuth
                 throw;
             }
             _sessionKey = sessionKey;
+            _readyMac = RemoteCrypto.B64Url(RemoteCrypto.Hmac(device.Key, "ready", nonceS, nonceC));
             _lastSeq = 0;
             Device = seen;
             return AuthResult.Ok;
@@ -195,6 +203,7 @@ public sealed class RemoteAuth
     {
         if (_sessionKey != null) CryptographicOperations.ZeroMemory(_sessionKey);
         _sessionKey = null;
+        _readyMac = null;
         _lastSeq = 0;
         Device = null;
     }

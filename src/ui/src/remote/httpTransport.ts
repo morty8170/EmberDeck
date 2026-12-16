@@ -10,7 +10,7 @@ import { msg } from "../i18n";
 import { timeoutFor } from "../layoutRules";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
-import { authMac, b64u, commandMac, fromB64u, randomBytes, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { authMac, b64u, commandMac, fromB64u, randomBytes, readyMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
 import { backoffMs, buildVersion, socketTransport, type ReadyInfo, type SocketCredentials, type SocketOptions, type SocketTransport } from "./socketTransport";
 
@@ -51,7 +51,8 @@ export interface HttpOptions {
   /** Control frames the transport does not act on itself: `identify` and `bye`. */
   onControl?: (frame: { t: string; [key: string]: unknown }) => void;
   /** The host no longer knows this device, or its key is unusable. */
-  onUnpaired?: () => void;
+  /** As SocketOptions.onUnpaired: `forget` only after the host proved itself (its ready MAC) or for an unusable key. */
+  onUnpaired?: (code?: number, forget?: boolean) => void;
   /** The host refused a command without running it (seq not above the last one, over the rate): no answer will come. */
   onDropped?: (id: string) => void;
   /** false: the owner calls visibilityChanged() (createDeviceTransport). Default true. */
@@ -179,14 +180,14 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     if (s) sendBye(s.id);
   }
 
-  /** A key that cannot be used is the same as no pairing: stop and tell the page. */
+  /** A key that cannot be used is the same as no pairing: stop and tell the page (the unusable key may go). */
   function giveUp() {
     stopped = true;
     clearTimeout(retryTimer);
     detach();
     session = null;
     setState("unpaired");
-    options.onUnpaired?.();
+    options.onUnpaired?.(undefined, true);
   }
 
   function outdated() {
@@ -197,15 +198,16 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     setState("outdated");
   }
 
-  /** The host ended the session (close frame or a refused sign-in) with the socket's close code. */
-  function onClose(code: number) {
+  /** The host ended the session (close frame or a refused sign-in) with the socket's close code. `proven`: the session
+   * it ends was opened by a host that proved itself with the device's key (its ready MAC). */
+  function onClose(code: number, proven = false) {
     session = null;
     detach();
     if (stopped) return;
     if (code === CloseCode.BadAuth || code === CloseCode.Revoked || code === CloseCode.PairingClosed) {
       stopped = true;
       setState("unpaired");
-      options.onUnpaired?.();
+      options.onUnpaired?.(code, proven);
       return;
     }
     scheduleRetry();
@@ -223,11 +225,12 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     if (ch.v !== PROTOCOL_VERSION) { outdated(); return null; }
     if (typeof ch.nonceS !== "string" || typeof ch.session !== "string") throw new Error("bad challenge");
     const nonceC = b64u(randomBytes(16));
-    let mac: string, Ks: Uint8Array;
+    let mac: string, Ks: Uint8Array, expected: string;
     try {
       const K = fromB64u(c.key);
       mac = authMac(K, ch.nonceS, nonceC);
       Ks = sessionKey(K, ch.nonceS, nonceC);
+      expected = readyMac(K, ch.nonceS, nonceC);
     } catch { giveUp(); return null; }
     const answer = await post("/api/auth", JSON.stringify({ t: "auth", device: c.device, nonceC, mac }), ch.session);
     const ready = answer.json;
@@ -239,6 +242,8 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     const code = closeCode(ready);
     if (code !== null) { onClose(code); return null; }
     if (answer.response.status !== 200 || !ready || ready.t !== "ready" || typeof ready.session !== "string") throw new Error("sign-in refused");
+    // Only the PC that holds this device's key answers with this MAC (protocol.ts readyMac): anything else is not trusted.
+    if (ready.mac !== expected) { sendBye(ready.session); throw new Error("sign-in not proven"); }
     // The session id stays in this transport: the page gets what the socket's ready frame carries.
     const { session: id, ...rest } = ready;
     const info = rest as ReadyInfo;
@@ -335,7 +340,8 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
       case "pong": clearTimeout(pongTimer); if (open) setState("open"); return;
       case "identify":
       case "bye": options.onControl?.(f as { t: string }); return; // a bye is followed by the close frame with its code
-      case "close": onClose(typeof f.code === "number" ? f.code : 1006); return;
+      // The stream belongs to a session the host opened after proving itself (signIn checks the ready MAC).
+      case "close": onClose(typeof f.code === "number" ? f.code : 1006, true); return;
       case undefined: if (open) messageHandler(f); return; // {id,result,error} / {event,data}
       default: return;
     }
@@ -546,14 +552,14 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
         onPaired: (c) => { credentials = c; failures = 0; connecting = false; options.onPaired?.(c); },
         onReady: (info) => { if (mine()) { options.onReady?.(info); sessionReady(); } },
         onControl: (frame) => { if (mine()) options.onControl?.(frame); },
-        onUnpaired: (code) => { if (mine()) options.onUnpaired?.(code); },
+        onUnpaired: (code, forget) => { if (mine()) options.onUnpaired?.(code, forget); },
       });
     } else {
       const h = httpTransport(httpBase(url), credentials as Credentials, {
         pageVersion: options.pageVersion, form: options.form, fetchImpl: options.fetchImpl, backoff: options.backoff, watchVisibility: false,
         onReady: (info) => { if (mine()) { options.onReady?.(info); sessionReady(); } },
         onControl: (frame) => { if (mine()) options.onControl?.(frame); },
-        onUnpaired: () => { if (mine()) options.onUnpaired?.(); },
+        onUnpaired: (code, forget) => { if (mine()) options.onUnpaired?.(code, forget); },
         // Refused by the PC (seq, rate): no answer will come for it.
         onDropped: (id) => { slot.inflight.delete(id); drainCheck(slot); },
       });

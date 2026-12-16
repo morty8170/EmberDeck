@@ -1,7 +1,7 @@
 // The HTTP fallback of the phone page: sign-in, the event stream, commands one at a time, the host's close codes, a
 // lost stream, and the switch from a stuck WebSocket (and back on the next return to the front).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authMac, commandMac, fromB64u, sessionKey } from "./protocol";
+import { authMac, commandMac, fromB64u, readyMac, sessionKey } from "./protocol";
 import vector from "./protocol-vector-v1.json";
 import type { TransportState } from "../transportTypes";
 import type { SocketLike } from "./socketTransport";
@@ -50,7 +50,7 @@ class FakeHost {
   seen: Seen[] = [];
   streams: FakeStream[] = [];
   /** Answers of /api/auth (default: ready). */
-  auth: (body: Record<string, unknown>) => { status: number; body: unknown } = () => ({ status: 200, body: this.ready() });
+  auth: (body: Record<string, unknown>) => { status: number; body: unknown } = (body) => ({ status: 200, body: this.ready(body) });
   /** Status of /api/stream (default 200 with a new stream). */
   streamStatus = 200;
   /** Held /api/cmd answers (resolve with a status). */
@@ -68,7 +68,12 @@ class FakeHost {
   /** Sessions the PC has ended: their stream and command requests get 401. */
   endedSessions = new Set<string>();
 
-  ready() { this.sessions++; return { t: "ready", tier: "view", scopes: [], cap: "c", secure: false, layout: null, appVersion: this.appVersion, session: "S" + this.sessions }; }
+  /** The PC's ready answer to an auth `body`, signed like the host (RemoteAuth: Hmac(K, "ready", nonceS, nonceC)). */
+  ready(body?: Record<string, unknown>) {
+    this.sessions++;
+    const mac = body && typeof body.nonceC === "string" ? readyMac(K, vector.nonceS, body.nonceC) : undefined;
+    return { t: "ready", tier: "view", scopes: [], cap: "c", secure: false, layout: null, appVersion: this.appVersion, session: "S" + this.sessions, mac };
+  }
   paths() { return this.seen.map((s) => s.path); }
   commands() { return this.seen.filter((s) => s.path === "/api/cmd" && !("t" in s.body)); }
   /** Sessions this device left with a bye. */
@@ -299,6 +304,37 @@ describe("http transport", () => {
     expect(host.paths().filter((p) => p === "/api/session")).toHaveLength(2);
   });
 
+  it("trusts a ready answer only with the PC's MAC; a close code forgets the key only in a proven session (integration B13)", async () => {
+    const host = new FakeHost();
+    // Something answers /api/auth without the MAC (or with another key's): no stream, no session, tried again later.
+    host.auth = (body) => ({ status: 200, body: { ...host.ready(body), mac: readyMac(fromB64u("B".repeat(43)), vector.nonceS, String(body.nonceC)) } });
+    const gone: [number | undefined, boolean | undefined][] = [];
+    const ready: unknown[] = [];
+    const t = start(host, { onUnpaired: (code?: number, forget?: boolean) => gone.push([code, forget]), onReady: (info: unknown) => ready.push(info) });
+    const states: TransportState[] = [];
+    t.onState((x) => states.push(x));
+    await settle();
+    expect(host.paths()).not.toContain("/api/stream");
+    expect(ready).toEqual([]);
+    expect(host.byes()).toEqual(["S1"]);
+    // A refused sign-in with 4401 at /api/auth: no proven host, so the key stays.
+    host.auth = () => ({ status: 401, body: { t: "close", code: 4401 } });
+    vi.advanceTimersByTime(1000);
+    await settle();
+    expect(states.at(-1)).toBe("unpaired");
+    expect(gone).toEqual([[4401, false]]);
+
+    // The real PC: the session opens; its stream's 4403 afterwards may let the key go.
+    const real = new FakeHost();
+    const forgot: [number | undefined, boolean | undefined][] = [];
+    start(real, { onUnpaired: (code?: number, forget?: boolean) => forgot.push([code, forget]) });
+    await settle();
+    expect(real.paths()).toContain("/api/stream");
+    real.lastStream().push(frame({ t: "close", code: 4403 }));
+    await settle();
+    expect(forgot).toEqual([[4403, true]]);
+  });
+
   it("a refused sign-in carries the close code: 4401 is unpaired, 4408 tries again", async () => {
     const host = new FakeHost();
     host.auth = () => ({ status: 401, body: { t: "close", code: 4408 } });
@@ -367,7 +403,14 @@ class FakeSocket implements SocketLike {
   constructor(public url: string) { FakeSocket.all.push(this); }
   send(data: string) { this.sent.push(JSON.parse(data)); }
   close() { this.closed = true; }
-  serverSend(value: unknown) { this.onmessage?.({ data: JSON.stringify(value) }); }
+  serverSend(frame: unknown) {
+    const f = frame as Record<string, unknown>;
+    if (f && f.t === "ready" && !("mac" in f)) {
+      const auth = [...this.sent].reverse().find((x) => x.t === "auth");
+      if (auth) frame = { ...f, mac: readyMac(fromB64u(vector.deviceKey), vector.nonceS, auth.nonceC as string) };
+    }
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
   serverClose(code: number) { this.onclose?.({ code }); }
 }
 

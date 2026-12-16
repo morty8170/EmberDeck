@@ -5,6 +5,7 @@ import vector from "./protocol-vector-v1.json";
 import { loadCredentials, saveCredentials } from "./credentials";
 import type { FetchLike, ResponseLike } from "./httpTransport";
 import { createPreviewLink, createSocketLink, remoteBackoff } from "./remoteLink";
+import { b64u, deviceKey, fromB64u, readyMac } from "./protocol";
 import type { SocketLike } from "./socketTransport";
 
 class FakeSocket implements SocketLike {
@@ -17,7 +18,16 @@ class FakeSocket implements SocketLike {
   constructor(public url: string) { FakeSocket.all.push(this); }
   send(data: string) { this.sent.push(JSON.parse(data)); }
   close() { /* the server side decides */ }
-  serverSend(frame: unknown) { this.onmessage?.({ data: JSON.stringify(frame) }); }
+  /** The device key the fake PC signs its ready frame with. */
+  static key = vector.deviceKey;
+  serverSend(frame: unknown) {
+    const f = frame as Record<string, unknown>;
+    if (f && f.t === "ready" && !("mac" in f)) {
+      const auth = [...this.sent].reverse().find((x) => x.t === "auth");
+      if (auth) frame = { ...f, mac: readyMac(fromB64u(FakeSocket.key), vector.nonceS, auth.nonceC as string) };
+    }
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
   serverClose(code: number) { this.onclose?.({ code }); }
 }
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
@@ -31,11 +41,15 @@ const options = { url: "ws://192.0.2.10:47823/ws", form: "phone" as const, WebSo
 function httpHost(): { fetch: FetchLike; paths: string[] } {
   const paths: string[] = [];
   const json = (value: unknown): ResponseLike => ({ status: 200, text: async () => JSON.stringify(value), body: null });
-  const fetch: FetchLike = (url) => {
+  const fetch: FetchLike = (url, init) => {
     const path = new URL(url).pathname;
     paths.push(path);
     if (path === "/api/session") return Promise.resolve(json({ t: "challenge", v: 1, nonceS: vector.nonceS, session: "p1" }));
-    if (path === "/api/auth") return Promise.resolve(json({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9", session: "S1" }));
+    if (path === "/api/auth") {
+      const nonceC = (JSON.parse(String(init?.body ?? "{}")) as { nonceC?: string }).nonceC ?? "";
+      return Promise.resolve(json({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9", session: "S1",
+        mac: readyMac(fromB64u(vector.deviceKey), vector.nonceS, nonceC) }));
+    }
     if (path === "/api/stream") return Promise.resolve({ status: 200, text: async () => "", body: { getReader: () => ({ read: () => new Promise<never>(() => undefined), cancel: async () => undefined }) } });
     return Promise.resolve({ status: 202, text: async () => "", body: null });
   };
@@ -49,6 +63,7 @@ function memoryStorage(): Storage {
 
 beforeEach(() => {
   FakeSocket.all = [];
+  FakeSocket.key = vector.deviceKey;
   vi.useFakeTimers();
   vi.stubGlobal("localStorage", memoryStorage());
   vi.stubGlobal("location", { origin: "http://192.0.2.10:47823" });
@@ -91,6 +106,8 @@ describe("socket link", () => {
     link.pair(vector.secretS, "Testgerät");
     await flush();
     last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    // The fake PC signs the next ready frames with the key derived in this pairing.
+    FakeSocket.key = b64u(deviceKey(fromB64u(vector.secretS), vector.nonceS, last().sent.find((f) => f.t === "pair")!.nonceC as string));
     last().serverSend({ t: "paired", device: "dev-1" });
     expect(link.get()).toMatchObject({ paired: true, pairing: false });
     expect(app.saveKey).toHaveBeenCalledTimes(1);
@@ -113,14 +130,51 @@ describe("socket link", () => {
     expect(app.loadKey).toHaveBeenCalledTimes(1);
   });
 
-  it("says the device was removed when the PC no longer knows it, and forgets the key", async () => {
+  it("says the device was removed when the PC no longer knows it, and keeps the key while the PC did not prove itself (integration B13)", async () => {
+    // A bare close code proves nothing: anything that answers on the cable's port or in the network can send 4403. The
+    // page says "removed" and stops, but the key stays for the next load (a new pairing replaces it).
     saveCredentials({ device: "dev-1", key: vector.deviceKey });
     const link = createSocketLink(options);
     expect(link.get()).toMatchObject({ state: "connecting", paired: true });
     await flush();
     last().serverClose(4403);
     expect(link.get()).toMatchObject({ state: "unpaired", paired: false, problem: "removed" });
+    expect(loadCredentials()).toEqual({ device: "dev-1", key: vector.deviceKey });
+  });
+
+  it("forgets the key when the PC that proved itself with it removes the device (integration B13)", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
+    expect(link.get().state).toBe("open");
+    last().serverClose(4403);
+    expect(link.get()).toMatchObject({ state: "unpaired", paired: false, problem: "removed" });
     expect(loadCredentials()).toBeNull();
+  });
+
+  it("never trusts a ready frame without the PC's MAC: no open link, no rights, tried again (integration B13)", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    await flush();
+    const first = last();
+    first.serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    // Something on the cable's port answers the sign-in itself: without a MAC, then with one of another key.
+    first.serverSend({ t: "ready", tier: "launch", scopes: "System", secure: true, layout: null, appVersion: "9.9.9", mac: undefined });
+    expect(link.get()).toMatchObject({ state: "closed", tier: null, everOpen: false });
+    vi.advanceTimersByTime(1000);
+    const second = last();
+    expect(second).not.toBe(first);
+    second.serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    const nonceC = second.sent.find((f) => f.t === "auth")!.nonceC as string;
+    second.serverSend({ t: "ready", tier: "launch", scopes: "System", secure: true, layout: null, appVersion: "9.9.9", mac: readyMac(fromB64u("B".repeat(43)), vector.nonceS, nonceC) });
+    expect(link.get()).toMatchObject({ tier: null, everOpen: false });
+    expect(link.get().state).not.toBe("open");
+    // A close code after such a frame proves nothing either: the key stays.
+    vi.advanceTimersByTime(2000);
+    last().serverClose(4401);
+    expect(loadCredentials()).toEqual({ device: "dev-1", key: vector.deviceKey });
   });
 
   it("takes data areas, the unencrypted link and the time from ready, and names the device on identify", async () => {

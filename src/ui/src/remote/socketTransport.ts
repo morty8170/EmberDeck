@@ -3,7 +3,7 @@
 // signed with a session key, so a command frame that is not from the paired device is dropped by the host.
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
-import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, readyMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
 
 /** Either a paired device (device id + key) or the secret of a pairing offer (QR code or manual code). */
@@ -21,8 +21,11 @@ export interface SocketOptions {
   onPairWait?: (compare: string) => void;
   onPaired?: (credentials: Credentials) => void;
   /** The host ended the pairing, no longer knows this device, or the key/secret on this device is unusable. `code`: the
-   * close code that said so (none: this device found its key or secret unusable, or the PC was not the one it pairs with). */
-  onUnpaired?: (code?: number) => void;
+   * close code that said so (none: this device found its key or secret unusable, or the PC was not the one it pairs with).
+   * `forget`: the stored key may go – only when this connection's host proved itself with the key before the close
+   * (its ready frame's MAC), or the key itself is unusable. A bare close code proves nothing (anything that answers on
+   * the cable's port or in the network can send one), so the key then stays (integration I1, B13). */
+  onUnpaired?: (code?: number, forget?: boolean) => void;
   onReady?: (info: ReadyInfo) => void;
   /** Control frames the transport does not act on itself: `identify` and `bye`. */
   onControl?: (frame: { t: string; [key: string]: unknown }) => void;
@@ -30,11 +33,11 @@ export interface SocketOptions {
 
 /** The host's ready frame (RemoteServer.Http.cs ReadyFrame): `name`, `haScripts`, `pcActions`, `pcControl`,
  * `discordControl` and `agentApprovals` are the device's stored name and own grants, for the way to a refused right
- * (remote/grants.ts, R43). */
+ * (remote/grants.ts, R43). `mac` (protocol.ts readyMac) is checked by the transports before they trust the frame. */
 export interface ReadyInfo { tier?: string; scopes?: unknown; cap?: unknown; secure?: boolean; layout?: string | null; appVersion?: string; name?: unknown; haScripts?: unknown; pcActions?: unknown;
   pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown;
   /** The versionCode of the Android app's APK in this EmberDeck (host, optional): the app compares it with its own. */
-  appShipped?: unknown }
+  appShipped?: unknown; mac?: unknown }
 
 export interface SocketLike {
   onopen: ((e: unknown) => void) | null;
@@ -87,6 +90,9 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   let pairedNow: Credentials | null = null;
   let localCompare = "";
   let pairedFrameSeen = false;
+  // The ready frame's MAC this connection expects (null: none signed in), and whether its host gave it.
+  let expectedReady: string | null = null;
+  let hostProven = false;
 
   const setState = (s: TransportState) => {
     if (state === s) return;
@@ -134,15 +140,16 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     pongTimer = setTimeout(() => dropLink(true), PROBE_WAIT_MS);
   };
 
-  /** A key or secret that cannot be used is the same as no pairing: stop and tell the page. */
-  function giveUp() {
+  /** A key or secret that cannot be used is the same as no pairing: stop and tell the page (`forget`: the stored key is
+   * unusable itself; a pairing with a PC that is not the one of the secret leaves a stored key alone). */
+  function giveUp(forget: boolean) {
     stopped = true;
     clearLinkTimers(); clearTimeout(retryTimer);
     open = false; Ks = null; outbox = [];
     const s = ws; ws = null;
     try { s?.close(1000); } catch { /* already closed */ }
     setState("unpaired");
-    options.onUnpaired?.();
+    options.onUnpaired?.(undefined, forget);
   }
 
   function connect() {
@@ -150,7 +157,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     if (!credentials) { setState("unpaired"); return; }
     const Impl = options.WebSocketImpl ?? (globalThis.WebSocket as unknown as new (u: string) => SocketLike);
     setState("connecting");
-    open = false; seq = 0; Ks = null; pairedNow = null; pairedFrameSeen = false;
+    open = false; seq = 0; Ks = null; pairedNow = null; pairedFrameSeen = false; expectedReady = null; hostProven = false;
     let socket: SocketLike;
     try { socket = new Impl(url); } catch { scheduleRetry(); return; }
     ws = socket;
@@ -192,6 +199,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
         const session = sessionKey(K, nonceS, nonceC);
         const mac = authMac(K, nonceS, nonceC);
         Ks = session;
+        expectedReady = readyMac(K, nonceS, nonceC);
         sendFrame({ t: "auth", device: credentials.device, nonceC, mac });
       } else {
         const S = fromB64u(credentials.pairSecret);
@@ -199,15 +207,20 @@ export function socketTransport(url: string, initial: SocketCredentials, options
         localCompare = compareCode(S, nonceS, nonceC);
         sendFrame({ t: "pair", nonceC, name: credentials.name, proof: pairProof(S, nonceS, nonceC, credentials.name) });
       }
-    } catch { giveUp(); }
+    } catch { giveUp("key" in credentials); }
   }
 
   function onPairWait(f: Record<string, unknown>) {
-    if (!localCompare || f.compare !== localCompare) { giveUp(); return; } // not the PC we hold the secret of
+    if (!localCompare || f.compare !== localCompare) { giveUp(false); return; } // not the PC we hold the secret of
     options.onPairWait?.(localCompare);
   }
 
   function onReady(f: Record<string, unknown>) {
+    // Only the PC that holds this device's key answers the sign-in with this MAC: anything else is not trusted – no open
+    // link, no data, no rights from it; the link is dropped and tried again later.
+    if (!expectedReady || f.mac !== expectedReady) { expectedReady = null; dropLink(); return; }
+    expectedReady = null;
+    hostProven = true;
     const info = f as ReadyInfo;
     const pageVersion = options.pageVersion ?? buildVersion();
     if (pageVersion && info.appVersion !== pageVersion) {
@@ -239,6 +252,8 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   }
 
   function onClose(code: number, immediate = false) {
+    const proven = hostProven;
+    hostProven = false;
     clearLinkTimers();
     open = false; Ks = null; ws = null; outbox = [];
     if (stopped) return;
@@ -248,7 +263,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     if (code === CloseCode.BadAuth || code === CloseCode.Revoked || code === CloseCode.PairingClosed || pairingLocked) {
       stopped = true;
       setState("unpaired");
-      options.onUnpaired?.(code);
+      options.onUnpaired?.(code, proven);
       return;
     }
     scheduleRetry(immediate);

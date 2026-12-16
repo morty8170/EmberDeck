@@ -39,6 +39,9 @@ export function hmacParts(key: Uint8Array, ...parts: (string | number)[]): Uint8
 export const pairProof = (S: Uint8Array, nonceS: string, nonceC: string, name: string) => b64u(hmacParts(S, "pair", nonceS, nonceC, name));
 export const deviceKey = (S: Uint8Array, nonceS: string, nonceC: string) => hmacParts(S, "key", nonceS, nonceC);
 export const authMac = (K: Uint8Array, nonceS: string, nonceC: string) => b64u(hmacParts(K, "auth", nonceS, nonceC));
+/** The host's answer to the sign-in (its ready frame's `mac`): only a host that holds the device's key can give it, so a
+ * program that took the cable's port, or anything else that answers, cannot pass for the PC (integration I1, B13). */
+export const readyMac = (K: Uint8Array, nonceS: string, nonceC: string) => b64u(hmacParts(K, "ready", nonceS, nonceC));
 export const sessionKey = (K: Uint8Array, nonceS: string, nonceC: string) => hmacParts(K, "sess", nonceS, nonceC);
 export const commandMac = (Ks: Uint8Array, seq: number, method: string, a: string) => b64u(hmacParts(Ks, seq, method, a));
 

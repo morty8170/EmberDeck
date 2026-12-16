@@ -1132,7 +1132,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
                         secure: binding.Loopback);
                     // Ready goes first: whatever the hub publishes comes after it.
-                    admitted.SendControl(ReadyFrame(device, admitted, appShipped));
+                    admitted.SendControl(ReadyFrame(device, admitted, appShipped, _auth.ReadyMac));
                     running.Sessions.TryAdd(admitted, 0);
                     server._hub.Add(admitted);
                 }
