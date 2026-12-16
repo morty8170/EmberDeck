@@ -31,7 +31,9 @@
 .direct-round[aria-pressed="true"] { background: color-mix(in srgb, #ff5a4f 22%, transparent); border-color: color-mix(in srgb, #ff5a4f 45%, transparent); }
 .direct-chips { flex: 1 1 0; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow: hidden; }
 .direct-chips > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(13px * var(--font-scale, 1)); }
-.direct-chip { flex: none; width: 124px; height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 22px;
+/* 124 px each (CHIP); a row narrower than one chip still shows one (fitCount keeps a column), shrunk beside "+N". */
+.direct-chips > .plus-chip { flex: none; }
+.direct-chip { flex: 0 1 124px; min-width: 0; width: 124px; height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 22px;
   border: 1px solid var(--line, rgb(255 255 255 / .12)); background: rgb(255 255 255 / .06); color: inherit; font: inherit; font-size: calc(14px * var(--font-scale, 1)); cursor: pointer; }
 .direct-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .direct-chip > svg { flex: none; color: #f0b232; }

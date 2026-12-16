@@ -4,9 +4,12 @@
 
 /* ---------- A channel: a tile on the card (fill from below), a row in the sheet (fill from the left) ---------- */
 .mix-tiles { list-style: none; margin: 0; padding: 0; height: 100%; min-height: 0; overflow: hidden; display: grid; gap: 8px;
-  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); grid-auto-rows: minmax(96px, 1fr); align-items: stretch; }
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 64px), 1fr)); grid-auto-rows: minmax(96px, 1fr); align-items: stretch; }
 .mix-tiles > li { min-width: 0; min-height: 0; display: flex; }
 .mix-tiles > .mix-tiles-more { align-items: center; justify-content: center; }
+/* One place only: the last tile and "+N" share it (PlusChip.tsx). */
+.mix-tiles > .mix-tiles-last { gap: 6px; align-items: stretch; }
+.mix-tiles-last > .plus-chip { flex: none; align-self: center; }
 .mixer-board.mixer-direct { gap: 0; }
 
 .mix-tile { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
@@ -67,9 +70,13 @@
 /* ---------- Audio devices ---------- */
 .audio-devices-widget.audio-direct { overflow: hidden; }
 .audio-direct-list { height: 100%; min-height: 0; overflow: hidden; display: grid; gap: 8px; align-content: start;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); grid-auto-rows: 52px; }
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); grid-auto-rows: 52px; }
 .audio-direct-list > .audio-direct-group { display: contents; }
 .audio-direct-list > .plus-chip { justify-self: start; align-self: center; }
+/* One place only: the device and "+N" share the row (PlusChip.tsx). */
+.audio-direct-list.shared { display: flex; align-items: center; gap: 6px; }
+.audio-direct-list.shared .audio-direct-device { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
+.audio-direct-list.shared > .plus-chip { flex: none; }
 .audio-direct-device { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 6px 18px 6px 10px;
   border-radius: 14px; background: color-mix(in srgb, var(--line) 45%, transparent); text-align: left; box-sizing: border-box; }
 .audio-direct-device.active { background: color-mix(in srgb, var(--accent) 22%, transparent); }

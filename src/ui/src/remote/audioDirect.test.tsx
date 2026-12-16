@@ -194,6 +194,15 @@ describe("the mixer with the direct controls on a phone", () => {
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(controlHint);
   });
 
+  it("with one place only the output tile and “+N” share it, so the chip stays in the card (fitCount, lane L9l)", async () => {
+    // 80 × 110 px hold one tile of 64 × 96.
+    await show("mixer", { width: 80, height: 110 });
+    const last = document.querySelector(".mix-tiles > .mix-tiles-last")!;
+    expect([...last.querySelectorAll(".mix-tile-name")].map((n) => n.textContent)).toEqual(["Ausgabe"]);
+    expect(last.querySelector(".plus-chip")?.getAttribute("aria-label")).toBe("5 weitere anzeigen");
+    expect(document.querySelectorAll(".mix-tiles > li")).toHaveLength(1);
+  });
+
   it("never sends from the preview", async () => {
     await show("mixer", { width: 300, height: 150, role: "preview" });
     await key(getByRole("slider", "Testspiel Lautstärke"), "ArrowDown");
@@ -248,6 +257,19 @@ describe("the audio devices with the direct controls on a phone", () => {
     // The active one stays as it is.
     await click(getByRole("radio", "Lautsprecher (Testgerät)", open));
     expect(defaults()).toHaveLength(1);
+  });
+
+  it("with room for one device only shows it with “+N” beside it in the same row (fitCount, lane L9l)", async () => {
+    // 150 × 60 px hold one place of 132 × 52.
+    await show("audiodevices", { width: 150, height: 60 });
+    const list = document.querySelector(".audio-direct-list")!;
+    expect(list.classList.contains("shared")).toBe(true);
+    expect(list.querySelectorAll(".audio-direct-device")).toHaveLength(1);
+    expect(getByRole("button", "3 weitere anzeigen")).toBeTruthy();
+    cleanup();
+    // Two places: the device and "+N" each have their own.
+    await show("audiodevices", { width: 140, height: 112 });
+    expect(document.querySelector(".audio-direct-list")!.classList.contains("shared")).toBe(false);
   });
 
   it("with “Nur ansehen” names the way; the preview never sends", async () => {

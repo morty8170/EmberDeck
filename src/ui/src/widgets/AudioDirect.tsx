@@ -137,10 +137,16 @@ export function MixerDirect({ widget }: { widget: Widget }) {
   const { capacity, hidden: overflow } = useFitCount(list, MIX_TILE, MIX_GAP, channels.length);
   const visible = overflow > 0 ? visibleMixerChannels(channels, capacity) : channels;
   const hidden = channels.length - visible.length;
+  const chip = hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />;
+  // No place of its own for "+N" (one place only, e.g. an iPhone card at 3 columns): the last tile and the chip share it,
+  // so the chip never falls out of the card (widgets/direct/PlusChip.tsx).
+  const shared = !!chip && visible.length > 0 && visible.length + 1 > capacity;
+  const last = visible[visible.length - 1];
   return <>
     <ul ref={list} className="mix-tiles" aria-label={t("Lautstärken")}>
-      {visible.map((channel) => <li key={channel.key}><MixTile channel={channel} /></li>)}
-      {hidden > 0 && <li className="mix-tiles-more"><PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} /></li>}
+      {(shared ? visible.slice(0, -1) : visible).map((channel) => <li key={channel.key}><MixTile channel={channel} /></li>)}
+      {shared ? <li key={last.key} className="mix-tiles-last"><MixTile channel={last} />{chip}</li>
+        : chip && <li className="mix-tiles-more">{chip}</li>}
     </ul>
     {open && <MixerSheet selection={widget} returnFocus={more} onClose={() => setOpen(false)} />}
   </>;
@@ -290,7 +296,9 @@ export function AudioDevicesDirect() {
   const outputs = audio?.devices.filter((d) => d.flow === "Render") ?? [];
   const inputs = audio?.devices.filter((d) => d.flow === "Capture") ?? [];
   const all = [...outputs, ...inputs];
-  const { shown, hidden } = useFitCount(list, DEVICE_TILE, DEVICE_GAP, all.length);
+  const { shown, hidden, capacity } = useFitCount(list, DEVICE_TILE, DEVICE_GAP, all.length);
+  // One place only: the device and "+N" share the row (widgets/direct/PlusChip.tsx), the chip stays in the card.
+  const shared = hidden > 0 && shown > 0 && shown + 1 > capacity;
   // The switch under way: its answer or PICK_TIMEOUT_MS ends it, whichever comes first (a later answer of an older one
   // changes nothing).
   const turn = useRef(0);
@@ -318,7 +326,7 @@ export function AudioDevicesDirect() {
   // On the card the outputs first, then the microphones; each kind stays its own radio group (laid out in one grid).
   const onCard = all.slice(0, shown);
   return <>
-    <div ref={list} className="audio-direct-list">
+    <div ref={list} className={`audio-direct-list${shared ? " shared" : ""}`}>
       {group(onCard.filter((d) => d.flow === "Render"), t("Ausgabegerät"))}
       {group(onCard.filter((d) => d.flow === "Capture"), t("Mikrofon"))}
       {hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />}

@@ -226,4 +226,11 @@ describe("the direct parts' stylesheet", () => {
     expect(rules.flatMap((r) => r.declarations.filter((d) => d.prop.startsWith("overflow") && /auto|scroll/.test(d.value)))).toEqual([]);
     expect(rules.flatMap((r) => r.declarations.map((d) => d.prop)).filter((p) => p.startsWith("-webkit-") || p.startsWith("-ms-"))).toEqual([]);
   });
+
+  it("lets a favourite chip shrink beside \"+N\" in a row narrower than one chip (fitCount keeps one, lane L9l)", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "discordCallDirect.css"), "utf8"));
+    const of = (selector: string) => rules.find((r) => r.selector.trim() === selector)?.declarations ?? [];
+    expect(of(".direct-chip")).toEqual(expect.arrayContaining([{ prop: "flex", value: "0 1 124px", important: false }, { prop: "min-width", value: "0", important: false }]));
+    expect(of(".direct-chips > .plus-chip")).toEqual([{ prop: "flex", value: "none", important: false }]);
+  });
 });
