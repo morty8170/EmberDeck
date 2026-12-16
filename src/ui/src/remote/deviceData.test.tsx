@@ -306,18 +306,18 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
   });
 
   it("keeps “Ganzen Text zeigen” inside a narrow card", async () => {
-    // FX1: on a card below its minimum the opener reached past the card's right edge. The row now wraps: a button that
-    // does not fit beside the others goes to a row of its own (and may shrink to the width), never past the edge.
+    // FX1: on a card below its minimum the opener reached past the card's right edge. A narrow row now steps down
+    // (DeviceApprovals.tsx actionLevels, FX4; measured in approvalsFit.test.tsx): the opener becomes its 44 px symbol,
+    // then the other labels lose theirs – one row of whole buttons, never past the edge.
     open = [request({ detail: "npm test\nrm -rf ~/projekte" })];
     await card();
     await armed();
     expect(button("Ganzen Text zeigen")).toBeDefined();
     const rules = cssRules(readFileSync(join(__dirname, "approvals.css"), "utf8"));
-    const row = rules.find((r) => !r.context.length && r.selector === ".device-approval-actions")!;
-    expect(row.declarations).toContainEqual({ prop: "flex-wrap", value: "wrap", important: false });
-    const buttons = rules.find((r) => !r.context.length && r.selector === ".device-approval-actions button")!;
-    expect(buttons.declarations).toContainEqual({ prop: "min-width", value: "0", important: false });
-    expect(buttons.declarations).toContainEqual({ prop: "flex", value: "1 1 auto", important: false });
+    // (cssRules spaces the attribute operator out: "~=" reads " ~ =".)
+    const opener = rules.find((r) => !r.context.length && r.selector.replace(/ ~ =/g, "~=") === '.device-approval-actions[data-fit~="icon"] > .device-approval-open')!;
+    expect(opener.declarations).toContainEqual({ prop: "width", value: "44px", important: false });
+    expect(opener.declarations).toContainEqual({ prop: "flex", value: "none", important: false });
   });
 
   it("marks hidden characters in the folder as in the command, and shows the whole text first", async () => {
