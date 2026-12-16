@@ -14,8 +14,11 @@ namespace EmberDeck.Services.Remote;
 /// path). The Host check of every request applies (the loopback host and port); Origin is not needed (the app calls
 /// natively), and one that is sent must be the loopback origin (checked for every request) – Sec-Fetch-Site, when sent,
 /// "same-origin". JSON only. An unknown or removed device, a body of another shape or a nonce of another length: 404
-/// without detail. At most <see cref="ProofBurst"/> at once and <see cref="ProofsPerSecond"/> on average for the whole
-/// server, across the runs of its listeners (429 "rate" beyond). Neither nonce nor MAC is ever logged.</para>
+/// without detail. Two rates (429 "rate" beyond either): each paired device at most <see cref="DeviceProofBurst"/> at once
+/// and <see cref="DeviceProofsPerSecond"/> on average – the app proves every main-frame load, every key access of the
+/// page and every 5 s (L1, rounds 4–5), so one phone never uses up the others' share – and the whole server at most
+/// <see cref="ProofBurst"/> at once and <see cref="ProofsPerSecond"/> on average (a ceiling for anything, before the body
+/// is read), across the runs of its listeners. Neither nonce nor MAC is ever logged.</para>
 /// </summary>
 public sealed partial class RemoteServer
 {
@@ -25,11 +28,18 @@ public sealed partial class RemoteServer
     public const string AppProofLabel = "emberdeck-cable-proof\n";
     /// <summary>The nonce's length in bytes.</summary>
     public const int AppProofNonceBytes = 32;
-    /// <summary>Proofs per second on average, and at once.</summary>
-    public const double ProofsPerSecond = 1, ProofBurst = 10;
+    /// <summary>The whole server's ceiling: proofs per second on average, and at once (eight phones with a full burst each
+    /// fit; integration B4).</summary>
+    public const double ProofsPerSecond = 16, ProofBurst = 80;
+    /// <summary>One device's share: proofs per second on average, and at once (a page load with its key accesses is a few
+    /// proofs; the watchdog one per 5 s).</summary>
+    public const double DeviceProofsPerSecond = 2, DeviceProofBurst = 10;
+    /// <summary>Devices whose rate is kept; beyond, every kept rate starts again (only paired devices get one).</summary>
+    internal const int DeviceProofRates = 64;
 
     private readonly object _proofGate = new();
     private RateGate? _proofs;
+    private readonly Dictionary<string, RateGate> _deviceProofs = new(StringComparer.Ordinal);
 
     /// <summary>The MAC of a cable proof: HMAC-SHA256(key, UTF-8 of <see cref="AppProofLabel"/> + nonce).</summary>
     public static byte[] AppProofMac(byte[] key, string nonce)
@@ -74,6 +84,12 @@ public sealed partial class RemoteServer
             return;
         }
         if (device == null) { Status(response, StatusCodes.Status404NotFound); return; }
+        if (!TakeDeviceProof(device.Id))
+        {
+            CryptographicOperations.ZeroMemory(device.Key);
+            Refuse(context, StatusCodes.Status429TooManyRequests, RemoteRefusalCodes.Rate, RemoteRouteClasses.Api, binding);
+            return;
+        }
         byte[] mac;
         try { mac = AppProofMac(device.Key, ask.Nonce); }
         finally { CryptographicOperations.ZeroMemory(device.Key); }
@@ -90,14 +106,28 @@ public sealed partial class RemoteServer
         return (device, nonce);
     }
 
-    /// <summary>One proof of the rate: one gate for the whole server, never reset by a restart of a listener (tests set the
-    /// refill with <see cref="RateRefill"/>).</summary>
+    /// <summary>One proof of the server's ceiling: one gate for the whole server, never reset by a restart of a listener
+    /// (tests set the refill with <see cref="RateRefill"/>).</summary>
     private bool TakeProof()
     {
         lock (_proofGate)
         {
             _proofs ??= new RateGate(ProofsPerSecond * RateRefill, ProofBurst);
             return _proofs.TryTake();
+        }
+    }
+
+    /// <summary>One proof of a paired device's own share (after its lookup, so only real devices get a rate).</summary>
+    private bool TakeDeviceProof(string deviceId)
+    {
+        lock (_proofGate)
+        {
+            if (!_deviceProofs.TryGetValue(deviceId, out var gate))
+            {
+                if (_deviceProofs.Count >= DeviceProofRates) _deviceProofs.Clear();
+                _deviceProofs[deviceId] = gate = new RateGate(DeviceProofsPerSecond * RateRefill, DeviceProofBurst);
+            }
+            return gate.TryTake();
         }
     }
 }

@@ -430,16 +430,57 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         Assert.Equal(200, (await Proof(http, UsbHost(server), ProofBody(nonce, Other))).Status);
     }
 
-    [Fact]
-    public async Task The_cable_proof_has_a_rate()
+    /// <summary>Pairs <paramref name="count"/> more invented phones ("Demo-Pixel 2" …) and gives their ids.</summary>
+    private List<string> PairMore(int count) => Enumerable.Range(0, count).Select(i =>
     {
-        // Without refill exactly the burst passes; then 429 "rate", whatever the body.
+        var id = "dev-" + new string((char)('D' + i), 20);
+        _devices.Add(new RemoteDevice(id, "Demo-Pixel " + (i + 2), "phone", RemoteTier.View, RemoteScopes.Default, false, null, null,
+            [.. Enumerable.Range(64 + i, 32).Select(b => (byte)b)], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow));
+        return id;
+    }).ToList();
+
+    private static string NewNonce() => RemoteCrypto.B64Url(RemoteCrypto.Random(32));
+
+    [Fact]
+    public async Task The_cable_proof_has_a_rate_per_device_and_a_ceiling()
+    {
+        // Without refill exactly the bursts pass. One device: its own share, then 429 "rate" – another device still proves.
         var server = await Start(refill: 0);
         var http = Http();
-        for (var i = 0; i < RemoteServer.ProofBurst; i++)
-            Assert.Equal(200, (await Proof(http, UsbHost(server), ProofBody(RemoteCrypto.B64Url(RemoteCrypto.Random(32))))).Status);
-        Assert.Equal(429, (await Proof(http, UsbHost(server), ProofBody(RemoteCrypto.B64Url(RemoteCrypto.Random(32))))).Status);
-        Assert.Equal(429, (await Proof(http, UsbHost(server), ProofBody("x", "y"))).Status);
-        Assert.True(server.Refusals.Counts[RemoteRefusalCodes.Rate] >= 2);
+        var other = PairMore(1)[0];
+        for (var i = 0; i < RemoteServer.DeviceProofBurst; i++)
+            Assert.Equal(200, (await Proof(http, UsbHost(server), ProofBody(NewNonce()))).Status);
+        Assert.Equal(429, (await Proof(http, UsbHost(server), ProofBody(NewNonce()))).Status);
+        Assert.Equal(200, (await Proof(http, UsbHost(server), ProofBody(NewNonce(), other))).Status);
+        Assert.True(server.Refusals.Counts[RemoteRefusalCodes.Rate] >= 1);
+
+        // The server's ceiling holds for anything, before the body is read: unknown devices and garbage use it up too.
+        var flood = await Start(refill: 0);
+        var used = 0;
+        while (used < RemoteServer.ProofBurst) { Assert.Equal(404, (await Proof(http, UsbHost(flood), ProofBody("x", "y"))).Status); used++; }
+        Assert.Equal(429, (await Proof(http, UsbHost(flood), ProofBody("x", "y"))).Status);
+        Assert.Equal(429, (await Proof(http, UsbHost(flood), ProofBody(NewNonce()))).Status);
+    }
+
+    [Fact]
+    public async Task Eight_phones_proving_at_once_never_meet_the_rate()
+    {
+        // Integration B4: every app proves each main-frame load, each key access and every 5 s. Eight phones at the cable
+        // (adb reverse, one PC), each with a full burst at the same moment – a reload with its key accesses – all pass.
+        // Each phone is its own WebView with a couple of connections (the server allows 32 at once).
+        var server = await Start(refill: 0);
+        var phones = PairMore(7).Prepend(DeviceId).ToList();
+        Assert.Equal(8, phones.Count);
+        var proofs = phones.SelectMany(id =>
+        {
+            var phone = new HttpClient(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false, MaxConnectionsPerServer = 2 }) { Timeout = TimeSpan.FromSeconds(20) };
+            _disposables.Add(phone);
+            return Enumerable.Range(0, (int)RemoteServer.DeviceProofBurst).Select(_ => Proof(phone, UsbHost(server), ProofBody(NewNonce(), id)));
+        }).ToList();
+        var statuses = (await Task.WhenAll(proofs)).Select(r => r.Status).ToList();
+        Assert.Equal(Enumerable.Repeat(200, phones.Count * (int)RemoteServer.DeviceProofBurst), statuses);
+        // The average shares fit the ceiling, and the 5-s watchdog is far below a device's share.
+        Assert.True(phones.Count * RemoteServer.DeviceProofsPerSecond <= RemoteServer.ProofsPerSecond);
+        Assert.True(RemoteServer.DeviceProofsPerSecond >= 1);
     }
 }
