@@ -212,6 +212,21 @@ export function WidgetGrid({
     grid.current?.enableMove(editing);
     grid.current?.enableResize(editing);
   }, [editing, structure]);
+  // GridStack reads gs-min-w/-h once, when a card is added, and the grid is built before the editor turns on: on a phone
+  // or tablet the size a widget fits there (deviceMinSize) goes to its node whenever editing or the cards change.
+  useLayoutEffect(() => {
+    const instance = grid.current;
+    if (!device || !instance) return;
+    for (const node of instance.engine.nodes) {
+      const widget = page.widgets.find((w) => w.id === node.id), place = widget && geometry(widget);
+      if (!widget || !place) continue;
+      const min = editing ? deviceMinSize(widget.kind, unit, portrait, { w: place.w * scale, h: place.h }) : minSize(widget.kind, unit);
+      node.minW = Math.min(cols, Math.ceil(min.w / scale));
+      node.minH = Math.min(rows, min.h);
+    }
+    // geometry() only reads page.widgets, places and scale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [device, editing, structure, page.widgets, places, scale, cols, rows]);
   // Touch in edit mode: GridStack waits for a 300 ms motionless press before a touch drag starts
   // (meant for scrollable pages) and drops the gesture when the finger moves earlier, so a natural
   // drag on the panel did nothing. The deck never scrolls, so header and resize grip start at once:
