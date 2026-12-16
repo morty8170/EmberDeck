@@ -270,7 +270,7 @@ EmberDeck-Fenster am PC zur Gerätezentrale; bei **Beides** öffnet sie sich als
     danach).
 - **Weiteres je Gerät:** Name, **Textgröße**, **Ausrichtung** (automatisch, Hochformat, Querformat), **Bedienung**
   (siehe [Direkte Bedienung](#direkte-bedienung)), **Audio-Insel** (**Wie am PC**, **An** oder **Aus**), **Automatische
-  Ansichten** (an oder aus), **Startseite**, **Nacht abdunkeln** (22 bis 7 Uhr), **Bildschirmschoner** (aus, Uhr oder
+  Ansichten** (an oder aus), **Startseite**, **Nacht abdunkeln** (22 bis 7 Uhr, aus, bis du es einschaltest), **Bildschirmschoner** (aus, Uhr oder
   Schwarz) nach einer Anzahl Minuten, **Pixelverschiebung**, **Rechte**, **Datenbereiche** und **Gerät entfernen**.
   Eine Knopfreihe oben in den Einstellungen des Geräts springt direkt zu **Rechte**, **Datenbereiche**, **Layout**,
   **Anzeige** und **Standby**.
@@ -569,7 +569,8 @@ kommen mit einem Wischen vom Rand zurück.
 
 ## OLED und Akku
 
-- Nachts dunkelt das Handy ab (**Nacht abdunkeln**), und nach einer Zeit ohne Berührung kann es eine Uhr oder Schwarz
+- Nachts kann das Handy abdunkeln (**Nacht abdunkeln**; standardmäßig aus, einschalten unter **Geräte & Layouts →
+  Gerät → Standby**), und nach einer Zeit ohne Berührung kann es eine Uhr oder Schwarz
   zeigen (**Bildschirmschoner**); ein Tippen weckt es. Eine langsame Pixelverschiebung bewegt das Bild ein wenig. Das
   erledigt die Seite per CSS auf jedem Gerät; im Browser ändert sie die echte Helligkeit des Handys nicht (das bleibt
   deine Sache). In der EmberDeck-App senkt **Nacht abdunkeln** stattdessen die echte Helligkeit des Handys und gibt sie

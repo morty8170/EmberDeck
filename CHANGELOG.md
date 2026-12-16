@@ -6,6 +6,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- **Phones and tablets: Dim at night is now off by default**, also on existing devices once with this update (it had
+  lowered the screen to 15 % every night on its own). Switch it on under **Devices & layouts → device → Standby → Dim
+  at night** (**Geräte & Layouts → Gerät → Standby → Nacht abdunkeln**); once switched on again, it stays on.
+
 ### Fixed
 
 - **Android app: the phone's own brightness works again at night.** **Dim at night** held the screen at a fixed 15 %

@@ -13,8 +13,9 @@ const nightBrightness = 0.15;
 const systemBrightness = -1;
 
 export type StandbySettings = NonNullable<DeviceLayout["standby"]>;
-/** A layout without its own choice: dim at night and shift, no screen saver. */
-export const defaultStandby: StandbySettings = { dimNight: true, saver: "off", saverMinutes: 10, shift: true };
+/** A layout without its own choice: shift, no night dimming (only when the user switches it on; profile migration 6
+ * switched it off once on existing devices), no screen saver. */
+export const defaultStandby: StandbySettings = { dimNight: false, saver: "off", saverMinutes: 10, shift: true };
 const activity = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 
 /** Minutes until the screen saver: a finite whole number from 1 to 720 (12 h); anything else the default. */

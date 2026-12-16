@@ -78,6 +78,12 @@ describe("standby on a device", () => {
     expect(wrapper.hasAttribute("inert")).toBe(false);
   });
 
+  it("does not dim at night unless the layout switches it on", () => {
+    // User decision: the night dimming (15 % in the app) is off by default, also for a layout or stored value without it.
+    expect(defaultStandby.dimNight).toBe(false);
+    expect(cleanStandby({ saver: "off", saverMinutes: 10, shift: true })?.dimNight).toBe(false);
+  });
+
   it("keeps the saver's minutes finite, from 1 to 720, whatever was stored", async () => {
     // Finding B-6: a stored "Infinity" or "NaN" must not start the saver at once (a timer of NaN fires right away).
     expect([0, 1, 30.4, 720, 9999, Number.NaN, Number.POSITIVE_INFINITY, -5].map(saverMinutesOf)).toEqual([1, 1, 30, 720, 720, 10, 10, 1]);

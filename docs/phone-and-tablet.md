@@ -279,7 +279,7 @@ menu).
 - **More per device:** name, text size, orientation (automatic, portrait, landscape), **Controls** (**Bedienung**, see
   [Direct controls](#direct-controls)), **Audio island** (**Audio-Insel**: **Same as the PC** (**Wie am PC**), **On**
   (**An**) or **Off** (**Aus**)), **Automatic views** (on or off),
-  start page, **Dim at night** (**Nacht abdunkeln**, 22:00 to 7:00), **Screensaver** (**Bildschirmschoner**: off,
+  start page, **Dim at night** (**Nacht abdunkeln**, 22:00 to 7:00, off unless you switch it on), **Screensaver** (**Bildschirmschoner**: off,
   clock or black) after a number of minutes, **Pixel shift** (**Pixelverschiebung**), **Rights** (**Rechte**),
   **Data areas** (**Datenbereiche**) and **Remove device** (**Gerät entfernen**). A row of buttons at the top of the
   device's settings jumps straight to **Rights**, **Data areas**, **Layout**, **Display** (**Anzeige**) and
@@ -580,7 +580,8 @@ Android the EmberDeck app shows the dashboard full screen; the system bars come 
 
 ## OLED and battery
 
-- At night the phone dims (**Dim at night**), and after a time without a touch it can show a clock or black
+- At night the phone can dim (**Dim at night**; off by default, switch it on under **Devices & layouts → device →
+  Standby**), and after a time without a touch it can show a clock or black
   (**Screensaver**); a tap wakes it. A slow pixel shift moves the picture a little. These are done by the page with CSS
   and work on every device; in a browser they do not change the phone's real brightness (that is up to you). In the
   EmberDeck app, **Dim at night** lowers the phone's real brightness instead (never above what the phone is set to) and gives it back to the system by

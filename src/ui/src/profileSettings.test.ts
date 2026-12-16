@@ -113,8 +113,8 @@ describe("schema and saving version", () => {
     old.settings.schema = 2; old.settings.savedBy = "0.26.0"; old.settings.reducedMotion = false;
     old.settings.onboarding = { setup: "done" };
     const migrated = loadSavedProfile(old);
-    expect(profileSchema).toBe(5);
-    expect(migrated.settings.schema).toBe(5);
+    expect(profileSchema).toBe(6);
+    expect(migrated.settings.schema).toBe(6);
     expect(migrated.settings.reducedMotion).toBe(true);
     expect(migrated.settings.onboarding?.claudeLimitsNotice).toBe(true);
     expect(migrated.settings.onboarding?.remoteOffer).toEqual({});
@@ -129,6 +129,24 @@ describe("schema and saving version", () => {
     const fromThree = loadSavedProfile(three);
     expect(fromThree.settings.reducedMotion).toBe(false);
     expect(fromThree.settings.onboarding?.claudeLimitsNotice).toBe(true);
+  });
+  it("switches the night dimming of every device off once (6), then keeps what the user chooses", () => {
+    // The phones and tablets dimmed to 15 % every night by default; now off unless the user switches it on.
+    const old: Profile = copy(defaultProfile());
+    old.settings.schema = 5;
+    const standby = { dimNight: true, saver: "clock" as const, saverMinutes: 30, shift: true };
+    old.deviceLayouts = [
+      { id: "a", name: "Handy", form: "phone", mode: "auto", hidden: [], standby },
+      { id: "b", name: "Tablet", form: "tablet", mode: "auto", hidden: [] },
+    ];
+    const migrated = loadSavedProfile(copy(old));
+    expect(migrated.settings.schema).toBe(6);
+    // Only the dimming changes; the other standby choices stay, a layout without its own choice gets the new default.
+    expect(migrated.deviceLayouts?.[0].standby).toEqual({ ...standby, dimNight: false });
+    expect(migrated.deviceLayouts?.[1].standby).toBeUndefined();
+    // Switched on again afterwards: it stays on, a second start changes nothing.
+    migrated.deviceLayouts![0].standby!.dimNight = true;
+    expect(loadSavedProfile(copy(migrated)).deviceLayouts?.[0].standby?.dimNight).toBe(true);
   });
   it("does not migrate a profile from a newer schema backwards", () => {
     const p = copy(defaultProfile());

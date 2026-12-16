@@ -219,7 +219,8 @@ describe("device center", () => {
     await click(getByRole("radio", "Uhr", getByRole("radiogroup", "Bildschirmschoner", shown)));
     await click(getByRole("radio", "30 min", getByRole("radiogroup", "Bildschirmschoner nach", shown)));
     await click(getByRole("switch", "Pixelverschiebung", shown));
-    expect(layouts()[0].standby).toEqual({ dimNight: false, saver: "clock", saverMinutes: 30, shift: false });
+    // Night dimming is off by default: the switch turns it on.
+    expect(layouts()[0].standby).toEqual({ dimNight: true, saver: "clock", saverMinutes: 30, shift: false });
     // Layout values never go to the host; the preview gets them with the profile.
     expect(calls("remote.device.set")).toEqual([]);
     expect(previewProfile(lastPreview().profile, lastPreview().layoutId).deviceLayouts![0]).toMatchObject({ fontScale: 1, orientation: "landscape" });
