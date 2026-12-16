@@ -18,6 +18,8 @@ import { defaultControlTiles } from "../types";
 import { t } from "../i18n";
 import { useWidgetArgs } from "../widgetContext";
 import { DeviceMixerSheet } from "./Audio";
+import { MicDirect, micNormalSize, VolumeDirect, volumeNormalSize } from "./audioDirectParts";
+import { useControlStyle } from "./direct/controlStyle";
 import { VolumeSlider } from "./VolumeSlider";
 import "./pcControl.css";
 
@@ -75,6 +77,8 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
   const [draft, setDraft] = useState<number | null>(null);
   const holdUntil = useRef(0);
   const holdTimer = useRef(0);
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("volume", root, volumeNormalSize) === "direct";
   useEffect(() => { if (Date.now() >= holdUntil.current) setDraft(null); }, [output?.volume, output?.mute]);
   useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const volume = draft ?? output?.volume ?? 0;
@@ -95,7 +99,9 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
   };
   const open = device ? () => setSheet(true) : onOpen;
   const Icon = muted ? VolumeX : Volume2;
-  return <div className="deck-tile solo volume-tile" data-readonly={!mayControl || undefined}>
+  // On a phone or tablet whose card is too small for these controls, the tile itself is the control (AudioDirect.tsx).
+  if (direct) return <div ref={root} className="deck-tile solo volume-direct-card"><VolumeDirect /></div>;
+  return <div ref={root} className="deck-tile solo volume-tile" data-readonly={!mayControl || undefined}>
     <button className="volume-tile-open" disabled={!open} onClick={() => open?.()} title={open ? t("Mixer öffnen") : undefined}
       aria-label={t("Lautstärke {state}, Mixer öffnen", { state: mayControl ? state : `${state} · ${t("Nur ansehen")}` })}>
       <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
@@ -124,13 +130,18 @@ export function MicTile({ solo = false }: { solo?: boolean }) {
   const micKey = mics.devices.map((d) => `${d.id}:${d.mute}`).join("|");
   useEffect(() => { setOptimistic(null); }, [micKey]);
   const muted = optimistic ?? mics.muted;
-  return <DeckTile icon={muted ? MicOff : Mic} title={t("Mikro stumm")} state={mic ? (muted ? t("Ein") : t("Aus")) : t("Kein Mikrofon")} solo={solo}
+  // As its own widget on a phone or tablet: a card too small for the tile's title and state uses the direct switch
+  // (AudioDirect.tsx). The hidden probe only finds the card; the tile in the PC controls never measures.
+  const probe = useRef<HTMLSpanElement>(null);
+  const direct = useControlStyle("micmute", probe, micNormalSize) === "direct" && solo;
+  const tile = direct ? <MicDirect /> : <DeckTile icon={muted ? MicOff : Mic} title={t("Mikro stumm")} state={mic ? (muted ? t("Ein") : t("Aus")) : t("Kein Mikrofon")} solo={solo}
     pressed={muted} disabled={!mic} onClick={() => {
       if (!mic) return;
       setOptimistic(!muted);
       void Promise.all(micMuteCalls(mics.devices, !muted).map((args) => run("audio.set", args)))
         .then((results) => { if (results.some((result) => result === undefined)) setOptimistic(null); });
     }} />;
+  return solo && hostRole() !== "panel" ? <><span ref={probe} hidden />{tile}</> : tile;
 }
 /** A phone's wish for "Nicht stören" shows until the PC's profile confirms it, at most this long. */
 const DND_ASK_MS = 8000;
