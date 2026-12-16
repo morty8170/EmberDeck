@@ -44,6 +44,7 @@ const out = path.resolve(process.env.EMBERDECK_QA_OUT ?? `../../artifacts/qa/pho
 const quick = process.env.EMBERDECK_FIT_QUICK === "1";
 const only = process.env.EMBERDECK_FIT_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
 const search = process.env.EMBERDECK_PHONEFIT_SEARCH === "1";
+const normalSearch = process.env.EMBERDECK_PHONEFIT_NORMAL === "1";
 setLanguage(lang);
 const bundle = demoBundle();
 let browser: Browser, page: Page, cdp: CDPSession;
@@ -289,9 +290,10 @@ function installBench(init: BenchInit) {
 /** What a paired phone shows that the preview does not, so the sizes are measured with it (runs in the frame): the
  * connection dot (ConnectionState.tsx) on every screen, with the "Unverschlüsselt (WLAN)" chip on a phone over Wi-Fi –
  * in a browser or as a Home Screen app (the app on the cable has a secure link) – which brings back the strip's row
- * (remote.css); and the device's Discord buttons where the device may use them – one row of three small round buttons,
- * lane L8b's DiscordControls, in the slot the Discord card keeps for them (RemoteWidgets.tsx DiscordCall, DiscordIdle).
- * The components' own markup and classes, laid out by the page's stylesheet. True when something changed. */
+ * (remote.css). The components' own markup and classes, laid out by the page's stylesheet. True when something changed.
+ * (The device's Discord buttons once had a stand-in row here; the page draws its own now – DiscordControls.tsx in
+ * RemoteWidgets.tsx DiscordCall and DiscordIdle with the right, none with the direct controls – so a stand-in would only
+ * double them. `controls` says whether the case has every right.) */
 /** The chip's two forms on a phone over Wi-Fi (browser, Home Screen app), none on the app's own screens (the cable). */
 const chipOn = (screen: string) => /-(browser|homescreen)$/.test(screen) ? (lang === "de" ? "Unverschlüsselt (WLAN)|WLAN" : "Unencrypted (Wi-Fi)|Wi-Fi") : null;
 function standIns(want: { controls: boolean; chip: string | null }): boolean {
@@ -314,25 +316,6 @@ function standIns(want: { controls: boolean; chip: string | null }): boolean {
     state.append(chipNode);
     changed = true;
   } else if (!want.chip && chip) { chip.remove(); changed = true; }
-  for (const card of document.querySelectorAll<HTMLElement>(".remote-discord")) {
-    const row = card.querySelector("[data-pf-controls]");
-    if (!want.controls) {
-      if (row) { row.remove(); changed = true; }
-      card.querySelector<HTMLElement>("[data-pf-hidden]")?.style.removeProperty("display");
-      continue;
-    }
-    if (row) continue;
-    const buttons = `<div class="remote-call-controls" data-pf-controls>${'<button type="button" aria-label="Demo" style="width:40px;height:40px;padding:0;border-radius:50%;flex:none"></button>'.repeat(3)}</div>`;
-    const head = card.querySelector(".remote-call-head"), lines = card.querySelector<HTMLElement>(".discord-idle-state");
-    if (head) head.insertAdjacentHTML("afterend", buttons);
-    // Outside a call the buttons take the read-only lines' place.
-    else if (lines) { lines.style.display = "none"; lines.dataset.pfHidden = ""; lines.insertAdjacentHTML("afterend", buttons); }
-    else card.insertAdjacentHTML("beforeend", buttons);
-    // The card fits its levels again when its size changes (fitLevel.ts useFitLevel): one frame a pixel lower.
-    card.style.height = "calc(100% - 1px)";
-    requestAnimationFrame(() => card.style.removeProperty("height"));
-    changed = true;
-  }
   return changed;
 }
 
@@ -735,7 +718,7 @@ test("self-check", async () => {
 
 targets.forEach((target, index) => {
   test(target.id, async () => {
-    test.skip(search || !!process.env.EMBERDECK_PHONEFIT_DEBUG || !wanted(target.id, index));
+    test.skip(search || normalSearch || !!process.env.EMBERDECK_PHONEFIT_DEBUG || !wanted(target.id, index));
     test.setTimeout(90 * 60_000);
     await runTarget(target);
   });
@@ -747,7 +730,7 @@ targets.forEach((target, index) => {
  * none is left.
  * Result: min-sizes.json, the values of deviceLayouts.ts phoneMinimums. */
 test("smallest sizes", async () => {
-  test.skip(!search);
+  test.skip(!search || normalSearch);
   test.setTimeout(4 * 60 * 60_000);
   const frame = await frameOf();
   // The smallest size is the one at which the smallest level has no finding (task 4.4); the page's last level is a
@@ -797,6 +780,119 @@ test("smallest sizes", async () => {
     (result[form] ??= {})[portrait ? "portrait" : "landscape"] = Object.fromEntries(sizes);
   }
   await fs.writeFile(path.join(out, "min-sizes.json"), JSON.stringify(result, null, 1));
+});
+
+// ---- The normal controls' sizes (EMBERDECK_PHONEFIT_NORMAL=1; Test-Fit.ps1 -Target phone -NormalSizes) ----
+/** The PC controls also with two, six and eight tiles (pcDirect.ts controlsNormalSize counts the tiles). */
+const normalEntries: Entry[] = [...entries,
+  { label: "controls:2", kind: "controls", config: { controlTiles: ["volume", "mic"] } },
+  { label: "controls:6", kind: "controls", config: { controlTiles: ["volume", "oled", "mic", "dnd", "powerplan", "brightness"] } },
+  { label: "controls:8", kind: "controls", config: { controlTiles: ["volume", "oled", "mic", "dnd", "lock", "sleep", "powerplan", "brightness"] } }];
+interface CardState { style: string | null; width: number; height: number; scale: number; controls: string[]; lists: number[] }
+/** One card's level, box, --font-scale, the controls it shows outside its paged lists (role and name, numbers left out)
+ * and how many entries each paged list shows (runs in the frame; self-contained). */
+function cardState(id: string): CardState | null {
+  const item = document.querySelector<HTMLElement>(`.grid-stack-item[gs-id="${id}"]`);
+  const card = item?.querySelector<HTMLElement>(".grid-stack-item-content");
+  if (!item || !card) return null;
+  const visible = (el: Element) => {
+    if (el.closest("[inert]")) return false;
+    for (let p: Element | null = el; p && p !== card; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.display === "none" || s.visibility === "hidden" || +s.opacity <= 0.05 || (s.clipPath && s.clipPath !== "none")) return false;
+    }
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
+  const controls = [...card.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=button], [role=slider], [role=switch], [role=checkbox], [role=radio], [role=tab]")]
+    .filter((el) => !el.closest("[data-device-list], .remote-more, .page-dots, .widget-drag-handle") && visible(el))
+    .map((el) => `${el.getAttribute("role") ?? el.tagName.toLowerCase()}:${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\d+([.,:]\d+)*/g, "#").slice(0, 48)}`);
+  const lists = [...card.querySelectorAll<HTMLElement>("[data-device-list]")].filter(visible)
+    .map((list) => [...list.children].filter((c) => !c.hasAttribute("data-device-hidden") && visible(c)).length);
+  return { style: card.dataset.controlStyle ?? null, width: card.clientWidth, height: card.clientHeight,
+    scale: parseFloat(getComputedStyle(card).getPropertyValue("--font-scale")) || 1, controls, lists };
+}
+
+/** The normal controls' size of every widget with direct controls (widgets/direct/README.md step 1): each kind alone on
+ * a phone page as one card over the whole raster, on the app's screen, text size 1.0, every right. First the widget's
+ * own decision with „Knöpfe wie am PC“ shows where its constant lies today (the smallest frame at which it still shows
+ * the normal controls); the controls it shows there are the reference. Then, with the normal controls forced at any size
+ * (data-control-normal, controlStyle.ts), the frame shrinks – height at a wide frame, width at a high one, then both
+ * together – while the card has no finding of the fit check (cut, scroll, smallest level), still shows every reference
+ * control and each paged list at least two entries (or all it had). Result normal-sizes.json: per entry the old and the
+ * measured card box and box ÷ --font-scale, the values of the *NormalSize constants. */
+test("normal sizes", async () => {
+  test.skip(!normalSearch);
+  test.setTimeout(4 * 60 * 60_000);
+  const frame = await frameOf();
+  const roomy = { width: 590, height: 560 };
+  const result: Record<string, unknown> = {};
+  const configure = async (entry: Entry, id: string, forced: boolean) => {
+    await frame.evaluate((on) => on ? document.documentElement.setAttribute("data-control-normal", "") : document.documentElement.removeAttribute("data-control-normal"), forced);
+    const profile = baseProfile();
+    profile.deviceLayouts = [{ ...layoutHead("phone", 1), controlMode: "buttons", mode: "custom", columns: 12, seenPanelWidgets: [],
+      pages: [{ id: "pf-normal", name: "Normal", widgets: [{ ...newWidget(entry.kind), id, x: 0, y: 0, w: 12, h: 6, portrait: { x: 0, y: 0, w: 6, h: 12 }, config: structuredClone(entry.config) }] }] }];
+    await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights.all });
+  };
+  const probe = async (id: string, width: number, height: number) => {
+    await page.evaluate(({ w, h }) => (window as any).__phonefit.size(w, h), { w: width, h: height });
+    await settle(frame, width, height, [id]);
+    if (await frame.evaluate(standIns, { controls: true, chip: null })) await settle(frame, width, height, [id]);
+    const found = [...await frame.evaluate(measure), ...await frame.evaluate(legibility)].filter((f) => f.id === id || f.kind === "-");
+    return { found, state: await frame.evaluate(cardState, id) };
+  };
+  /** The smallest value in [lo, hi] (steps of 4) for which ok() holds, given that it holds at hi; null if not even there. */
+  const smallest = async (lo: number, hi: number, ok: (v: number) => Promise<boolean>) => {
+    if (!await ok(hi)) return null;
+    while (hi - lo > 4) { const mid = Math.round((lo + hi) / 8) * 4; if (await ok(mid)) hi = mid; else lo = mid; }
+    return hi;
+  };
+  for (const [n, entry] of normalEntries.entries()) {
+    if (only && !only.some((o) => entry.label.startsWith(o))) continue;
+    // 1. Today's constant: where the widget's own decision turns to the normal controls („Knöpfe wie am PC“).
+    const refId = `pf-normal-${n}-ref`;
+    await configure(entry, refId, false);
+    const first = await probe(refId, roomy.width, roomy.height);
+    if (!first.state?.style) { result[entry.label] = { kind: entry.kind, direct: false }; continue; }
+    const normalAt = (w: number, h: number) => probe(refId, w, h).then((p) => p.state?.style === "normal");
+    const refH = first.state.style === "normal" ? await smallest(100, roomy.height, (h) => normalAt(roomy.width, h)) ?? roomy.height : roomy.height;
+    const refW = first.state.style === "normal" ? await smallest(100, roomy.width, (w) => normalAt(w, roomy.height)) ?? roomy.width : roomy.width;
+    const ref = await probe(refId, refW, refH);
+    const old = ref.state!;
+    // 2. The smallest card that shows those controls whole, with the normal controls forced.
+    const minId = `pf-normal-${n}-min`;
+    await configure(entry, minId, true);
+    const reference = [...old.controls], lists = [...old.lists];
+    const failures = new Map<string, string>();
+    const passes = async (w: number, h: number) => {
+      const p = await probe(minId, w, h);
+      const left = [...reference];
+      for (const c of p.state?.controls ?? []) { const i = left.indexOf(c); if (i >= 0) left.splice(i, 1); }
+      const short = lists.findIndex((count, i) => (p.state?.lists[i] ?? 0) < Math.min(2, count));
+      const why = [...p.found.map((f) => `${f.problem}: ${f.detail}`), ...left.map((c) => `control hidden: ${c}`), ...(short >= 0 ? [`list ${short + 1} shows ${p.state?.lists[short] ?? 0}`] : [])];
+      failures.set(`${w}x${h}`, why.join("; "));
+      return why.length === 0;
+    };
+    const minH = await smallest(100, roomy.height, (h) => passes(roomy.width, h));
+    const minW = await smallest(100, roomy.width, (w) => passes(w, roomy.height));
+    let at: { w: number; h: number } | null = minH && minW ? { w: minW, h: minH } : null;
+    // Both small together may still cut: grow the side whose step passes first, else both.
+    for (let step = 0; at && step < 40 && !await passes(at.w, at.h); step++) {
+      if (at.h + 8 <= roomy.height && await passes(at.w, at.h + 8)) { at = { w: at.w, h: at.h + 8 }; break; }
+      if (at.w + 8 <= roomy.width && await passes(at.w + 8, at.h)) { at = { w: at.w + 8, h: at.h }; break; }
+      at = { w: Math.min(roomy.width, at.w + 8), h: Math.min(roomy.height, at.h + 8) };
+    }
+    const fin = at ? await probe(minId, at.w, at.h) : null;
+    const box = fin?.state;
+    const scaled = (s: CardState) => ({ width: Math.ceil(s.width / s.scale), height: Math.ceil(s.height / s.scale) });
+    result[entry.label] = { kind: entry.kind, direct: true, scale: box?.scale ?? old.scale,
+      old: { box: { width: old.width, height: old.height }, ...scaled(old), normalAtRoomy: first.state.style === "normal" },
+      measured: box ? { frame: at, box: { width: box.width, height: box.height }, ...scaled(box) } : null,
+      reference, lists, roomyFails: minH === null || minW === null ? failures.get(`${roomy.width}x${roomy.height}`) : undefined };
+    console.log(`normal ${entry.label}: old ${JSON.stringify((result[entry.label] as any).old)} measured ${JSON.stringify((result[entry.label] as any).measured)}`);
+  }
+  await frame.evaluate(() => document.documentElement.removeAttribute("data-control-normal"));
+  await fs.writeFile(path.join(out, "normal-sizes.json"), JSON.stringify(result, null, 1));
 });
 
 /** A look at one case for debugging (EMBERDECK_PHONEFIT_DEBUG=preset-gaming-1@360x800-turned-browser@1.4): every card's
@@ -852,7 +948,7 @@ test("debug one case", async () => {
 });
 
 test("every widget fits its card", async () => {
-  test.skip(search || !!process.env.EMBERDECK_PHONEFIT_DEBUG);
+  test.skip(search || normalSearch || !!process.env.EMBERDECK_PHONEFIT_DEBUG);
   if (findings.length) throw new Error(`${findings.length} finding(s), see ${path.join(out, "summary.txt")}:\n` +
     findings.slice(0, 20).map((f) => `${f.target} p${f.page} ${f.screen} text ${f.text} ${f.kind}: ${f.problem} ${f.detail}`).join("\n"));
 });
