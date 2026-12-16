@@ -6,6 +6,9 @@
 // the host's projection and never repaired there, an own layout from before a change – the cards keep their places in
 // the page's order, one that overlaps an earlier card or leaves the raster takes the first free place of its size (never
 // the place of a later card), and a card without room gets none (the grid names it, as for a portrait page).
+// Only the display changes: the profile is not touched and nothing is saved because of this (GridStack's change events
+// during init and load are not taken). Only an edit by the user in the layout editor saves places, as with every edit:
+// then the places as shown, and a card without a place keeps the one it has stored.
 import type { Placement } from "./portrait";
 
 const overlap = (a: Placement, b: Placement) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

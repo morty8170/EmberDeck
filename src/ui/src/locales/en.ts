@@ -759,6 +759,7 @@ export const en: Record<string, string> = {
   "Hochformat wird wieder automatisch angeordnet.": "Portrait is arranged automatically again.",
   "Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung. Sie entsteht automatisch aus dem Querformat; „Layout anpassen“ im Hochformat ändert nur sie.": "In portrait (6 × 12) the Home pages have their own arrangement. It is made automatically from the landscape layout; \"Customise layout\" in portrait changes only this arrangement.",
   "Im Hochformat passen {count} Widgets nicht auf diese Seite. Ein Widget verkleinern oder entfernen.": "In portrait, {count} widgets do not fit on this page. Make a widget smaller or remove one.",
+  "{count} Widgets passen nicht auf diese Seite. Ein Widget verkleinern oder entfernen.": "{count} widgets do not fit on this page. Make a widget smaller or remove one.",
   "Querformat": "Landscape",
   "Ausrichtung": "Orientation",
   "Höchstens 12 Bausteine.": "At most 12 blocks.",
