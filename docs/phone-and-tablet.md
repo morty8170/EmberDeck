@@ -103,8 +103,10 @@ checked. Untick what a device should not do; without **Control** (**Bedienen**) 
 becomes the default for every device you pair and can be changed later (**Devices & layouts → device → Rights**, and
 **Settings → Phone & tablet → Default rights for new devices**). A silent installation takes
 `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` with the rights you want (`view`
-for none of them); EmberDeck takes the value over on its first start. Only a new installation asks or uses it; an
-update keeps the rights as they are.
+for none of them); EmberDeck takes the value over on its first start. The value is kept for the Windows account that
+runs the installer: a silent installation started by an administrator who is not the user leaves it with the
+administrator's account, so the user's EmberDeck starts with every right ticked. Only a new installation asks or uses
+it; an update keeps the rights as they are.
 
 ### First start
 
@@ -319,11 +321,14 @@ see [Rights after updating](#rights-after-updating-to-this-version).
 > (**Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.**) while such a right is on, and
 > **AI approvals** adds that the commands and paths of the requests travel unencrypted over Wi-Fi.
 
-- **A notice on the PC for every action.** Everything a device starts or changes on the PC shows a Windows
-  notification naming the device first: **Started from a device** (**Vom Gerät gestartet**), **PC action from a
-  device** (**PC-Aktion vom Gerät**), **PC control from a device** (**PC-Steuerung vom Gerät**), **Discord from a
-  device** (**Discord vom Gerät**) or **AI approval from a device** (**KI-Freigabe vom Gerät**). While the PC is locked
-  or after it restarts, nobody sees that notice. Starts, PC controls, Discord actions and **Allow** for an AI request
+- **Which actions show a notice on the PC.** A Windows notification naming the device comes for starts from a device
+  (**Started from a device**, **Vom Gerät gestartet**), PC actions (**PC action from a device**, **PC-Aktion vom
+  Gerät**), PC controls (**PC control from a device**, **PC-Steuerung vom Gerät**; the brightness slider and the
+  timer's **One more minute** button, **Eine Minute mehr**, bundled once per device and monitor or timer within
+  30 seconds), Discord actions (**Discord from a device**, **Discord vom Gerät**) and answers to AI requests (**AI
+  approval from a device**, **KI-Freigabe vom Gerät**). What **Control** allows – music, volume, the audio device, the
+  sleep timer and smart home – and the smart home, audio profile, media, microphone and sleep timer blocks of built
+  widgets act without a notice, as on the panel. While the PC is locked or after it restarts, nobody sees a notice. Starts, PC controls, Discord actions and **Allow** for an AI request
   never run while Windows is locked (**The PC is locked.**, **Der PC ist gesperrt.**).
 - **PC actions** (**PC-Aktionen**): the device may use the **PC actions** widget like the panel: lock, displays off,
   sleep, hibernate, sign out, restart and shut down – over Wi-Fi too. Never more than Windows itself offers: while your
@@ -338,8 +343,8 @@ see [Rights after updating](#rights-after-updating-to-this-version).
   and brings PC windows to the front with the window switcher (window titles only with the data area **Windows**).
   Moving windows between monitors stays on the PC. Which monitor OLED protection covers, its emergency key and whether
   the kitchen timer switches on **Do not disturb** come from the widget's settings on the PC. The brightness slider and
-  **+1 minute** of the timer notify once per device and monitor or timer within 30 seconds; everything else notifies
-  every time. The kitchen timer runs in EmberDeck itself: the panel and every device show the same timer, it rings on
+  the timer's **One more minute** button notify once per device and monitor or timer within 30 seconds; every other
+  change notifies every time. The kitchen timer runs in EmberDeck itself: the panel and every device show the same timer, it rings on
   the PC, and a device showing it shows the alarm too (a tone only where the browser allows it, for example after
   touching the timer on an iPhone).
 - **Control Discord** (**Discord bedienen**, optional Discord integration): the Discord card on the device switches the
@@ -356,8 +361,8 @@ see [Rights after updating](#rights-after-updating-to-this-version).
   File changes and other tools are checked and allowed on the PC (**Check and allow on the PC.**, **Prüfen und zulassen
   am PC.**), and so are requests with settings the device does not show; the device can decline them. Questions, the
   change preview and "allow for this session" stay on the PC. If the PC answered first, the device's answer is refused
-  (**This request is no longer open: it has already been answered or has expired.**). It works the same in the
-  EmberDeck app and in Safari on an iPhone or iPad.
+  (**This request is no longer open: it has already been answered or has expired.**). It is built to work the same in
+  the EmberDeck app and in Safari on an iPhone or iPad (checked in the Safari engine before a release).
 - **Home Assistant from a phone:** only lights, switches, input switches, fans, covers and media players. Scripts and
   scenes only with **Home Assistant scripts and scenes** for that device. Thermostats are shown but not operated; no
   locks, alarms or cameras.
@@ -386,9 +391,12 @@ see [Rights after updating](#rights-after-updating-to-this-version).
 - Videos and web wallpapers are not shown on phones.
 - The phone shows a small dot for the connection state and a discreet note **Unencrypted (Wi-Fi)** (**Unverschlüsselt
   (WLAN)**) in a slim strip above the cards. While music plays on the PC, the audio island sits in the middle of that
-  strip as a small black capsule; tap it for the title and, with **Control**, play, pause and skip. When the strip
-  would hold nothing but the dot (for example in the EmberDeck app on the cable), it folds away and the dot sits in the
-  top corner.
+  strip as a small black capsule; tap it for the title and, with **Control**, play, pause and skip. The strip keeps its
+  row wherever the island can appear, also while nothing plays, so the cards never jump when music starts or stops. It
+  folds away, with the dot in the top corner, only where no island can appear and nothing else is in it: with the audio
+  island switched off (**Settings → Appearance → Audio island**, which applies to the panel and every device) or on
+  pages and views that never show it (the Media, Standby, Development and Discord views, a Start page with the media
+  widget). For more room in the EmberDeck app on the cable, switch the audio island off.
 - Long-press the edge of the phone's screen (or use the button **This device**, **Dieses Gerät**, with a keyboard or a
   screen reader) to open the **device sheet**: choose page or view, see what the PC allows this device (rights and data
   areas, read only, with where to change them), get help with keeping the screen awake, or **Forget device** (**Gerät
@@ -454,8 +462,10 @@ Nothing is lost when you switch back to **Second screen**: paired devices stay (
 
 **Settings → Phone & tablet** (**Handy & Tablet**) has: the switch **Phone & tablet** with the state and its reason,
 the **Address for the device's browser** (**Adresse für den Browser des Geräts**), **Pair device**, **Open devices &
-layouts**, the paired devices (name, kind, connected or last seen, rights, remove), the firewall rule, **Over USB
-(Android)** (**Per USB (Android)**, see [Android over USB](#android-over-usb)), **Start hidden in the notification
+layouts**, the paired devices (name, kind, connected or last seen, rights, remove), **Default rights for new devices**
+(**Standardrechte für neue Geräte**, see [Rights and privacy](#rights-and-privacy)), the firewall rule, **Over USB
+(Android)** (**Per USB (Android)**, see [Android over USB](#android-over-usb), with **Update the app automatically**,
+**App automatisch aktualisieren**, once a phone on the cable can take the app), **Start hidden in the notification
 area** (**Unsichtbar im Infobereich starten**) and **Advanced: port and network adapter** (**Erweitert: Port und
 Netzwerkadapter**). The menu of EmberDeck's icon next to the clock has **Phone & tablet** (ticked when on), **Pair a
 device…** and **Devices & layouts…**. **Run setup again** includes the choice.
@@ -497,7 +507,9 @@ Android the EmberDeck app shows the dashboard full screen; the system bars come 
 The EmberDeck app is a small Android app of EmberDeck's own. It shows the same phone page as the browser, but full
 screen and without the browser's bars, and it is the way the USB assistant offers first on Android. It is **optional**:
 the browser keeps working, and iPhone and iPad keep using the page as a Home Screen app (Apple gives no comparable
-way); everything except the app's own extras works the same there.
+way); everything except the app's own extras is built to work the same there (checked in the Safari engine before a
+release). The app was tried in the Android emulator only, not yet on a real phone, with Google Play Protect or with
+makers' installation blocks.
 
 **What the app does differently:**
 
@@ -512,12 +524,13 @@ way); everything except the app's own extras works the same there.
 - **Its own screens instead of browser errors:** **PC not reachable** (**PC nicht erreichbar**) with the code
   `E-APP-UNREACHABLE`, **Try again now** (**Jetzt erneut versuchen**) and **Change Wi-Fi address** (**WLAN-Adresse
   ändern**); it tries again every 5 seconds by itself. Without a PC it knows, the app shows **Connect to your PC**
-  (**Mit dem PC verbinden**) with the field **Wi-Fi address of the PC** (**WLAN-Adresse vom PC**). An address typed
+  (**Mit dem PC verbinden**, without a code) with the field **Wi-Fi address of the PC** (**WLAN-Adresse vom PC**). An address typed
   there that differs from the one EmberDeck gave the app is a new PC for it: the app pairs anew with the short code.
 
-**Installing it.** Connect the phone with the USB cable as in [Android over USB](#android-over-usb). In the assistant's
-step **EmberDeck app** (**EmberDeck-App**), **Install app** (**App installieren**) puts the app on the phone (some
-phones ask first; confirm on the phone). **Open and pair** (**Öffnen und koppeln**) then starts it with a one-time
+**Installing it.** Connect the phone with the USB cable as in [Android over USB](#android-over-usb). When the assistant
+reaches its step **EmberDeck app** (**EmberDeck-App**) with a phone that has no app, it installs the app by itself, once
+per phone (some phones ask first; confirm on the phone); if that fails, the step names the code, and **Install app**
+(**App installieren**) tries again. **Open and pair** (**Öffnen und koppeln**) then starts it with a one-time
 pairing secret: the app pairs by itself, and you confirm the comparison code on the PC as always (**The app is open on
 the phone. When it pairs, the PC asks for the comparison code in a moment: confirm only when it is the same on both
 screens.**). The pairing dialog shows **EmberDeck app (USB cable)**. **Open in the browser instead** (**Stattdessen im
@@ -530,9 +543,9 @@ itself from the internet. **Update the app automatically** (**App automatisch ak
 the assistant's steps) installs the new version when the phone is on the cable and its app is older than the one that
 comes with EmberDeck; without the cable nothing changes. A failed update of a version is tried once per phone; **Update
 app** (**App aktualisieren**) or **Install app** tries again. While this switch is on, a phone with an older app shows a
-note to connect it with the USB cable (**Close note**, **Hinweis schließen**, hides it). A missing app is never
-installed without your click. Before every installation EmberDeck checks the app file against a checksum built into
-EmberDeck.
+note to connect it with the USB cable (**Close note**, **Hinweis schließen**, hides it). The automatic update never
+installs a missing app; only the assistant's step does (see above). Before every installation EmberDeck checks the app
+file against a checksum built into EmberDeck.
 
 **After a cable gap.** When the cable was out, or something else than EmberDeck answered on it, the app may restart
 itself once when the cable works again (a short black screen). A pairing that was running when the cable was pulled
@@ -543,7 +556,7 @@ removed on the PC shows `E-APP-CABLE-PROOF` on the cable; **Open and pair** pair
 **What the app may do on the phone.** It asks only for the network and its state (Android permissions **Internet** and
 network state). It loads nothing but the PC's own page (on the cable `localhost`, on Wi-Fi a private address), turns
 off the WebView's Safe Browsing lookups and usage metrics, and nothing of it is backed up or moved to another phone.
-The pairing key lives in the app's own storage, never in the page. EmberDeck opens it through an entrance that only the
+The pairing key lives in the app's own storage, never in the page's storage. EmberDeck opens it through an entrance that only the
 adb shell can start, so another app on the phone cannot hand it an address or a pairing code. On the cable the app
 gives the page its key only after EmberDeck proved, with this device's key, that it really is the PC on the other end.
 Details in the [threat model](security/THREAT_MODEL.md) (German); what the app stores in
@@ -552,24 +565,25 @@ Details in the [threat model](security/THREAT_MODEL.md) (German); what the app s
 ### The app's codes
 
 **Not working?** (**Es klappt nicht?**) has **The EmberDeck app (Android)** (**Die EmberDeck-App (Android)**) under
-**What do you see on the phone?**, with the code the app shows. The codes:
+**What do you see on the phone?**, with the code the app shows. The codes and where they are shown (the app's own
+screen, or the PC: the USB assistant and **Not working?**):
 
-| Code | Meaning | What to do |
-| --- | --- | --- |
-| `E-APP-MISSING` | This EmberDeck installation does not contain the app, or its file is damaged. | Install EmberDeck again, or connect the phone in the browser for now. |
-| `E-APP-INSTALL-RESTRICTED` | The phone does not allow installing over USB. | Xiaomi, Redmi and Poco: turn on Developer options → **Install via USB**. Samsung: turn off **Auto Blocker** (Settings → Security and privacy). Then install again. |
-| `E-APP-INSTALL-VERIFY` | Google Play Protect refused the installation. | Choose **Install anyway** on the phone, or turn off **Verify apps over USB** in the developer options. Then install again. |
-| `E-APP-INSTALL-SIGNATURE` | Another EmberDeck app with a different signature is installed. | Remove it (**Remove and install again**); the pairing on the phone is lost. |
-| `E-APP-INSTALL-ANDROID` | The phone's Android is older than 10. | Connect this phone in the browser. |
-| `E-APP-INSTALL-STORAGE` | Not enough free storage on the phone. | Free some storage, then install again. |
-| `E-APP-INSTALL-TIMEOUT` | The phone gave no confirmation within 2 minutes. | Turn the screen on, confirm the question on the phone and install again. |
-| `E-APP-INSTALL-FAILED` | Android did not install the app and gave no closer reason (also when the phone has a newer app than this EmberDeck). | Check the cable and try again, otherwise connect in the browser. |
-| `E-APP-UNREACHABLE` | The app got no answer over the cable or the Wi-Fi. | Is EmberDeck running? Check the cable and the USB forwarding, and whether phone and PC are on the same Wi-Fi. |
-| `E-APP-CABLE-PROOF` | Something answered on the USB cable that could not prove to be EmberDeck on this PC (or the PC no longer knows this device). | Plug the cable in again, or open the app from EmberDeck with **Open and pair**. |
-| `E-APP-HTTP` | EmberDeck on the PC refused the page for this phone (with the HTTP status). | See [Error codes](#error-codes) and **Not working?** on the PC. |
-| `E-APP-WEBVIEW-OLD` | The phone's Android System WebView is older than 122. | Update **Android System WebView** (and Chrome) in the Play Store (**Open Play Store**), then open the app again. |
-| `E-APP-RENDERER` | The app's display crashed; the app started it again. | Close the app and open it again; if it happens again, update the Android System WebView. |
-| `E-APP-NO-PC` | The app has no address of a PC. | Start the app with **Open and pair** in the USB assistant. |
+| Code | Shown | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-APP-MISSING` | PC | This EmberDeck installation does not contain the app, or its file is damaged. | Install EmberDeck again, or connect the phone in the browser for now. |
+| `E-APP-INSTALL-RESTRICTED` | PC | The phone does not allow installing over USB. | Xiaomi, Redmi and Poco: turn on Developer options → **Install via USB**. Samsung: turn off **Auto Blocker** (Settings → Security and privacy). Then install again. |
+| `E-APP-INSTALL-VERIFY` | PC | Google Play Protect refused the installation. | Choose **Install anyway** on the phone, or turn off **Verify apps over USB** in the developer options. Then install again. |
+| `E-APP-INSTALL-SIGNATURE` | PC | Another EmberDeck app with a different signature is installed. | Remove it (**Remove and install again**); the pairing on the phone is lost. |
+| `E-APP-INSTALL-ANDROID` | PC | The phone's Android is older than 10. | Connect this phone in the browser. |
+| `E-APP-INSTALL-STORAGE` | PC | Not enough free storage on the phone. | Free some storage, then install again. |
+| `E-APP-INSTALL-TIMEOUT` | PC | The phone gave no confirmation within 2 minutes. | Turn the screen on, confirm the question on the phone and install again. |
+| `E-APP-INSTALL-FAILED` | PC | Android did not install the app and gave no closer reason (also when the phone has a newer app than this EmberDeck). | Check the cable and try again, otherwise connect in the browser. |
+| `E-APP-UNREACHABLE` | App screen, PC | The app got no answer over the cable or the Wi-Fi. | Is EmberDeck running? Check the cable and the USB forwarding, and whether phone and PC are on the same Wi-Fi. |
+| `E-APP-CABLE-PROOF` | App screen | Something answered on the USB cable that could not prove to be EmberDeck on this PC (or the PC no longer knows this device). | Plug the cable in again, or open the app from EmberDeck with **Open and pair**. |
+| `E-APP-HTTP` | App screen | EmberDeck on the PC refused the page for this phone (with the HTTP status). | See [Error codes](#error-codes) and **Not working?** on the PC. |
+| `E-APP-WEBVIEW-OLD` | App screen, PC | The phone's Android System WebView is older than 122. | Update **Android System WebView** (and Chrome) in the Play Store (**Open Play Store**), then open the app again. |
+| `E-APP-RENDERER` | PC | The app's display crashed; the app started it again by itself (no screen of its own). | Close the app and open it again; if it happens again, update the Android System WebView. |
+| `E-APP-NO-PC` | PC | The app has no address of a PC. The app itself shows **Connect to your PC** without a code. | Start the app with **Open and pair** in the USB assistant. |
 
 The PC's **Not working?** lists the codes the app reports and the installation codes; `E-APP-CABLE-PROOF` and
 `E-APP-HTTP` are shown on the phone itself.
@@ -606,9 +620,9 @@ connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a l
    causes and links to the makers' USB driver pages (for example Samsung's); EmberDeck installs no driver.
 3. **Allow on the phone** (**Am Handy zulassen**): the phone asks whether to allow USB debugging from this PC; tap
    **Allow** (best with **Always allow from this computer**).
-4. **EmberDeck app** (**EmberDeck-App**): on a phone this EmberDeck can install its app on, this step comes first:
-   **Install app** (**App installieren**) and **Open and pair** (**Öffnen und koppeln**), see
-   [The EmberDeck app](#the-emberdeck-app-android). **Open in the browser instead** (**Stattdessen im Browser öffnen**)
+4. **EmberDeck app** (**EmberDeck-App**): on a phone this EmberDeck can install its app on, this step comes first: it
+   installs a missing app by itself, once per phone (**Install app**, **App installieren**, tries again), and **Open
+   and pair** (**Öffnen und koppeln**) starts it, see [The EmberDeck app](#the-emberdeck-app-android). **Open in the browser instead** (**Stattdessen im Browser öffnen**)
    switches to the browser step below, and **Use the EmberDeck app instead** (**Stattdessen die EmberDeck-App
    verwenden**) back.
 

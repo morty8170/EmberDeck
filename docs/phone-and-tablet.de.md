@@ -105,7 +105,9 @@ dürfen soll; ohne **Bedienen** kann ein Gerät nur ansehen. Die Wahl wird der S
 und lässt sich später ändern (**Geräte & Layouts → Gerät → Rechte** und **Einstellungen → Handy & Tablet →
 Standardrechte für neue Geräte**). Eine stille Installation nimmt
 `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` mit den gewünschten Rechten (`view`
-für keines davon); EmberDeck übernimmt den Wert beim ersten Start. Nur eine Neuinstallation fragt danach oder nutzt
+für keines davon); EmberDeck übernimmt den Wert beim ersten Start. Der Wert bleibt beim Windows-Konto, das den
+Installer ausführt: Startet ein Administrator, der nicht der Nutzer ist, die stille Installation, liegt er bei dessen
+Konto, und EmberDeck des Nutzers startet mit allen Rechten angehakt. Nur eine Neuinstallation fragt danach oder nutzt
 ihn; ein Update lässt die Rechte, wie sie sind.
 
 ### Erster Start
@@ -309,10 +311,13 @@ gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem Update](#rechte-nac
 > eigenen Heimnetz einschalten.**, solange ein solches Recht an ist, und **KI-Freigaben** ergänzt, dass Befehle und
 > Pfade der Anfragen im WLAN unverschlüsselt übers Netz gehen.
 
-- **Eine Mitteilung am PC für jede Aktion.** Alles, was ein Gerät am PC startet oder ändert, zeigt zuerst eine
-  Windows-Mitteilung mit dem Gerätenamen: **Vom Gerät gestartet**, **PC-Aktion vom Gerät**, **PC-Steuerung vom Gerät**,
-  **Discord vom Gerät** oder **KI-Freigabe vom Gerät**. Bei gesperrtem PC oder nach einem Neustart sieht diese
-  Mitteilung niemand. Starts, PC-Steuerung, Discord-Aktionen und **Zulassen** einer KI-Anfrage laufen nie bei
+- **Welche Aktionen eine Mitteilung am PC zeigen.** Eine Windows-Mitteilung mit dem Gerätenamen kommt bei Starts vom
+  Gerät (**Vom Gerät gestartet**), PC-Aktionen (**PC-Aktion vom Gerät**), PC-Steuerung (**PC-Steuerung vom Gerät**;
+  Helligkeitsregler und der Knopf **Eine Minute mehr** des Timers gebündelt einmal je Gerät und Monitor bzw. Timer
+  innerhalb von 30 Sekunden), Discord-Aktionen (**Discord vom Gerät**) und Antworten auf KI-Anfragen (**KI-Freigabe vom
+  Gerät**). Was **Bedienen** erlaubt – Musik, Lautstärke, Audiogerät, Sleep-Timer und Smart Home – sowie die Blöcke
+  Smart Home, Audioprofil, Medien, Mikrofon und Sleep-Timer eigener Widgets wirken ohne Mitteilung, wie am Panel. Bei
+  gesperrtem PC oder nach einem Neustart sieht eine Mitteilung niemand. Starts, PC-Steuerung, Discord-Aktionen und **Zulassen** einer KI-Anfrage laufen nie bei
   gesperrtem Windows (**Der PC ist gesperrt.**).
 - **PC-Aktionen:** Das Gerät darf das Widget **PC-Aktionen** wie am Panel benutzen: Sperren, Bildschirme aus,
   Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren – auch über WLAN. Nie mehr, als Windows selbst
@@ -326,8 +331,9 @@ gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem Update](#rechte-nac
   **PC-Steuerung**), **Nicht stören**, den Energiesparplan und den OLED-Schutz, bedient den Küchentimer und holt mit
   dem Fensterwechsler Fenster des PCs nach vorne (Fenstertitel nur mit dem Datenbereich **Fenster**). Fenster zwischen
   Monitoren verschieben bleibt am PC. Welchen Monitor der OLED-Schutz abdeckt, seine Notfalltaste und ob der Küchentimer
-  **Nicht stören** einschaltet, kommen aus den Einstellungen des Widgets am PC. Der Helligkeitsregler und **+1 Minute**
-  des Timers melden sich einmal je Gerät und Monitor bzw. Timer innerhalb von 30 Sekunden; alles andere jedes Mal. Der
+  **Nicht stören** einschaltet, kommen aus den Einstellungen des Widgets am PC. Der Helligkeitsregler und der Knopf
+  **Eine Minute mehr** des Timers melden sich einmal je Gerät und Monitor bzw. Timer innerhalb von 30 Sekunden; jede
+  andere Änderung jedes Mal. Der
   Küchentimer läuft in EmberDeck selbst: Panel und jedes Gerät zeigen denselben Timer, er klingelt am PC, und ein Gerät,
   das ihn zeigt, zeigt den Alarm ebenfalls (einen Ton nur, wo der Browser es erlaubt, etwa nach einem Antippen des
   Timers auf dem iPhone).
@@ -345,8 +351,9 @@ gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem Update](#rechte-nac
   Dateiänderungen und andere Werkzeuge werden am PC geprüft und zugelassen (**Prüfen und zulassen am PC.**), ebenso
   Anfragen mit Einstellungen, die das Gerät nicht zeigt; ablehnen kann das Gerät sie. Rückfragen, die Vorschau der
   Änderung und „für diese Sitzung erlauben“ bleiben am PC. Hat der PC zuerst geantwortet, wird die Antwort des Geräts
-  abgelehnt (**Diese Anfrage ist nicht mehr offen: Sie wurde schon beantwortet oder ist abgelaufen.**). In der
-  EmberDeck-App und in Safari auf iPhone oder iPad funktioniert es gleich.
+  abgelehnt (**Diese Anfrage ist nicht mehr offen: Sie wurde schon beantwortet oder ist abgelaufen.**). Es ist so
+  gebaut, dass es in der EmberDeck-App und in Safari auf iPhone oder iPad gleich funktioniert (vor einem Release in der
+  Safari-Engine geprüft).
 - **Home Assistant vom Handy:** nur Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer.
   Skripte und Szenen nur mit **Home-Assistant-Skripte und Szenen** für dieses Gerät. Thermostate werden angezeigt, aber
   nicht bedient; keine Schlösser, Alarmanlagen oder Kameras.
@@ -373,8 +380,13 @@ gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem Update](#rechte-nac
 - Videos und Web-Wallpaper werden auf dem Handy nicht gezeigt.
 - Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt (WLAN)**
   in einem schmalen Streifen über den Karten. Läuft am PC Musik, sitzt die Audio-Insel als kleine schwarze Kapsel in
-  der Mitte dieses Streifens; antippen zeigt den Titel und mit **Bedienen** Wiedergabe, Pause und Titelsprung. Hätte der
-  Streifen nur den Punkt (etwa in der EmberDeck-App am Kabel), klappt er weg, und der Punkt sitzt in der oberen Ecke.
+  der Mitte dieses Streifens; antippen zeigt den Titel und mit **Bedienen** Wiedergabe, Pause und Titelsprung. Der
+  Streifen behält seine Zeile überall, wo die Insel erscheinen kann, auch solange nichts läuft, damit die Karten nie
+  springen, wenn Musik startet oder endet. Er klappt nur weg (der Punkt sitzt dann in der oberen Ecke), wo keine Insel
+  erscheinen kann und sonst nichts in ihm steht: mit ausgeschalteter Audio-Insel (**Einstellungen → Aussehen →
+  Audio-Insel**, gilt für das Panel und jedes Gerät) oder auf Seiten und Ansichten, die sie nie zeigen (die Ansichten
+  Medien, Standby, Entwicklung und Discord, eine Start-Seite mit dem Medien-Widget). Für mehr Platz in der
+  EmberDeck-App am Kabel die Audio-Insel ausschalten.
 - Langes Drücken auf den Rand des Handy-Bildschirms (oder der Knopf **Dieses Gerät** für Tastatur und Screenreader)
   öffnet das **Geräte-Blatt**: Seite oder Ansicht wählen, sehen, was der PC diesem Gerät erlaubt (Rechte und
   Datenbereiche, nur lesend, mit dem Weg zum Ändern), Hilfe zum Wachhalten, **Gerät vergessen**. Alles Weitere richtest
@@ -441,8 +453,10 @@ ihren Layouts.
 
 **Einstellungen → Handy & Tablet** hat: den Schalter **Handy & Tablet** mit Status und Grund, die **Adresse für den
 Browser des Geräts**, **Gerät koppeln**, **Geräte & Layouts öffnen**, die gekoppelten Geräte (Name, Art, verbunden oder
-zuletzt gesehen, Rechte, entfernen), die Firewall-Freigabe, **Per USB (Android)** (siehe [Android per
-USB](#android-per-usb)), **Unsichtbar im Infobereich starten** und **Erweitert: Port und Netzwerkadapter**. Das Menü
+zuletzt gesehen, Rechte, entfernen), **Standardrechte für neue Geräte** (siehe
+[Rechte und Datenschutz](#rechte-und-datenschutz)), die Firewall-Freigabe, **Per USB (Android)** (siehe [Android per
+USB](#android-per-usb), mit **App automatisch aktualisieren**, sobald ein Handy am Kabel die App nehmen kann),
+**Unsichtbar im Infobereich starten** und **Erweitert: Port und Netzwerkadapter**. Das Menü
 des EmberDeck-Symbols neben der Uhr hat **Handy & Tablet** (mit Haken, wenn an), **Gerät koppeln…** und **Geräte &
 Layouts…**. **Einrichtung erneut starten** umfasst die Wahl.
 
@@ -486,8 +500,10 @@ kommen mit einem Wischen vom Rand zurück.
 Die EmberDeck-App ist eine kleine Android-App von EmberDeck selbst. Sie zeigt dieselbe Handy-Seite wie der Browser,
 aber im Vollbild und ohne die Leisten des Browsers, und sie ist der Weg, den der USB-Assistent unter Android zuerst
 anbietet. Sie ist **freiwillig**: Der Browser funktioniert weiter, und iPhone und iPad nutzen die Seite weiter als
-Home-Bildschirm-App (Apple bietet keinen vergleichbaren Weg); bis auf die eigenen Extras der App funktioniert dort
-alles gleich.
+Home-Bildschirm-App (Apple bietet keinen vergleichbaren Weg); bis auf die eigenen Extras der App ist dort alles so
+gebaut, dass es gleich funktioniert (vor einem Release in der Safari-Engine geprüft). Die App ist bisher nur im
+Android-Emulator ausprobiert, noch nicht auf einem echten Handy, mit Google Play Protect oder mit Installationssperren
+der Hersteller.
 
 **Was die App anders macht:**
 
@@ -501,13 +517,14 @@ alles gleich.
   ohne neue Kopplung zurück. Über WLAN ist die Verbindung unverschlüsselt, wie im Browser.
 - **Eigene Bildschirme statt Fehlerseiten des Browsers:** **PC nicht erreichbar** mit dem Code `E-APP-UNREACHABLE`,
   **Jetzt erneut versuchen** und **WLAN-Adresse ändern**; sie versucht es von selbst alle 5 Sekunden erneut. Ohne
-  bekannten PC zeigt die App **Mit dem PC verbinden** mit dem Feld **WLAN-Adresse vom PC**. Eine dort eingetippte
+  bekannten PC zeigt die App **Mit dem PC verbinden** (ohne Code) mit dem Feld **WLAN-Adresse vom PC**. Eine dort eingetippte
   Adresse, die von der abweicht, die EmberDeck der App gegeben hat, ist für sie ein neuer PC: Die App koppelt sich mit
   dem kurzen Code neu.
 
-**Installieren.** Verbinde das Handy wie unter [Android per USB](#android-per-usb) per USB-Kabel. Im Schritt
-**EmberDeck-App** des Assistenten bringt **App installieren** die App aufs Handy (manche Handys fragen vorher; am Handy
-bestätigen). **Öffnen und koppeln** startet sie dann mit einem Einmal-Geheimnis: Die App koppelt sich von selbst, und
+**Installieren.** Verbinde das Handy wie unter [Android per USB](#android-per-usb) per USB-Kabel. Erreicht der
+Assistent seinen Schritt **EmberDeck-App** mit einem Handy ohne App, installiert er sie von selbst, einmal je Handy
+(manche Handys fragen vorher; am Handy bestätigen); scheitert das, nennt der Schritt den Code, und **App installieren**
+versucht es erneut. **Öffnen und koppeln** startet sie dann mit einem Einmal-Geheimnis: Die App koppelt sich von selbst, und
 den Vergleichscode bestätigst du wie immer am PC (**Die App ist am Handy geöffnet. Koppelt sie sich, fragt der PC gleich
 nach dem Vergleichscode: erst bestätigen, wenn er auf beiden Bildschirmen gleich ist.**). Der Kopplungsdialog zeigt
 **EmberDeck-App (USB-Kabel)**. **Stattdessen im Browser öffnen** nimmt den Browser-Weg. Hat das Handy schon eine
@@ -519,8 +536,9 @@ selbst aus dem Internet. **App automatisch aktualisieren** (standardmäßig an, 
 spielt die neue Version auf, wenn das Handy am Kabel hängt und seine App älter ist als die mitgelieferte; ohne Kabel
 ändert sich nichts. Ein gescheitertes Update einer Version wird je Handy einmal versucht; **App aktualisieren** oder
 **App installieren** versucht es erneut. Solange dieser Schalter an ist, zeigt ein Handy mit älterer App einen Hinweis,
-es per USB-Kabel zu verbinden (**Hinweis schließen** blendet ihn aus). Eine fehlende App wird nie ohne deinen Klick
-installiert. Vor jeder Installation prüft EmberDeck die App-Datei gegen eine in EmberDeck eingebaute Prüfsumme.
+es per USB-Kabel zu verbinden (**Hinweis schließen** blendet ihn aus). Das automatische Update installiert nie eine
+fehlende App; das tut nur der Schritt des Assistenten (siehe oben). Vor jeder Installation prüft EmberDeck die App-Datei
+gegen eine in EmberDeck eingebaute Prüfsumme.
 
 **Nach einer Kabel-Lücke.** War das Kabel ab oder hat etwas anderes als EmberDeck darauf geantwortet, kann sich die App
 einmal neu starten, sobald das Kabel wieder geht (kurz schwarzer Bildschirm). Eine Kopplung, die beim Abziehen lief,
@@ -531,7 +549,7 @@ entferne den Rest unter **Geräte & Layouts → Gerät → Gerät entfernen**. E
 **Was die App am Handy darf.** Sie fragt nur nach dem Netzwerk und seinem Zustand (Android-Berechtigungen **Internet**
 und Netzwerkstatus). Sie lädt nichts als die eigene Seite des PCs (am Kabel `localhost`, im WLAN eine private Adresse),
 schaltet die Safe-Browsing-Abfragen und Nutzungsdaten der WebView ab, und nichts von ihr wird gesichert oder auf ein
-anderes Handy übertragen. Der Kopplungsschlüssel liegt im eigenen Speicher der App, nie in der Seite. EmberDeck öffnet
+anderes Handy übertragen. Der Kopplungsschlüssel liegt im eigenen Speicher der App, nie im Speicher der Seite. EmberDeck öffnet
 sie über einen Eingang, den nur die adb-Shell starten kann; eine andere App am Handy kann ihr also keine Adresse und
 keinen Kopplungscode unterschieben. Am Kabel gibt die App der Seite ihren Schlüssel erst, nachdem EmberDeck mit dem
 Schlüssel dieses Geräts bewiesen hat, dass es wirklich der PC am anderen Ende ist. Einzelheiten im
@@ -541,24 +559,25 @@ Schlüssel dieses Geräts bewiesen hat, dass es wirklich der PC am anderen Ende 
 ### Die Codes der App
 
 **Es klappt nicht?** hat unter **Was siehst du am Handy?** den Punkt **Die EmberDeck-App (Android)**, mit dem Code, den
-die App zeigt. Die Codes:
+die App zeigt. Die Codes und wo sie erscheinen (der eigene Bildschirm der App oder der PC: USB-Assistent und **Es
+klappt nicht?**):
 
-| Code | Bedeutung | Was tun |
-| --- | --- | --- |
-| `E-APP-MISSING` | Diese EmberDeck-Installation enthält die App nicht, oder ihre Datei ist beschädigt. | EmberDeck neu installieren, oder das Handy vorerst im Browser verbinden. |
-| `E-APP-INSTALL-RESTRICTED` | Das Handy erlaubt keine Installation per USB. | Xiaomi, Redmi und Poco: Entwickleroptionen → **Über USB installieren** einschalten. Samsung: **Auto Blocker** ausschalten (Einstellungen → Sicherheit und Datenschutz). Dann erneut installieren. |
-| `E-APP-INSTALL-VERIFY` | Google Play Protect hat die Installation abgelehnt. | Am Handy **Trotzdem installieren** wählen, oder in den Entwickleroptionen **Über USB installierte Apps überprüfen** ausschalten. Dann erneut installieren. |
-| `E-APP-INSTALL-SIGNATURE` | Eine andere EmberDeck-App mit anderer Signatur ist installiert. | Entfernen (**Entfernen und neu installieren**); die Kopplung auf dem Handy geht verloren. |
-| `E-APP-INSTALL-ANDROID` | Das Android des Handys ist älter als 10. | Dieses Handy im Browser verbinden. |
-| `E-APP-INSTALL-STORAGE` | Auf dem Handy ist zu wenig Speicher frei. | Speicher freigeben, dann erneut installieren. |
-| `E-APP-INSTALL-TIMEOUT` | Am Handy kam binnen 2 Minuten keine Bestätigung. | Display einschalten, die Abfrage am Handy bestätigen und erneut installieren. |
-| `E-APP-INSTALL-FAILED` | Android hat die App nicht installiert und keinen genaueren Grund genannt (auch, wenn das Handy eine neuere App hat als dieses EmberDeck). | Kabel prüfen und erneut versuchen, sonst im Browser verbinden. |
-| `E-APP-UNREACHABLE` | Die App bekam weder über das Kabel noch über das WLAN eine Antwort. | Läuft EmberDeck? Kabel und USB-Weiterleitung prüfen, und ob Handy und PC im selben WLAN sind. |
-| `E-APP-CABLE-PROOF` | Am USB-Kabel hat etwas geantwortet, das sich nicht als EmberDeck auf diesem PC ausweisen konnte (oder der PC kennt dieses Gerät nicht mehr). | Kabel neu verbinden, oder die App über EmberDeck mit **Öffnen und koppeln** öffnen. |
-| `E-APP-HTTP` | EmberDeck auf dem PC hat die Seite für dieses Handy abgelehnt (mit dem HTTP-Status). | Siehe [Fehlercodes](#fehlercodes) und **Es klappt nicht?** am PC. |
-| `E-APP-WEBVIEW-OLD` | Das Android System WebView des Handys ist älter als 122. | Im Play Store **Android System WebView** (und Chrome) aktualisieren (**Play Store öffnen**), dann die App neu öffnen. |
-| `E-APP-RENDERER` | Die Anzeige der App ist abgestürzt; die App hat sie neu gestartet. | Die App schließen und neu öffnen; kommt es wieder vor, das Android System WebView aktualisieren. |
-| `E-APP-NO-PC` | Der App fehlt die Adresse eines PCs. | Die App über **Öffnen und koppeln** im USB-Assistenten starten. |
+| Code | Angezeigt | Bedeutung | Was tun |
+| --- | --- | --- | --- |
+| `E-APP-MISSING` | PC | Diese EmberDeck-Installation enthält die App nicht, oder ihre Datei ist beschädigt. | EmberDeck neu installieren, oder das Handy vorerst im Browser verbinden. |
+| `E-APP-INSTALL-RESTRICTED` | PC | Das Handy erlaubt keine Installation per USB. | Xiaomi, Redmi und Poco: Entwickleroptionen → **Über USB installieren** einschalten. Samsung: **Auto Blocker** ausschalten (Einstellungen → Sicherheit und Datenschutz). Dann erneut installieren. |
+| `E-APP-INSTALL-VERIFY` | PC | Google Play Protect hat die Installation abgelehnt. | Am Handy **Trotzdem installieren** wählen, oder in den Entwickleroptionen **Über USB installierte Apps überprüfen** ausschalten. Dann erneut installieren. |
+| `E-APP-INSTALL-SIGNATURE` | PC | Eine andere EmberDeck-App mit anderer Signatur ist installiert. | Entfernen (**Entfernen und neu installieren**); die Kopplung auf dem Handy geht verloren. |
+| `E-APP-INSTALL-ANDROID` | PC | Das Android des Handys ist älter als 10. | Dieses Handy im Browser verbinden. |
+| `E-APP-INSTALL-STORAGE` | PC | Auf dem Handy ist zu wenig Speicher frei. | Speicher freigeben, dann erneut installieren. |
+| `E-APP-INSTALL-TIMEOUT` | PC | Am Handy kam binnen 2 Minuten keine Bestätigung. | Display einschalten, die Abfrage am Handy bestätigen und erneut installieren. |
+| `E-APP-INSTALL-FAILED` | PC | Android hat die App nicht installiert und keinen genaueren Grund genannt (auch, wenn das Handy eine neuere App hat als dieses EmberDeck). | Kabel prüfen und erneut versuchen, sonst im Browser verbinden. |
+| `E-APP-UNREACHABLE` | App-Bildschirm, PC | Die App bekam weder über das Kabel noch über das WLAN eine Antwort. | Läuft EmberDeck? Kabel und USB-Weiterleitung prüfen, und ob Handy und PC im selben WLAN sind. |
+| `E-APP-CABLE-PROOF` | App-Bildschirm | Am USB-Kabel hat etwas geantwortet, das sich nicht als EmberDeck auf diesem PC ausweisen konnte (oder der PC kennt dieses Gerät nicht mehr). | Kabel neu verbinden, oder die App über EmberDeck mit **Öffnen und koppeln** öffnen. |
+| `E-APP-HTTP` | App-Bildschirm | EmberDeck auf dem PC hat die Seite für dieses Handy abgelehnt (mit dem HTTP-Status). | Siehe [Fehlercodes](#fehlercodes) und **Es klappt nicht?** am PC. |
+| `E-APP-WEBVIEW-OLD` | App-Bildschirm, PC | Das Android System WebView des Handys ist älter als 122. | Im Play Store **Android System WebView** (und Chrome) aktualisieren (**Play Store öffnen**), dann die App neu öffnen. |
+| `E-APP-RENDERER` | PC | Die Anzeige der App ist abgestürzt; die App hat sie von selbst neu gestartet (ohne eigenen Bildschirm). | Die App schließen und neu öffnen; kommt es wieder vor, das Android System WebView aktualisieren. |
+| `E-APP-NO-PC` | PC | Der App fehlt die Adresse eines PCs. Die App selbst zeigt **Mit dem PC verbinden** ohne Code. | Die App über **Öffnen und koppeln** im USB-Assistenten starten. |
 
 **Es klappt nicht?** am PC kennt die Codes, die die App meldet, und die Installationscodes; `E-APP-CABLE-PROOF` und
 `E-APP-HTTP` zeigt das Handy selbst.
@@ -595,7 +614,8 @@ danach geht eine Live-Checkliste von selbst weiter:
 3. **Am Handy zulassen**: Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll; tippe auf **Zulassen** (am
    besten mit **Immer von diesem Computer zulassen**).
 4. **EmberDeck-App**: Bei einem Handy, auf das dieses EmberDeck seine App installieren kann, kommt dieser Schritt
-   zuerst: **App installieren** und **Öffnen und koppeln**, siehe [Die EmberDeck-App](#die-emberdeck-app-android).
+   zuerst: Er installiert eine fehlende App von selbst, einmal je Handy (**App installieren** versucht es erneut), und
+   **Öffnen und koppeln** startet sie, siehe [Die EmberDeck-App](#die-emberdeck-app-android).
    **Stattdessen im Browser öffnen** wechselt zum Browser-Schritt unten, **Stattdessen die EmberDeck-App verwenden**
    zurück.
 

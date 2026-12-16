@@ -10,21 +10,23 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 - **EmberDeck app for Android** (part of the optional phone and tablet display): a small app of EmberDeck's own that
   shows the phone page full screen, without the browser's bars. It comes with EmberDeck, and EmberDeck installs it over
-  the USB cable (adb) and opens it already paired: in the USB assistant the step **EmberDeck app** (*EmberDeck-App*)
-  offers **Install app** (*App installieren*) and **Open and pair** (*Öffnen und koppeln*); the browser stays available
-  as **Open in the browser instead** (*Stattdessen im Browser öffnen*). The app is one device for the cable and the
+  the USB cable (adb) and opens it already paired: when the USB assistant reaches its step **EmberDeck app**
+  (*EmberDeck-App*) with a phone that has no app, it installs the app by itself, once per phone (the phone may ask
+  first; **Install app**, *App installieren*, tries again), and **Open and pair** (*Öffnen und koppeln*) starts it; the
+  browser stays available as **Open in the browser instead** (*Stattdessen im Browser öffnen*). The app is one device for the cable and the
   Wi-Fi: on the cable it uses the cable, without it the PC's Wi-Fi address, with the same pairing. In the app the screen
   stays on (over Wi-Fi too), the device's orientation is held by the app instead of a note to turn the phone, and
   **Dim at night** lowers the real brightness. When the PC cannot be reached, the app shows its own screen with the code
   `E-APP-UNREACHABLE` instead of a browser error page and tries again every 5 seconds. Needs Android 10 and Android
-  System WebView 122 or later. iPhone and iPad keep the Home Screen web app; everything else in this release works there
-  the same way.
+  System WebView 122 or later. **Tested in the Android emulator only:** not yet on a real phone, and not yet with
+  Google Play Protect or makers' installation blocks (Samsung **Auto Blocker**, Xiaomi **Install via USB**). iPhone and
+  iPad keep the Home Screen web app; everything else in this release is built to work the same there.
 - **Update the app automatically** (*App automatisch aktualisieren*, on by default): when a phone is on the cable and
   its app is older than the one that comes with EmberDeck, EmberDeck installs the new version; a failed update of a
   version is tried once per phone, **Install app** tries again. The app is installed and updated **only over the USB
   cable**, never over the Wi-Fi; while automatic updates are on, a phone with an older app shows a note that plugging in
-  the cable brings the update. A missing app is never installed without your click. EmberDeck checks the app file against a checksum built into
-  EmberDeck before every installation.
+  the cable brings the update. The automatic update never installs a missing app; only the USB assistant's step does
+  (see above). EmberDeck checks the app file against a checksum built into EmberDeck before every installation.
 - **The app in the diagnosis:** **Not working?** (*Es klappt nicht?*) has **The EmberDeck app (Android)** (*Die
   EmberDeck-App (Android)*) with the app's codes (`E-APP-…`, for example a phone that does not allow installing over USB,
   Google Play Protect or another EmberDeck app with a different signature) and the steps for each, and on the cable
@@ -42,15 +44,16 @@ behaviour; a patch version (0.x.y) only fixes things.
   from the installer's choice.
 - **Default rights for new devices** (*Standardrechte für neue Geräte*) under **Settings → Phone & tablet**: the rights
   the pairing window on the PC ticks first.
-- **New rights and data areas:** **PC controls** (*PC-Steuerung*), **Control Discord** (*Discord bedienen*) and **AI
-  approvals** (*KI-Freigaben*), and the data areas **Steam friends** (*Steam-Freunde*) and **Windows** (*Fenster*,
+- **New rights and data areas:** **PC controls** (*PC-Steuerung*), **Control Discord** (*Discord bedienen*, for the
+  optional Discord integration) and **AI approvals** (*KI-Freigaben*, for the optional Codex and Claude Code
+  integrations), and the data areas **Steam friends** (*Steam-Freunde*) and **Windows** (*Fenster*,
   window titles). Each needs **Control** (*Bedienen*); switching one on switches **Control** on, and **View only** (*Nur
   ansehen*) switches all of them off.
 - **PC controls from a phone or tablet:** with **PC controls**, a device changes the brightness of the PC's monitors,
   **Do not disturb**, the power plan and OLED protection, runs the kitchen timer and brings PC windows to the front
   (window titles only with the data area **Windows**). Every change shows a Windows notification **PC control from a
-  device** (*PC-Steuerung vom Gerät*) naming the device (the brightness slider and **+1 minute** once per device and
-  target within 30 seconds), and nothing changes while Windows is locked. Moving windows between monitors stays on the
+  device** (*PC-Steuerung vom Gerät*) naming the device (the brightness slider and the timer's **One more minute**,
+  *Eine Minute mehr*, once per device and target within 30 seconds), and nothing changes while Windows is locked. Moving windows between monitors stays on the
   PC.
 - **Brightness tile** (*Helligkeit*) for the **PC controls** widget: one slider per monitor (DDC/CI); a monitor that
   does not support DDC/CI says so.
@@ -145,7 +148,7 @@ behaviour; a patch version (0.x.y) only fixes things.
   cable the app gives the page its key only after EmberDeck proved, with this device's key, that it really is the PC on
   the other end, and it proves this again for every access to the key. After the cable was out or something else
   answered on it, the app clears its cache and the cable page's storage and restarts itself once before it uses the
-  cable again. The key lives only in the app's own storage, never in the page; nothing of the app is backed up or moved
+  cable again. The key lives only in the app's own storage, never in the page's storage; nothing of the app is backed up or moved
   to another phone. The app loads nothing but the PC's own page; Safe Browsing lookups and WebView metrics are off.
 - **The PC signs its greeting:** the phone page now trusts the PC's ready frame only with a code made with the device's
   key, and a bare "removed" or "wrong key" from the connection no longer deletes the pairing on the device unless the PC

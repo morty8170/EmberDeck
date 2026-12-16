@@ -189,8 +189,8 @@ powershell -File scripts/showcase/Test-Fit.ps1 -Target phone -MinSizes    # meas
 ```
 
 It renders the phone page with demo data on phone and tablet sizes (Android browser and app, iPhone and iPad Home
-Screen sizes, upright and turned, text size 100 % and 140 %) and reports cut text, half lines, inner scrolling and
-anything outside its card. Findings and screenshots go to `artifacts/qa/phonefit-<language>/`.
+Screen sizes, upright and turned, text sizes 70 %, 90 %, 100 % and 140 %; `-MinSizes` measures at 100 % and 140 % only)
+and reports cut text, half lines, inner scrolling and anything outside its card. Findings and screenshots go to `artifacts/qa/phonefit-<language>/`.
 
 ### Android app
 

@@ -153,8 +153,10 @@ for connections from your own home network. It is described in [Phone and tablet
   sleep, hibernate, sign out, restart, shut down), **PC controls** (monitor brightness, do not disturb, power plan, OLED
   protection, kitchen timer, bringing windows to the front), **Control Discord** (microphone, sound, leaving or joining
   a favourite voice channel) and **AI approvals** (allowing or declining requests of Claude Code and Codex). Without
-  **Control** a device only looks (**View only**, **Nur ansehen**). Every action on the PC shows a Windows notification
-  naming the device; over Wi-Fi these commands travel unencrypted like everything else there. The first start of the
+  **Control** a device only looks (**View only**, **Nur ansehen**). Starts, PC actions, PC controls (the brightness
+  slider and the timer's **One more minute** button bundled within 30 seconds), Discord actions and answers to AI
+  requests show a Windows notification naming the device; music, volume, the audio device, the sleep timer and smart
+  home act without one, as on the panel. Over Wi-Fi these commands travel unencrypted like everything else there. The first start of the
   version that brought these rights gave every paired device all of them once and said so. Never from a device:
   settings, the profile, credentials, updates, files, pairing and rights; no thermostats, locks, alarms or cameras.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may

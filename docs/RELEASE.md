@@ -120,7 +120,7 @@ Der Workflow `build.yml` baut bei Tags `v*` zusätzlich eine unabhängige Gegenp
 | Datei in `artifacts/release/<version>/` | Zweck |
 | --- | --- |
 | `EmberDeck-Setup-<version>.exe` | Installer für Menschen: gebrandete Oberfläche (WPF, .NET Framework 4.8, auf jedem Windows 10/11 vorhanden), enthält die Inno-Engine, startet EmberDeck danach ohne Adminrechte in die Einrichtung. |
-| `EmberDeck-Setup-<version>-silent.exe` | Die Inno-Setup-Engine allein, für stille Installationen und IT (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`, `/DIR=`, `/TASKS=desktopicon,autostart`, `/LOG=`; für Handy und Tablet `/REMOTE=1` und `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` bzw. `view`, nur bei einer Neuinstallation). |
+| `EmberDeck-Setup-<version>-silent.exe` | Die Inno-Setup-Engine allein, für stille Installationen und IT (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`, `/DIR=`, `/TASKS=desktopicon,autostart`, `/LOG=`; für Handy und Tablet `/REMOTE=1` und `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` bzw. `view`, nur bei einer Neuinstallation; der Wert landet in `HKCU` des Kontos, das die Engine ausführt – erhöht von einem anderen Administrator gestartet also in dessen Registry, und EmberDeck des Nutzers startet mit allen Rechten, BUGS.md). |
 | `EmberDeck-<version>-sbom.cdx.json` | Software-Stückliste (CycloneDX) des Programmordners, erzeugt mit syft. |
 | `SHA256SUMS.txt` | Prüfsummen aller Dateien. Prüfen: `Get-FileHash -Algorithm SHA256 <Datei>`. |
 | `SHA256SUMS.txt.sig` | Signatur der Prüfsummenliste (ECDSA P-256 über SHA-256, Base64) mit dem Update-Schlüssel; der Updater in der App installiert nur damit. |
