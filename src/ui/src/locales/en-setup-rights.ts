@@ -12,14 +12,14 @@ export const enSetupRights: Record<string, string> = {
   "Alle Datenbereiche": "All data areas",
   "System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal, Steam-Freunde, Fenster":
     "System, media, weather, games, smart home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows",
-  "Die Rechte konnten nicht gelesen werden. Das Setup geht ohne Änderung weiter; später stellst du sie unter Geräte & Layouts → Gerät → Rechte ein.":
-    "The rights could not be read. The setup goes on without a change; you set them later under Devices & layouts → Device → Rights.",
+  "Die Rechte konnten nicht gelesen werden. Das Setup geht ohne Änderung weiter; später stellst du sie unter Einstellungen → Handy & Tablet → „Standardrechte für neue Geräte“ ein.":
+    "The rights could not be read. The setup goes on without a change; you set them later under Settings → Phone & tablet → “Default rights for new devices”.",
   "Ohne „Bedienen“ kann ein neues Gerät das Dashboard nur ansehen.": "Without “Control” a new device can only look at the dashboard.",
   // The pairing dialog's sentence (RemotePairPrompt.cs) and the installer's rights page.
   "Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.":
     "Unencrypted over Wi-Fi – only in your own home network. Safest over the USB cable with the EmberDeck app.",
-  "Du kannst das später ändern (Geräte & Layouts → Gerät → Rechte). Schon gekoppelte Geräte behalten ihre Rechte.":
-    "You can change this later (Devices & layouts → Device → Rights). Devices you already paired keep their rights.",
+  "Du kannst das später ändern (Einstellungen → Handy & Tablet → „Standardrechte für neue Geräte“). Schon gekoppelte Geräte behalten ihre Rechte.":
+    "You can change this later (Settings → Phone & tablet → “Default rights for new devices”). Devices you already paired keep their rights.",
 };
 
 for (const [german, english] of Object.entries(enSetupRights)) if (!(german in en)) en[german] = english;

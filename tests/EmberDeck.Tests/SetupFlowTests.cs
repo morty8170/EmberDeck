@@ -138,6 +138,10 @@ public sealed class SetupFlowTests
         var xaml = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml");
         Assert.Contains("x:Name=\"RightsWifi\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("selben WLAN", xaml + window, StringComparison.Ordinal);
+        // Review RC M-2: the page sets the defaults for new devices, so it names where those are changed later (as the
+        // app's step does), not the rights of one paired device.
+        Assert.Contains("RightsLater.Text = L.T(\"Du kannst das später ändern (Einstellungen → Handy & Tablet → „Standardrechte für neue Geräte“).\", \"You can change this later (Settings → Phone & tablet → “Default rights for new devices”).\");", window, StringComparison.Ordinal);
+        Assert.DoesNotContain("Gerät → Rechte", xaml + window, StringComparison.Ordinal);
     }
 
     [Fact]
