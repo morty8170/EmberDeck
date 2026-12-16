@@ -61,7 +61,8 @@
       worker's script is never fetched); the real PC's pairing launch right after must load EmberDeck's page, never the
       foreign one over a connection the program kept open - the app restarts its process first (new pid, the launch
       carried in its prefs, F1); then the dashboard with no worker (review RA I-3). The same once more with a program
-      that keeps its connections open for 10 minutes.
+      that keeps its connections open for 10 minutes, and once more with one that also sends its page "/" to be cached
+      for a year (the new process must empty the cache first, review FX3 I-1).
   13. PC gone: the reconnect screen keeps the display on, after three minutes no longer (review RA I-2, FRA-M4).
   -UseHostCommands: EmberDeck's own way, as the USB assistant does it. The Debug host then runs WITHOUT
   --remote-loopback-test (that mode has no adb side at all): its temporary data folder gets a remote.json with the USB
@@ -390,11 +391,11 @@ function Wait-AfterCheck {
 # True when the app stores the squatter's planted device (prefs read in the app's own sandbox, nothing printed).
 function Planted-Key { [bool]((Adb @('shell', 'run-as', $AndroidPackage, 'cat', 'shared_prefs/emberdeck.xml') -Quiet) -match 'squatter-device') }
 
-function Start-Squatter([string]$mode, [int]$port, [string]$first) {
+function Start-Squatter([string]$mode, [int]$port, [string]$first, [string[]]$extra = @()) {
     if ($ReadOnlySquatter) { $first = 'load-only' }
     $port = Free-Port $port
     $log = Join-Path $run "squatter-$mode-$port.jsonl"
-    $process = Start-Helper @('squatter', '--listen', "$port", '--log', "`"$log`"", '--mode', $mode, '--first', $first)
+    $process = Start-Helper (@('squatter', '--listen', "$port", '--log', "`"$log`"", '--mode', $mode, '--first', $first) + $extra)
     return [pscustomobject]@{ process = $process; log = $log; port = $port; mode = $mode; first = $first }
 }
 
@@ -917,9 +918,12 @@ function Check-PairAfterForeignPage($squat, [string]$label) {
 }
 
 # F1 with a program that keeps every connection open for 10 minutes (squatter --mode keep): no wait lets them idle out,
-# so only the restart keeps EmberDeck's pairing page away from them.
-function Check-PairAfterKeepSquatter {
-    $squat = Start-Squatter 'keep' ($SquatPort + 10) 'load'
+# so only the restart keeps EmberDeck's pairing page away from them. -CachedRoot (review FX3 I-1): it also sends its page
+# "/" to be kept for a year, so only emptying the HTTP cache in the new process (the gap the restart marks) keeps the
+# real pairing launch from getting that page out of the cache.
+function Check-PairAfterKeepSquatter([switch]$CachedRoot) {
+    $squat = if ($CachedRoot) { Start-Squatter 'keep' ($SquatPort + 11) 'load' @('--cache-root', '1') } else { Start-Squatter 'keep' ($SquatPort + 10) 'load' }
+    $label = if ($CachedRoot) { 'Kopplungsstart nach einer fremden Kopplungsseite, die sich ein Jahr cachen lässt' } else { 'Kopplungsstart nach einer fremden Kopplungsseite, die ihre Verbindungen hält' }
     Adb @('reverse', '--remove-all') | Out-Null
     Point-Cable $squat.port
     Adb @('shell', 'pm', 'clear', $AndroidPackage) | Out-Null
@@ -933,11 +937,15 @@ function Check-PairAfterKeepSquatter {
         try { $foreign = [bool](Page '(() => !!document.querySelector("p.squatter"))()' '127.0.0.1') } catch { $foreign = $false }
         if (-not $foreign) { Start-Sleep -Seconds 1 }
     }
-    Check 'Fremde Kopplungsseite (hält Verbindungen 10 min) geladen, ohne Schlüssel' $foreign
-    $state = Check-PairAfterForeignPage $squat 'Kopplungsstart nach einer fremden Kopplungsseite, die ihre Verbindungen hält'
-    Check 'Nach der fremden Kopplungsseite (10 min): echter Kopplungsstart, Dashboard mit eigenem Schlüssel' ([bool]$state)
+    Check "Fremde Kopplungsseite geladen, ohne Schlüssel ($label)" $foreign
+    $state = Check-PairAfterForeignPage $squat $label
+    Check "${label}: danach echter Kopplungsstart, Dashboard mit eigenem Schlüssel" ([bool]$state)
+    if ($CachedRoot) {
+        $purged = [bool]((App-Trace) -match 'cable cache and storage cleared \(first cable load after the gap\)')
+        Check "${label}: der neue Prozess leert vor dem ersten Kabel-Laden HTTP-Cache und Speicher" $purged
+    }
     Stop-Squatter $squat
-    Save-Trace 'pair-after-keep'
+    Save-Trace $(if ($CachedRoot) { 'pair-after-cached-root' } else { 'pair-after-keep' })
 }
 
 # Review RA I-2 / FRA-M4: the reconnect screen keeps the display on only for three minutes after it first appeared, then
@@ -1345,6 +1353,7 @@ try {
         Check-KeylessSquatter
         Check-ServiceWorker
         Check-PairAfterKeepSquatter
+        Check-PairAfterKeepSquatter -CachedRoot
         Check-DisplaySleeps
     }
 } catch {

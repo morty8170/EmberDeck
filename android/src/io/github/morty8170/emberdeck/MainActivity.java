@@ -461,7 +461,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             // A restart never counts as a launch from the PC. A pairing launch goes across the restart in the prefs
             // (FRA-M2: the PC sends it once more at most, which may be this one): the new process loads it if it is
             // still fresh, bound to this launch's time (a repeat of the one already carried keeps the first time).
-            if (url.contains("#pair=") && !url.equals(carriedPair) && !store.pairingUsed(url)) {
+            if (url.equals(carriedPair)) {
+                // The PC's resend while this process restarts for that launch (F1 marks a gap as well, review FX3 I-1).
+                trace("launch repeated: the pairing still waits (across the restart)");
+            } else if (url.contains("#pair=") && !store.pairingUsed(url)) {
                 carriedPair = url;
                 store.savePendingPair(url, url.equals(waiting) ? waitingAt : SystemClock.elapsedRealtime());
             }
@@ -499,7 +502,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 // page must come from the PC through the current reverse rule: the process restarts first (no backoff:
                 // the new process has not used the cable, so it never restarts again for this launch) and the launch
                 // goes across in the prefs, bound to its own time (FRA-M2), so the new process loads it on a fresh
-                // network stack.
+                // network stack. And like after any gap, the new process empties the WebView's HTTP cache and web
+                // storage before its first cable load (review FX3 I-1): a page that program sent to be kept (Cache-Control
+                // max-age) would otherwise be served from the disk cache - which a restart keeps - with the real code.
+                // The gap mark goes to the prefs before the restart; the new process ends it without restarting again
+                // (it has not used the cable: gapOver -> clearGap -> purgeCable). Gap first: savePendingPair commits, and
+                // with it the gap mark that setGap only applies.
+                markGap("pairing launch after cable use");
                 carriedPair = url;
                 store.savePendingPair(url, at);
                 trace("pairing launch after cable use in this process: restart first, pairing code not used");

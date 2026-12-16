@@ -653,7 +653,8 @@ itself once when the cable works again (a short black screen). A pairing that wa
 must be started again on the PC (**Open and pair**); if the PC already lists the device while the phone has no
 pairing, remove the leftover under **Devices & layouts → device → Remove device** (**Gerät entfernen**). A device you
 removed on the PC shows `E-APP-CABLE-PROOF` on the cable; **Open and pair** pairs it anew. If the app has used the cable
-already, it also restarts itself once before a new **Open and pair**, so the pairing page surely comes from the PC.
+already, it also restarts itself once and empties its cache before a new **Open and pair**, so the pairing page is loaded fresh
+through the cable.
 
 **What the app may do on the phone.** It asks only for the network and its state (Android permissions **Internet** and
 network state). It loads nothing but the PC's own page (on the cable `http://127.0.0.1:<port>`, never the name

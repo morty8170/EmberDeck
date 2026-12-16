@@ -643,7 +643,7 @@ einmal neu starten, sobald das Kabel wieder geht (kurz schwarzer Bildschirm). Ei
 startest du am PC neu (**Öffnen und koppeln**); führt der PC das Gerät schon, obwohl das Handy keine Kopplung hat,
 entferne den Rest unter **Geräte & Layouts → Gerät → Gerät entfernen**. Ein am PC entferntes Gerät zeigt am Kabel
 `E-APP-CABLE-PROOF`; **Öffnen und koppeln** koppelt es neu. Hat die App das Kabel schon benutzt, startet sie sich vor
-einem neuen **Öffnen und koppeln** ebenfalls einmal neu: So kommt die Kopplungsseite sicher vom PC.
+einem neuen **Öffnen und koppeln** ebenfalls einmal neu und leert ihren Zwischenspeicher: So kommt die Kopplungsseite frisch über das Kabel.
 
 **Was die App am Handy darf.** Sie fragt nur nach dem Netzwerk und seinem Zustand (Android-Berechtigungen **Internet**
 und Netzwerkstatus). Sie lädt nichts als die eigene Seite des PCs (am Kabel `http://127.0.0.1:<Port>`, nie über den

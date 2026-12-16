@@ -362,6 +362,11 @@ public sealed class AndroidBuildTests
         var used = handle.IndexOf("if (cableUsed) {", StringComparison.Ordinal);
         Assert.True(used > 0, "cableUsed check in handleIntent");
         var carry = handle.IndexOf("store.savePendingPair(url, at);", used, StringComparison.Ordinal);
+        // Review FX3 I-1: like after a gap, the new process empties the HTTP cache before its first cable load (a page the
+        // program sent with a long max-age would otherwise come from the disk cache): the gap mark first, committed with
+        // the carried launch.
+        var gap = handle.IndexOf("markGap(", used, StringComparison.Ordinal);
+        Assert.True(gap > used && gap < carry, "gap marked before the launch is carried");
         var restart = handle.IndexOf("restartNow(", used, StringComparison.Ordinal);
         var here = handle.IndexOf("pendingPair = url;", used, StringComparison.Ordinal);
         Assert.True(carry > used && restart > carry && here > restart, "carry, restart, then (only otherwise) load here");

@@ -217,7 +217,10 @@ function squatter() {
     }
     // A chunk the page never asked the PC for ("-cached"), sent to be kept for a year: the app must not serve it from
     // its HTTP cache once the real PC is back (MainActivity.purgeCable, integration I1).
-    const kept = req.url.split("?")[0].includes("-cached") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {};
+    // --cache-root 1 (review FX3 I-1): the page "/" itself is sent to be kept for a year as well, so a later pairing launch
+    // would get it from the WebView's HTTP cache without asking anybody.
+    const path = req.url.split("?")[0];
+    const kept = path.includes("-cached") || (opt["cache-root"] === "1" && path === "/") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {};
     res.writeHead(200, { "Content-Type": js ? "text/javascript" : "text/html; charset=utf-8", ...kept });
     res.end(js ? script : mode === "sw" ? swPage : "<!doctype html><title>EmberDeck</title><p class=\"squatter\">squatter</p>");
   });

@@ -229,9 +229,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   ordinary forwarding and **Not working?** (*Es klappt nicht?*) says so: **USB forwarding also reachable from the
   phone's Wi-Fi** (*USB-Weiterleitung auch im WLAN des Handys erreichbar*). Tried in the Android emulator, not yet on a
   real phone.
-- **Open and pair always reaches EmberDeck's own page in the app:** if the app has used the cable before (for example
-  for a page that another app put on the cable's port), it restarts itself once before it loads a new **Open and pair**
-  (*Öffnen und koppeln*), so the pairing code never reaches a page that did not come from the PC.
+- **Open and pair loads its page fresh in the app:** if the app has used the cable before (for example for a page that
+  another app put on the cable's port), it restarts itself once and empties its cache before it loads a new **Open and
+  pair** (*Öffnen und koppeln*). The pairing page then comes through the cable as EmberDeck has just set it up – never
+  over a connection or from a cached copy of a page that another app served there before.
 - **The PC signs its greeting:** the phone page now trusts the PC's ready frame only with a code made with the device's
   key, and a bare "removed" or "wrong key" from the connection no longer deletes the pairing on the device unless the PC
   proved itself in that connection. A phone that meets an older EmberDeck reloads that PC's own page instead of trying
