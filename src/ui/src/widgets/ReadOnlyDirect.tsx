@@ -83,6 +83,19 @@ function useFontScale(ref: RefObject<HTMLElement | null>): number {
   return scale;
 }
 
+/**
+ * The places of a tile list as at its body's own size (phone fit bench FF3). `listHeight`: the list's content height in
+ * its CSS px, `zoom`: the body's level (remote.css zoom, remote/fitLevel.ts bodyLevels). Counted in a smaller level's
+ * larger CSS px, more tiles would show than the larger level holds, and the body would stay at the smallest level; so a
+ * tile and the gap count `zoom` times smaller. A list lower than a tile at its own size still gets one row when a tile
+ * fits at the smallest level (.7: the body steps down to it), else none ("+N" alone, its row only as high as the chip).
+ */
+export function tilePlaces(listHeight: number, tile: { width: number; height: number }, gap: number, zoom: number) {
+  const own = listHeight * zoom;
+  const height = own < tile.height && own / 0.7 >= tile.height ? own : tile.height;
+  return { width: tile.width / zoom, height: height / zoom, gap: gap / zoom };
+}
+
 const clampLevel = (level: number) => Math.max(0, Math.min(100, level));
 
 /** The tiles of one card, "+N" for the rest, and the sheet of one value or of everything. */
@@ -90,7 +103,12 @@ export function InfoTiles({ kind, title, icon, tiles, note, onNote, extra }:
   { kind: string; title: string; icon: ReactNode; tiles: InfoTile[]; note?: string | null; onNote?: () => void; extra?: ReactNode }) {
   const list = useRef<HTMLUListElement>(null);
   const scale = useFontScale(list);
-  const { shown, hidden, capacity } = useFitCount(list, { width: INFO_TILE.width * scale, height: INFO_TILE.height * scale }, GAP, tiles.length);
+  // Read again on every render (useFitCount renders anew when the list changes size, e.g. on another level).
+  const el = list.current, style = el && getComputedStyle(el);
+  const zoom = el ? parseFloat(getComputedStyle(el.closest(".widget-body") ?? el).zoom) || 1 : 1;
+  const place = tilePlaces(el && style ? el.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0) : 0,
+    { width: INFO_TILE.width * scale, height: INFO_TILE.height * scale }, GAP, zoom);
+  const { shown, hidden, capacity } = useFitCount(list, place, place.gap, tiles.length);
   // One place only: the last tile and "+N" share it (widgets/direct/PlusChip.tsx), the chip stays in the card.
   const shared = hidden > 0 && shown > 0 && shown + 1 > capacity;
   // A tile's id, or "*" for everything ("+N").
@@ -102,7 +120,8 @@ export function InfoTiles({ kind, title, icon, tiles, note, onNote, extra }:
     {/* A failure or old data, whole (it wraps, never cut); with a way to its help where the card has one. */}
     {note && (onNote ? <button type="button" className="info-note" onClick={onNote}>{note} · {t("Details")}</button>
       : <small className="info-note" role="status">{note}</small>)}
-    <ul ref={list} className="info-tiles">
+    {/* "+N" alone (no tile fits): its row only as high as the chip, never past the list. */}
+    <ul ref={list} className="info-tiles" style={shown === 0 ? { gridAutoRows: "auto" } : undefined}>
       {tiles.slice(0, shown).map((tile, i) => <li key={tile.id} className={shared && i === shown - 1 ? "info-tiles-last" : undefined}>
         <button type="button" className={`info-tile ${tile.tone ?? ""}`} data-tile={tile.id} aria-haspopup="dialog"
           aria-label={tileName(tile)} onClick={(event) => { opener.current = event.currentTarget; setOpen(tile.id); }}>

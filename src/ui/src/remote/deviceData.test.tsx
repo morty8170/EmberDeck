@@ -80,6 +80,14 @@ describe("notifications on a device (data area “Mitteilungen”)", () => {
     expect(document.body.textContent).toContain("Alles entspannt");
   });
 
+  it("fits that calm line into a flat card: no fixed height, the symbol yields first (phone fit bench FF3)", () => {
+    // A phone turned in a browser has cards of about 56 px: the empty state's own 90 px pushed the sentence out.
+    const css = readFileSync(join(__dirname, "..", "styles", "notifications.css"), "utf8").replace(/\s+/g, " ");
+    const scope = String.raw`\.app\[data-role="device"\] \[data-widget-kind="notifications"\] \.empty-state`;
+    expect(css).toMatch(new RegExp(`${scope} \\{ min-height: 0; \\}`));
+    expect(css).toMatch(new RegExp(`@container deck-widget \\(max-height: 90px\\) \\{ ${scope} svg \\{ display: none; \\} \\}`));
+  });
+
   it("without the data area shows the way to it instead (R43), and asks nothing", async () => {
     await onPhone(widget("notifications"), ["system", "media"]);
     expect(placeholder()?.dataset.kind).toBe("not-shared");

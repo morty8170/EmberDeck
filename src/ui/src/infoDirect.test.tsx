@@ -81,6 +81,13 @@ describe("the rules of the rows", () => {
     expect(rowsThatFit(40, 52, 4, 5)).toEqual({ shown: 1, hidden: 4 });
     expect(rowsThatFit(400, 52, 4, 3)).toEqual({ shown: 3, hidden: 0 });
   });
+  it("counts rows as at the body's own size, so a smaller level never shows more of them (phone fit bench: stuck at zoom .7)", () => {
+    // At zoom .7 the list has 1/.7 times the CSS px; counted so, the rows no longer fit the larger level, which then
+    // stays at the smallest one. 200 CSS px at .7 are 140 screen px: two rows, as at the body's own size (not three).
+    expect(rowsThatFit(200, 52, 4, 5, 0.7)).toEqual(rowsThatFit(140, 52, 4, 5));
+    expect(rowsThatFit(200, 52, 4, 5, 0.7)).toEqual({ shown: 2, hidden: 3 });
+    expect(rowsThatFit(30, 52, 4, 5, 0.7)).toEqual({ shown: 1, hidden: 4 });
+  });
   it("names the ISO calendar week", () => {
     expect(calendarWeek(new Date("2026-12-16T12:00:00Z"), "UTC")).toBe(51);
     expect(calendarWeek(new Date("2027-01-01T12:00:00Z"), "UTC")).toBe(53);
@@ -164,6 +171,13 @@ describe("prices", () => {
     await click(rows()[0]);
     expect([...sheet()!.querySelectorAll(".direct-status-full li")].map((li) => li.textContent)).toEqual([line.textContent!.split(" · ")[0], "Börse geschlossen", "Demo-Fehler"]);
   });
+  it("marks a symbol without a price, so its error stays on a low row", async () => {
+    const broken = { ...quotes, quotes: [{ kind: "crypto", symbol: "bitcoin", error: "Demo-Fehler" }, quotes.quotes[1]] };
+    await mount(w(), { height: 200, answers: { "markets.quotes": broken } });
+    expect(rows()[0].hasAttribute("data-warn")).toBe(true);
+    expect(rows()[0].querySelector("small")?.textContent).toBe("Demo-Fehler");
+    expect(rows()[1].hasAttribute("data-warn")).toBe(false);
+  });
   it("says when the last refresh failed, and that a closed exchange alone is no warning", () => {
     const result = { ...quotes, quotes: [{ ...quotes.quotes[0], kind: "stock", marketOpen: false }] } as Parameters<typeof marketsStatus>[0];
     expect(marketsStatus(result, true)).toEqual({ lines: ["Aktualisierung fehlgeschlagen", "Börse geschlossen"], warn: true });
@@ -195,6 +209,13 @@ describe("GitHub", () => {
     expect(line.textContent).toMatch(/^GitHub-Limit erreicht, neue Werte ab .+ · Zuletzt bekannter Stand$/);
     expect(rows()[0].getAttribute("aria-label")).toBe("example/one: 12 Sterne, Details öffnen · Zuletzt bekannter Stand");
     expect(rows()[0].querySelector("small")?.textContent).toBe("example/one · Zuletzt bekannter Stand");
+  });
+  it("marks a repository that did not answer, so its error stays on a low row", async () => {
+    const failing = { ...repos, repos: [{ repo: "example/one", ok: false, error: "Nicht gefunden" }, repos.repos[1]] };
+    await mount(w(), { answers: { "github.repos": failing } });
+    expect(rows()[0].hasAttribute("data-warn")).toBe(true);
+    expect(rows()[0].querySelector("small")?.textContent).toBe("Nicht gefunden");
+    expect(rows()[1].hasAttribute("data-warn")).toBe(false);
   });
 });
 
@@ -336,6 +357,22 @@ describe("the picture frame", () => {
     const css = readFileSync(join(__dirname, "widgets", "infoDirect.css"), "utf8");
     expect(css).toMatch(/\.direct-rows > li\s*\{[^}]*max-height:\s*100%/);
     expect(css).toMatch(/\.direct-row\s*\{[^}]*min-height:\s*44px/);
+  });
+  it("lets the second line, then the value at the row's end yield in small cards; outages stay (phone fit bench FF3)", () => {
+    // Prices, GitHub and news in small phone cards: a row lower than its two lines (a flat card, the largest text) keeps
+    // one line – an outage's text rather than the name; a narrow card leaves the value at the row's end out (its row's
+    // name and sheet still say it), in the row with "+N" first; the status line under the rows takes less height.
+    const css = readFileSync(join(__dirname, "widgets", "infoDirect.css"), "utf8").replace(/\s+/g, " ");
+    expect(css).toMatch(/\.direct-rows > li \{[^}]*container-type: size/);
+    expect(css).toMatch(/@container \(max-height: [\d.]+em\) \{ \.direct-row:not\(\[data-warn\]\) \.direct-row-text small, \.direct-row\[data-warn\] \.direct-row-text strong \{ display: none; \} \}/);
+    expect(css).toMatch(/@container deck-widget \(max-width: [\d.]+em\) \{ li:has\(> \.plus-chip\) \.direct-row-side \{ display: none; \} \}/);
+    expect(css).toMatch(/@container deck-widget \(max-width: [\d.]+em\) \{ \.direct-row-side \{ display: none; \} \}/);
+    expect(css).toMatch(/\.direct-status \{[^}]*margin: -6px 0 0;[^}]*line-height: 1\.15/);
+    expect(css).toMatch(/@container deck-widget \(max-height: 90px\) \{ \.info-direct \{ margin: -8px 0; height: calc\(100% \+ 16px\); \} \}/);
+    // After the side's own rule (same weight: the later one wins).
+    expect(css.indexOf("{ .direct-row-side { display: none; } }")).toBeGreaterThan(css.indexOf(".direct-row-side {"));
+    // Never hidden: the status line itself.
+    expect(css).not.toMatch(/\.direct-status[^{]*\{[^}]*display: none/);
   });
 
   it("leaves the frame's arrows above the picture's button and visible on a device (the stylesheet)", () => {
