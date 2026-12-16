@@ -499,7 +499,7 @@ for (const target of targets) {
       await expect(allow).toBeVisible();
       await expect(allow).toHaveAttribute("data-armed", "true", { timeout: 5_000 });
       await allow.click();
-      await expect.poll(() => pc.commands.find((c) => c.method === "agents.decide")?.args).toEqual({ request: "wk-r1", choice: "accept" });
+      await expect.poll(() => pc.commands.find((c) => c.method === "agents.decide")?.args).toEqual({ widget: "wk-approvals-agents", request: "wk-r1", choice: "accept" });
     });
   });
 }
