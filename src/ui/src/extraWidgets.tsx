@@ -26,6 +26,8 @@ import { useWidgetArgs } from "./widgetContext";
 import { lazyPart } from "./lazyPart";
 import { AudioDevicesDirect, audioDevicesNormalSize } from "./widgets/audioDirectParts";
 import { useControlStyle } from "./widgets/direct/controlStyle";
+import { InfoCover } from "./widgets/InfoCover";
+import { infoNormalSize, NetworkSheet } from "./widgets/readOnlyDirectParts";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -156,6 +158,14 @@ export function NetworkWidget() {
   // Last 30 readings (one per 2-second update) for the graphs.
   const history = useRef<{ down: number[]; up: number[] }>({ down: [], up: [] });
   const [, redraw] = useState(0);
+  // On a phone (or a tablet card too small) download, upload and ping are buttons over the normal look: a tap opens the
+  // large history or the connection's details (lane L9i1).
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("network", root, infoNormalSize.network) === "direct";
+  const [sheet, setSheet] = useState<"down" | "up" | "ping" | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  // Loaded ahead, so a tap opens the sheet at once.
+  useEffect(() => { if (direct) NetworkSheet.preload(); }, [direct]);
   useEffect(() => {
     if (!net?.connected) return;
     const h = history.current;
@@ -169,25 +179,33 @@ export function NetworkWidget() {
   const unit = profile.settings.rateUnit ?? "mbit";
   const rateUnit = rateUnitLabel(unit);
   const quality = ping == null ? "bad" : ping > 80 || (net.lossPercent ?? 0) > 5 ? "high" : "good";
-  return <div className="net-view">
+  const cover = (which: "down" | "up" | "ping", what: string, value: string, state?: string) => direct && <InfoCover tile={which} cue={which === "ping" ? "end" : "corner"}
+    name={state ? t("{what}: {value}, {state} – Details zeigen", { what, value, state }) : t("{what}: {value} – Details zeigen", { what, value })}
+    onOpen={(button) => { opener.current = button; setSheet((open) => open === which ? null : which); }} />;
+  return <div ref={root} className="net-view">
     <div className="net-rates">
       <div className="net-rate down" aria-label={`Download ${rate(net.downBytes, unit)} ${rateUnit}`}>
         <RateGraph values={history.current.down} />
         <span className="net-rate-label"><ArrowDownToLine size={16} />{t("Download")}</span>
         <strong aria-hidden="true">{rate(net.downBytes, unit)}</strong><small aria-hidden="true">{rateUnit}</small>
+        {cover("down", t("Download"), `${rate(net.downBytes, unit)} ${rateUnit}`)}
       </div>
       <div className="net-rate up" aria-label={`Upload ${rate(net.upBytes, unit)} ${rateUnit}`}>
         <RateGraph values={history.current.up} />
         <span className="net-rate-label"><ArrowUpToLine size={16} />{t("Upload")}</span>
         <strong aria-hidden="true">{rate(net.upBytes, unit)}</strong><small aria-hidden="true">{rateUnit}</small>
+        {cover("up", t("Upload"), `${rate(net.upBytes, unit)} ${rateUnit}`)}
       </div>
     </div>
-    <div className={`net-ping-row ${quality}`}>
+    <div className={`net-ping-row ${quality}`} style={direct ? { position: "relative" } : undefined}>
       <span className="net-dot" aria-hidden="true" />
       {net.wireless ? <Wifi size={16} /> : <Router size={16} />}
       <span>{t("Ping")}{" "}<strong>{ping == null ? "—" : `${Math.round(ping)} ms`}</strong></span>
       {!!net.lossPercent && <span className="net-loss">{net.lossPercent} {" "}{t("% Verlust")}</span>}
+      {/* The dot's colour in words for the button's name: a slow or lossy line is a warning, no answer is missing. */}
+      {cover("ping", t("Ping"), ping == null ? t("Nicht verfügbar") : `${Math.round(ping)} ms`, quality === "high" ? t("Warnung") : undefined)}
     </div>
+    {direct && sheet && <NetworkSheet which={sheet} net={net} history={history.current} unit={unit} returnFocus={opener} onClose={() => setSheet(null)} />}
   </div>;
 }
 

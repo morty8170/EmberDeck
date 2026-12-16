@@ -1,5 +1,5 @@
 // Weather: the weather card (Open-Meteo, location from the settings); the media card shows it while nothing plays.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloudSun, LoaderCircle } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { forecastStart, placeTime, usableWeather, weatherCondition, weatherExpired, weatherStaleNote } from "../weather";
@@ -7,6 +7,9 @@ import type { Weather } from "../types";
 import { locale, t } from "../i18n";
 import { useWidgetArgs } from "../widgetContext";
 import { Empty } from "./Basics";
+import { useControlStyle } from "./direct/controlStyle";
+import { InfoCover } from "./InfoCover";
+import { infoNormalSize, WeatherSheet } from "./readOnlyDirectParts";
 
 export function weatherLabel(code: number) {
   return t(weatherCondition(code).label);
@@ -20,6 +23,13 @@ export function WeatherWidget() {
   const [error, setError] = useState(false);
   // Time of the last answer (or failure): every refresh renders again, so kept weather is replaced once too old.
   const [checked, setChecked] = useState(0);
+  // On a phone (or a tablet card too small) the card itself opens the hours and the next days (lane L9i1).
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("weather", root, infoNormalSize.weather) === "direct";
+  const [sheet, setSheet] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  // Loaded ahead, so a tap opens the sheet at once.
+  useEffect(() => { if (direct) WeatherSheet.preload(); }, [direct]);
   const config = profile.settings.weather;
   useEffect(() => {
     if (!config.enabled) {
@@ -73,7 +83,7 @@ export function WeatherWidget() {
   const ConditionIcon = condition.icon;
   // The source stays named on every card size: as tooltip and for screen readers (small cards hide the line).
   return (
-    <div className="weather-content" title={source}>
+    <div ref={root} className="weather-content" title={source} style={direct ? { position: "relative" } : undefined}>
       <div className="weather-now">
         <ConditionIcon size={44} strokeWidth={1.2} aria-hidden="true" />
         <div>
@@ -107,6 +117,8 @@ export function WeatherWidget() {
       {staleNote && <small className="weather-stale" role="status" title={weather.stale ? t(weather.stale) : undefined}>{staleNote}</small>}
       <small className="attribution" aria-hidden="true">{t("Open-Meteo · CC BY 4.0")}</small>
       <p className="sr-only">{source}</p>
+      {direct && <InfoCover ref={opener} name={t("Wetter: Stunden und nächste Tage")} onOpen={() => setSheet((open) => !open)} />}
+      {direct && sheet && <WeatherSheet weather={weather} place={t(config.name)} start={start} staleNote={staleNote} returnFocus={opener} onClose={() => setSheet(false)} />}
     </div>
   );
 }

@@ -138,6 +138,12 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   .app[data-role="device"] .grid-stack:not(.editing) .grid-stack-item:not([data-widget-kind="clock"]) .widget-body { padding: 10px 12px; }
 }
 
+/* A value of a read-only card's normal look as a button (lane L9i1, widgets/InfoCover.tsx: network, weather): its chevron
+   shows it can be tapped, a press and the keyboard focus show on it. */
+.app .info-cover { background: transparent; color: inherit; cursor: pointer; }
+.app .info-cover:active { background: color-mix(in srgb, currentColor 10%, transparent); }
+.app .info-cover:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 /* Half-width cards on a phone: the weather keeps its place, the music a small cover. */
 @container deck-widget (max-width: 200px) {
   .app[data-role="device"] .widget .weather-now span { display: block; font-size: calc(12px * var(--font-scale)); line-height: 1.25; }
