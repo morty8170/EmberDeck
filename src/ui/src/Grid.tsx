@@ -3,7 +3,8 @@ import { GridStack, type GridStackNode } from "gridstack";
 import { GripHorizontal, Settings2 } from "lucide-react";
 import "gridstack/dist/gridstack.min.css";
 import { minSize, widgetCatalog } from "./profile";
-import { deviceMinSize } from "./deviceLayouts";
+import { deviceMinSize, shownLayoutForm } from "./deviceLayouts";
+import { useProfile } from "./DeckContext";
 import type { Orientation, Page, Widget } from "./types";
 import { portraitLayout, resolveOrientation, type Placement } from "./portrait";
 import { pushNeighbours, roomToTheRight, type PushEngine } from "./gridPush";
@@ -54,6 +55,8 @@ export function WidgetGrid({
   const root = useRef<HTMLDivElement>(null);
   const grid = useRef<GridStack | null>(null);
   const device = hostRole() !== "panel";
+  // The form of the layout shown (phone or tablet), as the editor's refusal reads it.
+  const form = shownLayoutForm(useProfile());
   const layoutCallback = useRef(onLayout);
   layoutCallback.current = onLayout;
   const pageRef = useRef(page);
@@ -220,13 +223,13 @@ export function WidgetGrid({
     for (const node of instance.engine.nodes) {
       const widget = page.widgets.find((w) => w.id === node.id), place = widget && geometry(widget);
       if (!widget || !place) continue;
-      const min = editing ? deviceMinSize(widget.kind, unit, portrait, { w: place.w * scale, h: place.h }) : minSize(widget.kind, unit);
+      const min = editing ? deviceMinSize(widget.kind, unit, portrait, { w: place.w * scale, h: place.h }, form) : minSize(widget.kind, unit);
       node.minW = Math.min(cols, Math.ceil(min.w / scale));
       node.minH = Math.min(rows, min.h);
     }
     // geometry() only reads page.widgets, places and scale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [device, editing, structure, page.widgets, places, scale, cols, rows]);
+  }, [device, editing, structure, page.widgets, places, scale, cols, rows, form]);
   // Touch in edit mode: GridStack waits for a 300 ms motionless press before a touch drag starts
   // (meant for scrollable pages) and drops the gesture when the finger moves earlier, so a natural
   // drag on the panel did nothing. The deck never scrolls, so header and resize grip start at once:
@@ -343,7 +346,7 @@ export function WidgetGrid({
         const place = geometry(widget)!;
         // On a phone or tablet a resize stops at the size the widget fits there (deviceLayouts.ts phoneMinSize), or at
         // its own size when it is smaller already (an own layout from before): GridStack never grows a card by itself.
-        const min = device && editing ? deviceMinSize(widget.kind, unit, portrait, { w: place.w * scale, h: place.h }) : minSize(widget.kind, unit);
+        const min = device && editing ? deviceMinSize(widget.kind, unit, portrait, { w: place.w * scale, h: place.h }, form) : minSize(widget.kind, unit);
         const label = labelOf(widget);
         return (
           <div

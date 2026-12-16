@@ -86,11 +86,15 @@ export function phoneMinSize(kind: WidgetKind, form: Form, portrait: boolean, fi
   return fine ? { w: w * 2, h: h * 2 } : { w, h };
 }
 
-/** The smallest size a card on this phone or tablet page may be resized to in the editor (Grid.tsx): its smallest size
- * there, but never more than its size now (GridStack would grow it by itself), never below the catalogue's. The form is
- * the page's own (600 CSS px on the short side and more: a tablet, remote/device.ts viewportForm). */
-export function deviceMinSize(kind: WidgetKind, unit: GridUnit, portrait: boolean, now: Size): Size {
-  const form: Form = Math.min(globalThis.innerWidth ?? 0, globalThis.innerHeight ?? 0) >= 600 ? "tablet" : "phone";
+/** The form of the layout this phone or tablet page shows (shownDeviceLayout: the device's own layout, in the device
+ * centre's preview the edited one) – the same the editor's refusal reads (useDeviceLayoutEditor.ts: layout.form). Without
+ * a layout the page's own size decides (600 CSS px on the short side and more: a tablet, remote/device.ts viewportForm). */
+export const shownLayoutForm = (profile: Profile): Form =>
+  shownDeviceLayout(profile, Math.min(globalThis.innerWidth ?? 0, globalThis.innerHeight ?? 0) >= 600 ? "tablet" : "phone").form;
+
+/** The smallest size a card on a phone or tablet page of `form` may be resized to in the editor (Grid.tsx): its smallest
+ * size there, but never more than its size now (GridStack would grow it by itself), never below the catalogue's. */
+export function deviceMinSize(kind: WidgetKind, unit: GridUnit, portrait: boolean, now: Size, form: Form): Size {
   const phone = phoneMinSize(kind, form, portrait, unit.fine), own = minSize(kind, unit);
   return { w: Math.max(own.w, Math.min(phone.w, now.w)), h: Math.max(own.h, Math.min(phone.h, now.h)) };
 }

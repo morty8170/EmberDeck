@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
 import type { GridItemHTMLElement } from "gridstack";
-import { deviceMinSize } from "../deviceLayouts";
+import { deviceMinSize, newDeviceLayout } from "../deviceLayouts";
 import { WidgetGrid } from "../Grid";
 import { unitOf } from "../gridUnit";
-import { minSize } from "../profile";
+import { defaultProfile, minSize } from "../profile";
 import { cleanup, render } from "../test/dom";
 import { setTransport } from "../transport";
 import type { Page } from "../types";
@@ -42,7 +42,7 @@ describe("the device editor's resize", () => {
     expect(node("w-game").minH).toBe(minSize("game", unit).h);
     await grid(true);
     for (const widget of page.widgets) {
-      const min = deviceMinSize(widget.kind, unit, false, { w: widget.w, h: widget.h });
+      const min = deviceMinSize(widget.kind, unit, false, { w: widget.w, h: widget.h }, "phone");
       expect([node(widget.id).minW, node(widget.id).minH]).toEqual([min.w, min.h]);
     }
     // The game library may not get lower than the whole height of a phone turned.
@@ -50,5 +50,17 @@ describe("the device editor's resize", () => {
     expect(node("w-game").minH).toBeGreaterThan(minSize("game", unit).h);
     await grid(false);
     expect(node("w-game").minH).toBe(minSize("game", unit).h);
+  });
+
+  it("stopsAtTheMinimumOfTheLayoutsFormLikeTheRefusal", async () => {
+    // A phone layout shown in a frame as large as a tablet (the device centre's preview, zoomed): the minimum is the
+    // phone's, as the editor's refusal reads it (layout.form, review minor 8), not the frame's size.
+    size(1024, 768);
+    const profile = defaultProfile();
+    profile.deviceLayouts = [{ ...newDeviceLayout("phone", "Handy"), id: "lay-phone" }];
+    fakeDeck.reset({ profile });
+    await grid(true);
+    expect(node("w-game").minH).toBe(deviceMinSize("game", unitOf(page), false, { w: 6, h: 6 }, "phone").h);
+    expect(node("w-game").minH).toBe(6);
   });
 });
