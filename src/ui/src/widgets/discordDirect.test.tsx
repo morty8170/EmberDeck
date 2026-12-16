@@ -5,9 +5,10 @@
 // the L9a report) and never lies over the people. Invented data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { useRef } from "react";
+import { act, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+import { useSnapshotOf } from "../DeckContext";
 import { newDeviceLayout } from "../deviceLayouts";
 import { defaultProfile } from "../profile";
 import type { LinkState, RemoteLink } from "../remote/remoteLink";
@@ -23,6 +24,7 @@ import { useControlStyle } from "./direct/controlStyle";
 import { forgetHintsForTests } from "./direct/OnceHint";
 import { discordNormalSize, VoiceGrid } from "./Discord";
 import { DiscordSelfHint } from "./DiscordDirect";
+import { setSelfMuteFlip } from "./discordSelfMute";
 
 /** The device card's head line as RemoteWidgets.tsx wires it: name, then the count – or the hint in its place. */
 function Head({ count }: { count: number }) {
@@ -65,7 +67,8 @@ const selfButton = () => queryByRole("button", "Mikro stumm – Demo (du)");
 const card = () => document.querySelector<HTMLElement>(".grid-stack-item-content")!;
 const runs = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "discord.action").map(([, args]) => args);
 
-beforeEach(() => { localStorage.clear(); forgetHintsForTests(); });
+// The flip store lives for the page (a test that leaves a flip pending must not reach the next one).
+beforeEach(() => { localStorage.clear(); forgetHintsForTests(); setSelfMuteFlip(null); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); });
 
 describe("Discord on the PC's panel", () => {
@@ -153,6 +156,51 @@ describe("Discord with the direct controls on a phone (reference)", () => {
     await click(selfButton()!);
     expect(runs()).toEqual([]);
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("the own microphone in two places (the \"+N\" sheet lists you too)", () => {
+  /** The people from the pushed state, in one card – and a second place (the sheet) while `second`. */
+  function Room() {
+    const { discord: d } = useSnapshotOf("discord");
+    const people = d?.voice?.voice_states ?? [];
+    return <div className="discord-room"><VoiceGrid members={people} speaking={[]} self="u-self" fit /></div>;
+  }
+  const places = (second: boolean) => render(<RemoteLinkContext.Provider value={link(true)}>
+    <RefusalTextContext.Provider value={() => way}>
+      <div className="app">
+        <div className="grid-stack-item-content first"><Room /></div>
+        {second && <div className="grid-stack-item-content second"><Room /></div>}
+      </div>
+    </RefusalTextContext.Provider>
+  </RemoteLinkContext.Provider>);
+  const pressed = () => [...document.querySelectorAll<HTMLElement>(".direct-self")].map((b) => b.getAttribute("aria-pressed"));
+  const badges = () => [...document.querySelectorAll(".voice-member")].filter((li) => li.getAttribute("aria-label")?.startsWith("Demo")).map((li) => !!li.querySelector(".voice-badge"));
+  const push = (mute: boolean) => act(async () => {
+    fakeDeck.actions.patchSnapshot({ discord: { ...discord(mute), voice: { id: "c1", name: "Lounge", voice_states: [member("u-self", "Demo", { self_mute: mute }), ...members.slice(1)] } } });
+  });
+
+  it("keeps the flip while a second place opens and closes, both show it, and the PC's state takes over for good", async () => {
+    asRole("remote");
+    const profile = defaultProfile();
+    profile.deviceLayouts = [newDeviceLayout("phone", "Gerät")];
+    fakeDeck.reset({ profile, snapshot: { ...emptySnapshot, discord: discord(), discordSpeaking: [] } as Snapshot });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(180);
+    await places(false);
+    fakeDeck.actions.run.mockImplementation(async () => new Promise(() => undefined));
+    await click(document.querySelector(".direct-self")!);
+    expect([pressed(), badges()]).toEqual([["true"], [true]]);
+    // The sheet opens (a second switch for you) and closes again: the flip stays, in both places alike.
+    await places(true);
+    expect([pressed(), badges()]).toEqual([["true", "true"], [true, true]]);
+    await places(false);
+    expect([pressed(), badges()]).toEqual([["true"], [true]]);
+    // The PC confirms; later you unmute at the PC: the old flip never comes back.
+    await push(true);
+    expect([pressed(), badges()]).toEqual([["true"], [true]]);
+    await push(false);
+    expect([pressed(), badges()]).toEqual([["false"], [false]]);
   });
 });
 

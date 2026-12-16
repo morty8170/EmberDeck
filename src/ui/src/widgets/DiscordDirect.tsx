@@ -11,7 +11,7 @@
 // The rest of the Discord card's direct controls (tapping another person, "+N" with the sheet, the red leave button,
 // the sound switch, favourites as chips) is lane L9's Discord part; widgets/direct/README.md shows how they build on this.
 import { useContext, useEffect, type ReactNode } from "react";
-import { useDeckActions, useSnapshotOf } from "../DeckContext";
+import { useDeckActions } from "../DeckContext";
 import { t } from "../i18n";
 import type { LinkState } from "../remote/remoteLink";
 import { useLinkState } from "../remote/useLink";
@@ -19,7 +19,7 @@ import { hostRole } from "../transport";
 import { RefusalTextContext } from "../widgetContext";
 import { dismissHint, HintChip, useOnceHint } from "./direct/OnceHint";
 import { useDirectGesture } from "./direct/useDirectGesture";
-import { setSelfMuteFlip, useSelfMuteFlip } from "./discordSelfMute";
+import { setSelfMuteFlip, shownSelfMute, useSelfMuteFlip } from "./discordSelfMute";
 import "./discordDirect.css";
 
 /** The one-time hint of this control. */
@@ -28,36 +28,36 @@ export const DISCORD_SELF_HINT = "discord-self";
 /** Whether this device may switch the PC's Discord: the right "Discord bedienen" with "Bedienen" or more. */
 const mayControlDiscord = (link: LinkState | null) => link?.discordControl === true && (link.tier === "control" || link.tier === "launch");
 
-/** The PC's own Discord microphone from a device: whether the device may switch it, its state (flipped at once) and the
- * switch. */
-export function useDiscordSelfMute() {
+/** The PC's own Discord microphone from a device: whether the device may switch it, its state and the switch. `pushed`:
+ * the own muted state as the place showing it reads it from the pushed Discord state (VoiceGrid: the own person's
+ * voice state) – the same source the avatar's badge uses, flipped at once through the shared store
+ * (discordSelfMute.ts). */
+export function useDiscordSelfMute(pushed: boolean) {
   const link = useLinkState();
   const allowed = mayControlDiscord(link);
-  const { discord } = useSnapshotOf("discord");
   const { run, toast } = useDeckActions();
   const refusal = useContext(RefusalTextContext);
-  // Flipped at once in a store VoiceGrid reads too (the avatar's badge and name follow the tap), until the PC's state
-  // arrives (or the PC refused).
   const flip = useSelfMuteFlip();
-  const pushed = discord?.audio?.mute;
-  useEffect(() => { setSelfMuteFlip(null); }, [pushed]);
-  useEffect(() => () => setSelfMuteFlip(null), []);
-  const muted = flip ?? pushed ?? false;
+  // A flip is spent once the pushed state moved on (any place may notice it; mounting never resets it).
+  useEffect(() => { if (flip && flip.basis !== pushed) setSelfMuteFlip(null); }, [flip, pushed]);
+  const muted = shownSelfMute(flip, pushed);
   const toggle = async () => {
     // Without the right: the way to it, never a command the host would refuse.
     if (!allowed) { toast(refusal?.("discord.action") ?? t("Für dieses Gerät nicht freigegeben.")); return; }
     dismissHint(DISCORD_SELF_HINT);
     // The device centre's preview shows the control but never acts on the PC.
     if (hostRole() !== "remote") return;
-    setSelfMuteFlip(!muted);
+    const made = { value: !muted, basis: pushed };
+    setSelfMuteFlip(made);
     if ((await run("discord.action", { action: "mute" })) === undefined) setSelfMuteFlip(null);
   };
   return { allowed, muted, toggle };
 }
 
-/** The toggle over the own avatar (rendered inside VoiceGrid's .voice-avatar, whose badge shows the state). */
-export function SelfMuteButton({ name }: { name: string }) {
-  const self = useDiscordSelfMute();
+/** The toggle over the own avatar (rendered inside VoiceGrid's .voice-avatar, whose badge shows the state). `muted`: the
+ * own pushed muted state, as the avatar's badge reads it. */
+export function SelfMuteButton({ name, muted: pushed }: { name: string; muted: boolean }) {
+  const self = useDiscordSelfMute(pushed);
   const g = useDirectGesture({ onTap: () => void self.toggle(), label: t("Mikro stumm – {name} (du)", { name }) });
   return <button className="direct-self" aria-pressed={self.muted} data-muted={self.muted || undefined} title={t("Mikro stumm – {name} (du)", { name })}
     {...g.surface} {...g.button} />;

@@ -14,7 +14,7 @@ import { t } from "../i18n";
 import { lazyPart } from "../lazyPart";
 import { hostRole } from "../transport";
 import { useControlStyle } from "./direct/controlStyle";
-import { useSelfMuteFlip } from "./discordSelfMute";
+import { shownSelfMute, useSelfMuteFlip } from "./discordSelfMute";
 
 export type RecentChannel = { id: string; name: string; guildId: string; guildName: string };
 const recentKey = "emberdeck-discord-recent";
@@ -97,13 +97,13 @@ export function VoiceGrid({ members, speaking, self, fit = false }: { members: D
       const name = memberName(m), talking = speaking.includes(m.user.id);
       const deaf = !!(m.voice_state?.deaf || m.voice_state?.self_deaf);
       const pushed = deaf || !!(m.mute || m.voice_state?.mute || m.voice_state?.self_mute || m.voice_state?.suppress);
-      const muted = direct && m.user.id === self && flip !== null ? deaf || flip : pushed;
+      const muted = direct && m.user.id === self ? deaf || shownSelfMute(flip, pushed) : pushed;
       return <li key={m.user.id} className={`voice-member${talking ? " speaking" : ""}${muted ? " muted" : ""}`}
         aria-label={`${name}${m.user.id === self ? t(" (du)") : ""}${talking ? t(", spricht") : ""}${deaf ? t(", Ton aus") : muted ? t(", stumm") : ""}`}>
         <span className="voice-avatar">
           {m.user.avatarData ? <img src={m.user.avatarData} alt="" draggable={false}/> : <span>{initials(name)}</span>}
           {muted && <span className="voice-badge" aria-hidden="true">{deaf ? <HeadphoneOff size={13}/> : <MicOff size={13}/>}</span>}
-          {direct && m.user.id === self && <SelfMuteButton name={name} />}
+          {direct && m.user.id === self && <SelfMuteButton name={name} muted={pushed} />}
         </span>
         <span className="voice-name" aria-hidden="true">{name}</span>
       </li>;

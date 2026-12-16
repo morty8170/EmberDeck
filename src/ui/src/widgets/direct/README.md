@@ -126,12 +126,15 @@ tablets with the buttons; the measured card is the safety net in every mode.
 `../DiscordDirect.tsx` (loaded lazily by `VoiceGrid` in `../Discord.tsx`):
 
 - `VoiceGrid` calls `useControlStyle("discord", list, discordNormalSize)`. With `"direct"` it renders
-  `<SelfMuteButton name={name} />` inside the own `.voice-avatar`; everything else stays as it was.
+  `<SelfMuteButton name={name} muted={pushed} />` inside the own `.voice-avatar` (`pushed`: the own person's muted
+  state from the pushed voice state, the one the badge uses); everything else stays as it was.
 - `SelfMuteButton` is a real toggle button over the avatar (at least 44 px, `aria-pressed`, name
   „Mikro stumm – Demo (du)“) built with `useDirectGesture({ onTap, label })`. The flip goes at once into a tiny store
-  (`../discordSelfMute.ts`) that `VoiceGrid` reads, so the avatar's own badge and the person's accessible name follow
-  the tap; the pushed Discord state confirms or corrects it.
-- `useDiscordSelfMute()` sends the existing `discord.action { action: "mute" }` only with the right
+  (`../discordSelfMute.ts`, `{ value, basis }`) that every place reads through `shownSelfMute(flip, pushed)`: the
+  avatar's badge, the person's accessible name and every switch's `aria-pressed` (the card's and the "+N" sheet's
+  alike) follow the tap from one source. A flip is spent as soon as the pushed state moves on; mounting or unmounting
+  a switch never resets it.
+- `useDiscordSelfMute(pushed)` sends the existing `discord.action { action: "mute" }` only with the right
   „Discord bedienen“ (and „Bedienen“); without it a tap shows the way from `RefusalTextContext`. The preview never
   sends.
 - `<DiscordSelfHint direct={direct}>{count}</DiscordSelfHint>` is the head line's count slot: the first time (direct
