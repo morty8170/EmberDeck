@@ -2,7 +2,7 @@
 // (views left out without automatic views, widget configurations filtered, no keys for data areas that are off), so the
 // page never runs the profile's checks, repairs or migrations on it: they would fill the gaps with default widgets. Only
 // the shape the interface needs to draw anything is checked. The state of the agents arrives as status and counts.
-import type { Profile, Snapshot } from "../types";
+import type { AgentState, Profile, Snapshot } from "../types";
 
 /** The profile as received, or null when it cannot be one (not an object, no Start pages, no settings). The "profile"
  * event carries it with the id of its layout ({ profile, layout }, RemoteSession and the preview); init carries it bare. */
@@ -19,6 +19,17 @@ export function deviceProfile(value: unknown): Profile | null {
 
 /** Status and counts of an agent on a device (RemoteProjection): no sessions, titles, prompts or folders. */
 export interface AgentCounts { status: string; installed?: boolean; sessionCount?: number; activeCount?: number; waitingCount?: number }
+
+const activeStates = new Set(["starting", "running", "waiting"]);
+/** Counts of an agent: from the device's reduced state, or (in the preview) from the sessions the panel has. */
+export function agentCounts(state: AgentState & Partial<AgentCounts>) {
+  const sessions = state.sessions ?? [];
+  return {
+    sessions: state.sessionCount ?? sessions.length,
+    active: state.activeCount ?? sessions.filter((s) => activeStates.has(s.status)).length,
+    waiting: state.waitingCount ?? sessions.filter((s) => s.status === "waiting").length,
+  };
+}
 
 /** The host's state for a device: the agents' counts get an empty session list, so the state checks keep them. */
 export function deviceSnapshot(value: unknown): Partial<Snapshot> {

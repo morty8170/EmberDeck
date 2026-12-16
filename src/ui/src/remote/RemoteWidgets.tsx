@@ -17,14 +17,15 @@ import type { AgentState, DiscordVoiceMember, Widget } from "../types";
 import { useControlStyle } from "../widgets/direct/controlStyle";
 import { discordNormalSize } from "../widgets/Discord";
 import { DeviceLaunchContext, useRefusal } from "../widgetContext";
-import { approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
+import { agentsNormalSize, approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
 import { DeviceReadOnly } from "../widgets/deviceReadOnly";
-import type { AgentCounts } from "./deviceData";
+import { agentCounts, type AgentCounts } from "./deviceData";
 import { DiscordIdle } from "./DiscordIdle";
 import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_ROOM, fitLists, hideCutEntries, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
 import { launchGranted, wayText, widgetShown, type WidgetShown } from "./grants";
 import "./grants.css";
 import { useLinkState } from "./useLink";
+import { AgentOpen } from "../widgets/infoDirectParts";
 
 /** A placeholder's levels (grants.css): everything; symbol, name and reason; symbol and name; the name alone in two
  * lines, then in one (ended with "…"; the whole sentence is the button's name and tooltip). */
@@ -322,30 +323,28 @@ export function DiscordCall({ controls }: { controls?: ReactNode } = {}) {
   </div>;
 }
 
-const activeStates = new Set(["starting", "running", "waiting"]);
-/** Counts of an agent: from the device's reduced state, or (in the preview) from the sessions the panel has. */
-export function agentCounts(state: AgentState & Partial<AgentCounts>) {
-  const sessions = state.sessions ?? [];
-  return {
-    sessions: state.sessionCount ?? sessions.length,
-    active: state.activeCount ?? sessions.filter((s) => activeStates.has(s.status)).length,
-    waiting: state.waitingCount ?? sessions.filter((s) => s.status === "waiting").length,
-  };
-}
+// (agentCounts lives in deviceData.ts beside the counts it reads; the approvals card uses it too.)
+export { agentCounts };
 
+// With direct controls the status card is one button: counts and usage limits in a sheet (widgets/infoDirect.tsx);
+// the approvals card does the same (DeviceApprovals.tsx, agentsNormalSize).
 function AgentStatus({ widget }: { widget: Widget }) {
   useDemand("agents");
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("agents", root, agentsNormalSize) === "direct";
   const provider = widget.config.agent ?? "codex";
   const state = useSnapshot((s) => s[provider]) as AgentState & Partial<AgentCounts>;
   const counts = agentCounts(state);
-  return <div className="remote-agent" data-waiting={counts.waiting > 0 || undefined}>
+  const name = provider === "claude" ? "Claude Code" : "Codex";
+  return <div ref={root} className="remote-agent" data-waiting={counts.waiting > 0 || undefined}>
     <Bot size={30} strokeWidth={1.4} aria-hidden="true" />
-    <strong>{provider === "claude" ? "Claude Code" : "Codex"}</strong>
+    <strong>{name}</strong>
     <span>{t(state.status)}</span>
     <dl>
       <div><dt>{t("Sitzungen")}</dt><dd>{counts.sessions}</dd></div>
       <div><dt>{t("Aktiv")}</dt><dd>{counts.active}</dd></div>
       <div><dt>{t("Warten auf dich")}</dt><dd>{counts.waiting}</dd></div>
     </dl>
+    {direct && <AgentOpen provider={provider} name={name} status={t(state.status)} counts={counts} />}
   </div>;
 }

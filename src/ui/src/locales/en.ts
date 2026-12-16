@@ -7,6 +7,7 @@ import { enAgents } from "./en-agents";
 import { enApp } from "./en-app";
 import { enData } from "./en-data";
 import { enDirect } from "./en-direct";
+import { enDirectL9i2 } from "./en-direct-l9i2";
 import { enDirectL9m } from "./en-direct-l9m";
 import { enDirectL9t } from "./en-direct-l9t";
 import { enDirectL9x } from "./en-direct-l9x";
@@ -2087,6 +2088,7 @@ export const en: Record<string, string> = {
   ...enData,
   // Direct controls on phones and tablets (lane L9a): „Bedienung“, the widget sheet, one-time hints.
   ...enDirect,
+  ...enDirectL9i2,
   ...enDirectL9m,
   ...enDirectL9t,
   ...enDirectL9x,

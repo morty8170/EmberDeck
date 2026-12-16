@@ -21,6 +21,12 @@ import { startPolling } from "./polling";
 import { appRepository } from "./appRepository";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
+import { useControlStyle } from "./widgets/direct/controlStyle";
+// On a phone or tablet with direct controls: whole rows and "+N" (widgets/infoDirect.tsx); a row opens the detail view.
+import { GitHubDirect } from "./widgets/infoDirectParts";
+
+/** What the panel's repository list needs in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
+export const githubNormalSize = { width: 280, height: 190 } as const;
 
 type Run = { name?: string; status?: string; conclusion?: string | null; branch?: string; at?: number; url?: string };
 export type RepoSummary = {
@@ -35,9 +41,9 @@ export type RepoSummary = {
 type Rate = { authenticated: boolean; login?: string | null; limit?: number | null; remaining?: number | null; reset?: number | null };
 export type ReposResult = { repos: RepoSummary[]; rate: Rate; at: number };
 
-const count = (n?: number | null) => n == null ? "—" : n >= 10_000 ? `${(n / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })}k` : n.toLocaleString(locale());
+export const count = (n?: number | null) => n == null ? "—" : n >= 10_000 ? `${(n / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })}k` : n.toLocaleString(locale());
 const day = (ms?: number) => ms ? new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
-function RunIcon({ run, size = 16 }: { run?: Run | null; size?: number }) {
+export function RunIcon({ run, size = 16 }: { run?: Run | null; size?: number }) {
   if (!run) return null;
   if (run.status && run.status !== "completed") return <LoaderCircle size={size} className="spin gh-running" aria-label={t("Läuft")} />;
   if (run.conclusion === "success") return <CircleCheck size={size} className="gh-ok" aria-label={t("Erfolgreich")} />;
@@ -77,6 +83,7 @@ export function GitHubWidget({ widget }: { widget: Widget }) {
   const [setup, setSetup] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
+  const direct = useControlStyle("github", root, githubNormalSize) === "direct";
   const parts = widget.config.githubShow ?? defaultGithubParts;
   const has = (p: GithubPart) => parts.includes(p);
   const setupDialog = setup && <ReposSetup widget={widget} onClose={() => setSetup(false)} />;
@@ -88,6 +95,8 @@ export function GitHubWidget({ widget }: { widget: Widget }) {
   const list = data.repos;
   const detail = open && list.find((r) => r.repo === open);
   const limited = data.rate.remaining != null && data.rate.remaining <= 2;
+  if (direct && list.length) return <div ref={root} className="github-widget info-direct"><GitHubDirect list={list} result={data} onOpen={setOpen} />
+    {detail && <RepoDetail summary={detail} authenticated={data.rate.authenticated} onClose={() => setOpen(null)} />}</div>;
   return <div ref={root} className={`github-widget ${tiny ? "tiny" : ""}`}>
     {tiny ? (() => {
       const r = list[0];

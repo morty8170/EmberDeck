@@ -1,4 +1,5 @@
 // AI: the agent card (Codex or Claude Code session, limits, open requests) and the usage limit rings.
+import { useRef } from "react";
 import { ChevronRight, RotateCcw } from "lucide-react";
 import { useInbox, useProfile, useSnapshot, useSnapshotOf } from "../DeckContext";
 import { useDemand, useMinuteTick } from "../featureHooks";
@@ -7,6 +8,11 @@ import { openSettingsTab } from "../IntegrationGuide";
 import type { AgentSession, RateWindow, Widget } from "../types";
 import { locale, t } from "../i18n";
 import { hostRole } from "../transport";
+import { useControlStyle } from "./direct/controlStyle";
+import { LimitsOpen } from "./infoDirectParts";
+
+/** What the limit rings need in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
+export const limitsNormalSize = { width: 260, height: 150 } as const;
 
 export const stepLabel = (step: string | undefined) =>
   step
@@ -156,6 +162,9 @@ export function LimitGauge({ window: reported, label, short, at }: { window: Rat
 export function LimitsWidget({ widget }: { widget: Widget }) {
   const snapshot = useSnapshotOf("codex", "claude");
   useDemand("agents");
+  const root = useRef<HTMLDivElement>(null);
+  // On a phone or tablet with direct controls an agent's limits are one button: the details in a sheet.
+  const direct = useControlStyle("limits", root, limitsNormalSize) === "direct";
   // A window that passes its reset shows "Zurückgesetzt" within a minute, even while the host reports nothing new.
   useMinuteTick();
   const agents =([["codex", "Codex"], ["claude", "Claude"]] as const).filter(([key]) => !widget.config.limitsAgent || widget.config.limitsAgent === key);
@@ -166,7 +175,7 @@ export function LimitsWidget({ widget }: { widget: Widget }) {
   const claudeNote = hostRole() === "panel" && snapshot.claude.installed && agents.some(([key]) => key === "claude") ? claudeLimitsNote(snapshot.claude.limitsAt, autoLimits) : null;
   // Flat cards: one row per agent (name | ring 5 h | ring week). Taller cards: agents side by side
   // (or stacked when narrow) with the text under larger rings. Sizes follow the card (container queries).
-  return <div className={`limits-widget ${agents.length === 1 ? "single" : ""}${claudeNote ? " limits-note" : ""}`}>
+  return <div ref={root} className={`limits-widget ${agents.length === 1 ? "single" : ""}${claudeNote ? " limits-note" : ""}`}>
     {agents.map(([key, name]) => {
       const limits = snapshot[key].limits?.rateLimits;
       // Old values stay visible, dimmed and with their time ("Stand 14:05"), instead of looking current.
@@ -184,6 +193,7 @@ export function LimitsWidget({ widget }: { widget: Widget }) {
         {note && <button className="text-button limits-auto-note" aria-label={t("{note}. In den Einstellungen einschalten", { note })} onClick={() => openSettingsTab("agents")}>
           <span className="limits-note-long">{note}</span><span className="limits-note-short" aria-hidden="true">{t("Automatik aus")}</span>
         </button>}
+        {direct && <LimitsOpen provider={key} name={name} />}
       </section>;
     })}
   </div>;
