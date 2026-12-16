@@ -116,6 +116,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private final SecureRandom random = new SecureRandom();
     private final Runnable tick = this::tick;
     private final Runnable blankRetry = this::blankRetry;
+    private final Runnable releaseAwake = this::releaseAwake;
+    /** When the reconnect screen appeared (elapsedRealtime): it keeps the display on only for a short while (I-2). */
+    private long reconnectSince;
     /** The first main-frame request after a fresh pairing launch needs no cable proof (EmberDeck just set the cable up). */
     private final AtomicBoolean exemptOnce = new AtomicBoolean();
     /** connect()'s own proof covers exactly the one page load it starts (its origin, a few seconds), then it is used up. */
@@ -259,6 +262,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     protected void onDestroy() {
         ui.removeCallbacks(tick);
         ui.removeCallbacks(blankRetry);
+        ui.removeCallbacks(releaseAwake);
         if (networkCallback != null) {
             try {
                 getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback);
@@ -695,6 +699,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         keySavedHere = false;
         navigation++;
         exemptOnce.set(level == TRUST_PAIR);
+        // A page shows again: the display stays on, the page keeps it or lets it go through setKeepAwake (I-2).
+        ui.removeCallbacks(releaseAwake);
+        keepAwake(true);
         // A pairing launch's cable (EmberDeck just set it up) counts as this PC; a proven load was marked by its proof
         // (noteProof). An unpaired phone never loads the cable otherwise (review RA I-1).
         if (Connection.isCableOrigin(origin) && level == TRUST_PAIR) {
@@ -1209,6 +1216,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     private void show(View view, int kind, String code) {
+        boolean wasReconnect = screenKind == UNREACHABLE;
         if (screen != null) {
             root.removeView(screen);
         }
@@ -1218,6 +1226,35 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (web != null) {
             web.setVisibility(View.INVISIBLE);
+        }
+        ownScreenAwake(kind, wasReconnect);
+    }
+
+    /**
+     * Review RA I-2: an own screen has no standby, saver or dimming of the page (they went with it, and React cleanups do
+     * not run on unload). The page's window brightness goes back to the system's; the display stays on only on the
+     * reconnect screen and only for ScreenAwake.RETRY_WINDOW_MS after it first appeared (set-up, WebView too old: not at
+     * all). The next page takes it again (navigate) and keeps it through setKeepAwake.
+     */
+    private void ownScreenAwake(int kind, boolean wasReconnect) {
+        ui.removeCallbacks(releaseAwake);
+        brightness(-1);
+        long now = SystemClock.elapsedRealtime();
+        if (kind == UNREACHABLE && !wasReconnect) {
+            reconnectSince = now;
+        }
+        long left = kind == UNREACHABLE ? ScreenAwake.retryLeft(reconnectSince, now) : 0;
+        keepAwake(left > 0);
+        if (left > 0) {
+            ui.postDelayed(releaseAwake, left);
+        }
+    }
+
+    /** The reconnect screen's retry window is over: the display may go off (the system's screen timeout). */
+    private void releaseAwake() {
+        if (screenKind != NONE) {
+            trace("own screen: the display may go off");
+            keepAwake(false);
         }
     }
 

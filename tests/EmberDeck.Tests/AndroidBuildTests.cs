@@ -201,6 +201,28 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void The_app_s_own_screens_never_keep_the_display_on_for_good()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        string Body(string start)
+        {
+            var at = code.IndexOf(start, StringComparison.Ordinal);
+            Assert.True(at >= 0, start);
+            return code.Substring(at, code.IndexOf("\n    }\n", at, StringComparison.Ordinal) - at);
+        }
+        // Review RA I-2: the page's standby, saver and dimming go with the page. Every own screen gives the brightness
+        // back and lets the display go - the reconnect screen after a short retry window, set-up and the WebView screen
+        // at once; a page that loads takes it again (the page then keeps it through setKeepAwake).
+        Assert.Contains("ownScreenAwake(kind, wasReconnect);", Body("private void show(View view, int kind, String code) {"));
+        var own = Body("private void ownScreenAwake(int kind, boolean wasReconnect) {");
+        Assert.Contains("brightness(-1);", own);
+        Assert.Contains("ScreenAwake.retryLeft(", own);
+        Assert.Contains("ui.postDelayed(releaseAwake, left);", own);
+        Assert.Contains("keepAwake(true);", Body("private void navigate(String url, int level) {"));
+        Assert.Contains("ui.removeCallbacks(releaseAwake);", Body("protected void onDestroy() {"));
+    }
+
+    [Fact]
     public void After_a_cable_gap_the_app_restarts_its_process_before_it_uses_the_cable_again()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
