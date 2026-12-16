@@ -16,6 +16,7 @@ import { onRim, safeAreaInsets } from "../shell/useSwipes";
 import { RefusalTextContext, WidgetGateContext } from "../widgetContext";
 import "../styles/index";
 import "./remote.css";
+import { listenAppBack } from "./appBack";
 import { appBridge } from "./appBridge";
 import { ConnectionState } from "./ConnectionState";
 import { currentDevice, viewportForm, type DeviceInfo } from "./device";
@@ -47,6 +48,9 @@ export function RemoteApp({ link, pairSecret, device = currentDevice(), editing 
   const [qr, setQr] = useState(pairSecret);
   // A command refused for this device names the way to the switch on the PC, with the rights it has right now (R43).
   const refusal = useCallback((method: string) => refusedText(link.get(), commandWay(method, link.get())), [link]);
+  // The Android app's back closes what is open on top, from the pairing screen on (appBack.ts). Not in the preview.
+  const phone = state.role === "remote";
+  useEffect(() => (phone ? listenAppBack() : undefined), [phone]);
   return <RemoteLinkContext.Provider value={link}>
     <RefusalTextContext.Provider value={refusal}>
       {state.role === "remote" && !state.paired

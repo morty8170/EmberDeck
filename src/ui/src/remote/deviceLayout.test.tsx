@@ -198,6 +198,25 @@ describe("the strip above the cards", () => {
   });
 });
 
+describe("the Android app's back on the phone page", () => {
+  it("closes the device sheet: the page answers the app's back while it runs (remote/appBack.ts)", async () => {
+    setDeck(undefined);
+    await phonePage();
+    const open = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Dieses Gerät")!;
+    await act(async () => { open.click(); });
+    expect(document.querySelector(".remote-sheet")).not.toBeNull();
+    const back = new Event("emberdeck-back", { cancelable: true });
+    await act(async () => { window.dispatchEvent(back); });
+    expect(back.defaultPrevented).toBe(true);
+    expect(document.querySelector(".remote-sheet")).toBeNull();
+    // Gone with the page.
+    cleanup();
+    const after = new Event("emberdeck-back", { cancelable: true });
+    window.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+  });
+});
+
 describe("a layout with a fixed orientation", () => {
   it("asks to turn only when the screen has the other shape, never for Automatisch", () => {
     expect(screenShape(430, 932)).toBe("portrait");
