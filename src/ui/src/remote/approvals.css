@@ -23,7 +23,7 @@
 .device-approval-actions button { flex: 1 1 auto; min-width: 0; min-height: 44px; justify-content: center; }
 .device-approval-actions button[aria-disabled="true"] { opacity: .6; }
 @container deck-widget (max-width: 300px) {
-  .device-approval-actions .device-approval-opener { flex: none; min-width: 44px; padding-inline: 10px; }
+  .device-approval-actions .device-approval-opener { flex: none; min-width: 44px; }
   .device-approval-opener-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .device-approvals-pager { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }

@@ -146,9 +146,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* The network card's values with such a button: each box at least a finger high, so the button fills it and never reaches
    over the neighbouring value, and room at its right edge for the chevron (top corner of a rate, end of the ping row),
    so it never sits on a value, the loss or a label. */
-.app[data-role="device"] .net-rate:has(> .info-cover), .app[data-role="device"] .net-ping-row:has(> .info-cover) { min-height: 44px; }
-.app[data-role="device"] .widget .net-rate:has(> .info-cover) { padding-right: 22px; }
-.app[data-role="device"] .widget .net-ping-row:has(> .info-cover) { padding-right: 20px; }
+.app[data-role="device"] .widget :is(.net-rate, .net-ping-row):has(> .info-cover) { min-height: 44px; padding-right: 22px; }
 
 /* Half-width cards on a phone: the weather keeps its place, the music a small cover. */
 @container deck-widget (max-width: 200px) {
