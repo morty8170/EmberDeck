@@ -146,10 +146,16 @@ public static class AppInfo
                 Log.Info("remote", "installer rights ignored: remote.json already has its rights state");
                 return false;
             }
-            var config = RemoteConfig.Load(configPath) with { DeviceDefaults = defaults };
-            // The raise of devices paired before (kept data folder) still runs; a fresh installation has none.
-            if (!File.Exists(devicesPath)) config = config with { GrantsVersion = Math.Max(config.GrantsVersion, RemoteConfig.CurrentGrantsVersion) };
-            config.Save(configPath);
+            if (File.Exists(devicesPath))
+            {
+                // A reinstall over a kept data folder with paired devices: the one-time raise still lifts them on this start,
+                // and keeps this choice as the defaults ("defaultsChosen", RemoteController.Defaults.cs).
+                RemoteController.TakeInstallerDefaults(defaults, configPath);
+                return true;
+            }
+            // A fresh installation has no devices to raise: the choice and the grants marker in one write.
+            var config = RemoteConfig.Load(configPath);
+            (config with { DeviceDefaults = defaults.Normalized(), GrantsVersion = Math.Max(config.GrantsVersion, RemoteConfig.CurrentGrantsVersion) }).Save(configPath);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)

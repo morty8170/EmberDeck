@@ -359,6 +359,45 @@ public sealed partial class RemoteControllerTests
         Assert.Equal(setup, Boot().Config.DeviceDefaults);
     }
 
+    [Fact]
+    public async Task The_installers_registry_choice_survives_the_raise_of_a_kept_data_folder()
+    {
+        // Integration (lanes L5b + L5a): a reinstall over a kept 0.30 data folder with a paired device, the installer's
+        // rights page with "PC-Aktionen" and "Discord bedienen" unticked. The first start takes the registry value
+        // (AppInfo, before the controller is built, as MainWindow.InitRemote does), then the controller raises the device
+        // once: the defaults stay the choice, the device may do everything, the value is gone, and a second start changes
+        // nothing.
+        var key = @"Software\EmberDeck.Tests-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            WriteOldConfig();
+            PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+            const string tokens = "control,launch,haScripts,pcControl,approvals,data";
+            using (var written = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key, true, Microsoft.Win32.RegistryOptions.Volatile))
+                written.SetValue(AppInfo.DeviceRightsValue, tokens);
+            var taken = 0;
+            Assert.True(AppInfo.TakeInstallerDeviceRights(false, Microsoft.Win32.Registry.CurrentUser, key, ConfigPath, DevicesPath, ref taken));
+            Assert.Null(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key));
+            var choice = RemoteDefaults.FromSetupTokens(tokens)!;
+            Assert.False(choice.PcActions);
+            Assert.False(choice.DiscordControl);
+            for (var start = 0; start < 2; start++)
+            {
+                var controller = Boot();
+                var notices = Notices(controller);
+                await controller.Start();
+                Assert.Equal(choice, controller.Config.DeviceDefaults);
+                Assert.True(HasEverything(Assert.Single(new RemoteDeviceStore(DevicesPath).All)));
+                Assert.Equal(RemoteConfig.CurrentGrantsVersion, RemoteConfig.Load(ConfigPath).GrantsVersion);
+                // The notice about the raise comes once, on the first start.
+                Assert.Equal(start == 0 ? [1] : [], notices);
+                await controller.StopAsync("stopped");
+            }
+            Assert.False(RemoteConfig.Load(ConfigPath).DefaultsChosen);
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+    }
+
     /* ---------------- while the raise is still pending (review M1) ---------------- */
 
     private const string RaisePendingText = "Die Rechte der Geräte werden gerade aktualisiert. Bitte versuche es gleich noch einmal.";
