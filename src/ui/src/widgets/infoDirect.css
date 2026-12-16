@@ -5,7 +5,9 @@
 .info-direct { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .direct-rows { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column;
   gap: calc(4px * var(--font-scale)); overflow: hidden; }
-.direct-rows > li { flex: 0 0 auto; height: calc(52px * var(--font-scale)); min-width: 0; display: flex; align-items: center; gap: 6px; }
+/* One row is always shown: in a list lower than a row it takes the list's height (still 44 px, .direct-row), so the row
+   and its "+N" never reach past the card. */
+.direct-rows > li { flex: 0 0 auto; height: calc(52px * var(--font-scale)); max-height: 100%; min-width: 0; display: flex; align-items: center; gap: 6px; }
 .direct-rows.in-sheet { overflow: visible; }
 .direct-row { flex: 1 1 auto; min-width: 0; height: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px;
   padding: 4px 8px; border: 0; border-radius: 12px; background: #ffffff08; color: inherit; font: inherit; text-align: left; }

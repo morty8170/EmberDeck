@@ -330,6 +330,14 @@ describe("the picture frame", () => {
     expect(sheet()?.querySelector("img")?.getAttribute("alt")).toBe(name);
     expect(getByRole("button", "Nächstes Bild")).toBeTruthy();
   });
+  it("keeps the one row and its “+N” inside a list lower than a row (phone fit bench: markets 127 × 66 px)", () => {
+    // rowsThatFit always shows one row; in a list lower than 52 px the row (and the chip at its end) reached past the
+    // card. The row now takes the list's height at most (still 44 px for the finger, .direct-row min-height).
+    const css = readFileSync(join(__dirname, "widgets", "infoDirect.css"), "utf8");
+    expect(css).toMatch(/\.direct-rows > li\s*\{[^}]*max-height:\s*100%/);
+    expect(css).toMatch(/\.direct-row\s*\{[^}]*min-height:\s*44px/);
+  });
+
   it("leaves the frame's arrows above the picture's button and visible on a device (the stylesheet)", () => {
     // The test page applies no stylesheet: the rule itself is checked.
     const css = readFileSync(join(__dirname, "widgets", "infoDirect.css"), "utf8");
