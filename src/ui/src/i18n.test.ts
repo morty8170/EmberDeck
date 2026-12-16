@@ -30,10 +30,15 @@ const literal = /\b(?:t|msg)\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\$
 // tIn("<context>", "<text>"): the text's own English in that place, catalogued as "<text>@<context>".
 const inContext = /\btIn\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*("(?:[^"\\]|\\.)*")/g;
 const used = new Set<string>();
+// Each source with the t()/msg() texts it shows, read once (the lazy-catalog test below looks at every file per catalog).
+const shownBy: { file: string; source: string; shown: Set<string> }[] = [];
 for (const file of sources(root)) {
   const source = readFileSync(file, "utf8");
+  const shown = new Set<string>();
   for (const m of source.matchAll(literal))
-    used.add(m[1][0] === '"' ? JSON.parse(m[1]) : m[1].slice(1, -1).replace(/\\(.)/g, "$1"));
+    shown.add(m[1][0] === '"' ? JSON.parse(m[1]) : m[1].slice(1, -1).replace(/\\(.)/g, "$1"));
+  shown.forEach((text) => used.add(text));
+  shownBy.push({ file, source, shown });
   for (const m of source.matchAll(inContext)) used.add(`${JSON.parse(m[2])}@${JSON.parse(`"${m[1]}"`)}`);
 }
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
@@ -94,9 +99,8 @@ describe("Catalogs that load with their part", () => {
       const keys = new Set(readFileSync(join(root, "locales", catalog), "utf8").split(/\r?\n/)
         .flatMap((line) => { const m = /^\s*("(?:[^"\\]|\\.)*")\s*:/.exec(line); return m ? [JSON.parse(m[1]) as string] : []; }));
       const name = catalog.replace(/\.ts$/, "");
-      for (const file of sources(root)) {
-        const text = readFileSync(file, "utf8");
-        const shows = [...text.matchAll(literal)].some((m) => keys.has(m[1][0] === '"' ? JSON.parse(m[1]) : m[1].slice(1, -1).replace(/\\(.)/g, "$1")));
+      for (const { file, source: text, shown } of shownBy) {
+        const shows = [...shown].some((key) => keys.has(key));
         const entry = `${file.slice(root.length + 1).replace(/\\/g, "/")}: ${catalog}`;
         if (shows && !storesOnly.has(entry) && !new RegExp(`^import "(\\.\\./)*(\\./)?locales/${name}";`, "m").test(text)) missing.push(entry);
       }
