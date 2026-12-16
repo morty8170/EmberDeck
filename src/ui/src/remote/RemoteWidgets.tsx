@@ -15,6 +15,7 @@ import { widgetCatalog } from "../profile";
 import type { AgentState, DiscordVoiceMember, Widget } from "../types";
 import { DeviceLaunchContext, useRefusal } from "../widgetContext";
 import { approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
+import { DeviceReadOnly } from "../widgets/deviceReadOnly";
 import type { AgentCounts } from "./deviceData";
 import { DiscordIdle } from "./DiscordIdle";
 import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_ROOM, fitLists, hideCutEntries, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
@@ -67,8 +68,9 @@ export function RemoteGate({ widget, children }: { widget: Widget; children: Rea
   if (widget.kind === "agents") return approvalsGranted(link) ? <DeviceApprovals widget={widget} /> : <><AgentStatus widget={widget} /><DeviceLists /></>;
   // The device's own Discord buttons (remote/DiscordControls.tsx) go into the `controls` slot.
   if (widget.kind === "discord") return <DiscordCall />;
-  // Notes and lists are read on a device, never edited there (a change would only vanish with the next profile).
-  if (widget.kind === "notes" || widget.kind === "checklist") return <><fieldset className="remote-readonly" disabled>{children}</fieldset><DeviceLists /></>;
+  // Notes and lists are read on a device, never edited there (a change would only vanish with the next profile); their
+  // direct controls, which edit nothing, release the box (widgets/deviceReadOnly.tsx).
+  if (widget.kind === "notes" || widget.kind === "checklist") return <><DeviceReadOnly>{children}</DeviceReadOnly><DeviceLists /></>;
   return <DeviceLaunchContext.Provider value={launch}>{children}<DeviceLists /></DeviceLaunchContext.Provider>;
 }
 
