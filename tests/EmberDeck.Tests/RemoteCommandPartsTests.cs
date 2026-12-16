@@ -28,7 +28,7 @@ public sealed class RemoteCommandPartsTests
         Assert.Equal(RemoteCommandTable.Names.Order(StringComparer.Ordinal), parts.SelectMany(p => p).Order(StringComparer.Ordinal));
         // No name in two places (the table is built with Add, so a second entry would fail at start).
         Assert.Equal(parts.Sum(p => p.Count), parts.SelectMany(p => p).Distinct(StringComparer.Ordinal).Count());
-        Assert.True(RemoteCommandTable.CoreNames.Contains("media.control"));
+        Assert.Contains("media.control", (IReadOnlySet<string>)RemoteCommandTable.CoreNames);
         // The core's entries need no right of their own: "PC-Aktionen" is checked in its handler (R42).
         Assert.All(RemoteCommandTable.CoreNames, name => Assert.Equal(Grant.None, RemoteCommandTable.GrantOf(name)));
     }
@@ -91,7 +91,7 @@ public sealed class RemoteCommandPartsTests
         Assert.Equal(RemoteScopes.HomeAssistant, RemoteFieldPolicy.WidgetConfigKeys["haEntities"]);
         // Lane L8c sends "friendFavorites" with the data area "Steam-Freunde" (RemoteProjectionDataTests); agent sessions
         // by id stay on the PC.
-        Assert.True(RemoteFieldPolicy.NeverWidgetConfigKeys.Contains("pinnedSession"));
+        Assert.Contains("pinnedSession", (IReadOnlySet<string>)RemoteFieldPolicy.NeverWidgetConfigKeys);
     }
 
     [Theory]
@@ -133,7 +133,7 @@ public sealed class RemoteCommandPartsTests
         Assert.Throws<InvalidOperationException>(() => RemoteFieldPolicy.Merge(Part(p => p.WidgetConfigKeys["friendFavorites"] = RemoteScopes.Friends)));
         var merged = RemoteFieldPolicy.Merge(Part(p => { p.WidgetConfigKeys["friendFavorites"] = RemoteScopes.Friends; p.NowSent.Add("friendFavorites"); }));
         Assert.Equal(RemoteScopes.Friends, merged.WidgetConfigKeys["friendFavorites"]);
-        Assert.False(merged.NeverWidgetConfigKeys.Contains("friendFavorites"));
+        Assert.DoesNotContain("friendFavorites", (IReadOnlySet<string>)merged.NeverWidgetConfigKeys);
         Assert.Equal(RemoteFieldPolicy.NeverSnapshotKeys.Order(StringComparer.Ordinal), merged.NeverSnapshotKeys.Order(StringComparer.Ordinal));
         // On the other table's never-list ("monitors" is a state key, not a widget field): refused.
         Assert.Throws<InvalidOperationException>(() => RemoteFieldPolicy.Merge(Part(p => { p.WidgetConfigKeys["monitors"] = RemoteScopes.System; p.NowSent.Add("monitors"); })));
