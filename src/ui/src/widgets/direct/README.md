@@ -94,8 +94,9 @@ tablets with the buttons; the measured card is the safety net in every mode.
 - `VoiceGrid` calls `useControlStyle("discord", list, discordNormalSize)`. With `"direct"` it renders
   `<SelfMuteButton name={name} />` inside the own `.voice-avatar`; everything else stays as it was.
 - `SelfMuteButton` is a real toggle button over the avatar (at least 44 px, `aria-pressed`, name
-  „Mikro stumm – Demo (du)“) built with `useDirectGesture({ onTap, label })`. It draws the state badge itself,
-  flipped at once; the pushed Discord state confirms or corrects it.
+  „Mikro stumm – Demo (du)“) built with `useDirectGesture({ onTap, label })`. The flip goes at once into a tiny store
+  (`../discordSelfMute.ts`) that `VoiceGrid` reads, so the avatar's own badge and the person's accessible name follow
+  the tap; the pushed Discord state confirms or corrects it.
 - `useDiscordSelfMute()` sends the existing `discord.action { action: "mute" }` only with the right
   „Discord bedienen“ (and „Bedienen“); without it a tap shows the way from `RefusalTextContext`. The preview never
   sends.

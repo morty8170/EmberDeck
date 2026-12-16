@@ -10,8 +10,7 @@
 //
 // The rest of the Discord card's direct controls (tapping another person, "+N" with the sheet, the red leave button,
 // the sound switch, favourites as chips) is lane L9's Discord part; widgets/direct/README.md shows how they build on this.
-import { useContext, useEffect, useState, type ReactNode } from "react";
-import { HeadphoneOff, MicOff } from "lucide-react";
+import { useContext, useEffect, type ReactNode } from "react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { t } from "../i18n";
 import type { LinkState } from "../remote/remoteLink";
@@ -20,6 +19,7 @@ import { hostRole } from "../transport";
 import { RefusalTextContext } from "../widgetContext";
 import { dismissHint, HintChip, useOnceHint } from "./direct/OnceHint";
 import { useDirectGesture } from "./direct/useDirectGesture";
+import { setSelfMuteFlip, useSelfMuteFlip } from "./discordSelfMute";
 import "./discordDirect.css";
 
 /** The one-time hint of this control. */
@@ -36,30 +36,31 @@ export function useDiscordSelfMute() {
   const { discord } = useSnapshotOf("discord");
   const { run, toast } = useDeckActions();
   const refusal = useContext(RefusalTextContext);
-  const [optimistic, setOptimistic] = useState<boolean | null>(null);
+  // Flipped at once in a store VoiceGrid reads too (the avatar's badge and name follow the tap), until the PC's state
+  // arrives (or the PC refused).
+  const flip = useSelfMuteFlip();
   const pushed = discord?.audio?.mute;
-  useEffect(() => { setOptimistic(null); }, [pushed]);
-  const muted = optimistic ?? pushed ?? false;
+  useEffect(() => { setSelfMuteFlip(null); }, [pushed]);
+  useEffect(() => () => setSelfMuteFlip(null), []);
+  const muted = flip ?? pushed ?? false;
   const toggle = async () => {
     // Without the right: the way to it, never a command the host would refuse.
     if (!allowed) { toast(refusal?.("discord.action") ?? t("Für dieses Gerät nicht freigegeben.")); return; }
     dismissHint(DISCORD_SELF_HINT);
     // The device centre's preview shows the control but never acts on the PC.
     if (hostRole() !== "remote") return;
-    setOptimistic(!muted);
-    if ((await run("discord.action", { action: "mute" })) === undefined) setOptimistic(null);
+    setSelfMuteFlip(!muted);
+    if ((await run("discord.action", { action: "mute" })) === undefined) setSelfMuteFlip(null);
   };
-  return { allowed, muted, deaf: discord?.audio?.deaf === true, toggle };
+  return { allowed, muted, toggle };
 }
 
-/** The toggle over the own avatar (rendered inside VoiceGrid's .voice-avatar; it draws the state badge itself). */
+/** The toggle over the own avatar (rendered inside VoiceGrid's .voice-avatar, whose badge shows the state). */
 export function SelfMuteButton({ name }: { name: string }) {
   const self = useDiscordSelfMute();
   const g = useDirectGesture({ onTap: () => void self.toggle(), label: t("Mikro stumm – {name} (du)", { name }) });
   return <button className="direct-self" aria-pressed={self.muted} data-muted={self.muted || undefined} title={t("Mikro stumm – {name} (du)", { name })}
-    {...g.surface} {...g.button}>
-    {(self.muted || self.deaf) && <span className="voice-badge" aria-hidden="true">{self.deaf ? <HeadphoneOff size={13} /> : <MicOff size={13} />}</span>}
-  </button>;
+    {...g.surface} {...g.button} />;
 }
 
 /** The slot of the card's head line that says how many are in the call (`children`, e.g. "· 8"): while the one-time

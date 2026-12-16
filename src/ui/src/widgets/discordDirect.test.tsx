@@ -3,6 +3,8 @@
 // preview never sends; a tablet card with room keeps the normal look; and the PC's panel is unchanged. The one-time hint
 // takes the place of the head line's member count (as the device's card head wires it, see the integrator request in
 // the L9a report) and never lies over the people. Invented data.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
@@ -89,9 +91,13 @@ describe("Discord with the direct controls on a phone (reference)", () => {
     expect(button.getAttribute("aria-pressed")).toBe("false");
     await click(button);
     expect(runs()).toEqual([{ action: "mute" }]);
-    // Flipped at once, the badge on the avatar shows it before the PC's state arrives.
+    // Flipped at once: the button, the avatar's one badge and the person's name for screen readers say it before the
+    // PC's state arrives.
     expect(selfButton()!.getAttribute("aria-pressed")).toBe("true");
-    expect(selfButton()!.querySelector(".voice-badge")).not.toBeNull();
+    const own = document.querySelector<HTMLElement>(".voice-member")!;
+    expect(own.querySelectorAll(".voice-badge")).toHaveLength(1);
+    expect(own.getAttribute("aria-label")).toBe("Demo (du), stumm");
+    expect(own.classList.contains("muted")).toBe(true);
   });
 
   it("takes the flip back when the PC refused (the deck said why)", async () => {
@@ -99,6 +105,13 @@ describe("Discord with the direct controls on a phone (reference)", () => {
     await click(selfButton()!);
     expect(runs()).toEqual([{ action: "mute" }]);
     expect(selfButton()!.getAttribute("aria-pressed")).toBe("false");
+    expect(document.querySelector(".voice-member")!.getAttribute("aria-label")).toBe("Demo (du)");
+    expect(document.querySelector(".voice-member .voice-badge")).toBeNull();
+  });
+
+  it("draws no badge of its own: the avatar's badge keeps the grid's place and size (dense grids too)", () => {
+    const css = readFileSync(join(__dirname, "discordDirect.css"), "utf8");
+    expect(css).not.toContain(".voice-badge");
   });
 
   it("names the way to the right „Discord bedienen“ instead of sending without it", async () => {

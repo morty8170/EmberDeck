@@ -1,9 +1,6 @@
 /* The own avatar as the microphone switch on a device with direct controls (DiscordDirect.tsx): a round, transparent
-   button over the avatar, at least 44 px, that draws the state badge itself (flipped at once), so the avatar's own badge
-   (the pushed state) steps aside while it is there. */
+   button over the avatar, at least 44 px. The avatar's own badge (VoiceGrid, with the flip at once) shows the state and
+   keeps the grid's place and size. */
 .voice-avatar > .direct-self { position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
   padding: 0; border-radius: 50%; background: transparent; }
 .voice-avatar > .direct-self:active { background: var(--line); }
-.voice-avatar:has(> .direct-self) > .voice-badge { display: none; }
-/* The badge sits on the avatar's rim, not on the (larger) button's. */
-.direct-self > .voice-badge { right: calc((100% - var(--avatar)) / 2 - 4px); bottom: calc((100% - var(--avatar)) / 2 - 4px); }

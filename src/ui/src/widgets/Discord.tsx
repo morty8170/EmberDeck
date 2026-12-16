@@ -14,6 +14,7 @@ import { t } from "../i18n";
 import { lazyPart } from "../lazyPart";
 import { hostRole } from "../transport";
 import { useControlStyle } from "./direct/controlStyle";
+import { useSelfMuteFlip } from "./discordSelfMute";
 
 export type RecentChannel = { id: string; name: string; guildId: string; guildName: string };
 const recentKey = "emberdeck-discord-recent";
@@ -72,6 +73,8 @@ export function VoiceGrid({ members, speaking, self, fit = false }: { members: D
   // In a card the avatars are sized so everybody fits into the room box (it has a fixed height there).
   const list = useRef<HTMLUListElement>(null);
   const direct = useControlStyle("discord", list, discordNormalSize) === "direct";
+  // The own microphone just switched with the direct controls (never set on the panel).
+  const flip = useSelfMuteFlip();
   const [layout, setLayout] = useState<VoiceLayout | null>(null);
   useEffect(() => {
     const room = list.current?.parentElement;
@@ -93,7 +96,8 @@ export function VoiceGrid({ members, speaking, self, fit = false }: { members: D
     {sorted.map(m => {
       const name = memberName(m), talking = speaking.includes(m.user.id);
       const deaf = !!(m.voice_state?.deaf || m.voice_state?.self_deaf);
-      const muted = deaf || !!(m.mute || m.voice_state?.mute || m.voice_state?.self_mute || m.voice_state?.suppress);
+      const pushed = deaf || !!(m.mute || m.voice_state?.mute || m.voice_state?.self_mute || m.voice_state?.suppress);
+      const muted = direct && m.user.id === self && flip !== null ? deaf || flip : pushed;
       return <li key={m.user.id} className={`voice-member${talking ? " speaking" : ""}${muted ? " muted" : ""}`}
         aria-label={`${name}${m.user.id === self ? t(" (du)") : ""}${talking ? t(", spricht") : ""}${deaf ? t(", Ton aus") : muted ? t(", stumm") : ""}`}>
         <span className="voice-avatar">
