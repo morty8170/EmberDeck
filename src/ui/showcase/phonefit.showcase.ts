@@ -330,6 +330,15 @@ function standIns(want: { controls: boolean; chip: string | null }): boolean {
   return changed;
 }
 
+/** Cards that fit only at the smallest level of their body (fitLevel.ts bodyLevels: zoom .7) – at the layout's normal
+ * text size or larger that is below what reads well on a phone, so the card is too small (runs in the frame). */
+function legibility(): Measured[] {
+  return [...document.querySelectorAll<HTMLElement>('.grid-stack-item[data-widget-kind] .widget-body[data-fit="z70"]')].map((body) => {
+    const item = body.closest<HTMLElement>(".grid-stack-item")!, card = item.querySelector(".grid-stack-item-content")!.getBoundingClientRect();
+    return { kind: item.dataset.widgetKind ?? "?", id: item.getAttribute("gs-id") ?? "", problem: "smallest level", detail: `card ${Math.round(card.width)}x${Math.round(card.height)}: fits only at zoom .7` };
+  });
+}
+
 // ---- Measuring (runs in the frame; self-contained) ----
 interface Finding { target: string; page: number; screen: string; text: number; kind: string; id?: string; problem: string; detail: string; axis?: "x" | "y" }
 type Measured = Omit<Finding, "target" | "page" | "screen" | "text">;
@@ -594,7 +603,7 @@ async function runTarget(target: Target) {
           await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
           if (await frame.evaluate(standIns, { controls: target.rights === "all", chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
           const t1 = Date.now();
-          const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker)];
+          const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker), ...(text >= 1 ? await frame.evaluate(legibility) : [])];
           if (process.env.EMBERDECK_PHONEFIT_TRACE) console.log(`trace ${screen.name} t${text}: settle ${t1 - t0} ms, measure ${Date.now() - t1} ms`);
           for (const f of found) findings.push({ target: target.id, page: index + 1, screen: screen.name, text, ...f });
           if (found.length) await picture(`${target.id}-p${index + 1}-${screen.name}-t${text}.png`, found);
@@ -739,7 +748,7 @@ test("smallest sizes", async () => {
             if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
             await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
             if (await frame.evaluate(standIns, { controls: true, chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
-            for (const f of await frame.evaluate(measure)) {
+            for (const f of [...await frame.evaluate(measure), ...await frame.evaluate(legibility)]) {
               if (!f.id) continue;
               const label = entries[Number(f.id.split("-").pop())].label;
               failing.add(label);
