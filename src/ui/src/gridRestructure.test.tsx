@@ -24,8 +24,10 @@ import { cleanup, render } from "./test/dom";
 import { setTransport } from "./transport";
 import type { Page, Profile } from "./types";
 
-const grid = (page: Page, orientation: PreviewOrientation) => render(<WidgetGrid page={page} editing={false} gap={12} columns={12}
-  orientation={orientation} onLayout={() => undefined} onConfigure={() => undefined} onOpenWidget={() => undefined} />);
+const grid = (page: Page, orientation: PreviewOrientation, editing = false) => render(<WidgetGrid page={page} editing={editing} gap={12}
+  columns={12} orientation={orientation} onLayout={() => undefined} onConfigure={() => undefined} onOpenWidget={() => undefined} />);
+/** The GridStack instance on the grid's element (the same one after a load, a new one after a rebuild). */
+const instance = () => (document.querySelector('[data-testid="widget-grid"]') as (HTMLElement & { gridstack?: object }) | null)?.gridstack;
 const size = (width: number, height: number) => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
@@ -127,19 +129,44 @@ describe("a page GridStack could not lay out as given", () => {
     expect(nodes().get("w-clock")).toEqual({ x: 0, y: 0, w: 6, h: 3 });
     expect(nodes().get("w-weather")).toEqual({ x: 6, y: 0, w: 6, h: 3 });
     expect(nodes().get("w-sensors")).toEqual({ x: 0, y: 3, w: 12, h: 3 });
-    const note = document.querySelector(".grid-device-note")?.textContent ?? "";
-    const without = held.length === 5 ? 0 : held.length === 4 ? 1 : Number(note.match(/\d+/)?.[0]);
-    expect(held.length + without).toBe(5);
-    if (without) expect(note).not.toBe("");
+    // Those three fill the page: the volume and mute mic cards have no room left and are named in the device's note.
+    expect(held.map(([id]) => id).sort()).toEqual(["w-clock", "w-sensors", "w-weather"]);
+    expect(document.querySelector(".grid-device-note")?.textContent).toBe("2 Widgets passen auf diesem Gerät nicht – am PC anordnen.");
   });
 
-  it("aBrokenPageArrivingLaterNeverOverflowsTheStack", async () => {
-    // The same page id first valid, then broken (a new profile from the PC): GridStack's load gets no impossible layout.
+  it("aBrokenPageArrivingLaterWithMoreCardsNeverOverflowsTheStack", async () => {
+    // The same page id first valid, then broken with more cards (a new profile from the PC): GridStack is built anew and
+    // gets no impossible layout.
     size(1180, 820);
     const page = broken();
     await grid({ ...page, widgets: page.widgets.filter((w) => w.id === "w-clock" || w.id === "w-weather") }, "landscape");
     await expect(grid(page, "landscape")).resolves.toBeDefined();
     const held = [...nodes().values()].filter((b): b is Box => !!b);
     for (const [i, b] of held.entries()) expect(held.slice(i + 1).some((o) => overlap(b, o))).toBe(false);
+  });
+
+  it("aBrokenLayoutOfTheSameCardsGoesThroughLoadWithoutACollision", async () => {
+    // The same cards on a full page, then a profile in which "b" lies on "a": no rebuild (the same cards are shown), so
+    // GridStack's load gets the places – collision-free: "a" keeps its new place, "b" takes the first free one.
+    size(1180, 820);
+    const card = (id: string, x: number, y: number) => ({ id, kind: "clock" as const, x, y, w: 6, h: 3, config: {} });
+    const page: Page = { id: "p-load", name: "Laden", widgets: [card("a", 0, 0), card("b", 6, 0), card("c", 0, 3), card("d", 6, 3)] };
+    await grid(page, "landscape");
+    const before = instance();
+    await expect(grid({ ...page, widgets: [card("a", 6, 0), card("b", 6, 0), card("c", 0, 3), card("d", 6, 3)] }, "landscape")).resolves.toBeDefined();
+    expect(instance()).toBe(before);
+    expect(nodes()).toEqual(new Map([["a", { x: 6, y: 0, w: 6, h: 3 }], ["b", { x: 0, y: 0, w: 6, h: 3 }],
+      ["c", { x: 0, y: 3, w: 6, h: 3 }], ["d", { x: 6, y: 3, w: 6, h: 3 }]]));
+  });
+
+  it("editingATurnedPageNamesHiddenCardsWithoutSpeakingOfPortrait", async () => {
+    // Turned, a card can only lack a place on a page GridStack could not lay out as stored: the editor's list of hidden
+    // cards stays (their settings stay reachable), its text says nothing about portrait.
+    size(1180, 820);
+    await grid(broken(), "landscape", true);
+    const note = document.querySelector(".grid-portrait-note[role='status'] p")?.textContent ?? "";
+    expect(note).toBe("2 Widgets passen nicht auf diese Seite. Ein Widget verkleinern oder entfernen.");
+    expect(note).not.toContain("Hochformat");
+    expect(document.querySelectorAll(".grid-hidden-list li")).toHaveLength(2);
   });
 });
