@@ -144,7 +144,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .app .info-cover:active { background: color-mix(in srgb, currentColor 10%, transparent); }
 .app .info-cover:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The network card's values with such a button: each box at least a finger high, so the button fills it and never reaches
-   over the neighbouring value, and room at its right edge for the chevron (top corner of a rate, end of the ping row),
+   over the neighbouring value, and room at its right edge for the chevron (in the middle of that edge, extraWidgets.tsx),
    so it never sits on a value, the loss or a label. */
 .app[data-role="device"] .widget :is(.net-rate, .net-ping-row):has(> .info-cover) { min-height: 44px; padding-right: 22px; }
 

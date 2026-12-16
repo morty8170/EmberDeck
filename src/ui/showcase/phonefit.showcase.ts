@@ -547,7 +547,8 @@ function measure(): Measured[] {
     // The card's main text, shown once the card is large enough (the media title from 200 × 100 px, the channel of a
     // Discord call, the name on a placeholder).
     const essentials: [string, boolean][] = [
-      [".media-player .media-title strong", kind === "media" && cb.width >= 200 && cb.height >= 100],
+      // (The direct controls' player has its title in its own button, widgets/MediaDirect.tsx.)
+      [".media-player .media-title strong, .media-player .media-direct-title strong", kind === "media" && cb.width >= 200 && cb.height >= 100],
       [".remote-call-name, .remote-discord .discord-profile strong", kind === "discord" && !!card.querySelector(".remote-discord:not(.discord-idle)")],
       [".remote-placeholder-name", !!card.querySelector(".remote-placeholder")],
     ];

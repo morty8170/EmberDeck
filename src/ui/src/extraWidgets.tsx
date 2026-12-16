@@ -179,7 +179,9 @@ export function NetworkWidget() {
   const unit = profile.settings.rateUnit ?? "mbit";
   const rateUnit = rateUnitLabel(unit);
   const quality = ping == null ? "bad" : ping > 80 || (net.lossPercent ?? 0) > 5 ? "high" : "good";
-  const cover = (which: "down" | "up" | "ping", what: string, value: string, state?: string) => direct && <InfoCover tile={which} cue={which === "ping" ? "end" : "corner"}
+  // The chevron in the middle of the right edge, in the room remote.css keeps for it (a rate's label in its top row can
+  // reach the edge with large text).
+  const cover = (which: "down" | "up" | "ping", what: string, value: string, state?: string) => direct && <InfoCover tile={which} cue="end"
     name={state ? t("{what}: {value}, {state} – Details zeigen", { what, value, state }) : t("{what}: {value} – Details zeigen", { what, value })}
     onOpen={(button) => { opener.current = button; setSheet((open) => open === which ? null : which); }} />;
   return <div ref={root} className="net-view">

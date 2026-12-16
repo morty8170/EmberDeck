@@ -320,6 +320,9 @@ describe("the buttons over the network and weather cards (fix round 1)", () => {
     // The button fills its box (no centring that reached a few px over the neighbouring value) ...
     for (const cover of document.querySelectorAll<HTMLElement>(".info-cover"))
       expect([cover.style.top, cover.style.right, cover.style.bottom, cover.style.left, cover.style.transform]).toEqual(["0px", "0px", "0px", "0px", ""]);
+    // The chevrons sit in the middle of the right edge, in the room kept for them: never on a rate's label in its top
+    // row, which reaches to the edge with large text (phone fit bench: tablet turned, text 1.4).
+    for (const cue of document.querySelectorAll<HTMLElement>(".info-cover .info-cue")) expect([cue.style.top, cue.style.right]).toEqual(["50%", "2px"]);
     // ... and the device page makes each box a finger high and keeps room for the chevron at its right edge.
     const rules = cssRules(readFileSync(join(__dirname, "../remote/remote.css"), "utf8"));
     const rule = (box: string, prop: string) => rules.find((r) => r.selector.includes('.app[data-role="device"]') && r.selector.includes(box)
