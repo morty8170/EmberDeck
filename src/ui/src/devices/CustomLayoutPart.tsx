@@ -12,7 +12,7 @@ import { useDeckActions, useProfile } from "../DeckContext";
 import { maxDeviceLayoutPages, resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
 import { locale, t } from "../i18n";
 import { setupBackup } from "../shell/tourRuns";
-import type { DeviceLayout, Widget } from "../types";
+import type { DeviceLayout, Profile, Widget } from "../types";
 import { WidgetIcon } from "../widgets";
 import { addPanelWidget, copyPages, customizedPages, makeCustom, newPanelWidgets, panelUnit, standardWidgetIds, withSeen } from "./customLayout";
 import type { DeviceEdit } from "./deviceLayoutEdit";
@@ -28,6 +28,21 @@ function putBack(layout: DeviceLayout, own: Own | null) {
     const value = own?.[key];
     if (value === undefined) delete layout[key]; else (layout as unknown as Record<string, unknown>)[key] = structuredClone(value);
   }
+}
+
+/** "Anpassen": copies the arrangement shown into own pages of the device's layout and starts editing them in the preview. */
+export function customizeLayout(profile: Profile, device: RemoteDeviceInfo, layout: DeviceLayout | null, edit: DeviceEdit, editor: DeviceEditor) {
+  const shown = layout ?? shownDeviceLayout({ ...profile, deviceLayouts: [] }, device.form);
+  const pages = customizedPages(profile, shown);
+  const id = edit.changeLayout((l) => makeCustom(l, pages, standardWidgetIds(profile), profile.settings.columns));
+  if (id) editor.begin(id, pages);
+}
+
+/** "Layout anpassen" in the settings: an own layout is edited at once ("In der Vorschau bearbeiten"), an automatic one is
+ * copied first ("Anpassen"), so the panel's pages and the automatic arrangement never change by the editing. */
+export function editDeviceLayout(profile: Profile, device: RemoteDeviceInfo, layout: DeviceLayout | null, edit: DeviceEdit, editor: DeviceEditor) {
+  if (layout?.mode === "custom") editor.begin(layout.id);
+  else customizeLayout(profile, device, layout, edit, editor);
 }
 
 export function CustomLayoutPart({ device, layout, edit, editor }: {
@@ -52,12 +67,7 @@ export function CustomLayoutPart({ device, layout, edit, editor }: {
     wasEditing.current = editor.editing;
   }, [editor.editing]);
 
-  const customize = () => {
-    const shown = layout ?? shownDeviceLayout({ ...profile, deviceLayouts: [] }, device.form);
-    const pages = customizedPages(profile, shown);
-    const id = edit.changeLayout((l) => makeCustom(l, pages, standardWidgetIds(profile), columns));
-    if (id) editor.begin(id, pages);
-  };
+  const customize = () => customizeLayout(profile, device, layout, edit, editor);
 
   const backToAuto = async () => {
     if (!layout || !custom || backup.current) return;

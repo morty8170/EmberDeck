@@ -12,6 +12,10 @@ import { DeviceModePage } from "./remote/DeviceViews";
 import { layoutOrientation } from "./remote/orientation";
 import { LazyDeviceCenter, LazyPairDialog } from "./devices/lazy";
 import { useDeviceCenter } from "./devices/useDeviceCenter";
+import { openPairing } from "./devices/openDeviceCenter";
+import type { RemoteStatus } from "./commands";
+import { EditTargetDialog } from "./shell/EditTargetDialog";
+import { editTarget, type EditTarget } from "./shell/editTarget";
 import { hostRole } from "./transport";
 import { WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
@@ -267,6 +271,26 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   }, [showMode]);
   const openSettings = useCallback((tab: string) => { setSettingsTab(tab); setPanel("settings"); }, []);
   const closeSettings = () => { setPanel(null); setSettingsTab(""); };
+  // "Layout anpassen" in the settings follows the usage (shell/editTarget.ts): the panel's editor as before, the editor of
+  // a device in the device centre's preview, or the question which of them. The device list is read when it is asked for.
+  const [editAsk, setEditAsk] = useState<Extract<EditTarget, { kind: "choose" | "pair-first" }> | null>(null);
+  const editPanelLayout = () => { setEditAsk(null); setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); };
+  const editDeviceLayout = (id: string) => { setEditAsk(null); closeSettings(); center.open(id, true); };
+  const editLayout = async () => {
+    const usage = center.usage;
+    if (usage !== "devices" && usage !== "both") { editPanelLayout(); return; }
+    const status = await run("remote.status", {});
+    if (!Array.isArray((status as RemoteStatus | undefined)?.devices)) {
+      // Unreadable (the host says why): "Beides" keeps the panel's editor reachable, "Handy & Tablet" shows the centre.
+      if (usage === "both") editPanelLayout(); else { closeSettings(); center.open(); }
+      return;
+    }
+    const devices = status!.devices.map((d) => ({ id: d.id, name: d.name, form: d.form }));
+    const target = editTarget(usage, devices);
+    if (target.kind === "panel") editPanelLayout();
+    else if (target.kind === "device") editDeviceLayout(target.id);
+    else { closeSettings(); setEditAsk(target); }
+  };
   /* ---------- first run, tour, what's new, updates ---------- */
   // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts). Its chapters follow the
   // usage: with "devices" the window is the device centre, so the tour explains that instead of the panel's grid.
@@ -403,7 +427,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
           {/* With the usage "devices" the window is the device centre, whatever view the automatic change chose; the
               layout editor still edits the Start pages here (they are what the devices show automatically). A device
               shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
-          {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} /></WidgetBoundary>
+          {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} edit={center.edit} onEditStarted={center.editStarted} /></WidgetBoundary>
           : mode !== "standard" && !gridEditing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
           <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
@@ -473,9 +497,11 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
         settingsTab={settingsTab} onSettingsTab={setSettingsTab} onStartTour={tour.startTour} usage={center.usage}
         onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
         onRerunSetup={() => { Setup.preload(); void rerun.start(); }}
-        onEditLayout={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}
+        onEditLayout={() => void editLayout()}
         onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
-        centerPrefer={center.prefer} centerOpenCount={center.openCount} />
+        centerPrefer={center.prefer} centerOpenCount={center.openCount} centerEdit={center.edit} onCenterEditStarted={center.editStarted} />
+      {editAsk && <EditTargetDialog target={editAsk} onClose={() => setEditAsk(null)} onPanel={editPanelLayout}
+        onDevice={editDeviceLayout} onPair={() => { setEditAsk(null); openPairing(); }} />}
       {/* Pairing a phone or tablet, from the device centre, the settings or the notification area. */}
       {center.pairing && !setupOpen && <LazyPairDialog onClose={center.closePairing} onSetUp={(id) => { center.closePairing(); center.open(id); }} />}
       <StreamReturnButton />

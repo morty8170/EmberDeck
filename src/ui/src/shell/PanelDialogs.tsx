@@ -7,6 +7,7 @@ import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } fro
 import { useDeckActions, useProfile } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { LazyDeviceCenterDialog } from "../devices/lazy";
+import type { EditRequest } from "../devices/useDeviceCenter";
 import { Dialog, SettingsDialog, WidgetLibrary } from "../dialogs";
 import { t } from "../i18n";
 import { mixerSelection } from "../mixer";
@@ -21,6 +22,7 @@ import { modeIcons, type Panel } from "./panels";
 export function PanelDialogs({
   panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onRerunSetup,
   onEditLayout, onQuit, audioFrom, onAudioClosed, onRequest, centerPrefer = null, centerOpenCount = 0, usage = null,
+  centerEdit = null, onCenterEditStarted,
 }: {
   panel: Panel;
   onPanel: (panel: Panel) => void;
@@ -49,6 +51,9 @@ export function PanelDialogs({
   /** The device centre's dialog: the device to choose (after pairing) and a counter of "Geräte & Layouts öffnen". */
   centerPrefer?: string | null;
   centerOpenCount?: number;
+  /** "Layout anpassen" led here: the device whose layout the centre starts editing, and the report that it did. */
+  centerEdit?: EditRequest | null;
+  onCenterEditStarted?: () => void;
 }) {
   const { run } = useDeckActions();
   const profile = useProfile();
@@ -71,7 +76,8 @@ export function PanelDialogs({
         help={<HelpPanel onOpenTab={(tab) => onSettingsTab(tab)} onStartTour={onStartTour} onNewsTour={onNewsTour} onRerunSetup={onRerunSetup} usage={usage} />}
         actions={
           <div className="settings-actions">
-            <button onClick={onEditLayout}><Pencil/>{t("Layout anpassen")}</button>
+            {/* The name follows the usage (editTarget.ts): the panel's editor, a device's editor, or the question which. */}
+            <button className={usage === "devices" || usage === "both" ? "wrap-label" : undefined} onClick={onEditLayout}><Pencil/>{usage === "devices" ? t("Handy-Layout anpassen") : usage === "both" ? t("Layout anpassen …") : t("Layout anpassen")}</button>
             <button onClick={() => onPanel("hardware")}><Activity/>{t("Sensorstatus")}</button>
             <button onClick={() => void run("window.minimize")}><Minimize2/>{t("Minimieren")}</button>
             <button onClick={onQuit}><X/>{t("EmberDeck beenden")}</button>
@@ -85,6 +91,6 @@ export function PanelDialogs({
     {panel === "discord" && <DiscordDialog onClose={close} />}
     {panel === "discord-stream" && <DiscordDialog stream onClose={close} />}
     {panel === "notifications" && <NotificationCenterDialog onClose={close} onRequest={onRequest} />}
-    {panel === "devices" && <LazyDeviceCenterDialog onClose={close} prefer={centerPrefer} openCount={centerOpenCount} />}
+    {panel === "devices" && <LazyDeviceCenterDialog onClose={close} prefer={centerPrefer} openCount={centerOpenCount} edit={centerEdit} onEditStarted={onCenterEditStarted} />}
   </>;
 }

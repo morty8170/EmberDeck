@@ -47,7 +47,6 @@ export const enRemote: Record<string, string> = {
   "Koppeln, Geräte, Status, Firewall": "Pairing, devices, status, firewall",
   "EmberDeck zeigen auf": "Show EmberDeck on",
   "Beides": "Both",
-  "Bei „Handy & Tablet“ ist das PC-Fenster ein normales Fenster. Die Panel-Einstellungen hier wirken erst wieder mit einem Panel („Zweiter Bildschirm“ oder „Beides“).": "With “Phone & tablet” the PC window is a normal window. The panel settings here apply again only with a panel (“Second screen” or “Both”).",
   "Nur für das aktuelle Windows-Konto. Ohne Panel startet EmberDeck trotzdem, damit sich Handy und Tablet verbinden können.": "Only for the current Windows account. Without a panel EmberDeck starts anyway, so phones and tablets can connect.",
   // The status line and why the server does not listen (RemoteStatus.reason).
   // Why pairing is not possible yet (next to the disabled button).

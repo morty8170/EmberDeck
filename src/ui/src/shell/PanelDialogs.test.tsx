@@ -70,6 +70,16 @@ describe("PanelDialogs", () => {
     expect(props.onSettingsTab).toHaveBeenLastCalledWith("");
   });
 
+  it("names the layout button by the usage and always calls onEditLayout", async () => {
+    for (const [usage, name] of [[null, "Layout anpassen"], ["panel", "Layout anpassen"], ["devices", "Handy-Layout anpassen"], ["both", "Layout anpassen …"]] as const) {
+      const props = routes({ panel: "settings", usage });
+      await render(<PanelDialogs {...props} />);
+      await click(getByRole("button", name));
+      expect(props.onEditLayout).toHaveBeenCalledTimes(1);
+      cleanup();
+    }
+  });
+
   it("reports when the large mixer closes, so the next one opens without a chosen widget", async () => {
     const props = routes({ panel: "audio" });
     await render(<PanelDialogs {...props} />);

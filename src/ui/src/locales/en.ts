@@ -6,6 +6,7 @@
 import { enAgents } from "./en-agents";
 import { enApp } from "./en-app";
 import { enData } from "./en-data";
+import { enEdit } from "./en-edit";
 import { enLaunch } from "./en-launch";
 import { enPcControl } from "./en-pccontrol";
 import { enFeatures } from "./en-features";
@@ -2082,6 +2083,8 @@ export const en: Record<string, string> = {
   "Spotify-Einstellungen prüfen": "Check Spotify settings",
   "Weiterleitungs-URI kopiert.": "Redirect URI copied.",
   "Kopieren ging nicht. Die Adresse steht in der Liste und lässt sich markieren.": "Copying did not work. The address is in the list and can be selected.",
+  // "Layout anpassen" by the usage and the settings that follow it.
+  ...enEdit,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

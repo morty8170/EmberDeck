@@ -184,9 +184,11 @@ export function SettingsDialog({
   const place = useRef<HTMLDivElement>(null);
   useSettingsPlace(place, current, compact, opened.top);
   // "Anzeige & Geräte": where EmberDeck shows (panel, phone and tablet, or both) decides what the panel options mean.
-  const remote = useRemoteStatus(current === "display");
+  const remote = useRemoteStatus(current === "display" || current === "layouts" || current === "pages" || current === "automation");
   useEffect(() => { RemoteSettings.preload(); RemoteUsageSettings.preload(); ProblemReportPanel.preload(); SecurityPanel.preload(); }, []);
   const panelUsage = !remote.status || remote.status.usage === "panel";
+  // "Handy & Tablet" alone: no panel, so the panel-only options below are not shown (unknown usage shows everything).
+  const devicesOnly = remote.status?.usage === "devices";
   // "Problem melden" keeps the last steps in the interface; the section's own id only (report/breadcrumbs.ts).
   useEffect(() => { addBreadcrumb("settings", "section", current || "overview"); }, [current]);
   // "Bericht erstellen" on an error message while the settings are open on another section (report/launch.ts).
@@ -368,7 +370,7 @@ export function SettingsDialog({
           )}
           {current === "themes" && <ThemeSettings mode={mode} />}
           {current === "hotkeys" && <HotkeySettings />}
-          {current === "pages" && <PageSettings />}
+          {current === "pages" && <PageSettings hidePanelOnly={devicesOnly} />}
           {current === "navigation" && <DockSettings />}
           {current === "integrations" && <><IntegrationSettings /><div className="section-divider" /><OnlineServices /></>}
           {current === "background" && <>
@@ -401,8 +403,11 @@ export function SettingsDialog({
               <RemoteUsageSettings remote={remote} onOpenRemote={() => setTab("remote")} />
               <div className="section-divider" />
               <h3>{t("Auf dem richtigen Bildschirm")}</h3>
-              {remote.status?.usage === "devices" && <p className="info-box">
-                {t("Bei „Handy & Tablet“ ist das PC-Fenster ein normales Fenster. Die Panel-Einstellungen hier wirken erst wieder mit einem Panel („Zweiter Bildschirm“ oder „Beides“).")}</p>}
+              {/* With "Handy & Tablet" alone there is no panel: the window is a normal one (UsageMode.PanelFullscreen), so the
+                  monitor, full screen, hidden taskbar, mouse cursor and monitor brightness have no effect. They are only
+                  not shown; nothing is deleted or switched, and they are back with "Zweiter Bildschirm" or "Beides". */}
+              {devicesOnly && <p className="info-box">{t("Nur für einen Bildschirm am PC – oben unter „EmberDeck zeigen auf“ auf „Zweiter Bildschirm“ oder „Beides“ umstellen.")}</p>}
+              {!devicesOnly && <>
               {snapshot.monitors.length ? <ChoiceList label={t("Dashboard-Monitor")} value={displayId}
                 options={snapshot.monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.deviceName === snapshot.dashboardDeviceName ? t(" · EmberDeck läuft hier") : ""}` }))}
                 onChange={(id) => { setDisplayId(id); setBrightness(null); }} />
@@ -429,12 +434,16 @@ export function SettingsDialog({
               >
                 <Monitor size={16} />
                 {t("Monitorzuordnung übernehmen")}</button>
+              </>}
+              {/* Also the normal window of "Handy & Tablet" has a taskbar button (MainWindow.Window.cs: ShowInTaskbar). */}
               <Toggle
                 checked={profile.settings.taskbarButton ?? false}
                 onChange={(value) => setting("taskbarButton", value)}
                 label={t("Auch in der Taskleiste anzeigen")}
                 detail={t("EmberDeck läuft im Infobereich neben der Uhr (eventuell unter „Ausgeblendete Symbole“). Ein Klick auf das Symbol zeigt oder versteckt das Deck. Eingeschaltet bekommt EmberDeck zusätzlich eine Schaltfläche in der Taskleiste.")}
-              />              <Toggle
+              />
+              {!devicesOnly && <>
+              <Toggle
                 checked={profile.settings.keepCursor ?? true}
                 onChange={(value) => setting("keepCursor", value)}
                 label={t("Mauszeiger bleibt auf dem Hauptmonitor")}
@@ -466,6 +475,7 @@ export function SettingsDialog({
                   />
                 </label>
               )}
+              </>}
               <div className="section-divider" />
               {autostart !== null && (
                 <Toggle
@@ -599,7 +609,9 @@ export function SettingsDialog({
               <ChoiceChips label={t("Ausrichtung")} value={profile.settings.orientation ?? "auto"} columns={3}
                 options={[["auto", t("Automatisch")], ["landscape", t("Querformat")], ["portrait", t("Hochformat")]] as const}
                 onChange={(orientation) => update((p) => { if (orientation === "auto") delete p.settings.orientation; else p.settings.orientation = orientation; })} />
-              <p className="muted">{t("Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung. Sie entsteht automatisch aus dem Querformat; „Layout anpassen“ im Hochformat ändert nur sie.")}</p>
+              <p className="muted">{devicesOnly
+                ? t("Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung für ein Panel am PC. Sie entsteht automatisch aus dem Querformat. Handy und Tablet haben ihre eigenen Layouts: „Handy-Layout anpassen“.")
+                : t("Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung. Sie entsteht automatisch aus dem Querformat; „Layout anpassen“ im Hochformat ändert nur sie.")}</p>
               <button className="secondary-button" onClick={() => {
                 update((p) => { for (const m of modes) for (const page of p.layouts[m]) for (const w of page.widgets) delete w.portrait; });
                 toast(t("Hochformat wird wieder automatisch angeordnet."));
@@ -695,7 +707,7 @@ export function SettingsDialog({
           {current === "remote" && <RemoteSettings />}
           {current === "shortcuts" && <ShortcutSettings />}
           {current === "weather" && <WeatherLocation />}
-          {current === "automation" && <><ModeSettings /><div className="section-divider" /><AudioProfilesSettings /></>}
+          {current === "automation" && <><ModeSettings hidePanelOnly={devicesOnly} /><div className="section-divider" /><AudioProfilesSettings /></>}
           {current === "agents" && <AgentSettings />}
           {current === "ha" && (
             <>

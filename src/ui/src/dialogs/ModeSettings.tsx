@@ -45,7 +45,10 @@ function GamingGames({ excluded, onChange }: { excluded: string[]; onChange: (ex
     </div>
   </div>;
 }
-export function ModeSettings() {
+export function ModeSettings({ hidePanelOnly = false }: {
+  /** With "Handy & Tablet" alone there is no panel: "Auch OLED-Schutz einschalten" (App never runs it then) is not shown. */
+  hidePanelOnly?: boolean;
+} = {}) {
   const { update } = useDeckActions();
   const profile = useProfile();
   // Only the result of the rules: the data they look at (game, media, Discord, agents …) changes far more often.
@@ -100,8 +103,8 @@ export function ModeSettings() {
           {enabled && mode === "standby" && <>
             <Stepper label={t("Nach Inaktivität")} unit="min" value={Math.round(profile.settings.standbyAfter / 60)} min={1} max={240}
               onChange={(minutes) => update((p) => { p.settings.standbyAfter = Math.min(86400, Math.max(60, (minutes ?? 10) * 60)); })} />
-            <Toggle label={t("Auch OLED-Schutz einschalten")} checked={rules.standbyOled} onChange={(standbyOled) => set({ standbyOled })}
-              detail={t("Schwärzt nach der Inaktivität zusätzlich den anderen Bildschirm, wie die OLED-Kachel. Nicht, solange Musik oder ein Video läuft, ein Spiel oder eine andere Vollbild-App offen ist oder die Gaming-, Medien- oder Discord-Ansicht zutrifft. Jede Eingabe beendet ihn.")} />
+            {!hidePanelOnly && <Toggle label={t("Auch OLED-Schutz einschalten")} checked={rules.standbyOled} onChange={(standbyOled) => set({ standbyOled })}
+              detail={t("Schwärzt nach der Inaktivität zusätzlich den anderen Bildschirm, wie die OLED-Kachel. Nicht, solange Musik oder ein Video läuft, ein Spiel oder eine andere Vollbild-App offen ist oder die Gaming-, Medien- oder Discord-Ansicht zutrifft. Jede Eingabe beendet ihn.")} />}
           </>}
           {enabled && <ModeTriggerFields mode={mode} label={modeLabels[mode]} />}
         </section>;
