@@ -108,4 +108,34 @@ public sealed class AndroidBuildTests
         Assert.Contains("Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY", code);
         Assert.Contains("!fromPc(intent) || !ACTION_OPEN.equals(intent.getAction())", code);
     }
+
+    [Fact]
+    public void A_cable_without_a_good_proof_gives_the_page_no_key_and_no_cable_request()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var bridge = Repository.Read("android/src/io/github/morty8170/emberdeck/AppBridge.java");
+        // Another app's intent: component and action are checked before any of its extras is read.
+        var gate = code.IndexOf("!fromPc(intent) || !ACTION_OPEN.equals(intent.getAction())", StringComparison.Ordinal);
+        Assert.True(gate >= 0);
+        foreach (var read in new[] { "intent.getBooleanExtra(", "intent.getStringExtra(" })
+            Assert.True(code.IndexOf(read, StringComparison.Ordinal) > gate, read);
+        // While the latest cable proof is not good (busy, wrong, stalled): no key for the page and every cable request
+        // that is not a new main-frame load (which proves for itself) is answered 503.
+        Assert.Contains("(!Connection.isCableOrigin(bound) || cableProven)", code);
+        Assert.Matches(@"if \(!cableProven && store\.hasKey\(\)\) \{\s*return refused\(503, ""Busy""\);", code);
+        // A busy cable counts as failed after a few checks or 15 to 30 s after the last good proof, and then shows the
+        // cable proof's own code, not "unreachable".
+        Assert.Matches(@"BUSY_CAP_MS = (1[5-9]|2\d|30)000;", code);
+        Assert.Matches(@"BUSY_CAP_CHECKS = [23];", code);
+        Assert.Contains("busyChecks >= BUSY_CAP_CHECKS || SystemClock.elapsedRealtime() - lastProofOk > BUSY_CAP_MS", code);
+        Assert.Contains("boolean refused = proof == PROOF_FOREIGN || proof == PROOF_BUSY;", code);
+        // connect()'s proof covers one main-frame load: used up first thing, and only for a few seconds.
+        Assert.Matches(@"if \(request\.isForMainFrame\(\)\) \{\s*ProofToken token = provenLoad\.getAndSet\(null\);", code);
+        Assert.DoesNotContain("provenLoad.get()", code);
+        Assert.Matches(@"PROOF_TOKEN_MS = \d{4};", code);
+        // A key write belongs to the document it was allowed for (navigation token).
+        Assert.Contains("int document = activity.keyWriteToken();", bridge);
+        Assert.Contains("activity.keySaved(document);", bridge);
+        Assert.Contains("if (token == navigation) {", code);
+    }
 }

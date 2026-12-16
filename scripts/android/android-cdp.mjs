@@ -14,9 +14,9 @@
 //       The cable through the test: adb reverse points the phone's localhost:<target> here, everything is passed on
 //       unchanged to the Debug host. With --fake 1 (a host without /api/app/proof yet) it answers the app's cable proof
 //       itself from the test device's key in <key-file> ({device, key}, written by the bench), like the host will.
-//   node android-cdp.mjs squatter --listen <port> --log <file.jsonl>
-//       A program that took the cable's port over: answers every page request and the cable proof with a wrong MAC; logs
-//       method and path only.
+//   node android-cdp.mjs squatter --listen <port> --log <file.jsonl> [--mode wrong|429|stall]
+//       A program that took the cable's port over: answers every page and script request (a script that would read the
+//       key) and the cable proof with a wrong MAC, with 429 for ever, or not at all; logs method and path only.
 import http from "node:http";
 import net from "node:net";
 import fs from "node:fs";
@@ -164,16 +164,23 @@ function proofProxy() {
 }
 
 function squatter() {
+  // --mode wrong (default): a wrong MAC; 429: "busy" for ever; stall: the proof request never gets an answer.
+  const mode = opt.mode ?? "wrong";
   http.createServer((req, res) => {
     fs.appendFileSync(opt.log, JSON.stringify({ method: req.method, path: req.url.split("?")[0] }) + "\n");
     if (req.method === "POST" && req.url === "/api/app/proof") {
+      if (mode === "stall") return;
+      if (mode === "429") { res.writeHead(429); res.end(); return; }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ mac: "A".repeat(43) }));
       return;
     }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end("<!doctype html><title>EmberDeck</title><p>squatter</p>");
-  }).listen(Number(opt.listen), "127.0.0.1", () => console.log(`squatter 127.0.0.1:${opt.listen}`));
+    // What a squatter would serve into a trusted page: a script that reads the key through the bridge.
+    const script = "window.__stolen = (window.EmberDeckApp && window.EmberDeckApp.loadKey()) || '';";
+    const html = req.url.endsWith(".js");
+    res.writeHead(200, { "Content-Type": html ? "text/javascript" : "text/html; charset=utf-8" });
+    res.end(html ? script : "<!doctype html><title>EmberDeck</title><p>squatter</p>");
+  }).listen(Number(opt.listen), "127.0.0.1", () => console.log(`squatter (${mode}) 127.0.0.1:${opt.listen}`));
 }
 
 const commands = { "host-call": hostCall, page: pageEval, proxy, "proof-proxy": proofProxy, squatter };

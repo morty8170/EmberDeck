@@ -91,12 +91,17 @@ final class AppBridge {
             JSONObject o = new JSONObject(json);
             String device = o.optString("device", "");
             String key = o.optString("key", "");
-            if (!DEVICE.matcher(device).matches() || !KEY.matcher(key).matches() || !activity.keyWriteAllowed()) {
+            if (!DEVICE.matcher(device).matches() || !KEY.matcher(key).matches()) {
+                return false;
+            }
+            // The permission and the "stored here" mark belong to the same document (navigation token).
+            int document = activity.keyWriteToken();
+            if (document < 0) {
                 return false;
             }
             boolean saved = activity.store().saveKey(device, key);
             if (saved) {
-                activity.keySaved();
+                activity.keySaved(document);
             }
             return saved;
         } catch (JSONException | RuntimeException e) {
@@ -106,7 +111,7 @@ final class AppBridge {
 
     @JavascriptInterface
     public void clearKey() {
-        if (activity.keyWriteAllowed()) {
+        if (activity.keyWriteToken() >= 0) {
             activity.store().clearKey();
         }
     }

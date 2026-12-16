@@ -66,6 +66,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private static final String CONSUMED = "io.github.morty8170.emberdeck.consumed";
     private static final long RETRY_MS = 5000;
     private static final long BUSY_MAX_MS = 30000;
+    /** A busy cable (proof 429, 503, timeout) is kept at most this long after the last good proof, or this many checks. */
+    private static final long BUSY_CAP_MS = 20000;
+    private static final int BUSY_CAP_CHECKS = 3;
+    /** connect()'s proof covers the page load it starts only within this time. */
+    private static final long PROOF_TOKEN_MS = 5000;
     /** A pairing launch that has not reached the cable within this time is dropped. */
     private static final long PAIR_VALID_MS = 60000;
     private static final int PROBE_TIMEOUT_MS = 2000;
@@ -90,8 +95,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private final Runnable blankRetry = this::blankRetry;
     /** The first main-frame request after a fresh pairing launch needs no cable proof (EmberDeck just set the cable up). */
     private final AtomicBoolean exemptOnce = new AtomicBoolean();
-    /** connect()'s own proof covers exactly the one page load it starts (its origin), then it is used up. */
-    private final AtomicReference<String> provenLoad = new AtomicReference<>();
+    /** connect()'s own proof covers exactly the one page load it starts (its origin, a few seconds), then it is used up. */
+    private final AtomicReference<ProofToken> provenLoad = new AtomicReference<>();
+
+    private record ProofToken(String origin, long at) {
+    }
     private FrameLayout root;
     private WebView web;
     private View screen;
@@ -104,6 +112,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private volatile int trust = TRUST_NONE;
     /** The shown document stored the key itself (a pairing launch's page may read only that key, never an older one). */
     private volatile boolean keySavedHere;
+    /** Counts documents: a key write belongs to the document it was allowed for (keyWriteToken/keySaved). */
+    private volatile int navigation;
+    /**
+     * The latest check of the cable said: this PC (good proof, or nothing to protect yet). While it does not (busy,
+     * failed, timed out), no page gets the key and every cable request is answered 503 (shouldInterceptRequest).
+     */
+    private volatile boolean cableProven = true;
+    private volatile long lastProofOk;
+    private int busyChecks;
     /** Why the cable proof refused the last page load (PROOF_*), for the screen it leads to. */
     private volatile int proofRefusal = -1;
     private volatile String webViewVersion = "";
@@ -252,20 +269,31 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
      */
     private void handleIntent(Intent intent, boolean fresh) {
         needsConnect = true;
-        if (intent == null) {
-            return;
-        }
-        if (!fresh || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || intent.getBooleanExtra(CONSUMED, false)) {
-            trace("launch replay ignored (" + (fromPc(intent) ? "entrance" : "launcher") + ")");
-            return;
-        }
-        if (!fromPc(intent) || !ACTION_OPEN.equals(intent.getAction())) {
+        // Component and action first: the extras of any other start (another app's intent) are never even read.
+        if (intent == null || !fromPc(intent) || !ACTION_OPEN.equals(intent.getAction())) {
             trace("start without launch values");
             return;
         }
-        intent.putExtra(CONSUMED, true);
-        String url = intent.getStringExtra(EXTRA_URL);
-        String lan = intent.getStringExtra(EXTRA_LAN);
+        String url;
+        String lan;
+        boolean consumed;
+        try {
+            consumed = intent.getBooleanExtra(CONSUMED, false);
+            url = intent.getStringExtra(EXTRA_URL);
+            lan = intent.getStringExtra(EXTRA_LAN);
+        } catch (RuntimeException e) {
+            trace("launch values unreadable");
+            return;
+        }
+        if (!fresh || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || consumed) {
+            trace("launch replay ignored (entrance)");
+            return;
+        }
+        try {
+            intent.putExtra(CONSUMED, true);
+        } catch (RuntimeException e) {
+            return;
+        }
         if (!Connection.launchAccepted(url, lan)) {
             trace("launch values refused");
             return;
@@ -321,6 +349,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         probes.execute(() -> {
             boolean answers = probe(Connection.cableUrl(p.port()));
             int proof = !answers ? PROOF_GONE : key == null ? PROOF_OK : prove(p.port(), key);
+            noteProof(key, proof);
             boolean cable = proof == PROOF_OK;
             String target = Connection.start(p, cable);
             boolean ok = cable || (target != null && probe(target));
@@ -334,7 +363,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     private void chosen(String target, boolean cable, boolean proven, int proof) {
         trace("chosen target=" + target + " cable=" + cable + " proven=" + proven + " proof=" + proof);
-        if (proof == PROOF_FOREIGN) {
+        // The cable answered, but not with a good proof (a wrong one, or still busy after the busy limit): never the
+        // general "unreachable", always the cable proof's own code.
+        boolean refused = proof == PROOF_FOREIGN || proof == PROOF_BUSY;
+        if (refused) {
             noteOnce(AppCodes.CABLE_PROOF);
         }
         String url = target;
@@ -349,15 +381,33 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         // A pairing launch is good for the first choice after it only.
         pendingPair = null;
         if (target == null) {
-            showUnreachable(proof == PROOF_FOREIGN ? AppCodes.CABLE_PROOF : AppCodes.UNREACHABLE, 0);
+            showUnreachable(refused ? AppCodes.CABLE_PROOF : AppCodes.UNREACHABLE, 0);
             delay = proof == PROOF_BUSY ? Math.min(delay * 2, BUSY_MAX_MS) : RETRY_MS;
             schedule();
             return;
         }
         delay = RETRY_MS;
-        provenLoad.set(cable && proven ? Connection.originOf(url) : null);
+        busyChecks = 0;
+        provenLoad.set(cable && proven ? new ProofToken(Connection.originOf(url), SystemClock.elapsedRealtime()) : null);
         load(url, level);
         schedule();
+    }
+
+    /**
+     * Records a cable proof's result (any thread): a good one marks the cable as this PC, anything else - busy, wrong,
+     * timed out, gone - takes that mark away at once (no key for any page, every cable request 503). Without a stored
+     * key there is nothing to prove and nothing to protect.
+     */
+    private void noteProof(String[] key, int proof) {
+        if (key == null) {
+            return;
+        }
+        if (proof == PROOF_OK) {
+            lastProofOk = SystemClock.elapsedRealtime();
+            cableProven = true;
+        } else {
+            cableProven = false;
+        }
     }
 
     /**
@@ -371,6 +421,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         origin = null;
         trust = TRUST_NONE;
         keySavedHere = false;
+        navigation++;
         trace("load " + url + " trust=" + level);
         pendingLoad = url;
         pendingTrust = level;
@@ -404,7 +455,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         origin = Connection.originOf(url);
         trust = level;
         keySavedHere = false;
+        navigation++;
         exemptOnce.set(level == TRUST_PAIR);
+        // A pairing launch's cable (EmberDeck just set it up) and an unpaired phone count as this PC; a proven load was
+        // marked by its proof (noteProof).
+        if (Connection.isCableOrigin(origin) && (level == TRUST_PAIR || !store.hasKey())) {
+            cableProven = true;
+        }
         web.loadUrl(url);
     }
 
@@ -418,7 +475,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /**
      * Every 5 seconds: on the reconnect screen try again; with a page check its way (on the cable, once a key belongs to
      * the shown document or the phone, with the cable proof, so a program that took the port over is noticed) and prefer
-     * the cable. A busy PC (proof answered 429/503 or timed out) keeps the cable and is asked again later.
+     * the cable. A busy cable (proof answered 429/503 or timed out) keeps the page, but without the key and without any
+     * cable request (noteProof), and only for BUSY_CAP_MS after the last good proof or BUSY_CAP_CHECKS checks; then it
+     * counts as failed (connect(): E-APP-CABLE-PROOF or the Wi-Fi way).
      */
     private void tick() {
         if (!resumed || web == null || screenKind == SETUP || screenKind == WEBVIEW_OLD) {
@@ -442,11 +501,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         probes.execute(() -> {
             boolean answers = probe(Connection.cableUrl(p.port()));
             int proof = !answers ? PROOF_GONE : key == null ? PROOF_OK : prove(p.port(), key);
+            noteProof(key, proof);
             boolean cable = proof == PROOF_OK;
             boolean shown = onCable ? cable : probe(current + "/");
             ui.post(() -> {
                 if (gen != generation || isFinishing() || isDestroyed()) {
                     return;
+                }
+                if (proof != PROOF_BUSY) {
+                    busyChecks = 0;
                 }
                 if (!onCable && cable) {
                     connect();
@@ -455,8 +518,17 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                     delay = RETRY_MS;
                     schedule();
                 } else if (onCable && proof == PROOF_BUSY) {
-                    delay = Math.min(delay * 2, BUSY_MAX_MS);
-                    schedule();
+                    // No backoff here: the page waits without key and cable requests, so the limit comes in the
+                    // regular 5-second rhythm (about 15 to 25 seconds after the last good proof).
+                    busyChecks++;
+                    if (busyChecks >= BUSY_CAP_CHECKS || SystemClock.elapsedRealtime() - lastProofOk > BUSY_CAP_MS) {
+                        trace("busy cable for too long");
+                        busyChecks = 0;
+                        connect();
+                    } else {
+                        delay = RETRY_MS;
+                        schedule();
+                    }
                 } else if (++failures >= 2) {
                     connect();
                 } else {
@@ -610,9 +682,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         /**
          * No request of the page leaves the profile's two origins (403; data: and blob: stay local). A main-frame load on
          * the cable once paired needs a cable proof of its own (a page reload included): connect()'s proof covers
-         * exactly the load it started, and the first load of a fresh pairing launch needs none. Note: WebSocket
-         * connections (ws://) never pass through here; the phone page's CSP limits them to ws: and its code to its own
-         * origin (and the bridge's key only goes to that origin).
+         * exactly the load it started (a token used up here, a few seconds old at most), and the first load of a fresh
+         * pairing launch needs none. Every other cable request (scripts loaded later, pictures, fetch) is answered 503
+         * while the latest proof is not good (cableProven), so a program that took the port over cannot slip code into
+         * a trusted page. Note: WebSocket connections (ws://) never pass through here; the phone page's CSP limits them to
+         * ws: and its code to its own origin (and the bridge's key only goes to that origin).
          */
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -622,7 +696,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 return refused(403, "Forbidden");
             }
             String target = Connection.originOf(url);
-            if (request.isForMainFrame() && Connection.isCableOrigin(target)) {
+            if (!Connection.isCableOrigin(target)) {
+                return null;
+            }
+            if (request.isForMainFrame()) {
+                ProofToken token = provenLoad.getAndSet(null);
                 if (exemptOnce.getAndSet(false)) {
                     return null;
                 }
@@ -631,10 +709,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 if (key == null || p == null) {
                     return null;
                 }
-                if (target.equals(provenLoad.getAndSet(null))) {
+                if (token != null && target.equals(token.origin()) && SystemClock.elapsedRealtime() - token.at() < PROOF_TOKEN_MS) {
                     return null;
                 }
                 int proof = prove(p.port(), key);
+                noteProof(key, proof);
                 if (proof == PROOF_OK) {
                     if (trust == TRUST_NONE) {
                         trust = TRUST_PROVEN;
@@ -644,6 +723,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 trust = TRUST_NONE;
                 proofRefusal = proof;
                 return proof == PROOF_BUSY ? refused(503, "Busy") : refused(403, "Forbidden");
+            }
+            if (!cableProven && store.hasKey()) {
+                return refused(503, "Busy");
             }
             return null;
         }
@@ -670,6 +752,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             if (request.isForMainFrame()) {
                 trace("main frame error " + error.getErrorCode() + " " + error.getDescription() + " for " + request.getUrl());
                 ui.post(() -> pageFailed(AppCodes.UNREACHABLE, 0));
+            } else if ((error.getErrorCode() == ERROR_CONNECT || error.getErrorCode() == ERROR_IO || error.getErrorCode() == ERROR_TIMEOUT)
+                    && Connection.isCableOrigin(Connection.originOf(request.getUrl().toString())) && store.hasKey()) {
+                // A cable request failed (the cable may be gone and its port free for another program): no key and no
+                // cable request until a new proof, which is asked for at once.
+                cableProven = false;
+                ui.post(() -> {
+                    ui.removeCallbacks(tick);
+                    ui.postDelayed(tick, 300);
+                });
             }
         }
 
@@ -680,7 +771,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 int proof = proofRefusal;
                 proofRefusal = -1;
                 int status = response.getStatusCode();
-                String code = proof == PROOF_FOREIGN ? AppCodes.CABLE_PROOF : proof >= 0 ? AppCodes.UNREACHABLE : AppCodes.HTTP;
+                String code = proof == PROOF_FOREIGN || proof == PROOF_BUSY ? AppCodes.CABLE_PROOF : proof >= 0 ? AppCodes.UNREACHABLE : AppCodes.HTTP;
                 ui.post(() -> pageFailed(code, status));
             }
         }
@@ -723,6 +814,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         trace("screen " + code + " " + status);
         origin = null;
         trust = TRUST_NONE;
+        navigation++;
         pendingLoad = null;
         provenLoad.set(null);
         noteOnce(code);
@@ -872,28 +964,36 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         return Connection.isCableOrigin(origin) ? "cable" : "wifi";
     }
 
-    private boolean boundToProfile() {
+    /** One of the profile's origins, and on the cable only while the latest cable check was good (cableProven). */
+    private boolean boundAndCurrent() {
         String bound = origin;
-        return bound != null && Connection.allowedNavigation(profile, bound + "/");
+        return bound != null && Connection.allowedNavigation(profile, bound + "/") && (!Connection.isCableOrigin(bound) || cableProven);
     }
 
     /**
      * The shown page may read the key: one of the profile's origins and proven (cable proof, or the trusted profile's
-     * Wi-Fi address); a pairing launch's page only the key it stored itself, never one stored before.
+     * Wi-Fi address); on the cable not while the latest proof is not good; a pairing launch's page only the key it
+     * stored itself, never one stored before.
      */
     boolean keyReadAllowed() {
         int level = trust;
-        return boundToProfile() && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere));
+        return boundAndCurrent() && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere));
     }
 
-    /** The shown page may store or clear the key: a proven page, a pairing launch's page, or any while none is stored. */
-    boolean keyWriteAllowed() {
-        return boundToProfile() && (trust != TRUST_NONE || !store.hasKey());
+    /**
+     * The document a key write belongs to (a positive number), or -1 when the shown page may not store or clear the key:
+     * allowed for a proven page, a pairing launch's page, or any page while none is stored.
+     */
+    int keyWriteToken() {
+        int document = navigation;
+        return boundAndCurrent() && (trust != TRUST_NONE || !store.hasKey()) ? document : -1;
     }
 
-    /** The shown page stored a key (AppBridge.saveKey). */
-    void keySaved() {
-        keySavedHere = true;
+    /** A key was stored for document {@code token} (AppBridge.saveKey); it counts only if that page is still shown. */
+    void keySaved(int token) {
+        if (token == navigation) {
+            keySavedHere = true;
+        }
     }
 
     CredentialStore store() {

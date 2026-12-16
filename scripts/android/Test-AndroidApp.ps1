@@ -28,7 +28,9 @@
    7. Cable out (adb reverse --remove-all): reconnect screen E-APP-UNREACHABLE (or, with -Wifi, the Wi-Fi way through a
       proxy at the emulator's alias of the PC); cable back: dashboard over localhost after the cable proof, the page gets
       the key, still exactly one paired device.
-   8. Port taken over (adb reverse to a "squatter" that answers pages and a wrong proof): the app refuses the cable
+   8. Port taken over. First a "squatter" that keeps the proof busy (429) and one that never answers it: the trusted page
+      gets no key and no cable request served (fetch and a script loaded later: 503), and after the busy limit the app
+      shows E-APP-CABLE-PROOF (or takes the Wi-Fi way). Then one that answers pages and a wrong proof: the app refuses the cable
       (E-APP-CABLE-PROOF, or the Wi-Fi way) and never requests a page from it - while it runs, after closing it with
       back twice and reopening it from Recents (Android replays the pairing launch), after its process was killed and it
       is reopened from Recents, and when the old pairing address is sent again (with and without the history flag); in
@@ -204,8 +206,64 @@ function Open-FromRecents {
     Start-Sleep -Seconds 4
 }
 
+# A program on the cable's port that keeps the proof busy (429) or never answers it (stall): the trusted page may stay a
+# short while, but gets no key and no cable request served (fetch and a script loaded later: 503, the squatter's script
+# never runs); after the busy limit the app shows E-APP-CABLE-PROOF (or takes the Wi-Fi way); the real PC back: dashboard.
+$busyExpression = @'
+(async () => {
+  const key = window.EmberDeckApp.loadKey();
+  if (key) return { key: true };
+  let status;
+  try { status = (await fetch("/assets/emberdeck-late-" + Date.now() + ".js", { cache: "no-store" })).status; } catch (e) { status = "error"; }
+  let loaded = false;
+  await new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = "/assets/emberdeck-lazy-" + Date.now() + ".js";
+    s.onload = () => { loaded = true; resolve(); };
+    s.onerror = () => resolve();
+    document.head.appendChild(s);
+  });
+  return { key: false, status, loaded, stolen: !!window.__stolen };
+})()
+'@
+function Check-BusySquatter([string]$mode, [int]$port) {
+    $log = Join-Path $run "squatter-$mode.jsonl"
+    $busy = Start-Helper @('squatter', '--listen', "$port", '--log', "`"$log`"", '--mode', $mode)
+    Adb @('reverse', "tcp:$RemotePort", "tcp:$port") | Out-Null
+    $takenOver = Get-Date
+    Say "Kabel-Port zeigt auf einen fremden Dienst, der den Nachweis $(if ($mode -eq 'stall') { 'hängen lässt' } else { 'mit 429 beantwortet' })"
+    # Until the app's next check notices the busy cable, the page still holds the last good proof.
+    $gated = $null
+    $until = (Get-Date).AddSeconds(25)
+    while ((Get-Date) -lt $until) {
+        try { $gated = Page $busyExpression 'localhost' } catch { $gated = $null }
+        if ($gated -and -not $gated.key) { break }
+        Start-Sleep -Seconds 2
+    }
+    Check "Kabel beschäftigt ($mode): kein Schlüssel für die Seite" ([bool]($gated -and -not $gated.key))
+    Check "Kabel beschäftigt ($mode): kein Kabel-Abruf (fetch und nachgeladenes Skript 503)" ([bool]($gated -and "$($gated.status)" -eq '503' -and -not $gated.loaded -and -not $gated.stolen)) $(if ($gated) { "fetch $($gated.status), Skript geladen $($gated.loaded)" } else { 'keine Seite' })
+    # The busy limit: 3 checks in the 5-second rhythm or 20 s after the last good proof, plus the probes' 2-second
+    # timeouts and this loop's polling - at most 40 s after the takeover.
+    if ($Wifi) {
+        $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 75 $WifiHost
+        $limited = [bool]($state -and $state.info.via -eq 'wifi')
+        $what = 'WLAN-Weg'
+    } else {
+        $limited = Wait-ScreenText @('E-APP-CABLE-PROOF') 75
+        $what = 'E-APP-CABLE-PROOF'
+    }
+    $after = [int]((Get-Date) - $takenOver).TotalSeconds
+    Check "Kabel beschäftigt ($mode): nach der Frist $what (höchstens 40 s)" ($limited -and $after -le 40) "$after s nach der Übernahme"
+    $requests = @(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { $_ | ConvertFrom-Json } })
+    Check "Kabel beschäftigt ($mode): fremder Dienst lieferte nichts" (-not @($requests | Where-Object method -eq 'GET').Count) "$($requests.Count) Anfragen: $((@($requests | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
+    if (-not $busy.HasExited) { Stop-Process -Id $busy.Id -Force }
+    Adb $cable | Out-Null
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage } 60 'localhost'
+    Check "Kabel beschäftigt ($mode): echter PC zurück, Dashboard mit Schlüssel" ([bool]$state)
+}
+
 # While a squatter holds the cable's port: the app shows E-APP-CABLE-PROOF (or uses the Wi-Fi way) and requests no page
-# from it. $since: number of squatter requests before this step.
+# from it.
 function Check-Squatter([string]$name, [string]$squatLog) {
     if ($Wifi) {
         $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 45 $WifiHost
@@ -437,6 +495,8 @@ try {
     Check 'Dasselbe Gerät (keine zweite Kopplung)' ($after.Count -eq 1 -and $after[0].id -eq $paired[0].id) "$($after.Count) Gerät(e)"
 
     # ---------- 8. a program takes the cable's port over ----------
+    Check-BusySquatter '429' ($SquatPort + 1)
+    Check-BusySquatter 'stall' ($SquatPort + 2)
     $squatLog = Join-Path $run 'squatter.jsonl'
     $squatter = Start-Helper @('squatter', '--listen', "$SquatPort", '--log', "`"$squatLog`"")
     Adb @('reverse', "tcp:$RemotePort", "tcp:$SquatPort") | Out-Null
@@ -521,8 +581,13 @@ try {
             Say 'Emulator beendet'
         }
     }
+    # The host's WebView processes may hold files of the data dir for a few seconds after the host has ended.
     foreach ($leftover in @($dataDir, $keyFile, (Join-Path $run 'probe'))) {
-        if (Test-Path -LiteralPath $leftover) { Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue }
+        for ($try = 0; $try -lt 10 -and (Test-Path -LiteralPath $leftover); $try++) {
+            if ($try) { Start-Sleep -Seconds 1 }
+            Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if (Test-Path -LiteralPath $leftover) { Say "Konnte nicht entfernen: $leftover" }
     }
 }
 
