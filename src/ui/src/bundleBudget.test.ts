@@ -61,10 +61,10 @@ describe("start budget", () => {
   });
 
   it("keeps the phone page's budget near its measured build (lane BUD, all lanes merged: JS 1,651,521, CSS 558,281)", () => {
-    // The CSS was raised for the direct controls' stylesheets and the approval card's levels with the fit polish (FX4 +
-    // FIT, measured 559,595) only (bundleBudget.ts); a further raise needs a measurement.
+    // The CSS was raised for the direct controls' stylesheets, the approval card's levels with the fit polish (FX4 + FIT)
+    // and the phone fit fixes (FF2, measured 560,266) only (bundleBudget.ts); a further raise needs a measurement.
     expect(remoteBudget.js).toBeLessThanOrEqual(1_700_000);
-    expect(remoteBudget.css).toBeLessThanOrEqual(560_000);
+    expect(remoteBudget.css).toBeLessThanOrEqual(560_500);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });
 

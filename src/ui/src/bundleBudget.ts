@@ -29,8 +29,9 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * rules, which load with their part now); measured 558,281). CSS +500 (lane FX4, review F2: the approval card's levels –
  * its text shows less until it fits, its buttons and pager never shrink, a narrow row shows symbols; measured 559,351
  * on its base). CSS +500 (integration: the approval card's fit (FX4) together with the fit polish (FIT); measured
- * 559,595). */
-export const remoteBudget = { js: 1_700_000, css: 560_000 };
+ * 559,595). CSS +500 (phone fit fixes FF2: the Discord head yields before its 44 px buttons, narrow switches show
+ * symbols; measured 560,266). */
+export const remoteBudget = { js: 1_700_000, css: 560_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
