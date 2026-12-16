@@ -1,8 +1,9 @@
 // The tour of what's new in 0.31 against the real interface (happy-dom, no host), like newsTour026.test.tsx: after an
 // update the card "Neu in EmberDeck" offers it, and every step's control exists once the step's action ran – the settings
-// area "Handy & Tablet", and in the device centre the paired device's "Rechte" and "Anzeige" (with "Bedienung" and
-// "Audio-Insel"); without a paired device the centre's side panel stands in. German and English. DeckContext reads a
-// fake; profile, device and data are invented.
+// area "Handy & Tablet", and in the device centre the paired device's "Rechte" and, under "Anzeige", the box with just
+// "Bedienung" and "Audio-Insel"; without a paired device the centre's side panel stands in. German and English. Where
+// the highlight and the card land on a real screen is covered in tour.test.ts (scrollBlock, visibleRect, placeCard).
+// DeckContext reads a fake; profile, device and data are invented.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,7 +37,7 @@ const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterato
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
 
 import App from "./App";
-import { setLanguage, t } from "./i18n";
+import { setLanguage, t, tIn } from "./i18n";
 import { partsLoading } from "./lazyPart";
 import { newsTour } from "./onboarding/newsTour";
 import { defaultProfile } from "./profile";
@@ -98,7 +99,7 @@ describe("tour of what's new in 0.31", () => {
     const steps = newsTour("0.30.0", "0.31.0")!.steps;
     expect(steps.map((s) => s.title)).toEqual(["EmberDeck-App für Android", "Standardmäßig alles erlaubt", "Der Inhalt ist der Knopf", "Später noch einmal"]);
     expect(steps.map((s) => s.enter)).toEqual(["settings", "devices", "devices", "settings-help"]);
-    expect(steps.map((s) => s.target)).toEqual(['[data-tour="settings-tab-remote"]', '[data-tour="device-rights"]', '[data-tour="device-display"]', '[data-tour="settings-tab-help"]']);
+    expect(steps.map((s) => s.target)).toEqual(['[data-tour="settings-tab-remote"]', '[data-tour="device-rights"]', '[data-tour="device-controls"]', '[data-tour="settings-tab-help"]']);
     // "Rechte" and "Anzeige" exist only for a paired device: the side panel stands in, and the card says so.
     for (const step of [steps[1], steps[2]]) {
       expect(step.fallback).toBe('[data-tour="device-settings"]');
@@ -154,11 +155,11 @@ describe("tour of what's new in 0.31", () => {
             expect(document.querySelector(step.fallback), `${step.title}: ${step.fallback}`).not.toBeNull();
             expect(tourCard.textContent).toContain(step.fallbackText!);
           }
-          if (devices.length && step.target === '[data-tour="device-display"]') {
-            // The section the step names holds both choices it talks about.
+          if (devices.length && step.target === '[data-tour="device-controls"]') {
+            // Just the two choices the step talks about (the whole section is taller than the side panel), under "Anzeige".
             const groups = [...target!.querySelectorAll('[role="radiogroup"]')].map((g) => g.getAttribute("aria-label"));
-            expect(groups).toEqual(expect.arrayContaining([t("Audio-Insel")]));
-            expect(groups.length).toBeGreaterThanOrEqual(2);
+            expect(groups).toEqual([tIn("device", "Bedienung"), t("Audio-Insel")]);
+            expect(target!.closest("section")?.querySelector("h3")?.textContent).toBe(t("Anzeige"));
           }
           await press(tourCard, index === steps.length - 1 ? t("Fertig") : t("Weiter"));
         }

@@ -29,9 +29,41 @@ export function onScreen(r: Rect | null, vw: number, vh: number): Rect | null {
   return r.x + r.w > 0 && r.y + r.h > 0 && r.x < vw && r.y < vh ? r : null;
 }
 
+/** The part of a target its scrolling or clipping boxes let show (null: none of it). A section taller than the side
+ * panel it scrolls in is highlighted where it can be seen, not past the panel's edge. */
+export function visibleRect(r: Rect, clips: Rect[]): Rect | null {
+  let left = r.x, top = r.y, right = r.x + r.w, bottom = r.y + r.h;
+  for (const c of clips) {
+    left = Math.max(left, c.x); top = Math.max(top, c.y); right = Math.min(right, c.x + c.w); bottom = Math.min(bottom, c.y + c.h);
+  }
+  return right > left && bottom > top ? { x: left, y: top, w: right - left, h: bottom - top } : null;
+}
+
+/** How a target is scrolled into view. "nearest" moves it the least, but scrolling down to a target taller than its
+ * scroll box it lines up the target's bottom edge, so its heading and first controls stay out of sight (the 0.31 tour's
+ * device sections); such a target starts at the top of the box instead. */
+export const scrollBlock = (targetHeight: number, boxHeight: number): ScrollLogicalPosition => (targetHeight > boxHeight ? "start" : "nearest");
+
+/** The boxes that clip an element: every ancestor whose overflow is not visible (scroll boxes, rounded dialogs), up to
+ * a fixed layer (a dialog or the dock: what lies outside it does not clip it). */
+function clipBoxes(el: HTMLElement): { boxes: Rect[]; scrollBox: HTMLElement | null } {
+  const boxes: Rect[] = [];
+  let scrollBox: HTMLElement | null = null;
+  for (let child: HTMLElement = el, p = el.parentElement; p && p !== document.body; child = p, p = p.parentElement) {
+    if (getComputedStyle(child).position === "fixed") break;
+    const style = getComputedStyle(p);
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const r = p.getBoundingClientRect();
+    boxes.push({ x: r.left + p.clientLeft, y: r.top + p.clientTop, w: p.clientWidth, h: p.clientHeight });
+    if (!scrollBox && (style.overflowY === "auto" || style.overflowY === "scroll") && p.scrollHeight > p.clientHeight) scrollBox = p;
+  }
+  return { boxes, scrollBox };
+}
+
 /** Where the card goes: below the target if there is room, otherwise above, otherwise beside it (a tall side list),
- * otherwise inside it at the bottom; centred without a target. Always kept fully inside the window, so "Weiter",
- * "Fertig" and "Beenden" stay reachable. */
+ * otherwise above or below as far as the window allows when that covers less of the target than sitting inside it (a
+ * short scroll box low in a small window), otherwise inside it at the bottom (whole dashboard); centred without a
+ * target. Always kept fully inside the window, so "Weiter", "Fertig" and "Beenden" stay reachable. */
 export function placeCard(rect: Rect | null, vw: number, vh: number, cardW: number, cardH: number): { left: number; top: number; width: number } {
   const clampLeft = (x: number) => Math.min(Math.max(16, x), Math.max(16, vw - cardW - 16));
   const clampTop = (y: number) => Math.min(Math.max(16, y), Math.max(16, vh - cardH - 16));
@@ -43,8 +75,15 @@ export function placeCard(rect: Rect | null, vw: number, vh: number, cardW: numb
   const middle = clampTop(rect.y + rect.h / 2 - cardH / 2);
   if (vw - (rect.x + rect.w + 12) >= cardW + 16) return { left: rect.x + rect.w + 12, top: middle, width: cardW };
   if (rect.x - 12 >= cardW + 16) return { left: rect.x - 12 - cardW, top: middle, width: cardW };
+  // No full room anywhere: how much of the target's visible part a card at `top` covers (rows).
+  const shownTop = Math.max(0, rect.y), shownBottom = Math.min(vh, rect.y + rect.h);
+  const covers = (top: number) => Math.max(0, Math.min(top + cardH, shownBottom) - Math.max(top, shownTop));
+  const inside = clampTop(rect.y + rect.h - cardH - 24);
+  const above = clampTop(rect.y - 12 - cardH), below = clampTop(rect.y + rect.h + 12);
+  const edge = covers(above) <= covers(below) ? above : below;
+  if (covers(edge) < covers(inside)) return { left, top: edge, width: cardW };
   // Large target (whole dashboard): the card sits inside it, at the bottom.
-  return { left, top: clampTop(rect.y + rect.h - cardH - 24), width: cardW };
+  return { left, top: inside, width: cardW };
 }
 
 /** The action a step needs on entering it: its own "enter", or, when catching up (resumed in the middle of a chapter or
@@ -96,9 +135,17 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
       const el = findTarget(target) ?? findTarget(fallback);
       // A target inside a scrolling list (e.g. "Hilfe & Info" at the end of the settings list) is brought into view.
       // Again whenever the element changes: a view that re-renders (settings overview → section list) replaces it.
-      if (el && el !== scrolledTo) { scrolledTo = el; el.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+      // A target taller than its scroll box starts at the box's top (scrollBlock), so its heading is in sight.
+      const clips = el ? clipBoxes(el) : null;
+      if (el && el !== scrolledTo) {
+        scrolledTo = el;
+        const box = clips?.scrollBox?.clientHeight ?? window.innerHeight;
+        el.scrollIntoView({ block: scrollBlock(el.getBoundingClientRect().height, box), inline: "nearest" });
+      }
       const r = el?.getBoundingClientRect();
-      const next = onScreen(r ? { x: r.left - PAD, y: r.top - PAD, w: r.width + PAD * 2, h: r.height + PAD * 2 } : null, window.innerWidth, window.innerHeight);
+      // Only the part of the target its scroll boxes show is highlighted; the card is placed against that part.
+      const shown = r && clips ? visibleRect({ x: r.left, y: r.top, w: r.width, h: r.height }, clips.boxes) : null;
+      const next = onScreen(shown ? { x: shown.x - PAD, y: shown.y - PAD, w: shown.w + PAD * 2, h: shown.h + PAD * 2 } : null, window.innerWidth, window.innerHeight);
       const sig = next ? `${Math.round(next.x)},${Math.round(next.y)},${Math.round(next.w)},${Math.round(next.h)}` : "none";
       if (sig !== last) { last = sig; setRect(next); }
       frame = window.setTimeout(tick, 200) as unknown as number;

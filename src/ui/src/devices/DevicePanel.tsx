@@ -210,14 +210,18 @@ export function DevicePanel({ device, status, take, edit, editor }: {
         onToggle={(id, hide) => changeLayout((l) => { l.hidden = withHidden(l.hidden, id, hide); })} />
       : <p className="muted">{t("Dieses Layout hat eigene Seiten. Ausblenden gilt nur für automatische Layouts.")}</p>}
 
-    <Section title={t("Anzeige")} tour="device-display" anchor={anchors.display}>
+    <Section title={t("Anzeige")} anchor={anchors.display}>
       <Stepper label={t("Textgröße")} value={Math.round(deviceFontScale(shown) * 100)} min={Math.round(minFontScale * 100)} max={Math.round(maxFontScale * 100)} step={10} unit="%"
         onChange={(value) => { if (value !== undefined) changeLayout((l) => { l.fontScale = value / 100; }); }} />
       <ChoiceChips<Orientation> label={t("Ausrichtung")} value={shown.orientation ?? "auto"}
         options={[["auto", t("Automatisch")], ["portrait", t("Hochformat")], ["landscape", t("Querformat")]]}
         onChange={(orientation) => changeLayout((l) => { l.orientation = orientation; })} />
-      <ControlModeChoice layout={shown} onChange={(mode) => changeLayout((l) => { l.controlMode = mode; })} />
-      <IslandChoice layout={shown} audioIsland={profile.settings.audioIsland} onChange={(island) => changeLayout((l) => { l.island = island; })} />
+      {/* data-tour: the what's-new tour 0.31 (onboarding/newsTour.ts) points at just these two choices, not the whole
+          section (taller than the side panel, its heading would scroll out of sight). */}
+      <div className="device-controls" data-tour="device-controls">
+        <ControlModeChoice layout={shown} onChange={(mode) => changeLayout((l) => { l.controlMode = mode; })} />
+        <IslandChoice layout={shown} audioIsland={profile.settings.audioIsland} onChange={(island) => changeLayout((l) => { l.island = island; })} />
+      </div>
       <Toggle label={t("Automatische Ansichten")} detail={t("Wechselt wie am PC zu Spiel, Medien oder Standby. Aus: immer Start.")}
         checked={shown.autoViews !== false} onChange={(autoViews) => changeLayout((l) => { l.autoViews = autoViews; })} />
       {pages.length > 1 && <ChoiceChips<number> label={t("Startseite")} value={Math.min(shown.startPage ?? 0, pages.length - 1)}
