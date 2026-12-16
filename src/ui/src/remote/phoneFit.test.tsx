@@ -233,10 +233,13 @@ describe("a card whose parts keep changing", () => {
       <div className="widget-body"><WidgetFrame widget={sensors}><WidgetContent widget={sensors} /></WidgetFrame></div></WidgetGateContext.Provider></RemoteLinkContext.Provider>);
     const body = document.querySelector<HTMLElement>(".remote-more-anchor")!.parentElement!;
     expect(body.classList.contains("widget-body")).toBe(true);
-    const bars = document.createElement("span"), bar = document.createElement("i"), part = document.createElement("span");
+    const bars = document.createElement("span"), bar = document.createElement("i"), part = document.createElement("span"), value = document.createElement("span");
     bars.setAttribute("aria-hidden", "true");
     bars.append(bar);
-    body.firstElementChild!.append(bars, part);
+    // A value the eye sees in a part hidden from screen readers (the fader's percent, Audio.tsx; the volume, Basics.tsx).
+    value.setAttribute("aria-hidden", "true");
+    value.textContent = "40 %";
+    body.firstElementChild!.append(bars, part, value);
     await sleep(400);
     // Every fitting looks at all parts of the body twice (its lists, then shortened texts: fitLevel.ts fitLists and
     // titleClamped); the quick look does not.
@@ -261,6 +264,15 @@ describe("a card whose parts keep changing", () => {
     await sleep(400);
     expect(runs()).toBeGreaterThanOrEqual(1);
     expect(runs()).toBeLessThanOrEqual(6);
+    // Only the decorations' styles are left out (review K-4): a value's text in a part hidden from screen readers is
+    // fitted like any text – new text (React's text node) and a new child.
+    for (const change of [(i: number) => { (value.firstChild as Text).data = `${i} %`; }, (i: number) => { value.textContent = `${i} %`; }]) {
+      looks = 0;
+      await act(() => every(50, 20, change));
+      await sleep(400);
+      expect(runs()).toBeGreaterThanOrEqual(1);
+      expect(runs()).toBeLessThanOrEqual(6);
+    }
   });
 });
 

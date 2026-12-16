@@ -173,11 +173,12 @@ function DeviceLists() {
     const resize = new ResizeObserver(schedule);
     resize.observe(body);
     // The widget's own changes (new data, a longer name, its own pages or variants); not the button's, not the place this
-    // sets on a list, and nothing inside a decoration hidden from screen readers (the visualizer's bars).
+    // sets on a list, and no style inside a part hidden from screen readers (the visualizer's bars). Text there counts: a
+    // fader's percent or a volume is seen (review K-4).
     const decoration = (node: Node) => !!(node instanceof Element ? node : node.parentElement)?.closest('[aria-hidden="true"]');
     const mutation = new MutationObserver((records) => {
-      const own = records.filter((r) => !el.contains(r.target) && !decoration(r.target)
-        && !(r.type === "attributes" && r.attributeName === "style" && (r.target as HTMLElement).dataset?.deviceList !== undefined));
+      const own = records.filter((r) => !el.contains(r.target)
+        && !(r.type === "attributes" && r.attributeName === "style" && ((r.target as HTMLElement).dataset?.deviceList !== undefined || decoration(r.target))));
       if (own.length) later(own.every((r) => r.type === "attributes" && r.attributeName === "style"));
     });
     mutation.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class", "data-paged"] });
