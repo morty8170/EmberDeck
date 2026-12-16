@@ -10,7 +10,7 @@
 // person names the way to it (RefusalTextContext), the head's switches and the chips are not there. The preview shows
 // everything but never sends. Loaded only where it is used (remote/RemoteWidgets.tsx, lazily): never on the PC's panel.
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { HeadphoneOff, Headphones, Mic, MicOff, PhoneOff, Star, VolumeX } from "lucide-react";
+import { HeadphoneOff, Headphones, Mic, MicOff, PhoneOff, RotateCcw, Star, VolumeX } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { t } from "../i18n";
@@ -60,6 +60,38 @@ function setFlip(id: string, next: Flip | null) {
   flips = copy;
   for (const listener of listeners) listener();
 }
+/* ---------------- the way back after leaving ("Wieder beitreten") ---------------- */
+
+/** How long the device offers the way back after the PC answered "left" (ms): a little under the minute the PC allows
+ * (RemoteCommands.Launch.cs RejoinValid, counted from the PC's own leave), so it never offers what the PC refuses. */
+export const REJOIN_OFFER_MS = 55_000;
+interface WayBack { id: string; name: string; until: number }
+let wayBack: WayBack | null = null;
+const wayBackListeners = new Set<() => void>();
+const subscribeWayBack = (listener: () => void) => { wayBackListeners.add(listener); return () => { wayBackListeners.delete(listener); }; };
+const readWayBack = () => wayBack;
+function setWayBack(next: WayBack | null) { wayBack = next; for (const listener of wayBackListeners) listener(); }
+/** Tests only: no way back of one test reaches the next. */
+export function forgetWayBackForTests() { setWayBack(null); }
+/** The call just left while the device may still join it again (null otherwise); re-renders when the offer ends. */
+function useWayBack(): WayBack | null {
+  const current = useSyncExternalStore(subscribeWayBack, readWayBack, readWayBack);
+  const [, setTick] = useState(0);
+  const left = current ? current.until - Date.now() : 0;
+  useEffect(() => {
+    if (!current || left <= 0) return;
+    const timer = window.setTimeout(() => setTick((n) => n + 1), left + 50);
+    return () => window.clearTimeout(timer);
+  }, [current, left]);
+  return current && left > 0 ? current : null;
+}
+/** Joins the call just left again (the toast's action and the idle card's chip); the offer is used up. */
+function rejoin(run: ReturnType<typeof useDeckActions>["run"], channel: { id: string }) {
+  if (hostRole() !== "remote") return;
+  if (wayBack?.id === channel.id) setWayBack(null);
+  void run("discord.action", { action: "join", id: channel.id });
+}
+
 /** Tests only: no flip of one test reaches the next. */
 export function forgetPersonFlipsForTests() { flips = new Map(); for (const listener of listeners) listener(); }
 
@@ -153,8 +185,9 @@ function LeaveButton({ channel }: { channel: { id: string; name: string } }) {
   const leave = async () => {
     if (hostRole() !== "remote") return;
     if ((await run("discord.action", { action: "leave" })) === undefined) return;
-    toast(t("Gespräch „{name}“ verlassen.", { name: channel.name }),
-      { label: t("Wieder beitreten"), run: () => void run("discord.action", { action: "join", id: channel.id }) });
+    // The way back: in the notice now, and as a chip on the idle card for the rest of the PC's minute.
+    setWayBack({ id: channel.id, name: channel.name, until: Date.now() + REJOIN_OFFER_MS });
+    toast(t("Gespräch „{name}“ verlassen.", { name: channel.name }), { label: t("Wieder beitreten"), run: () => rejoin(run, channel) });
   };
   return <button type="button" className="direct-leave" aria-label={t("Gespräch verlassen")} title={t("Gespräch verlassen")} onClick={() => void leave()}>
     <span className="direct-leave-dot" aria-hidden="true"><PhoneOff size={16} /></span>
@@ -253,7 +286,9 @@ export function DirectVoiceRoom({ discord, speaking, count }: { discord: Discord
  * tap joins, "+N" shows all in the sheet. */
 export function DirectIdleControls({ discord }: { discord: DiscordState }) {
   const { run } = useDeckActions();
-  const [favorites, setFavorites] = useState<DiscordFavorite[] | null>(null);
+  // "failed": the PC did not answer – said as such, never as "no favourites" (a tap reads them again).
+  const [favorites, setFavorites] = useState<DiscordFavorite[] | null | "failed">(null);
+  const [attempt, setAttempt] = useState(0);
   const chipsRef = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -263,11 +298,20 @@ export function DirectIdleControls({ discord }: { discord: DiscordState }) {
     if (hostRole() !== "remote") return;
     let live = true;
     void run("discord.action", { action: "favorites" }, { quiet: true })
-      .then((answer) => { if (live) setFavorites(Array.isArray(answer?.channels) ? answer.channels : []); });
+      .then((answer) => { if (live) setFavorites(Array.isArray(answer?.channels) ? answer.channels : "failed"); });
     return () => { live = false; };
-  }, [run]);
-  const list = favorites ?? [];
-  const { shown, hidden } = useFitCount(chipsRef, CHIP, 8, list.length);
+  }, [run, attempt]);
+  const list = Array.isArray(favorites) ? favorites : [];
+  // The call just left comes first while the PC still lets this device join it again (the notice is shorter).
+  const back = useWayBack();
+  const { shown, hidden } = useFitCount(chipsRef, CHIP, 8, list.length + (back ? 1 : 0));
+  const favoritesShown = Math.max(0, shown - (back ? 1 : 0));
+  const backChip = (inSheet = false) => {
+    if (!back) return null;
+    const name = t("{name} wieder beitreten", { name: back.name });
+    return <button key="way-back" type="button" className="direct-chip direct-back" aria-label={name} title={name}
+      onClick={() => { rejoin(run, back); if (inSheet) setOpen(false); }}><RotateCcw size={14} aria-hidden="true" /><span>{back.name}</span></button>;
+  };
   const join = (channel: DiscordFavorite) => { if (hostRole() === "remote") void run("discord.action", { action: "join", id: channel.id }); };
   const chip = (channel: DiscordFavorite, inSheet = false) => {
     const name = t("{name} auf {guildName} beitreten", { name: channel.name, guildName: channel.guildName });
@@ -282,12 +326,18 @@ export function DirectIdleControls({ discord }: { discord: DiscordState }) {
         {sound.deaf ? <HeadphoneOff size={20} aria-hidden="true" /> : <Headphones size={20} aria-hidden="true" />}</button>
     </div>
     <div ref={chipsRef} className="direct-chips">
-      {favorites !== null && !list.length && <small title={t("Favoriten zum Beitreten merkst du am PC im Discord-Widget (lange auf einen Sprachkanal drücken).")}>{t("Favoriten merkst du am PC.")}</small>}
-      {list.slice(0, shown).map((channel) => chip(channel))}
+      {favorites === "failed" && <button type="button" className="direct-retry" onClick={() => { setFavorites(null); setAttempt((n) => n + 1); }}>
+        {t("Favoriten nicht geladen – erneut versuchen")}</button>}
+      {Array.isArray(favorites) && !list.length && <small title={t("Favoriten zum Beitreten merkst du am PC im Discord-Widget (lange auf einen Sprachkanal drücken).")}>{t("Favoriten merkst du am PC.")}</small>}
+      {shown > 0 && backChip()}
+      {list.slice(0, favoritesShown).map((channel) => chip(channel))}
       {hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />}
     </div>
     {open && <WidgetSheet title={t("Discord-Favoriten")} icon={<DiscordLogo size={18} />} returnFocus={more} onClose={() => setOpen(false)}>
-      <ul className="direct-chip-list">{list.map((channel) => <li key={channel.id} className="direct-chip-row">{chip(channel, true)}</li>)}</ul>
+      <ul className="direct-chip-list">
+        {back && <li key="way-back" className="direct-chip-row">{backChip(true)}</li>}
+        {list.map((channel) => <li key={channel.id} className="direct-chip-row">{chip(channel, true)}</li>)}
+      </ul>
     </WidgetSheet>}
   </div>;
 }

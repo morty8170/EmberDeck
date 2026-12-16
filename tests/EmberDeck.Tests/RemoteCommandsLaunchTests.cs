@@ -884,6 +884,20 @@ public sealed class RemoteCommandsLaunchTests
     }
 
     [Fact]
+    public async Task The_way_back_joins_when_the_pcs_state_still_shows_the_call_just_left()
+    {
+        // Final review nit: right after leaving, the PC's pushed state may still name the call just left. "Wieder
+        // beitreten" then joins it (Discord's join of the channel it is in changes nothing) instead of "already in a call".
+        var host = new Host();
+        host.State["discord"] = JsonNode.Parse(InCall);
+        var table = host.Table();
+        var lounge = Discord.Handles.Handle(RemoteHandles.DiscordChannel, "777");
+        await table.RunAsync(Discord, "discord.action", A("""{"action":"leave"}"""));
+        Assert.Equal("true", Answer(await table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{lounge}}"}"""))));
+        Assert.Equal(["""{"action":"leave"}""", """{"action":"join","id":"777"}"""], host.Calls.Select(c => c.Args.ToJsonString(Json)));
+    }
+
+    [Fact]
     public async Task The_way_back_opens_only_the_call_just_left_and_survives_the_lock()
     {
         // Fix round 1 of lane L9d. Within the minute the same session may join exactly the channel it left: another

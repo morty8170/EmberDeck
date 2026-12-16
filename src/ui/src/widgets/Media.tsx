@@ -16,7 +16,7 @@ import { hostRole } from "../transport";
 import { Visualizer } from "../NowPlaying";
 import { useImageColor } from "../Wallpaper";
 import { Slider } from "./Basics";
-import { useControlStyle } from "./direct/controlStyle";
+import { ControlStyleMark, useControlStyle } from "./direct/controlStyle";
 import { DeviceMusic } from "./deviceParts";
 import { WeatherWidget } from "./Weather";
 
@@ -74,7 +74,8 @@ export function MediaWidget({ expanded = false, widget, size, direct = false }: 
   const autoWeather = !playing && !(media?.available && recentlyPlayed);
   if (weatherSide && (side === "weather" || (side === "auto" && autoWeather)))
     return <div className="media-weather">
-      <WeatherWidget />
+      {/* Nested in the media card: the card's mark stays the media widget's (controlStyle.ts ControlStyleMark). */}
+      <ControlStyleMark.Provider value={false}><WeatherWidget /></ControlStyleMark.Provider>
       {media?.available && <button className="icon-button media-flip" aria-label={t("Mediensteuerung zeigen")} onClick={() => setSide("media")}><Music2 size={20} /></button>}
     </div>;
   if (!media?.available) return <div className="media-rest"><div className="media-rest-art"><Music2 size={54}/></div>

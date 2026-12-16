@@ -149,6 +149,20 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     expect(calls()).toEqual([{ method: "discord.action", args: { action: "leave" } }]);
   });
 
+  it("say calmly when the favourites could not be read – never as „no favourites“ – and read them again on a tap", async () => {
+    answers.favorites = undefined;
+    await controls(signedIn);
+    expect(document.querySelector(".discord-controls-join small")).toBeNull();
+    const retry = getByRole("button", "Favoriten nicht geladen – erneut versuchen");
+    answers.favorites = { channels: [{ id: "hA1", name: "Lounge", guildName: "Demo-Server" }] };
+    const reads = () => calls().filter((c) => (c.args as { action: string }).action === "favorites").length;
+    const before = reads();
+    await click(retry);
+    expect(reads()).toBe(before + 1);
+    expect(getByRole("button", "Lounge auf Demo-Server beitreten")).not.toBeNull();
+    expect(queryByRole("button", "Favoriten nicht geladen – erneut versuchen")).toBeNull();
+  });
+
   it("take the flipped state back when the PC refused (the deck said why)", async () => {
     answers.mute = undefined;
     await controls(signedIn);
