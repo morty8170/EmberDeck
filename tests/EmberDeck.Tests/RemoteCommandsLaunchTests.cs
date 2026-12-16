@@ -858,6 +858,60 @@ public sealed class RemoteCommandsLaunchTests
     }
 
     [Fact]
+    public async Task The_way_back_opens_only_the_call_just_left_and_survives_the_lock()
+    {
+        // Fix round 1 of lane L9d. Within the minute the same session may join exactly the channel it left: another
+        // channel that is no favourite stays refused (and spends the way back); a refusal by the lock or a missing notice
+        // does not spend it; the way back never pulls the PC out of a call its user joined since; old entries go.
+        var host = new Host();
+        host.State["discord"] = JsonNode.Parse(InCall);
+        var table = host.Table();
+        var now = DateTimeOffset.UnixEpoch;
+        table.Clock = () => now;
+        var lounge = Discord.Handles.Handle(RemoteHandles.DiscordChannel, "777");
+        var elsewhere = Discord.Handles.Handle(RemoteHandles.DiscordChannel, "888");
+        string Join(string handle) => $$"""{"action":"join","id":"{{handle}}"}""";
+        var left = """{"ready":true,"user":{"id":"500"}}""";
+
+        // Another channel within the window: invalid, nothing runs, and the way back is spent.
+        await table.RunAsync(Discord, "discord.action", A("""{"action":"leave"}"""));
+        host.State["discord"] = JsonNode.Parse(left);
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A(Join(elsewhere))));
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A(Join(lounge))));
+        Assert.Equal(["""{"action":"leave"}"""], host.Calls.Select(c => c.Args.ToJsonString(Json)));
+
+        // Windows locked at the first try: "gesperrt"; unlocked within the minute: "Wieder beitreten" still works.
+        host.State["discord"] = JsonNode.Parse(InCall);
+        await table.RunAsync(Discord, "discord.action", A("""{"action":"leave"}"""));
+        host.State["discord"] = JsonNode.Parse(left);
+        host.Locked = true;
+        Assert.Equal(LockedText, (await Refused(table, Discord, "discord.action", Join(lounge))).Message);
+        host.Locked = false;
+        now += TimeSpan.FromSeconds(20);
+        await table.RunAsync(Discord, "discord.action", A(Join(lounge)));
+        Assert.Equal("""{"action":"join","id":"777"}""", host.Calls[^1].Args.ToJsonString(Json));
+
+        // The PC's user joined a call since: the way back refuses with a clear message and keeps the PC there.
+        host.State["discord"] = JsonNode.Parse(InCall);
+        await table.RunAsync(Discord, "discord.action", A("""{"action":"leave"}"""));
+        host.State["discord"] = JsonNode.Parse("""{"ready":true,"user":{"id":"500"},"voice":{"id":"888","name":"Spiele","voice_states":[]}}""");
+        var calls = host.Calls.Count;
+        Assert.Equal("Der PC ist schon in einem Gespräch.", (await Refused(table, Discord, "discord.action", Join(lounge))).Message);
+        Assert.Equal(calls, host.Calls.Count);
+
+        // Entries of the past go when a session leaves (one per session, never growing without end).
+        Assert.Equal(1, table.LeftCallsHeld);
+        var second = new Caller(RemoteTier.Control, discordControl: true, session: "s2");
+        host.State["discord"] = JsonNode.Parse(InCall);
+        await table.RunAsync(second, "discord.action", A("""{"action":"leave"}"""));
+        Assert.Equal(2, table.LeftCallsHeld);
+        now += TimeSpan.FromSeconds(61);
+        var third = new Caller(RemoteTier.Control, discordControl: true, session: "s3");
+        await table.RunAsync(third, "discord.action", A("""{"action":"leave"}"""));
+        Assert.Equal(1, table.LeftCallsHeld);
+    }
+
+    [Fact]
     public void A_device_s_Discord_notice_names_what_happened()
     {
         // In the host's language (culture-independent: the test runs in either).

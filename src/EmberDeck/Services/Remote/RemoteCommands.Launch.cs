@@ -361,13 +361,19 @@ public sealed partial class RemoteCommandTable
             case "leave":
                 var left = Text(Field(Field(_hooks.Snapshot()["discord"], "voice"), "id"));
                 var answer = await RunDiscord(c, action, null);
-                if (left is { Length: > 0 }) lock (_leftCalls) _leftCalls[c.Caller.SessionId] = (left, Clock() + RejoinValid);
+                if (left is { Length: > 0 }) RememberLeft(c, left);
                 return answer;
             case "join":
                 var handle = Arg.Str(c.Args, "id");
-                if (!c.Caller.Handles.TryResolve(RemoteHandles.DiscordChannel, handle, out var channel)
-                    || !(DiscordFavorites().Any(f => Text(f["id"]) == channel) || JustLeft(c, channel))) throw Arg.Invalid("id");
-                return await RunDiscord(c, "join", channel);
+                if (!c.Caller.Handles.TryResolve(RemoteHandles.DiscordChannel, handle, out var channel)) throw Arg.Invalid("id");
+                if (DiscordFavorites().Any(f => Text(f["id"]) == channel)) return await RunDiscord(c, "join", channel);
+                // The way back ("Wieder beitreten"): only the channel this session just left, never a call the PC's
+                // user joined since; spent once the join ran (a refusal by the lock or the notice keeps it).
+                if (!JustLeft(c, channel)) throw Arg.Invalid("id");
+                if (Text(Field(Field(_hooks.Snapshot()["discord"], "voice"), "id")) is { Length: > 0 }) throw new RemoteRefused("Der PC ist schon in einem Gespräch.");
+                var joined = await RunDiscord(c, "join", channel);
+                lock (_leftCalls) _leftCalls.Remove(c.Caller.SessionId);
+                return joined;
             case "userMute":
                 var person = Arg.Str(c.Args, "id");
                 var discord = _hooks.Snapshot()["discord"];
@@ -389,15 +395,34 @@ public sealed partial class RemoteCommandTable
     internal static readonly TimeSpan RejoinValid = TimeSpan.FromSeconds(60);
     /// <summary>The call each session left last (its real channel id) and until when it may join it again.</summary>
     private readonly Dictionary<string, (string Channel, DateTimeOffset Until)> _leftCalls = new(StringComparer.Ordinal);
+    /// <summary>How many ways back are held (tests).</summary>
+    internal int LeftCallsHeld { get { lock (_leftCalls) return _leftCalls.Count; } }
 
-    /// <summary>Whether this session left <paramref name="channel"/> within <see cref="RejoinValid"/>; used up by the
-    /// check (one way back).</summary>
+    /// <summary>At most this many ways back are held (one per session; the oldest goes first).</summary>
+    internal const int MaxLeftCalls = 32;
+
+    /// <summary>The way back for this session; expired entries of every session go first.</summary>
+    private void RememberLeft(Call c, string channel)
+    {
+        var now = Clock();
+        lock (_leftCalls)
+        {
+            foreach (var gone in _leftCalls.Where(e => e.Value.Until < now).Select(e => e.Key).ToList()) _leftCalls.Remove(gone);
+            if (!_leftCalls.ContainsKey(c.Caller.SessionId) && _leftCalls.Count >= MaxLeftCalls) _leftCalls.Remove(_leftCalls.MinBy(e => e.Value.Until).Key);
+            _leftCalls[c.Caller.SessionId] = (channel, now + RejoinValid);
+        }
+    }
+
+    /// <summary>Whether this session left exactly <paramref name="channel"/> within <see cref="RejoinValid"/>. A try for
+    /// another channel, or after the minute, spends the way back; a match keeps it until the join ran.</summary>
     private bool JustLeft(Call c, string channel)
     {
         lock (_leftCalls)
         {
-            if (!_leftCalls.Remove(c.Caller.SessionId, out var left)) return false;
-            return left.Channel == channel && left.Until >= Clock();
+            if (!_leftCalls.TryGetValue(c.Caller.SessionId, out var left)) return false;
+            if (left.Channel == channel && left.Until >= Clock()) return true;
+            _leftCalls.Remove(c.Caller.SessionId);
+            return false;
         }
     }
 
