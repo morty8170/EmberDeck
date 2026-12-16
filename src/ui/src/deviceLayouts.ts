@@ -59,19 +59,26 @@ type Size = { w: number; h: number };
  * bars, at every text size up to 1.4). A phone turned in a browser has the flattest cells (640 × 300 CSS px: about
  * 53 × 41 px), so its cards need more rows than on a panel; upright and on a tablet the catalogue's minimum mostly does. */
 export const phoneMinimums: Readonly<Record<Form, Readonly<Record<"landscape" | "portrait", Partial<Record<WidgetKind, Size>>>>>> = {
-  // Measured 2026-12-16 (Test-Fit.ps1 -Target phone -MinSizes, de); kinds not named keep the catalogue's minimum.
+  // Measured 2026-12-16, review round (Test-Fit.ps1 -Target phone -MinSizes, de: with the Discord buttons, the Wi-Fi chip,
+  // control cut, text hidden to fit and the legibility floor); kinds not named keep the catalogue's minimum.
   phone: {
-    landscape: { agents: { w: 4, h: 6 }, audiodevices: { w: 3, h: 6 }, checklist: { w: 2, h: 6 }, clock: { w: 2, h: 4 }, controls: { w: 3, h: 3 },
-      custom: { w: 2, h: 3 }, dnd: { w: 2, h: 3 }, friends: { w: 3, h: 3 }, game: { w: 3, h: 6 }, limits: { w: 3, h: 3 }, media: { w: 3, h: 3 },
-      mixer: { w: 3, h: 3 }, network: { w: 4, h: 2 }, news: { w: 3, h: 2 }, notes: { w: 3, h: 4 }, notifications: { w: 3, h: 3 }, oled: { w: 2, h: 3 },
-      powerplan: { w: 2, h: 3 }, sensors: { w: 4, h: 3 }, shortcuts: { w: 3, h: 3 }, weather: { w: 3, h: 2 } },
-    portrait: { agents: { w: 4, h: 5 }, audiodevices: { w: 3, h: 4 }, checklist: { w: 2, h: 4 }, clock: { w: 2, h: 3 }, custom: { w: 2, h: 3 },
-      game: { w: 3, h: 5 }, mixer: { w: 3, h: 3 }, network: { w: 4, h: 2 }, news: { w: 3, h: 2 }, notes: { w: 3, h: 3 }, shortcuts: { w: 3, h: 3 },
-      weather: { w: 3, h: 2 } },
+    landscape: { agents: { w: 6, h: 6 }, audiodevices: { w: 12, h: 5 }, batteries: { w: 2, h: 3 },
+      calendar: { w: 3, h: 3 }, checklist: { w: 3, h: 6 }, clock: { w: 3, h: 6 }, discord: { w: 4, h: 3 },
+      game: { w: 6, h: 6 }, github: { w: 2, h: 3 }, homecontrols: { w: 4, h: 3 }, markets: { w: 2, h: 3 },
+      media: { w: 3, h: 5 }, mixer: { w: 6, h: 6 }, network: { w: 3, h: 4 }, news: { w: 4, h: 3 },
+      notes: { w: 3, h: 3 }, sensors: { w: 12, h: 3 }, shortcuts: { w: 3, h: 3 }, volume: { w: 2, h: 4 },
+      weather: { w: 4, h: 6 } },
+    portrait: { agents: { w: 4, h: 6 }, audiodevices: { w: 6, h: 3 }, checklist: { w: 3, h: 5 }, clock: { w: 2, h: 3 },
+      discord: { w: 4, h: 3 }, game: { w: 3, h: 7 }, github: { w: 2, h: 3 }, homecontrols: { w: 4, h: 3 },
+      markets: { w: 2, h: 3 }, media: { w: 3, h: 4 }, mixer: { w: 4, h: 4 }, network: { w: 3, h: 3 },
+      news: { w: 3, h: 3 }, notes: { w: 3, h: 3 }, sensors: { w: 4, h: 2 }, shortcuts: { w: 3, h: 3 },
+      volume: { w: 2, h: 3 }, weather: { w: 3, h: 6 } },
   },
   tablet: {
-    landscape: { audiodevices: { w: 3, h: 3 }, calendar: { w: 3, h: 4 }, news: { w: 3, h: 2 } },
-    portrait: { audiodevices: { w: 3, h: 3 }, calendar: { w: 3, h: 3 }, shortcuts: { w: 3, h: 2 } },
+    landscape: { calendar: { w: 3, h: 4 }, game: { w: 3, h: 4 }, markets: { w: 2, h: 3 }, mixer: { w: 4, h: 6 },
+      news: { w: 3, h: 3 }, shortcuts: { w: 3, h: 2 }, weather: { w: 2, h: 3 } },
+    portrait: { calendar: { w: 3, h: 3 }, game: { w: 3, h: 3 }, github: { w: 2, h: 3 }, shortcuts: { w: 3, h: 2 },
+      weather: { w: 2, h: 3 } },
   },
 };
 
