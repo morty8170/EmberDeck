@@ -1,12 +1,12 @@
 /* Direct controls of the read-only cards (InfoDirect.tsx, lane L9i1): tiles that are buttons, "+N", and the details in
    the sheet. Calm surfaces, no glass (DESIGN_SYSTEM.md); lengths follow --font-scale; the tile size is INFO_TILE in
-   InfoDirect.tsx (66 × 58 at scale 1, gap 6). The tile list clips (never a scroll box): what does not fit is "+N". A value
+   InfoDirect.tsx (66 × 64 at scale 1, gap 6). The tile list clips (never a scroll box): what does not fit is "+N". A value
    is sized to its tile (--chars: its width in digits), so it is never cut; only a long name ends with "…" (its whole
    text is in the button's name and the sheet's title). */
 .info-direct-root, .info-direct { display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-width: 0; min-height: 0; height: 100%; }
 .info-note { flex: 0 0 auto; overflow: hidden; color: #f0b45c; font-size: calc(12px * var(--font-scale)); line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
 .info-tiles { display: grid; flex: 1 1 auto; gap: 6px; min-height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; align-content: start;
-  grid-template-columns: repeat(auto-fill, minmax(calc(66px * var(--font-scale)), 1fr)); grid-auto-rows: calc(58px * var(--font-scale)); }
+  grid-template-columns: repeat(auto-fill, minmax(calc(66px * var(--font-scale)), 1fr)); grid-auto-rows: calc(64px * var(--font-scale)); }
 .info-tiles > li { display: grid; min-width: 0; }
 .info-tiles .plus-chip { width: 100%; height: 100%; border-radius: 14px; }
 .info-tile { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 44px; padding: 6px 8px;
@@ -25,7 +25,14 @@
 .info-tile.critical > strong, .info-tile.critical .info-tile-label { color: #ef6a5e; }
 .info-tile.warning .info-bar i { background: #f0b45c; }
 .info-tile.critical .info-bar i { background: #ef6a5e; }
-.info-tile.offline, .info-tile.unavailable { opacity: .62; }
+/* A state the value must not hide: a word with a symbol in the bar's place (InfoDirect.tsx TileState), sized to the tile
+   like the value; an old or missing value is drawn fainter, its word is not. */
+.info-tile-state { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: min(calc(10.5px * var(--font-scale)), calc(100cqi / var(--chars, 8) / .56)); font-weight: 600; line-height: 1.2; }
+.info-tile-state > svg { flex: 0 0 auto; }
+.info-tile.warning .info-tile-state { color: #f0b45c; }
+.info-tile.critical .info-tile-state { color: #ef6a5e; }
+.info-tile:is(.offline, .unavailable, .stale) > strong, .info-tile:is(.offline, .unavailable, .stale) .info-tile-label { opacity: .6; }
 
 /* The sheet: one value large with its history and facts, or every value one below the other. */
 .info-note-full { margin: 0 0 10px; color: #f0b45c; font-size: calc(13px * var(--font-scale)); }

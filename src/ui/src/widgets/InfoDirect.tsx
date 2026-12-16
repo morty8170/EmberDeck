@@ -7,7 +7,7 @@
 // Loaded only on a device whose card uses the direct controls (infoDirectParts.ts, lazyPart.tsx); the PC's panel never
 // loads it. Read-only: nothing here sends anything, so the preview shows the same.
 import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { Activity, ArrowDownToLine, ArrowUpToLine, Battery, CloudSun, HardDrive, Router, Wifi, Zap } from "lucide-react";
+import { Activity, AlertTriangle, ArrowDownToLine, ArrowUpToLine, Ban, Battery, Clock, CloudSun, HardDrive, Router, Unplug, Wifi, Zap } from "lucide-react";
 import { CpuIcon, GpuIcon, RamIcon } from "../DeckIcons";
 import { batteryBand, bytes, usedPercent, type BatteryDevice, type BatteryState, type Drive } from "../featureConfig";
 import { graphicsTemperature, mainGpuLoad, processorTemperature, thresholdUnit } from "../hardware";
@@ -35,20 +35,39 @@ export interface InfoTile {
   spoken?: string;
   /** 0–100: the tile's bar. */
   level?: number | null;
-  tone?: "" | "warning" | "critical" | "offline" | "unavailable";
+  tone?: "" | "warning" | "critical" | "offline" | "unavailable" | "stale";
+  /** A state the value must not hide (a device away, a value missing or old, a warning): a short word on the tile in the
+   * bar's place, with a symbol by its tone, so it is never told by colour or dimming alone. */
+  state?: string;
+  /** The state as the button's name says it after the value (default: `state`); null when `spoken` already says it. */
+  stateSpoken?: string | null;
   icon?: ReactNode;
   /** The sheet's title for this value (the whole name) and its heading in the "+N" sheet. */
   title: string;
   detail: ReactNode;
 }
 
-/** A tile in CSS px at --font-scale 1 (useFitCount counts with it, infoDirect.css draws it), and the gap between tiles. */
-export const INFO_TILE = { width: 66, height: 58 } as const;
+/** A tile in CSS px at --font-scale 1 (useFitCount counts with it, infoDirect.css draws it), and the gap between tiles.
+ * 64 high: name, value and one line for the bar or the state. */
+export const INFO_TILE = { width: 66, height: 64 } as const;
 /** How wide a value is in digits (the unit is drawn smaller): the stylesheet sizes the value so it is never cut. */
 const valueChars = (tile: InfoTile) => tile.value.length + (tile.unit ? tile.unit.length * 0.62 + 0.3 : 0);
-/** A tile's name for screen readers: what, the value, and that a tap shows the details. */
-export const tileName = (tile: InfoTile) => t("{what}: {value} – Details zeigen",
-  { what: tile.label.replace(/:$/, ""), value: tile.spoken ?? [tile.value, tile.unit].filter(Boolean).join(" ") });
+/** A tile's name for screen readers: what, the value, its state if any, and that a tap shows the details. */
+export function tileName(tile: InfoTile): string {
+  const what = tile.label.replace(/:$/, ""), value = tile.spoken ?? [tile.value, tile.unit].filter(Boolean).join(" ");
+  const state = tile.stateSpoken === undefined ? tile.state : tile.stateSpoken;
+  return state ? t("{what}: {value}, {state} – Details zeigen", { what, value, state }) : t("{what}: {value} – Details zeigen", { what, value });
+}
+/** The symbol beside a tile's state word (by its tone). */
+const stateIcons: Partial<Record<NonNullable<InfoTile["tone"]>, ComponentType<{ size?: number; strokeWidth?: number }>>> = {
+  offline: Unplug, unavailable: Ban, stale: Clock, warning: AlertTriangle, critical: AlertTriangle,
+};
+function TileState({ tile }: { tile: InfoTile }) {
+  const Icon = stateIcons[tile.tone ?? ""] ?? AlertTriangle;
+  return <span className="info-tile-state" aria-hidden="true" style={{ "--chars": (tile.state!.length + 1.6).toFixed(1) } as CSSProperties}>
+    <Icon size={11} strokeWidth={2} /><span>{tile.state}</span>
+  </span>;
+}
 const GAP = 6;
 
 /** The card's --font-scale (a tile grows with the text size). */
@@ -85,7 +104,8 @@ export function InfoTiles({ kind, title, icon, tiles, note, extra }:
           aria-label={tileName(tile)} onClick={(event) => { opener.current = event.currentTarget; setOpen(tile.id); }}>
           <span className="info-tile-label" aria-hidden="true">{tile.icon}<span>{tile.label}</span></span>
           <strong aria-hidden="true" style={{ "--chars": valueChars(tile).toFixed(2) } as CSSProperties}>{tile.value}{tile.unit && <small>{tile.unit}</small>}</strong>
-          {tile.level != null && <span className="info-bar" aria-hidden="true"><i style={{ width: `${clampLevel(tile.level)}%` }} /></span>}
+          {tile.state ? <TileState tile={tile} />
+            : tile.level != null && <span className="info-bar" aria-hidden="true"><i style={{ width: `${clampLevel(tile.level)}%` }} /></span>}
         </button>
       </li>)}
       {hidden > 0 && <li><PlusChip ref={more} count={hidden} onOpen={() => setOpen("*")} /></li>}
@@ -247,10 +267,16 @@ export function BatteriesDirect({ devices, warn, state }: { devices: BatteryDevi
     const shownState = device.level == null ? t("Kein Akkuwert") : !device.connected ? t("Zuletzt {n} %", { n: device.level })
       : device.charging ? t("Lädt · {n} %", { n: device.level }) : `${device.approximate ? "≈ " : ""}${device.level} %`;
     const name = batteryName(device);
+    // A device away keeps its last value: the tile says so ("Getrennt", the name "Zuletzt 73 %, nicht verbunden"), as
+    // does a device without a value – never a plain number that reads as current.
+    const away = !device.connected, none = device.level == null;
     return {
-      id: device.id, label: name, title: name, value: device.level == null ? "—" : `${device.approximate ? "≈" : ""}${device.level}`,
-      unit: device.level == null ? undefined : "%", level: device.level,
-      tone: !device.connected ? "offline" : band === "low" ? "critical" : band === "mid" ? "warning" : "",
+      id: device.id, label: name, title: name, value: none ? "—" : `${device.approximate ? "≈" : ""}${device.level}`,
+      unit: none ? undefined : "%", level: device.level,
+      spoken: none ? t("Kein Akkuwert") : away ? t("Zuletzt {n} %", { n: device.level! }) : undefined,
+      state: away ? t("Getrennt") : none ? t("Kein Wert") : undefined,
+      stateSpoken: away ? t("nicht verbunden") : none ? null : undefined,
+      tone: away ? "offline" : none ? "unavailable" : band === "low" ? "critical" : band === "mid" ? "warning" : "",
       icon: device.charging ? <Zap size={14} /> : <Icon size={14} strokeWidth={1.8} />,
       detail: <>
         <Big value={shownState} />

@@ -5,6 +5,9 @@
 import { en } from "./en";
 
 export const enDirectL9i1Sheet: Record<string, string> = {
+  // A tile's state word (short: it shares a narrow tile with its symbol).
+  "Getrennt": "Disconnected",
+  "Kein Wert": "No value",
   // The large history of a value.
   "Der Verlauf füllt sich, solange die Karte zu sehen ist.": "The history fills up while the card is shown.",
   "Verlauf: Tiefstwert {min}, Höchstwert {max}": "History: lowest {min}, highest {max}",

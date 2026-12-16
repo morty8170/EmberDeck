@@ -19,9 +19,9 @@ import { SensorWidget } from "./Sensors";
 import { WeatherWidget } from "./Weather";
 
 /** The register's switch for the five kinds (widgets/ never imports the register, widgetRegister.test.ts). */
-function WidgetContent({ widget: w }: { widget: Widget }) {
+function WidgetContent({ widget: w, onOpen }: { widget: Widget; onOpen?: () => void }) {
   switch (w.kind) {
-    case "sensors": return <SensorWidget widget={w} />;
+    case "sensors": return <SensorWidget widget={w} onOpen={onOpen} />;
     case "network": return <NetworkWidget />;
     case "storage": return <StorageWidget widget={w} />;
     case "batteries": return <BatteriesWidget widget={w} />;
@@ -63,18 +63,20 @@ const weather: Weather = { provider: "Open-Meteo", attribution: "CC BY 4.0", upd
 const snapshot = { ...emptySnapshot, sensors, network, storage: { drives, at: 1 }, batteries: { devices, unsupported: [{ name: "", reason: "Eigenes Protokoll" }], at: 1, failedProviders: ["Logitech HID++"] } } as unknown as Snapshot;
 
 /** A card of `width` × `height` px with one widget, on a device with a layout of `form` (or the panel). */
-async function card(w: Widget, { role, form = "phone", width = 240, height = 180, controlMode }:
-  { role: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"] }) {
+async function card(w: Widget, { role, form = "phone", width = 240, height = 180, controlMode, snap, onOpen }:
+  { role: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"]; snap?: Partial<Snapshot>; onOpen?: () => void }) {
   asRole(role);
   const profile = defaultProfile();
   profile.settings.weather = { ...profile.settings.weather, enabled: true, name: "Demo-Stadt", latitude: 50, longitude: 8 };
   profile.deviceLayouts = [{ ...newDeviceLayout(form, "Gerät"), ...(controlMode ? { controlMode } : {}) }];
-  fakeDeck.reset({ profile, snapshot });
+  fakeDeck.reset({ profile, snapshot: { ...snapshot, ...snap } });
   fakeDeck.actions.run.mockImplementation(async (method: string) => method === "weather.read" ? weather : undefined);
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
-  await render(<div className="app"><div className="grid-stack-item-content"><WidgetContent widget={w} /></div></div>);
+  await render(<div className="app"><div className="grid-stack-item-content"><WidgetContent widget={w} onOpen={onOpen} /></div></div>);
 }
+const label = (el: Element | null) => el?.getAttribute("aria-label");
+const stateOf = (el: Element | null) => el?.querySelector(".info-tile-state")?.textContent;
 const cardEl = () => document.querySelector<HTMLElement>(".grid-stack-item-content")!;
 const tiles = () => [...document.querySelectorAll<HTMLElement>(".grid-stack-item-content .info-tile")];
 const sheet = () => document.querySelector<HTMLElement>(".widget-sheet");
@@ -204,6 +206,30 @@ describe("batteries with the direct controls on a phone", () => {
     expect(sheet()!.querySelectorAll(".info-detail")).toHaveLength(devices.length + 1);
     expect(sheet()!.textContent).toContain("Gefunden, aber nicht lesbar");
     expect(sheet()!.textContent).toContain("Eigenes Protokoll");
+  });
+});
+
+describe("battery devices that are away or report nothing (fix round 1)", () => {
+  const batteries = { batteries: { devices: [
+    { id: "m", name: "", type: "mouse", connection: "bluetooth", level: 73, charging: false, connected: false, source: "Bluetooth" },
+    { id: "k", name: "", type: "keyboard", connection: "receiver", level: null, charging: null, connected: true, source: "Logitech HID++" },
+  ], unsupported: [], at: 1 } } as unknown as Partial<Snapshot>;
+
+  it("says on the tile and in its name that a device is not connected and its value is the last one", async () => {
+    await card(widget("batteries"), { role: "remote", snap: batteries });
+    const mouse = getByRole("button", /^Maus/);
+    expect(label(mouse)).toBe("Maus: Zuletzt 73 %, nicht verbunden – Details zeigen");
+    expect(stateOf(mouse)).toBe("Getrennt");
+    // A word, not only a dimmed tile: the state takes the bar's place, with its own symbol.
+    expect(mouse.querySelector(".info-tile-state svg")).not.toBeNull();
+    expect(mouse.querySelector(".info-bar")).toBeNull();
+  });
+
+  it("says that a device reports no value", async () => {
+    await card(widget("batteries"), { role: "remote", snap: batteries });
+    const keyboard = getByRole("button", /^Tastatur/);
+    expect(label(keyboard)).toBe("Tastatur: Kein Akkuwert – Details zeigen");
+    expect(stateOf(keyboard)).toBe("Kein Wert");
   });
 });
 
