@@ -172,12 +172,16 @@ describe("phone page and the host's device rules", () => {
     expect(host.get("discord.action")).toEqual({ tier: "Control", scopes: ["discordVoice"], grant: "DiscordControl" });
     const part = stripComments(readFileSync(join(remoteDir, "RemoteCommands.Launch.cs"), "utf8"));
     const handler = part.slice(part.indexOf("private async Task<JsonNode?> DiscordButton(Call c)"), part.indexOf("private IEnumerable<JsonObject> DiscordFavorites()"));
-    const allowed = [...handler.matchAll(/case\s+([^:]+):/g)].flatMap((m) => [...m[1].matchAll(/"([a-z]+)"/g)].map((w) => w[1])).sort();
-    expect(allowed).toEqual(["deafen", "favorites", "join", "leave", "mute"]);
-    const ui = stripComments(readFileSync(join(__dirname, "remote", "DiscordControls.tsx"), "utf8"));
-    const sent = new Set([...ui.matchAll(/act\("([a-z]+)"/g), ...ui.matchAll(/action: "([a-z]+)"/g)].map((m) => m[1]));
-    expect([...sent].filter((action) => !allowed.includes(action))).toEqual([]);
-    expect(sent.size).toBeGreaterThan(3);
+    const allowed = [...handler.matchAll(/case\s+([^:]+):/g)].flatMap((m) => [...m[1].matchAll(/"([a-zA-Z]+)"/g)].map((w) => w[1])).sort();
+    // Lane L9d: a person's local mute ("userMute", the direct controls' tap on another person).
+    expect(allowed).toEqual(["deafen", "favorites", "join", "leave", "mute", "userMute"]);
+    // The device's buttons (DiscordControls.tsx) and the direct controls (DiscordDirect.tsx, DiscordCallDirect.tsx).
+    for (const file of [join("remote", "DiscordControls.tsx"), join("widgets", "DiscordDirect.tsx"), join("widgets", "DiscordCallDirect.tsx")]) {
+      const ui = stripComments(readFileSync(join(__dirname, file), "utf8"));
+      const sent = new Set([...ui.matchAll(/act\("([a-zA-Z]+)"/g), ...ui.matchAll(/action: "([a-zA-Z]+)"/g)].map((m) => m[1]));
+      expect([file, [...sent].filter((action) => !allowed.includes(action))]).toEqual([file, []]);
+      expect(sent.size).toBeGreaterThan(0);
+    }
     // Only the Discord card with the right sends it.
     expect(live.filter(({ commands }) => (commands as readonly string[]).includes("discord.action")).map(({ name }) => name)).toEqual(["discord:discordControl"]);
   });

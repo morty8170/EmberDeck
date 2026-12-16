@@ -11,8 +11,11 @@ import { DiscordLogo } from "../DeckIcons";
 import { Dialog } from "../dialogs/Dialog";
 import { useDemand } from "../featureHooks";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyPart";
 import { widgetCatalog } from "../profile";
 import type { AgentState, DiscordVoiceMember, Widget } from "../types";
+import { useControlStyle } from "../widgets/direct/controlStyle";
+import { discordNormalSize } from "../widgets/Discord";
 import { DeviceLaunchContext, useRefusal } from "../widgetContext";
 import { approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
 import { DeviceReadOnly } from "../widgets/deviceReadOnly";
@@ -66,7 +69,7 @@ export function RemoteGate({ widget, children }: { widget: Widget; children: Rea
   const launch = launchGranted(link);
   // With "KI-Freigaben" (and at least "Bedienen") the card with the open requests (DeviceApprovals.tsx), else the status.
   if (widget.kind === "agents") return approvalsGranted(link) ? <DeviceApprovals widget={widget} /> : <><AgentStatus widget={widget} /><DeviceLists /></>;
-  // The device's own Discord buttons (remote/DiscordControls.tsx) go into the `controls` slot.
+  // Discord: the device's own buttons (DiscordControls.tsx) or its direct controls, chosen in DiscordCall.
   if (widget.kind === "discord") return <DiscordCall />;
   // Notes and lists are read on a device, never edited there (a change would only vanish with the next profile); their
   // direct controls, which edit nothing, release the box (widgets/deviceReadOnly.tsx).
@@ -201,10 +204,10 @@ function DeviceLists() {
 /** How the people of a call fit a room of `width` × `height` px: the largest avatars at which everybody fits (with names
  * under them when those fit too), else the smallest avatars in as many rows as there are and the bubble "+N" in the last
  * place. Nothing drawn when not even one avatar fits (the head line still says how many are there); everybody while the
- * room is not laid out yet (width 0). */
+ * room is not laid out yet (width 0). `min`: the smallest avatar (the direct controls: 44, a finger's target). */
 export interface DeviceVoiceFit { avatar: number; cols: number; shown: number; more: number; names: boolean }
 const VOICE_GAP_X = 8, VOICE_GAP_Y = 6, VOICE_NAME_GAP = 6, VOICE_MIN_AVATAR = 28;
-export function fitDeviceVoice(width: number, height: number, count: number, fontScale = 1): DeviceVoiceFit {
+export function fitDeviceVoice(width: number, height: number, count: number, fontScale = 1, min = VOICE_MIN_AVATAR): DeviceVoiceFit {
   if (!(width > 0) || count < 1) return { avatar: 48, cols: Math.max(1, count), shown: count, more: 0, names: true };
   const nameLine = (avatar: number) => Math.ceil(Math.min(14, Math.max(11, avatar * .25)) * fontScale * 1.25);
   const grid = (avatar: number, names: boolean) => {
@@ -214,13 +217,13 @@ export function fitDeviceVoice(width: number, height: number, count: number, fon
     return { cols, capacity: cols * rows };
   };
   for (const names of [true, false])
-    for (let avatar = names ? 64 : 48; avatar >= (names ? 36 : VOICE_MIN_AVATAR); avatar -= 2) {
+    for (let avatar = names ? 64 : Math.max(48, min); avatar >= (names ? Math.max(36, min) : min); avatar -= 2) {
       const g = grid(avatar, names);
       if (g.capacity >= count) return { avatar, cols: Math.min(g.cols, count), shown: count, more: 0, names };
     }
-  const g = grid(VOICE_MIN_AVATAR, false);
-  if (g.capacity < 1) return { avatar: VOICE_MIN_AVATAR, cols: 0, shown: 0, more: 0, names: false };
-  return { avatar: VOICE_MIN_AVATAR, cols: g.cols, shown: g.capacity - 1, more: count - (g.capacity - 1), names: false };
+  const g = grid(min, false);
+  if (g.capacity < 1) return { avatar: min, cols: 0, shown: 0, more: 0, names: false };
+  return { avatar: min, cols: g.cols, shown: g.capacity - 1, more: count - (g.capacity - 1), names: false };
 }
 
 const memberName = (m: DiscordVoiceMember) => m.nick || m.user.global_name || m.user.username;
@@ -273,28 +276,49 @@ function DeviceVoiceRoom({ members, speaking, self }: { members: DiscordVoiceMem
   </div>;
 }
 
-/** Who is in the Discord call, read-only: one head line (symbol, channel, how many), the people below in as many rows as
- * fit and "+N" for the rest. Never the panel's three-row raster (it cut the card off on a phone turned in a browser, and
- * its room scrolled). `controls`: the device's own Discord buttons (a row of up to three small round buttons below the
- * head; the room gives way). Outside a call the calm idle state (DiscordIdle.tsx). */
+/** The device's Discord buttons with the right "Discord bedienen" (lane L8b, R4) and the direct controls (lane L9d):
+ * loaded when a card shows them, never with the page's start. */
+const DeviceDiscordButtons = lazyPart(() => import("./DiscordControls").then((m) => m.DiscordControls), { frame: () => null });
+const DirectCallActions = lazyPart(() => import("../widgets/DiscordCallDirect").then((m) => m.DirectCallActions), { frame: () => null });
+const DirectVoiceRoom = lazyPart(() => import("../widgets/DiscordCallDirect").then((m) => m.DirectVoiceRoom), { frame: () => null });
+const DiscordCallHint = lazyPart(() => import("../widgets/DiscordCallDirect").then((m) => m.DiscordCallHint), { frame: () => null });
+const DirectIdleControls = lazyPart(() => import("../widgets/DiscordCallDirect").then((m) => m.DirectIdleControls), { frame: () => null });
+
+/** Who is in the Discord call: one head line (symbol, channel, how many), the people below in as many rows as fit and
+ * "+N" for the rest. Never the panel's three-row raster (it cut the card off on a phone turned in a browser, and its room
+ * scrolled). Normal controls (a tablet, a roomy card): the device's own Discord buttons (DiscordControls.tsx, with the
+ * right) in a row below the head, the people read-only. Direct controls (a phone, a small card; widgets/direct): the head
+ * carries 🎧 and the small red leave button, the people are the switches, "+N" opens the sheet (DiscordCallDirect.tsx).
+ * `controls` replaces the buttons (tests). Outside a call the calm idle state (DiscordIdle.tsx) with the buttons, or with
+ * the direct controls the favourites as chips. */
 export function DiscordCall({ controls }: { controls?: ReactNode } = {}) {
   useDemand("discord");
+  // Before any early return (order of hooks): any element of the card for the measurement.
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("discord", root, discordNormalSize) === "direct";
+  const link = useLinkState();
   const { discord, discordSpeaking } = useSnapshotOf("discord", "discordSpeaking");
   const members = discord?.voice?.voice_states ?? [];
   const inCall = !!discord?.ready && !!discord.voice?.id;
-  if (!inCall) return <DiscordIdle discord={discord} controls={controls} />;
+  const allowed = !!discord?.ready && link?.discordControl === true && (link.tier === "control" || link.tier === "launch");
+  if (!inCall) return <DiscordIdle discord={discord} anchor={root}
+    controls={controls ?? (allowed ? direct ? <DirectIdleControls discord={discord!} /> : <DeviceDiscordButtons discord={discord} /> : undefined)} />;
   const count = t("{length} im Sprachkanal", { length: members.length });
-  return <div className="remote-discord remote-call">
+  const shownCount = <span className="remote-call-count" role="img" aria-label={count} title={count}>
+    <span className="remote-call-count-full" aria-hidden="true">{count}</span>
+    <span className="remote-call-count-short" aria-hidden="true"><Users size={14} />{members.length}</span>
+  </span>;
+  const buttons = controls ?? (allowed && !direct ? <DeviceDiscordButtons discord={discord} /> : null);
+  return <div ref={root} className="remote-discord remote-call" data-direct={direct || undefined}>
     <div className="remote-call-head">
       <DiscordLogo size={18} />
       <strong className="remote-call-name" title={discord.voice!.name}>{discord.voice!.name}</strong>
-      <span className="remote-call-count" role="img" aria-label={count} title={count}>
-        <span className="remote-call-count-full" aria-hidden="true">{count}</span>
-        <span className="remote-call-count-short" aria-hidden="true"><Users size={14} />{members.length}</span>
-      </span>
+      {direct ? <DiscordCallHint direct others={members.length - 1}>{shownCount}</DiscordCallHint> : shownCount}
+      {direct && <DirectCallActions discord={discord} />}
     </div>
-    {controls && <div className="remote-call-controls">{controls}</div>}
-    <DeviceVoiceRoom members={members} speaking={discordSpeaking ?? []} self={discord.user?.id} />
+    {buttons && <div className="remote-call-controls">{buttons}</div>}
+    {direct ? <DirectVoiceRoom discord={discord} speaking={discordSpeaking ?? []} count={count} />
+      : <DeviceVoiceRoom members={members} speaking={discordSpeaking ?? []} self={discord.user?.id} />}
   </div>;
 }
 

@@ -26,7 +26,7 @@ import "./discordDirect.css";
 export const DISCORD_SELF_HINT = "discord-self";
 
 /** Whether this device may switch the PC's Discord: the right "Discord bedienen" with "Bedienen" or more. */
-const mayControlDiscord = (link: LinkState | null) => link?.discordControl === true && (link.tier === "control" || link.tier === "launch");
+export const mayControlDiscord = (link: LinkState | null) => link?.discordControl === true && (link.tier === "control" || link.tier === "launch");
 
 /** The PC's own Discord microphone from a device: whether the device may switch it, its state and the switch. `pushed`:
  * the own muted state as the place showing it reads it from the pushed Discord state (VoiceGrid: the own person's
