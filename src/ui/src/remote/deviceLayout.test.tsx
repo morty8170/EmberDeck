@@ -89,7 +89,8 @@ afterEach(() => { cleanup(); screen(1024, 768); setLanguage("de"); });
 
 describe("the strip above the cards", () => {
   it("holds the audio island and the connection state, so neither lies on a card", () => {
-    const shown = ":root:has(.device-island)";
+    // The island's row while an island can appear (the capsule, or its empty slot while nothing plays).
+    const shown = ":root:has(.device-island,.device-island-slot)";
     const top = px("--device-bar-top"), island = px("--device-island-h"), bar = px("--device-bar", shown);
     // The burn-in shift (up to 4 px up) never takes the island to the edge of the safe area.
     expect(top).toBeGreaterThan(parseFloat(decl(":root", "--device-shift-room-y")));
@@ -142,7 +143,7 @@ describe("the strip above the cards", () => {
 
   it("stripCollapsesToTheDotWhenNothingElseIsInIt", () => {
     // The Android app on the cable: no island, no chip, no notice of the app (L3) – the strip only wasted height.
-    const only = ":root:not(:has(.device-island,.remote-chip,.remote-app-notice))";
+    const only = ":root:not(:has(.device-island,.device-island-slot,.remote-chip,.remote-app-notice))";
     expect(rules.some((r) => r.selector === only)).toBe(true);
     // The cards start below the safe area with the gap of the sides.
     expect(px("--device-bar", only)).toBe(parseFloat(decl(":root", "--device-shift-room-x")));

@@ -14,21 +14,22 @@
   --device-shift-room-y: 4px;
   /* The strip above the cards: below the safe area a small gap, then a row as tall as the audio island's capsule
      (DeviceIsland.tsx, top centre) with the connection state at its right (ConnectionState.tsx), then the gap to the
-     cards. Neither ever lies on a card. While no island is shown (Einstellungen: "Audio-Insel" off, nothing playing, a
-     page with the media widget) only the connection state's row. The gap above is larger than the burn-in shift, so
-     the island never touches the edge. */
+     cards. Neither ever lies on a card. The island's row stays while an island CAN appear (DeviceIsland.tsx draws an
+     empty .device-island-slot when nothing plays), so cards never move when music starts or stops; without the island
+     (Einstellungen: "Audio-Insel" off, a page with the media widget) only the connection state's row. The gap above is
+     larger than the burn-in shift, so the island never touches the edge. */
   --device-bar-top: 6px;
   --device-island-w: 126px;
   --device-island-h: 36px;
   --device-status-h: 16px;
   --device-bar: calc(var(--device-bar-top) + var(--device-status-h) + 6px);
 }
-:root:has(.device-island) { --device-status-h: var(--device-island-h); }
-/* Nothing in the strip but the dot (no island, no "Unverschlüsselt" chip, no notice of the app, as in the Android app on
-   the cable): no strip. The cards start below the safe area with the gap of the sides (--device-shift-room-x); the dot
+:root:has(.device-island, .device-island-slot) { --device-status-h: var(--device-island-h); }
+/* Nothing in the strip but the dot (no island that can appear, no "Unverschlüsselt" chip, no notice of the app, as in the
+   Android app on the cable with "Audio-Insel" off or on a page with the media widget): no strip. The cards start below the safe area with the gap of the sides (--device-shift-room-x); the dot
    lies small in the top right margin (4 px below the safe area in its 16 px row, so the burn-in shift never takes it
    higher), at least 36 px from a side without inset, out of a rounded screen corner, on no card's content. */
-:root:not(:has(.device-island, .remote-chip, .remote-app-notice)) { --device-bar: 6px; --device-bar-top: 0px; --device-dot-right: max(var(--safe-right), 26px); }
+:root:not(:has(.device-island, .device-island-slot, .remote-chip, .remote-app-notice)) { --device-bar: 6px; --device-bar-top: 0px; --device-dot-right: max(var(--safe-right), 26px); }
 /* The device center's preview (remote/previewInsets.ts): the safe area of the phone or tablet drawn around the page, so
    its cut-out and bars cover no content. Only while the root says so; env() is 0 in the PC's frame, and plain lengths
    stay readable for shell/useSwipes.ts. A phone or tablet never gets this and keeps the rule above. */

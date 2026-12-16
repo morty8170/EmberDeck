@@ -62,6 +62,20 @@ describe("the audio island on a device", () => {
     expect(document.querySelector(".media-island, .mi-pill")).toBeNull();
   });
 
+  it("islandSlotKeepsTheStripRowWithoutMusic", async () => {
+    // Nothing plays at the PC: no capsule, but an empty, hidden slot – the strip keeps the island's row (remote.css), so
+    // the cards do not move when music starts or stops.
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, media: { ...media, available: false } } as Snapshot });
+    await island("view");
+    expect(document.querySelector(".device-island")).toBeNull();
+    const slot = document.querySelector<HTMLElement>(".device-island-slot")!;
+    expect(slot.hidden).toBe(true);
+    expect(slot.getAttribute("aria-hidden")).toBe("true");
+    const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+    expect(rules.find((r) => r.selector === ":root:has(.device-island,.device-island-slot)")?.declarations).toContainEqual({ prop: "--device-status-h", value: "var(--device-island-h)", important: false });
+    expect(rules.some((r) => r.selector.startsWith(":root:not(:has(") && r.selector.includes(".device-island-slot"))).toBe(true);
+  });
+
   it("opens read-only for a device that may only look", async () => {
     await island("view");
     await act(async () => { pill().click(); });
