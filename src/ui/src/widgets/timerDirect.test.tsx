@@ -96,6 +96,26 @@ describe("the kitchen timer with the direct controls on a phone", () => {
     expect(runs("timer.")).toEqual([["timer.pause", { widget: kitchen.id }]]);
   });
 
+  it("shows the set minutes on the idle ring (one turn an hour, as the sleep dial), the time left once it ran", async () => {
+    await timer({ role: "remote" });
+    const fill = () => document.querySelector<HTMLElement>(".timer-dial")!.style.getPropertyValue("--fill");
+    expect(fill()).toBe("150deg");
+    // Paused after 5 of 10 minutes: half of the ring.
+    await act(async () => { takeTimers({ now: Date.now(), timers: { [kitchen.id]: { duration: 600, end: null, remaining: 300, dndSet: false, rang: null } } }); });
+    expect(fill()).toBe("180deg");
+  });
+
+  it("keeps a timer longer than the dial's two hours (set on the PC) on its value, never sending a jump", async () => {
+    await timer({ role: "remote" });
+    await act(async () => { takeTimers({ now: Date.now(), timers: { [kitchen.id]: { duration: 180 * 60, end: null, remaining: 180 * 60, dndSet: false, rang: null } } }); });
+    const ring = dial()!;
+    expect(ring.getAttribute("aria-valuenow")).toBe("180");
+    expect(Number(ring.getAttribute("aria-valuemax"))).toBeGreaterThanOrEqual(180);
+    await key(ring, "ArrowUp");
+    await key(dial()!, "ArrowDown");
+    expect(runs("timer.")).toEqual([["timer.set", { widget: kitchen.id, minutes: 181 }], ["timer.set", { widget: kitchen.id, minutes: 179 }]]);
+  });
+
   it("names the way to „PC-Steuerung“ instead of sending without it", async () => {
     await timer({ role: "remote", rights: { pcControl: false } });
     await click(getByRole("button", "Start"));
@@ -142,6 +162,7 @@ describe("the music sleep timer", () => {
     const ring = dial()!;
     expect(ring.getAttribute("aria-label")).toBe("Sleep-Timer-Minuten");
     expect(ring.getAttribute("aria-valuenow")).toBe("30");
+    expect(document.querySelector<HTMLElement>(".timer-dial")!.style.getPropertyValue("--fill")).toBe("180deg");
     await key(ring, "ArrowUp");
     // Chosen on the device; nothing runs until the middle is tapped.
     expect(runs("sleep.")).toEqual([]);

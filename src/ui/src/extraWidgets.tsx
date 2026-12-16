@@ -278,8 +278,14 @@ export function TimerWidget({ widget }: { widget: Widget }) {
   const preset = (minutes: number) => { touch(); send(run("timer.set", args({ id: widget.id, minutes }, ["minutes"]))); };
   const progress = 1 - left / Math.max(1, state.duration);
   const status = ringing ? t("Timer abgelaufen") : running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : t("{value} Minuten", { value: Math.round(state.duration / 60) });
+  // The dial: its minutes; up to two hours, or one hour more than the timer's own length when the PC set more (the host
+  // allows a day), so its value is always in range and never jumps. Idle it shows the set minutes (one turn an hour, as
+  // the sleep timer), started or paused the time left.
+  const minutes = Math.max(1, Math.round(state.duration / 60));
+  const dialMax = minutes > 120 ? Math.min(24 * 60, minutes + 60) : 120;
+  const idle = !running && left >= state.duration;
   if (direct) return <div ref={root} className="timer-direct" data-ringing={ringing || undefined} onPointerDown={ringing ? () => setRinging(false) : undefined}>
-    <TimerDial time={clock(left)} status={status} fill={left / Math.max(1, state.duration)} minutes={Math.round(state.duration / 60)} min={1} max={120}
+    <TimerDial time={clock(left)} status={status} fill={idle ? minutes / 60 : left / Math.max(1, state.duration)} minutes={minutes} min={1} max={dialMax}
       dialLabel={t("Timer-Minuten")} running={running} toggleLabel={running ? t("Pause") : t("Start")} pauseIcon={running} resetLabel={t("Zurücksetzen")}
       ringing={ringing} need="pcControl" method="timer.start" onMinutes={preset} onToggle={running ? pause : start} onReset={reset} />
   </div>;
