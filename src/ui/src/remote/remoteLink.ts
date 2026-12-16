@@ -43,10 +43,10 @@ export interface LinkState {
   haScripts: boolean | null;
   pcActions: boolean | null;
   /** The rights of its own of E10 as the PC says them in `ready` (and the preview's `{t:"scopes"}` frame): "PC-Steuerung",
-   * "Discord bedienen", "KI-Freigaben"; null or missing: not known. */
-  pcControl?: boolean | null;
-  discordControl?: boolean | null;
-  agentApprovals?: boolean | null;
+   * "Discord bedienen", "KI-Freigaben"; null: not known. */
+  pcControl: boolean | null;
+  discordControl: boolean | null;
+  agentApprovals: boolean | null;
   /** The versionCode of the Android app's APK in the PC's EmberDeck, as its `ready` says (null or missing: not said). */
   appShipped?: number | null;
   /** The last time the link was there (ms since 1970), also from an earlier visit. */
@@ -144,7 +144,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const credentials = loadCredentials();
   const s = store({
     role: "remote", state: credentials ? "connecting" : "unpaired", paired: !!credentials, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null,
+    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null,
     lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, awaySince: credentials ? now() : null, identify: null,
   });
   const seen = () => { const time = now(); writeSeen(time); return time; };
@@ -223,7 +223,7 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
   const open = transport.ready();
   const s = store({
     role: "preview", state: open ? "open" : "closed", paired: true, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null,
+    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null,
     lastConnected: null, everOpen: open, attemptsFailed: 0, awaySince: null, identify: null,
   });
   transport.onMessage((data) => {

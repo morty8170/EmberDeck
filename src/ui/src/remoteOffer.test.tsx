@@ -57,7 +57,7 @@ function existing(change?: (p: Profile) => void): Profile {
   change?.(p);
   return p;
 }
-const status = (usage: Usage, enabled: boolean, over: Partial<RemoteStatus> = {}): RemoteStatus => ({
+const status = (usage: Usage, enabled: boolean, over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdate: true,
   usage, enabled, listening: enabled, address: enabled ? "192.0.2.5" : null, port: 47823, reason: enabled ? null : "off", firewall: "ok",
   category: "private", isolated: true, startHidden: enabled, pairing: null, devices: [], interfaces: [{ id: "eth0", name: "Ethernet", address: "192.0.2.5" }],
   interfaceId: null, addressChangedAt: null,

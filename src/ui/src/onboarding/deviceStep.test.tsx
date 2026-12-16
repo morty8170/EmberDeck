@@ -28,7 +28,7 @@ import { Setup } from "./Setup";
 import { firstRunProfile } from "./state";
 
 const primary = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 2560, height: 1440, scale: 1 } as Monitor;
-const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
+const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdate: true,
   usage: "devices", enabled: true, listening: true, address: "192.0.2.5", port: 47823, reason: null, firewall: "ok", category: "private",
   isolated: true, startHidden: true, pairing: null, devices: [], interfaces: [{ id: "eth0", name: "Ethernet", address: "192.0.2.5" }],
   interfaceId: null, addressChangedAt: null,

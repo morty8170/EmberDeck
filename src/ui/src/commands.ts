@@ -471,9 +471,8 @@ export interface RemoteStatus {
   /** The automatic diagnosis (remote/diagnostics.ts; "remote.diagnose"): checks of the last run, the server's refusals
    * and the phones' start reports. Absent from a host without it. */
   diagnostics?: RemoteDiagnosticsView | null;
-  /** "App automatisch aktualisieren" (remote.json "appAutoUpdate", on by default; "remote.app.autoUpdate"). The host
-   * always sends it; optional only for data written before it existed. */
-  appAutoUpdate?: boolean;
+  /** "App automatisch aktualisieren" (remote.json "appAutoUpdate", on by default; "remote.app.autoUpdate"). */
+  appAutoUpdate: boolean;
   /** How many paired devices the one-time raise of the rights gave more on the update (everything allowed, F2), while
    * the device centre's card about it is not closed (`remote.defaults` `noticeSeen`); null: no card. */
   grantsRaised?: number | null;

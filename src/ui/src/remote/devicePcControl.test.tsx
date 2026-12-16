@@ -16,7 +16,7 @@ import type { Monitor, Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, RefusalTextContext, WidgetFrame } from "../widgetContext";
 import type { LinkState, RemoteLink } from "./remoteLink";
-import { remotePcControl, rightFor, supportOf, widgetAvailability } from "./remoteSupport";
+import { rightFor, supportOf, widgetAvailability } from "./remoteSupport";
 import { defaultScopes } from "./scopes";
 import { RemoteLinkContext } from "./useLink";
 
@@ -58,7 +58,6 @@ describe("the right “PC-Steuerung” on a device", () => {
       expect([kind, rightFor(widget(kind))]).toEqual([kind, "pcControl"]);
       expect([kind, widgetAvailability(widget(kind), [...defaultScopes, "windows"], { pcControl: false, launch: true, pcActions: true })]).toEqual([kind, "not-shared"]);
       expect([kind, widgetAvailability(widget(kind), [...defaultScopes, "windows"], { pcControl: true })]).toEqual([kind, "live"]);
-      expect([kind, remotePcControl[kind]?.pendingOnDevice]).toEqual([kind, undefined]);
     }
     expect(widgetAvailability(widget("windows"), defaultScopes, { pcControl: true })).toBe("not-shared");
     expect(widgetAvailability(widget("powerplan"), ["media"], { pcControl: true })).toBe("not-shared");

@@ -42,7 +42,7 @@ const snapshot = (mute = false): Snapshot => normalizeSnapshot({
 } as unknown as Partial<Snapshot>);
 
 function fakeLink(tier: RemoteTierName | null): RemoteLink {
-  const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
+  const state = { role: "remote", pcControl: null, discordControl: null, agentApprovals: null, state: "open", paired: true, pairing: false, compare: null, problem: null,
     scopes: ["system", "media"], secure: false, tier, name: "Testgerät", haScripts: false, pcActions: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }

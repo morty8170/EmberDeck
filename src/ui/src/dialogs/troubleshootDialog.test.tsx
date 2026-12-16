@@ -27,7 +27,7 @@ import { RemoteUsb } from "./RemoteUsb";
 const counts = Object.fromEntries(REMOTE_REFUSAL_CODES.map((c) => [c, 0])) as RemoteDiagnosticsView["refusals"]["counts"];
 const diag = (over: Partial<RemoteDiagnosticsView> = {}): RemoteDiagnosticsView =>
   ({ checks: [], running: false, lastRun: null, refusals: { counts, total: 0, last: null, documentServed: { loopback: null, lan: null } }, phone: [], ...over });
-const base = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
+const base = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdate: true,
   usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok", category: "private",
   isolated: false, startHidden: false, pairing: null, devices: [], interfaces: [], interfaceId: null, addressChangedAt: null,
   usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false },

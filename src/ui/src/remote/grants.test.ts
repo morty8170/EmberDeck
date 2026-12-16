@@ -11,17 +11,16 @@ import { commandWay, deviceGrants, deviceLabel, launchGranted, pcActionsGranted,
 import type { LinkState } from "./remoteLink";
 import { remoteAgentApprovals, remoteDiscordControl, remotePcControl, rightFor, supportOf, type LiveKind } from "./remoteSupport";
 
-/** Runs `body` with a table entry as its lane finishes it (DEVELOPMENT MARKER lifted, with `commands`), then restores it. */
+/** Runs `body` with a table entry's commands set to `commands`, then restores them. */
 function finished(entry: LiveKind | undefined, commands: string[], body: () => void) {
-  const mutable = entry as { pendingOnDevice?: true; commands: readonly string[] };
-  const before = { pending: mutable.pendingOnDevice, commands: mutable.commands };
-  delete mutable.pendingOnDevice;
+  const mutable = entry as { commands: readonly string[] };
+  const before = mutable.commands;
   mutable.commands = commands;
-  try { body(); } finally { mutable.commands = before.commands; if (before.pending) mutable.pendingOnDevice = before.pending; }
+  try { body(); } finally { mutable.commands = before; }
 }
 const kind = (k: Widget["kind"], config: Widget["config"] = {}): Widget => ({ id: `w-${k}`, kind: k, x: 0, y: 0, w: 3, h: 2, config });
 
-const state = (rights: Partial<LinkState> = {}): LinkState => ({ role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
+const state = (rights: Partial<LinkState> = {}): LinkState => ({ role: "remote", pcControl: null, discordControl: null, agentApprovals: null, state: "open", paired: true, pairing: false, compare: null, problem: null,
   scopes: ["system", "media"], secure: false, tier: "control", name: "Testgerät", haScripts: false, pcActions: false,
   lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null, ...rights });
 

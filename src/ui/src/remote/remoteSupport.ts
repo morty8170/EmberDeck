@@ -6,11 +6,9 @@
 // the device makes live (the tables below: remoteLaunch, remotePcActions, remotePcControl, remoteDiscordControl,
 // remoteAgentApprovals), shows "Für dieses Gerät nicht freigegeben" with the way to the switch on the PC (R43).
 //
-// Target state of the Android app plan (E10, rights model): every dashboard widget works on the phone, each behind its
-// own right or data area. Entries marked `pendingOnDevice` are that target, but their device side is not built yet
-// (lanes L8a–c): until a lane removes the marker such an entry counts as absent, so the device still shows the calm
-// placeholder it shows today. `pendingOnDevice(widget)` tells the placeholder it is one of them. The marker, the
-// `pending()` helper and `pendingOnDevice()` go at the integration (search "pendingOnDevice").
+// The Android app plan's rights model (E10): every dashboard widget works on the phone, each behind its own right or data
+// area (lanes L8a–c); "pc-only" is left for kinds that only a right makes live (they show the way to it) and for parts of
+// a widget that stay on the PC.
 import type { Command } from "../commands";
 import type { Widget, WidgetConfig, WidgetKind } from "../types";
 import type { Scope } from "./scopes";
@@ -23,9 +21,6 @@ export interface LiveKind {
   commands: readonly Command[];
   /** Its own configuration fields (title, card style, accent and hidden title are common to all). */
   config: readonly (keyof WidgetConfig)[];
-  /** DEVELOPMENT MARKER (Android app plan; removed at the integration): the target entry, not built on devices yet.
-   * Counts as absent until the lane that builds it removes the marker. */
-  pendingOnDevice?: true;
 }
 export interface PcOnlyKind { support: "pc-only"; /** Why, for readers of the code. */ why: string }
 export type KindSupport = LiveKind | PcOnlyKind;
@@ -167,25 +162,16 @@ export const remoteGranted: Readonly<Record<DeviceRight, Partial<Record<WidgetKi
 };
 const rights = Object.keys(remoteGranted) as DeviceRight[];
 
-/** A base entry as it counts right now: a pending one is still "pc-only" (DEVELOPMENT MARKER). */
-const settled = (entry: KindSupport): KindSupport =>
-  entry.support === "live" && entry.pendingOnDevice ? pcOnly("pendingOnDevice: the device side is not built yet") : entry;
-/** A right's entry for a kind as it counts right now: none while pending (DEVELOPMENT MARKER). */
-const grantedEntry = (right: DeviceRight, kind: WidgetKind): LiveKind | undefined => {
-  const entry = remoteGranted[right][kind];
-  return entry && !entry.pendingOnDevice ? entry : undefined;
-};
+/** A right's entry for a kind, if the right has one. */
+const grantedEntry = (right: DeviceRight, kind: WidgetKind): LiveKind | undefined => remoteGranted[right][kind];
 
-/** Every entry with its name, as it counts right now (kinds and variants; with `granted` also each right's entries,
- * named "<kind>:<right>"), for the checks. Pending entries (DEVELOPMENT MARKER) are left out of the rights' entries and
- * count as "pc-only" among the kinds. */
+/** Every entry with its name (kinds and variants; with `granted` also each right's entries, named "<kind>:<right>"), for
+ * the checks. */
 export const remoteKinds = (granted = false): [string, KindSupport][] => [
-  ...Object.entries(remoteSupport).map(([kind, entry]): [string, KindSupport] => [kind, settled(entry)]),
+  ...Object.entries(remoteSupport),
   ...Object.entries(remoteVariants),
-  ...(granted ? rights.flatMap((right) => Object.keys(remoteGranted[right]).flatMap((kind): [string, KindSupport][] => {
-    const entry = grantedEntry(right, kind as WidgetKind);
-    return entry ? [[`${kind}:${right}`, entry]] : [];
-  })) : []),
+  ...(granted ? rights.flatMap((right) => Object.entries(remoteGranted[right]).flatMap(([kind, entry]): [string, KindSupport][] =>
+    entry ? [[`${kind}:${right}`, entry]] : [])) : []),
 ];
 
 /** The grants from the older form `(launch, pcActions)` or a grants object; null or missing holds nothing (but
@@ -204,25 +190,14 @@ export function supportOf(widget: Widget, grants?: DeviceGrants | boolean | null
     const entry = held[right] ? grantedEntry(right, widget.kind) : undefined;
     if (entry) return entry;
   }
-  const base = remoteSupport[widget.kind];
-  return base ? settled(base) : pcOnly("unknown kind");
+  return remoteSupport[widget.kind] ?? pcOnly("unknown kind");
 }
 
 /** The right that makes a kind live that is "pc-only" without it, or null. Such a widget is "not-shared" without the
- * right, with the way to it (R43). Pending entries (DEVELOPMENT MARKER) give no right yet. */
+ * right, with the way to it (R43). */
 export function rightFor(widget: Widget): DeviceRight | null {
   if (remoteSupport[widget.kind]?.support !== "pc-only") return null;
   return rights.find((right) => grantedEntry(right, widget.kind)) ?? null;
-}
-
-/** DEVELOPMENT MARKER (removed at the integration): the device shows this widget's calm placeholder only because its
- * target entry is not built on devices yet – whatever the device's rights, nothing makes it live today, but this update
- * will ("Kommt mit diesem Update"). */
-export function pendingOnDevice(widget: Widget): boolean {
-  const everything: DeviceGrants = Object.fromEntries(rights.map((right) => [right, true]));
-  if (supportOf(widget, everything).support !== "pc-only") return false;
-  const base = remoteSupport[widget.kind];
-  return (base?.support === "live" && base.pendingOnDevice === true) || rights.some((right) => remoteGranted[right][widget.kind]?.pendingOnDevice === true);
 }
 
 export type WidgetAvailability = "live" | "pc-only" | "not-shared";

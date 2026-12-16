@@ -12,7 +12,7 @@ import { msg, t } from "../i18n";
 import type { Widget } from "../types";
 import type { Refusal } from "../widgetContext";
 import type { LinkState } from "./remoteLink";
-import { pendingOnDevice, remoteGranted, remoteKinds, rightFor, supportOf, widgetAvailability, type DeviceGrants, type DeviceRight } from "./remoteSupport";
+import { remoteGranted, remoteKinds, rightFor, supportOf, widgetAvailability, type DeviceGrants, type DeviceRight } from "./remoteSupport";
 import { scopeNames, type Scope } from "./scopes";
 
 /** A switch of "Was darf dieses Gerät?" (rights model of the Android app plan): "Bedienen" (the tier "control"),
@@ -70,16 +70,11 @@ export const controlCommands: ReadonlySet<string> = new Set([
 ]);
 export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "custom.run", "games.launch", "media.launch", "media.resume", "steam.open"]);
 
-/** A part of a live widget the host keeps on the PC ("Nur am PC möglich." for its data: what belongs to managing
- * EmberDeck), or an unknown kind. Since the rights model every dashboard widget works on a device behind its own right or
- * data area (E10), so this short line is the only reason left. */
-const pcOnlyPart = msg("Dieser Teil bleibt am PC.");
-/** DEVELOPMENT MARKER (Android app plan; goes with `pendingOnDevice` at the integration): a kind whose device side a lane
- * still builds. */
-const comingWithUpdate = msg("Kommt mit diesem Update.");
-
-/** Why a widget shows a calm surface instead of itself (German, a msg() key): a part that stays on the PC. */
-export const pcOnlyReason = (widget: Widget) => (pendingOnDevice(widget) ? comingWithUpdate : pcOnlyPart);
+/** Why a widget shows a calm surface instead of itself (German, a msg() key): a part of a live widget the host keeps on
+ * the PC ("Nur am PC möglich." for its data: what belongs to managing EmberDeck), or an unknown kind. Since the rights
+ * model every dashboard widget works on a device behind its own right or data area (E10) – a kind that needs a right
+ * shows the way to it – so this short line is the only reason left. */
+export const pcOnlyReason = msg("Dieser Teil bleibt am PC.");
 
 /** Where on the PC a refused right is switched on: the device centre's section ("Rechte" or "Datenbereiche"), with the
  * switches in it (German, as msg() keys); "both" when it cannot be told apart. */
@@ -176,6 +171,6 @@ export type WidgetShown = { kind: "live" } | { kind: "pc-only"; reason: string }
 export function widgetShown(widget: Widget, state: LinkState | null, refusal: Refusal | null = null): WidgetShown {
   const shown = refusal ?? widgetAvailability(widget, state?.scopes ?? null, deviceGrants(state));
   if (shown === "live") return { kind: "live" };
-  if (shown === "pc-only") return { kind: "pc-only", reason: t(pcOnlyReason(widget)) };
+  if (shown === "pc-only") return { kind: "pc-only", reason: t(pcOnlyReason) };
   return { kind: "not-shared", way: widgetWay(widget, state) };
 }

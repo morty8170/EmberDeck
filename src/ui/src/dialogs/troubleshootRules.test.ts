@@ -14,7 +14,7 @@ function diagnostics(over: Partial<RemoteDiagnosticsView> = {}): RemoteDiagnosti
   return { checks: [], running: false, lastRun: ago(0), refusals: { counts, total: 0, last: null, documentServed: { loopback: null, lan: null } }, phone: [], ...over };
 }
 function status(over: Partial<RemoteStatus> = {}): RemoteStatus {
-  return {
+  return { appAutoUpdate: true,
     usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok", category: "private",
     isolated: false, startHidden: false, pairing: null, devices: [], interfaces: [], interfaceId: null, addressChangedAt: null,
     usb: { enabled: true, listening: true, reason: null, adb: "ok", source: "path", devices: [], reverse: true },

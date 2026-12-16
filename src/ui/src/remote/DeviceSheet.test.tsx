@@ -49,7 +49,7 @@ describe("device sheet", () => {
   });
 
   it("shows what the PC granted, read only, with where it is changed (R43)", async () => {
-    const state: LinkState = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
+    const state: LinkState = { role: "remote", pcControl: null, discordControl: null, agentApprovals: null, state: "open", paired: true, pairing: false, compare: null, problem: null,
       scopes: ["system", "media", "discordVoice"], secure: false, tier: "control", name: "Testgerät", haScripts: false, pcActions: true,
       lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null };
     const link = { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };

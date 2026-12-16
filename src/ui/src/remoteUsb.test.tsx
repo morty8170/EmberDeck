@@ -26,7 +26,7 @@ import type { Monitor } from "./types";
 const monitor: Monitor = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 1280, height: 720 };
 const usbOf = (over: Partial<RemoteUsbStatus> = {}): RemoteUsbStatus =>
   ({ enabled: true, listening: true, reason: null, adb: "ok", source: "path", devices: [], reverse: false, ...over });
-const status = (usb: Partial<RemoteUsbStatus> = {}, over: Partial<RemoteStatus> = {}): RemoteStatus => ({
+const status = (usb: Partial<RemoteUsbStatus> = {}, over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdate: true,
   usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok",
   category: "private", isolated: false, startHidden: true, pairing: null, devices: [], interfaces: [], interfaceId: null,
   addressChangedAt: null, usb: usbOf(usb), ...over,

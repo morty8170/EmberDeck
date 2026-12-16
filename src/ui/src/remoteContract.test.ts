@@ -258,7 +258,7 @@ describe("the live widgets' own sources", () => {
     // The base, its variants and every right's entry of the kind (a right's entry may add commands, e.g. answering
     // approvals with "KI-Freigaben").
     const entries = [remoteSupport[kind as keyof typeof remoteSupport], ...Object.entries(remoteVariants).filter(([name]) => name.startsWith(kind + ":")).map(([, entry]) => entry),
-      ...Object.values(remoteGranted).map((table) => table[kind as keyof typeof table])].filter((entry) => entry?.support === "live" && !entry.pendingOnDevice);
+      ...Object.values(remoteGranted).map((table) => table[kind as keyof typeof table])].filter((entry) => entry?.support === "live");
     return entries.flatMap((entry) => (entry as { commands: readonly string[] }).commands);
   };
   it("send only device commands of their kinds, or named PC-only ones", () => {

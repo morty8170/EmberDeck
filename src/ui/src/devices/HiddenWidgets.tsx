@@ -19,7 +19,7 @@ export const widgetName = (widget: Widget) => widget.config.title?.trim() || t(w
  * stays on the PC with the same short reason the device shows (remote/grants.ts). */
 function availabilityNote(widget: Widget, scopes: readonly Scope[], grants: DeviceGrants) {
   const shown = widgetAvailability(widget, scopes, grants);
-  if (shown === "pc-only") return t("{reason}. {detail}", { reason: t("Auf dem PC verfügbar"), detail: t(pcOnlyReason(widget)) });
+  if (shown === "pc-only") return t("{reason}. {detail}", { reason: t("Auf dem PC verfügbar"), detail: t(pcOnlyReason) });
   return shown === "not-shared" ? t("Für dieses Gerät nicht freigegeben") : undefined;
 }
 

@@ -27,7 +27,7 @@ const device: RemoteDeviceInfo = {
   id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, pcActions: false, layoutId: "dl-custom",
   viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z",
 };
-const statusOf = (usage: RemoteStatus["usage"], devices: RemoteDeviceInfo[]): RemoteStatus => ({ usage, enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null,
+const statusOf = (usage: RemoteStatus["usage"], devices: RemoteDeviceInfo[]): RemoteStatus => ({ appAutoUpdate: true, usage, enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null,
   firewall: "ok", category: "private", isolated: false, startHidden: false, pairing: null, devices, interfaces: [], interfaceId: null, addressChangedAt: null,
   usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false } });
 const status = statusOf("both", [device]);

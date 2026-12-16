@@ -54,13 +54,13 @@ describe("widgets on a device", () => {
     expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Mitteilungen freigeben.");
   });
 
-  it("every PC-only kind says why it stays on the PC", () => {
-    // Since the rights model every dashboard widget works on a device behind its own switch or data area (E10): a kind
-    // that is "pc-only" without a right is one whose device side a lane still builds, and says so; anything else that
-    // stays on the PC says it briefly.
+  it("no widget kind stays on the PC: each one a right does not make live names the way to it (E10)", () => {
+    // Since the rights model every dashboard widget works on a device behind its own switch or data area: no kind is
+    // "pc-only" without a right; what still stays on the PC (a part, an unknown kind) says it briefly.
+    expect(remoteKinds().length).toBeGreaterThan(20);
     const pcOnly = remoteKinds().filter(([name, entry]) => entry.support === "pc-only" && !rightFor(widget(name as WidgetKind))).map(([name]) => name);
-    expect(pcOnly.filter((kind) => pcOnlyReason(widget(kind as WidgetKind)) !== "Kommt mit diesem Update.")).toEqual([]);
-    expect(pcOnlyReason({ ...widget("clock"), kind: "nonsense" as WidgetKind })).toBe("Dieser Teil bleibt am PC.");
+    expect(pcOnly).toEqual([]);
+    expect(pcOnlyReason).toBe("Dieser Teil bleibt am PC.");
     // A kind a right makes live names the way instead.
     expect(rightFor(widget("power"))).toBe("pcActions");
     expect(rightFor(widget("shortcuts"))).toBe("launch");

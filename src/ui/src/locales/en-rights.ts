@@ -16,8 +16,6 @@ export const enRights: Record<string, string> = {
   "Nicht freigegeben": "Not shared",
   // ---- Why a widget stays on the PC ----
   "Dieser Teil bleibt am PC.": "This part stays on the PC.",
-  // DEVELOPMENT MARKER (Android app plan): goes with pendingOnDevice at the integration.
-  "Kommt mit diesem Update.": "Coming with this update.",
   // ---- The switches of the rights model (pairing dialog, device centre, settings, installer, setup) ----
   "Home-Assistant-Skripte und Szenen": "Home Assistant scripts and scenes",
   "Programme und Shortcuts starten": "Start programs and shortcuts",

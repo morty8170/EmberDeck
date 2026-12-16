@@ -29,7 +29,7 @@ import { RemoteLinkContext } from "./useLink";
 const sent: HostRequest[] = [];
 let reply: (data: unknown) => void = () => undefined;
 function fakeLink(tier: RemoteTierName): RemoteLink {
-  const state: LinkState = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
+  const state: LinkState = { role: "remote", pcControl: null, discordControl: null, agentApprovals: null, state: "open", paired: true, pairing: false, compare: null, problem: null,
     scopes: ["system", "media", "games", "homeAssistant"], secure: false, tier, name: "Demo-Pixel", haScripts: false, pcActions: false,
     lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null };
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };

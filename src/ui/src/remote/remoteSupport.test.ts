@@ -1,12 +1,11 @@
 // What a phone or tablet shows for each widget kind: the widget itself ("live"), a calm "Auf dem PC verfügbar" surface
-// (pc-only) or "Für dieses Gerät nicht freigegeben" when the widget's data area or right is off for the device. Target of
-// the Android app plan (E10): every kind live behind its own right or data area; entries whose device side a lane still
-// builds carry the development marker `pendingOnDevice` and behave as before until it goes.
+// (pc-only) or "Für dieses Gerät nicht freigegeben" when the widget's data area or right is off for the device. The
+// Android app plan (E10): every kind live behind its own right or data area.
 import { describe, expect, it } from "vitest";
 import { widgetCatalog } from "../profile";
 import type { Widget, WidgetKind } from "../types";
 import {
-  pendingOnDevice, remoteAgentApprovals, remoteDiscordControl, remoteGranted, remoteKinds, remoteLaunch, remotePcActions, remotePcControl,
+  remoteAgentApprovals, remoteDiscordControl, remoteGranted, remoteKinds, remoteLaunch, remotePcActions, remotePcControl,
   remoteSupport, rightFor, supportOf, widgetAvailability, type DeviceGrants, type DeviceRight, type LiveKind,
 } from "./remoteSupport";
 import { defaultScopes, parseScopes, scopeNames } from "./scopes";
@@ -14,13 +13,12 @@ import { defaultScopes, parseScopes, scopeNames } from "./scopes";
 const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 2, config });
 const everything: DeviceGrants = { launch: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
 const kinds = Object.keys(widgetCatalog).sort() as WidgetKind[];
-/** Every entry of the target, pending or not: [name, entry, right]. */
+/** Every entry of the rights model: [name, entry, right]. */
 const target = (): [string, LiveKind, DeviceRight | null][] => [
   ...Object.entries(remoteSupport).flatMap(([kind, entry]): [string, LiveKind, null][] => (entry.support === "live" ? [[kind, entry, null]] : [])),
   ...(Object.entries(remoteGranted) as [DeviceRight, Partial<Record<WidgetKind, LiveKind>>][])
     .flatMap(([right, table]) => Object.entries(table).map(([kind, entry]): [string, LiveKind, DeviceRight] => [kind, entry!, right])),
 ];
-const pendingKinds = () => [...new Set(target().filter(([, entry]) => entry.pendingOnDevice).map(([kind]) => kind as WidgetKind))];
 
 describe("remote support of widget kinds", () => {
   it("every widget kind is classified", () => {
@@ -62,25 +60,13 @@ describe("remote support of widget kinds", () => {
     expect(supportOf(widget("timer", { timerMode: "sleep" })).support).toBe("live");
   });
 
-  it("keeps an entry whose device side is not built yet as it was (development marker)", () => {
-    const pending = pendingKinds();
-    for (const kind of pending) {
-      const w = widget(kind, {});
-      // Whatever the device holds, no pending entry is used, none is checked against the host, and none names a right.
-      const used = supportOf(w, everything);
-      expect([kind, used.support === "live" && used.pendingOnDevice === true]).toEqual([kind, false]);
-      expect([kind, remoteKinds(true).some(([, entry]) => entry.support === "live" && entry.pendingOnDevice === true)]).toEqual([kind, false]);
-      const right = rightFor(w);
-      expect([kind, right === null || remoteGranted[right][kind]?.pendingOnDevice !== true]).toEqual([kind, true]);
+  it("uses a right's entry only for a device that holds the right, and the sleep timer keeps its own", () => {
+    // Since the integration every entry of the rights model is in use (no development marker any more).
+    for (const [kind, entry, right] of target().filter(([, , r]) => r)) {
+      expect([kind, right, supportOf(widget(kind as WidgetKind, kind === "agents" ? { agent: "codex" } : {}), { [right!]: true })]).toEqual([kind, right, entry]);
     }
-    // A pending kind with no built entry still shows its calm "pc-only" placeholder, and says it is coming.
-    for (const kind of pending.filter((k) => supportOf(widget(k, {}), everything).support === "pc-only")) {
-      expect([kind, widgetAvailability(widget(kind, {}), [...scopeNames], everything)]).toEqual([kind, "pc-only"]);
-      expect([kind, pendingOnDevice(widget(kind, {}))]).toEqual([kind, true]);
-    }
-    // Live kinds, the sleep timer and kinds with a live base (Discord, agents) are never "pending".
-    for (const w of [widget("clock"), widget("timer", { timerMode: "sleep" }), widget("discord"), widget("agents", { agent: "codex" }), widget("power")])
-      expect([w.kind, pendingOnDevice(w)]).toEqual([w.kind, false]);
+    expect(supportOf(widget("timer", { timerMode: "sleep" }), everything).support).toBe("live");
+    expect(supportOf(widget("clock"), everything)).toBe(remoteSupport.clock);
   });
 
   it("decides per widget and data area", () => {
