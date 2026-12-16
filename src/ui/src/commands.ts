@@ -406,7 +406,7 @@ export type Commands = {
     result: true;
   };
   "integrations.status": { args: None; result: Integrations };
-  "integrations.set": { args: { service: IntegrationService; key?: string; steamId?: string; clientId?: string; remove?: boolean; all?: boolean }; result: Integrations };
+  "integrations.set": { args: { service: IntegrationService; key?: string; steamId?: string; clientId?: string; remove?: boolean; all?: boolean; /** Spotify only: start the check of the settings; the result arrives with the next status. */ check?: boolean }; result: Integrations };
 };
 
 export type Command = keyof Commands;
