@@ -21,7 +21,7 @@ namespace EmberDeck.Setup;
 /// The branded front of the installer: welcome with checks, options, progress, done/error. The EmberDeck mark is
 /// the progress indicator (tiles light up along the E, as in the in-app setup), so installer and first run read
 /// as one flow. German or English (L); the language switch sits top right on the first pages.
-/// Arguments: --page=welcome|options|usage|progress|done|error|cancelled shows a page for screenshots (no install),
+/// Arguments: --page=welcome|options|usage|rights|progress|done|error|cancelled shows a page for screenshots (no install),
 /// --language=de|en preselects the language.
 /// </summary>
 public partial class MainWindow : Window
@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         _existing = Engine.FindExisting(_payload.AppId);
         // Preselected from the monitor count: more than one monitor most likely means a second screen, otherwise a phone or tablet.
         (MonitorCount() > 1 ? UsagePanel : UsageDevices).IsChecked = true;
+        BuildRightRows();
         BuildMark();
         ApplyTexts();
         PrepareWelcome();
@@ -91,6 +92,18 @@ public partial class MainWindow : Window
         UsageLater.Text = L.T("Du kannst das später jederzeit ändern (Einstellungen → Anzeige & Geräte).", "You can change this any time later (Settings → Display & devices).");
         UsageBackButton.Content = L.T("Zurück", "Back");
         UsageInstallButton.Content = L.T("Installieren", "Install");
+        RightsTitle.Text = L.T("Was darf ein Handy oder Tablet?", "What may a phone or tablet do?");
+        RightsLater.Text = L.T("Du kannst das später ändern (Geräte & Layouts → Gerät → Rechte).", "You can change this later (Devices & layouts → Device → Rights).");
+        RightsNetwork.Text = L.T("Das gilt nur für Geräte, die du am PC koppelst und die im selben WLAN sind.", "This applies only to devices you pair on the PC and that are on the same Wi-Fi.");
+        RightsBackButton.Content = L.T("Zurück", "Back");
+        RightsInstallButton.Content = L.T("Installieren", "Install");
+        foreach (var row in _rightRows)
+        {
+            row.Title.Text = row.Item.Title(L.English);
+            row.Detail.Text = row.Item.Detail(L.English);
+            AutomationProperties.SetName(row.Box, row.Title.Text);
+            AutomationProperties.SetHelpText(row.Box, row.Detail.Text);
+        }
         RefreshUsageNote();
         OptionsButton.Content = L.T("Optionen", "Options");
         InstallButton.Content = InstallButton2.Content = L.T("Installieren", "Install");
@@ -194,9 +207,9 @@ public partial class MainWindow : Window
     /* ---------------- pages ---------------- */
     private void Show(FrameworkElement page)
     {
-        foreach (var p in new FrameworkElement[] { WelcomePage, OptionsPage, UsagePage, NoticePage, GuidePage, ProgressPage, DonePage, ErrorPage }) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var p in new FrameworkElement[] { WelcomePage, OptionsPage, UsagePage, RightsPage, NoticePage, GuidePage, ProgressPage, DonePage, ErrorPage }) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         // The language is chosen before installing; afterwards the switch would only change half the texts.
-        LanguageSwitch.Visibility = page == WelcomePage || page == OptionsPage || page == UsagePage || page == NoticePage || page == GuidePage ? Visibility.Visible : Visibility.Collapsed;
+        LanguageSwitch.Visibility = page == WelcomePage || page == OptionsPage || page == UsagePage || page == RightsPage || page == NoticePage || page == GuidePage ? Visibility.Visible : Visibility.Collapsed;
         if (_reducedMotion) return;
         page.Opacity = 0;
         page.RenderTransform = new TranslateTransform(14, 0);
@@ -337,6 +350,57 @@ public partial class MainWindow : Window
                     "Windows asks for admin rights once: Setup allows EmberDeck in the firewall only for access from your private home network.");
     }
     private void OnBack(object sender, RoutedEventArgs e) { RefreshChecks(); Show(WelcomePage); }
+
+    /* ---------------- rights (new installations with a phone or tablet) ---------------- */
+    private sealed class RightRow
+    {
+        public RightRow(DeviceRightsChoice.Item item, CheckBox box, TextBlock title, TextBlock detail) { Item = item; Box = box; Title = title; Detail = detail; }
+        public DeviceRightsChoice.Item Item { get; }
+        public CheckBox Box { get; }
+        public TextBlock Title { get; }
+        public TextBlock Detail { get; }
+    }
+    private readonly System.Collections.Generic.List<RightRow> _rightRows = new();
+
+    /// <summary>One check box per row of DeviceRightsChoice.Items, in its order, all checked as the table says. Without
+    /// "Bedienen" the rows that need it stay off and cannot be turned on.</summary>
+    private void BuildRightRows()
+    {
+        foreach (var item in DeviceRightsChoice.Items)
+        {
+            var title = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+            var detail = new TextBlock { Style = (Style)FindResource("Body"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            var box = new CheckBox { Style = (Style)FindResource("Check"), IsChecked = item.Default, Margin = new Thickness(0, 0, 0, 4), Content = new StackPanel { Children = { title, detail } } };
+            box.Checked += OnRightChanged; box.Unchecked += OnRightChanged;
+            _rightRows.Add(new RightRow(item, box, title, detail));
+            RightsList.Children.Add(box);
+        }
+    }
+    private void OnRightChanged(object sender, RoutedEventArgs e)
+    {
+        var control = _rightRows[0].Box;
+        if (sender != control) return;
+        // The rows that need "Bedienen" follow it: off and locked without it; with it back on they return as they were.
+        foreach (var row in _rightRows.Skip(1).Where(r => r.Item.Token != "data"))
+        {
+            if (control.IsChecked != true)
+            {
+                if (row.Box.IsEnabled) _rightsBeforeControlOff[row.Item.Token] = row.Box.IsChecked == true;
+                row.Box.IsEnabled = false;
+                row.Box.IsChecked = false;
+            }
+            else
+            {
+                row.Box.IsEnabled = true;
+                row.Box.IsChecked = _rightsBeforeControlOff.TryGetValue(row.Item.Token, out var before) ? before : row.Item.Default;
+            }
+        }
+    }
+    /// <summary>What the rows were when "Bedienen" was switched off (they come back with it).</summary>
+    private readonly System.Collections.Generic.Dictionary<string, bool> _rightsBeforeControlOff = new();
+    /// <summary>The token list of the rights page (DeviceRightsChoice.Tokens), empty for a usage without phones and tablets.</summary>
+    private string DeviceRightsTokens => DeviceRightsChoice.Needed(Usage) ? DeviceRightsChoice.Tokens(_rightRows.Select(r => r.Box.IsChecked == true).ToList()) : "";
+    private void OnRightsBack(object sender, RoutedEventArgs e) { RefreshUsageNote(); Show(UsagePage); (UsagePanel.IsChecked == true ? UsagePanel : UsageDevices.IsChecked == true ? UsageDevices : UsageBoth).Focus(); }
     private void OnScope(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _existing != null) return;
@@ -367,23 +431,32 @@ public partial class MainWindow : Window
     private void OnInstall(object sender, RoutedEventArgs e)
     {
         if (sender == UsageInstallButton) _usageConfirmed = true;
-        Go(sender == UsageInstallButton ? SetupFlow.Button.Usage : sender == NoticeInstallButton ? SetupFlow.Button.Notice
+        // A new look at the usage page asks the rights again (the usage may have changed); only the rights page's own button confirms them.
+        if (sender == UsageInstallButton) _rightsConfirmed = false;
+        if (sender == RightsInstallButton) _rightsConfirmed = true;
+        Go(sender == UsageInstallButton ? SetupFlow.Button.Usage : sender == RightsInstallButton ? SetupFlow.Button.Rights : sender == NoticeInstallButton ? SetupFlow.Button.Notice
             : sender == SecurityInstallButton ? SetupFlow.Button.Guide : SetupFlow.Button.Welcome);
     }
     private void OnUserInstall(object sender, RoutedEventArgs e) { CurrentUser.IsChecked = true; if (!_directoryTouched) FolderBox.Text = Engine.DefaultDirectory(false, _payload.Title); Go(SetupFlow.Button.UserInstall); }
 
     /// <summary>The usage page's own "Installieren" was pressed (a new installation never installs without it).</summary>
     private bool _usageConfirmed;
+    /// <summary>The rights page's own "Installieren" was pressed (only asked with a phone or tablet in the usage).</summary>
+    private bool _rightsConfirmed;
 
     /// <summary>The next page for this button (SetupFlow.Next), or the installation.</summary>
     private void Go(SetupFlow.Button button)
     {
-        switch (SetupFlow.Next(button, _existing == null, _usageConfirmed, ProtectionNoteNeeded, _protectionConfirmed))
+        switch (SetupFlow.Next(button, _existing == null, _usageConfirmed, ProtectionNoteNeeded, _protectionConfirmed, DeviceRightsChoice.Needed(Usage), _rightsConfirmed))
         {
             case SetupFlow.Step.Usage:
                 RefreshUsageNote();
                 Show(UsagePage);
                 (UsagePanel.IsChecked == true ? UsagePanel : UsageDevices.IsChecked == true ? UsageDevices : UsageBoth).Focus();
+                break;
+            case SetupFlow.Step.Rights:
+                Show(RightsPage);
+                _rightRows[0].Box.Focus();
                 break;
             case SetupFlow.Step.Notice: ShowNotice(); break;
             case SetupFlow.Step.Confirm: ShowConfirm(); break;
@@ -409,6 +482,7 @@ public partial class MainWindow : Window
             Autostart = AutostartBox.IsChecked == true, StartAfter = StartBox.IsChecked == true, Update = _existing != null,
             PawnIo = allUsers && PawnIoBox.Visibility == Visibility.Visible && PawnIoBox.IsChecked == true,
             Usage = Usage,
+            DeviceRights = DeviceRightsTokens,
         };
         if (allUsers) StageText.Text = L.T("Windows fragt gleich nach Adminrechten …", "Windows will ask for admin rights …");
         _cts = new CancellationTokenSource();
@@ -443,7 +517,7 @@ public partial class MainWindow : Window
             // which could run under another administrator's account.
             if (options.Autostart && !_payload.TestBuild) Engine.SetAutostart(options.Directory);
             // The update choice is handed to EmberDeck's next start the same way (signed-in user, read once).
-            if (_existing == null && !_payload.TestBuild) { Engine.SetUpdateMode(UpdatesBox.IsChecked == true); Engine.SetUsage(options.Usage); }
+            if (_existing == null && !_payload.TestBuild) { Engine.SetUpdateMode(UpdatesBox.IsChecked == true); Engine.SetUsage(options.Usage); Engine.SetDeviceRights(options.DeviceRights); }
             if (options.StartAfter) { await Task.Delay(_reducedMotion ? 400 : 1300); Launch(); }
         }
         else if (result.Cancelled)
@@ -731,6 +805,7 @@ public partial class MainWindow : Window
         {
             case "options": Show(OptionsPage); break;
             case "usage": RefreshUsageNote(); Show(UsagePage); break;
+            case "rights": UsageDevices.IsChecked = true; Show(RightsPage); break;
             // Screenshots of the note: shows the page as with Smart App Control on, without reading this PC's state.
             case "security": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); ShowNotice(); break;
             case "security-guide": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); FillSecurityPage(); Show(GuidePage); break;

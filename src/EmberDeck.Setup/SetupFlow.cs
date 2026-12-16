@@ -1,30 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace EmberDeck.Setup;
 
 /// <summary>
 /// Where an install button of the setup window leads (pure; linked into the tests). A new installation installs only
 /// after the usage page's own "Installieren": the choice – and with it the firewall rule an installation for all users
 /// adds for phones and tablets – is always seen, whichever way the person came (welcome, options, the Smart App Control
-/// note and guide, the confirmation, "Nur für mich installieren" after a declined prompt). The protection pages ask their
-/// own question first ("Trotzdem installieren" → the small dialog), an update keeps the usage it has.
+/// note and guide, the confirmation, "Nur für mich installieren" after a declined prompt). With a phone or tablet in
+/// the choice the rights page ("Was darf ein Handy oder Tablet?") follows, with its own "Installieren". The protection
+/// pages ask their own question first ("Trotzdem installieren" → the small dialog), an update keeps the usage and the
+/// rights it has and asks neither.
 /// </summary>
 public static class SetupFlow
 {
-    /// <summary>The button pressed: "Installieren" on the welcome or options page, on the usage page, on the protection
-    /// note, in the guide, "Ja, installieren" in the confirmation, "Nur für mich installieren" on the error page.</summary>
-    public enum Button { Welcome, Usage, Notice, Guide, Confirm, UserInstall }
+    /// <summary>The button pressed: "Installieren" on the welcome or options page, on the usage page, on the rights page,
+    /// on the protection note, in the guide, "Ja, installieren" in the confirmation, "Nur für mich installieren" on the
+    /// error page.</summary>
+    public enum Button { Welcome, Usage, Rights, Notice, Guide, Confirm, UserInstall }
 
-    /// <summary>What comes next: the usage page, the protection note, the confirmation, or the installation.</summary>
-    public enum Step { Usage, Notice, Confirm, Install }
+    /// <summary>What comes next: the usage page, the rights page, the protection note, the confirmation, or the
+    /// installation.</summary>
+    public enum Step { Usage, Rights, Notice, Confirm, Install }
 
     /// <param name="usageConfirmed">The usage page's own button was pressed (set by the caller before asking for it).</param>
     /// <param name="protectionNeeded">Smart App Control on or evaluating for an unsigned setup.</param>
     /// <param name="protectionConfirmed">"Ja, installieren" was pressed (set by the caller before asking for it).</param>
-    public static Step Next(Button button, bool newInstall, bool usageConfirmed, bool protectionNeeded, bool protectionConfirmed)
+    /// <param name="rightsNeeded">The usage includes phones and tablets (DeviceRightsChoice.Needed).</param>
+    /// <param name="rightsConfirmed">The rights page's own button was pressed (set by the caller before asking for it).</param>
+    public static Step Next(Button button, bool newInstall, bool usageConfirmed, bool protectionNeeded, bool protectionConfirmed,
+        bool rightsNeeded = false, bool rightsConfirmed = false)
     {
         var protectionOpen = protectionNeeded && !protectionConfirmed;
         if (protectionOpen && (button == Button.Notice || button == Button.Guide)) return Step.Confirm;
         if (newInstall && !usageConfirmed) return Step.Usage;
+        if (newInstall && rightsNeeded && !rightsConfirmed) return Step.Rights;
         if (button == Button.Confirm || button == Button.UserInstall) return Step.Install;
         return protectionOpen ? Step.Notice : Step.Install;
+    }
+}
+
+/// <summary>
+/// "Was darf ein Handy oder Tablet?": the rows of the rights page in the order of the rights model (the same words as the
+/// app's rights dialog and its first-run step), all checked by default, and the token list the setup leaves for
+/// EmberDeck's first start (HKCU\Software\EmberDeck, "DeviceRights"; the app reads it with RemoteDefaults.FromSetupTokens).
+/// Pure; linked into the tests.
+/// </summary>
+public static class DeviceRightsChoice
+{
+    // A plain class: the setup front end targets .NET Framework 4.8 (no records).
+    public sealed class Item
+    {
+        public Item(string token, string german, string english, string germanDetail, string englishDetail, bool isDefault = true)
+        { Token = token; German = german; English = english; GermanDetail = germanDetail; EnglishDetail = englishDetail; Default = isDefault; }
+        public string Token { get; }
+        public string German { get; }
+        public string English { get; }
+        public string GermanDetail { get; }
+        public string EnglishDetail { get; }
+        public bool Default { get; }
+        public string Title(bool english) => english ? English : German;
+        public string Detail(bool english) => english ? EnglishDetail : GermanDetail;
+    }
+
+    /// <summary>The rows, in the order of the tokens ("control" first: every other right but "data" needs it; "launch"
+    /// is the tier above it).</summary>
+    public static readonly IReadOnlyList<Item> Items = new[]
+    {
+        new Item("control", "Bedienen", "Control",
+            "Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home", "Music, volume, audio device, sleep timer, smart home"),
+        new Item("haScripts", "Home-Assistant-Skripte und Szenen", "Home Assistant scripts and scenes",
+            "Skripte und Szenen aus Home Assistant auslösen", "Run scripts and scenes from Home Assistant"),
+        new Item("launch", "Programme und Shortcuts starten", "Start programs and shortcuts",
+            "Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam", "All kinds of shortcuts, own widgets, games, music apps, Steam"),
+        new Item("pcActions", "PC-Aktionen", "PC actions",
+            "Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren",
+            "Lock, screens off, power saving, hibernate, sign out, restart, shut down"),
+        new Item("pcControl", "PC-Steuerung", "PC controls",
+            "Helligkeit, „Nicht stören“, Energiesparplan, OLED-Schutz, Küchentimer, Fensterwechsler",
+            "Brightness, Do not disturb, power plan, OLED protection, kitchen timer, window switcher"),
+        new Item("discord", "Discord bedienen", "Control Discord",
+            "Mikrofon, Ton, Kanal beitreten und verlassen", "Microphone, sound, join and leave a channel"),
+        new Item("approvals", "KI-Freigaben", "AI approvals",
+            "Anfragen von Claude Code und Codex annehmen oder ablehnen", "Accept or decline requests from Claude Code and Codex"),
+        new Item("data", "Alle Datenbereiche", "All data areas",
+            "System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal, Steam-Freunde, Fenster",
+            "System, media, weather, games, smart home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows"),
+    };
+
+    private const int ControlIndex = 0, DataIndex = 7;
+
+    /// <summary>The order of the written token list (RemoteDefaults.SetupTokens), which is not the order of the rows.</summary>
+    private static readonly string[] TokenOrder = { "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data" };
+
+    /// <summary>Every token the app's setup list knows, besides "view" (RemoteDefaults.SetupTokens).</summary>
+    public static IEnumerable<string> AllTokens => TokenOrder;
+
+    /// <summary>The rights page belongs to phones and tablets: usage "devices" or "both".</summary>
+    public static bool Needed(string? usage) => usage is "devices" or "both";
+
+    /// <summary>
+    /// The token list for the checked rows (in the order of <see cref="Items"/>; the list is written in the token order). Every right but "data" needs "control",
+    /// and "launch" carries it; without "control" only "data" can stay. Nothing left of the rights: "view" (never an empty
+    /// value, which the app would take for "nothing chosen"). "view,data" is a plain view-only device that may read
+    /// every data area. A list of the wrong length is not an answer: "view".
+    /// </summary>
+    public static string Tokens(IReadOnlyList<bool> checkedRows)
+    {
+        if (checkedRows.Count != Items.Count) return "view";
+        var control = checkedRows[ControlIndex];
+        var on = new HashSet<string>();
+        for (var i = 0; i < Items.Count; i++)
+            if (checkedRows[i] && (i == ControlIndex || i == DataIndex || control)) on.Add(Items[i].Token);
+        var tokens = TokenOrder.Where(on.Contains).ToList();
+        if (!tokens.Contains("control") && !tokens.Contains("data")) return "view";
+        if (!tokens.Contains("control")) tokens.Insert(0, "view");
+        return string.Join(",", tokens);
+    }
+
+    /// <summary>True when the text is a list of known tokens only (letters and commas, nothing else): what the registry
+    /// value may hold.</summary>
+    public static bool Valid(string? tokens)
+    {
+        if (string.IsNullOrWhiteSpace(tokens) || tokens!.Length > 120) return false;
+        var known = new HashSet<string>(AllTokens, StringComparer.OrdinalIgnoreCase) { "view" };
+        var parts = tokens.Split(',');
+        return parts.All(p => known.Contains(p.Trim())) && parts.Any(p => p.Trim().Length > 0);
     }
 }

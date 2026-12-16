@@ -3,6 +3,7 @@
 // mock-up. Progress is the EmberDeck mark itself: each finished step lights one tile of the E.
 import "../locales/en-remote-pc";
 import "../locales/en-setup-device";
+import "../locales/en-setup-rights";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, MonitorSmartphone, Music2, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";
@@ -23,6 +24,7 @@ import { ConnectStep, deviceKindLabels, DeviceStep, TroubleshootButton, UsbStep,
 import { KeepAwakeStep } from "./KeepAwakeStep";
 import { NetworkStep, remoteReady } from "./NetworkStep";
 import { PairStep } from "./PairStep";
+import { RightsStep } from "./RightsStep";
 import { setupDevice, setupResult, useRemoteStatus } from "./setupRemote";
 import { usageLabels, UsageStep } from "./UsageStep";
 import { UpdateModeChoice } from "./Updates";
@@ -39,6 +41,7 @@ const stepTitles: Record<SetupStep, [string, string]> = {
   usage: [msg("Wie möchtest du EmberDeck nutzen?"), msg("Auf einem kleinen Bildschirm am PC, auf Handy oder Tablet (WLAN oder USB-Kabel), oder beides.")],
   display: [msg("Wo soll EmberDeck laufen?"), msg("Wähle den Bildschirm für das Dashboard. EmberDeck füllt ihn dann ganz aus.")],
   device: [msg("Welches Gerät?"), msg("Wähle das Gerät, das du verbinden möchtest. Danach zeigt EmberDeck den passenden Weg.")],
+  rights: [msg("Was darf das Gerät?"), msg("Das gilt für jedes Gerät, das du neu koppelst. Nimm weg, was ein Gerät nicht dürfen soll.")],
   connect: [msg("Wie verbinden?"), msg("Ein Android-Gerät verbindet sich über das WLAN, das USB-Kabel oder beides.")],
   usb: [msg("Per USB-Kabel verbinden"), msg("Schalte die USB-Verbindung ein und schließe das Android-Gerät mit einem Datenkabel an. Den Rest erledigt EmberDeck.")],
   network: [msg("Netzwerk prüfen"), msg("Handy und Tablet verbinden sich über dein Heimnetz direkt mit diesem PC, ohne Cloud.")],
@@ -212,6 +215,7 @@ export function Setup({ onFinish, onCancelRerun }: {
           {step === "usage" && <UsageStep usage={usage} onChange={(choice) => setOnboarding({ usage: choice })} status={remote} onStatus={setRemote} beforeNext={beforeNext} />}
           {step === "display" && <DisplayStep monitors={monitors} beforeNext={beforeNext} />}
           {step === "device" && <DeviceStep kind={o.remoteDevice} onChange={(kind) => setOnboarding({ remoteDevice: kind })} />}
+          {step === "rights" && <RightsStep beforeNext={beforeNext} />}
           {step === "connect" && <ConnectStep via={setupVia(o)} onChange={(via) => setOnboarding({ remoteVia: via })} />}
           {step === "network" && <NetworkStep status={remote} onStatus={setRemote} beforeNext={beforeNext} />}
           {step === "pair" && <PairStep status={remote} onStatus={setRemote} pairedId={pairedId} onPaired={setPairedId} onNetwork={() => go("network")} beforeNext={beforeNext} />}

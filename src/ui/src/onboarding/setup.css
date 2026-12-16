@@ -202,6 +202,8 @@
 .setup-trouble { align-self: flex-start; margin-top: 12px; }
 
 /* Network check and pairing */
+.rights-step { display: flex; flex-direction: column; gap: 6px; min-height: 0; max-width: 760px; }
+.rights-list { display: flex; flex-direction: column; gap: 2px; }
 .network-step, .pair-step, .keepawake-step { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .network-step .integration-card { max-width: 720px; }
 .network-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; min-height: 48px; }

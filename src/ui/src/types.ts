@@ -421,7 +421,7 @@ export interface Profile {
 export const interests = ["gaming", "monitor", "media", "smarthome", "ai", "communication", "productivity", "info"] as const;
 export type Interest = (typeof interests)[number];
 /** Every step in the order the setup shows them; a path leaves out what does not apply (onboarding/state.ts). */
-export const setupSteps = ["welcome", "usage", "display", "device", "connect", "network", "pair", "usb", "devicelayout", "keepawake", "interests", "preset", "design", "integrations", "summary"] as const;
+export const setupSteps = ["welcome", "usage", "display", "device", "rights", "connect", "network", "pair", "usb", "devicelayout", "keepawake", "interests", "preset", "design", "integrations", "summary"] as const;
 export type SetupStep = (typeof setupSteps)[number];
 /** How EmberDeck is used: a panel next to the PC, phones and tablets, or both (remote.json on the PC, never the profile). */
 export const usages = ["panel", "devices", "both"] as const;

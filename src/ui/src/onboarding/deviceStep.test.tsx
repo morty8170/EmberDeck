@@ -101,8 +101,11 @@ describe("Welches Gerät?", () => {
     setDeck("device", { remoteDevice: "iphone" });
     await render(setup());
     expect(text()).toContain("Apple erlaubt Webseiten wie dieser keine Verbindung über das USB-Kabel");
-    // Usage, device, network, pairing, device layout, summary: no "Wie verbinden?", no cable.
-    expect(document.querySelector(".setup-step-count")?.textContent).toBe("Schritt 2 von 6");
+    // Usage, device, rights, network, pairing, device layout, summary: no "Wie verbinden?", no cable.
+    expect(document.querySelector(".setup-step-count")?.textContent).toBe("Schritt 2 von 7");
+    await click(next());
+    // "Was darf das Gerät?" (onboarding/rightsStep.test.tsx; the host's rights are not answered here and the step goes on).
+    expect(onboarding()?.step).toBe("rights");
     await click(next());
     expect(onboarding()?.step).toBe("network");
     expect(getByRole("heading", "Netzwerk prüfen")).toBe(document.activeElement);
@@ -112,6 +115,8 @@ describe("Welches Gerät?", () => {
     setDeck("device", { remoteDevice: "android" });
     await render(setup());
     expect(text()).not.toContain("Apple erlaubt");
+    await click(next());
+    expect(onboarding()?.step).toBe("rights");
     await click(next());
     expect(onboarding()?.step).toBe("connect");
     expect(getByRole("heading", "Wie verbinden?")).toBe(document.activeElement);
@@ -131,19 +136,19 @@ describe("the way of each choice", () => {
   it("Wi-Fi: network check and QR code", async () => {
     setDeck("device", { remoteDevice: "android", remoteVia: "wlan" });
     await render(setup());
-    expect(await walk()).toEqual(["device", "connect", "network", "pair", "devicelayout", "summary"]);
+    expect(await walk()).toEqual(["device", "rights", "connect", "network", "pair", "devicelayout", "summary"]);
   });
 
   it("both: the Wi-Fi's way plus the cable", async () => {
     setDeck("device", { remoteDevice: "android", remoteVia: "both" });
     await render(setup());
-    expect(await walk()).toEqual(["device", "connect", "network", "pair", "usb", "devicelayout", "summary"]);
+    expect(await walk()).toEqual(["device", "rights", "connect", "network", "pair", "usb", "devicelayout", "summary"]);
   });
 
   it("a cable choice made before counts no more for an iPhone", async () => {
     setDeck("device", { remoteDevice: "ipad", remoteVia: "usb" });
     await render(setup());
-    expect(await walk()).toEqual(["device", "network", "pair", "devicelayout", "summary"]);
+    expect(await walk()).toEqual(["device", "rights", "network", "pair", "devicelayout", "summary"]);
   });
 
   it("cable: the USB assistant pairs, then the device's layout; the summary names kind, way and device", async () => {

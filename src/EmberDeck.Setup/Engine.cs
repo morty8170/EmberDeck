@@ -60,6 +60,9 @@ public sealed class InstallOptions
     public string Directory = "";
     /// <summary>How EmberDeck will be used: "panel" (second screen), "devices" (phone or tablet) or "both".</summary>
     public string Usage = "panel";
+    /// <summary>What phones and tablets may do (DeviceRightsChoice.Tokens): the token list the rights page leaves for the
+    /// app's first start. Empty when the page was not shown (panel only): the app then offers everything.</summary>
+    public string DeviceRights = "";
     /// <summary>The installer opens the Windows firewall for the phone/tablet display only for an all-users installation
     /// that uses devices (the per-user case is handled in the app, which asks first).</summary>
     public bool OpenRemotePort => AllUsers && Usage is "devices" or "both";
@@ -570,6 +573,23 @@ public static class Engine
         }
         // Not written: EmberDeck then asks in its own setup as before.
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("usage", ex); }
+    }
+
+    /// <summary>What phones and tablets may do (token list of DeviceRightsChoice, e.g. "control,launch,data" or "view"), for the
+    /// app's first start: it takes the value over once into its device defaults and removes it (AppInfo.TakeInstallerDeviceRights).
+    /// Nothing is written for an unknown or empty list (the app then offers everything, as without the page).</summary>
+    public static void SetDeviceRights(string tokens) => SetDeviceRights(tokens, Registry.CurrentUser, @"Software\EmberDeck");
+
+    internal static void SetDeviceRights(string tokens, RegistryKey root, string keyPath)
+    {
+        if (!DeviceRightsChoice.Valid(tokens)) return;
+        try
+        {
+            using var key = root.CreateSubKey(keyPath);
+            key?.SetValue("DeviceRights", tokens.Trim());
+        }
+        // Not written: EmberDeck then offers everything, as without the page.
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("device-rights", ex); }
     }
 
     /// <summary>Downloads Microsoft's WebView2 Evergreen bootstrapper and installs the runtime (only when missing and asked for).</summary>
