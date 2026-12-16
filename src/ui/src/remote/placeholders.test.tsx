@@ -178,6 +178,18 @@ describe("widgets on a device", () => {
     });
   });
 
+  it("placeholderNamesItsWidgetOnce", async () => {
+    // The placeholder names its widget itself; the card's title row would say "Medien" a second time (CEMU F1), so it
+    // gives way outside the editor, as on a card without a title (the shortcut tiles: themes.css .no-title).
+    const rules = cssRules(readFileSync(join(__dirname, "grants.css"), "utf8"));
+    const rule = (part: string, prop: string, value: string) => rules.find((r) => r.selector.includes(":has(.remote-placeholder)")
+      && r.selector.includes(".grid-stack:not(.editing)") && r.selector.includes(part) && r.declarations.some((d) => d.prop === prop && d.value === value));
+    expect(rule(".widget-drag-handle", "display", "none")).toBeTruthy();
+    expect(rule(".widget-body", "padding-top", "14px")).toBeTruthy();
+    // Only on a device, never on the panel.
+    for (const r of rules.filter((r) => r.selector.includes(":has(.remote-placeholder)"))) expect(r.selector).toContain('.app[data-role="device"]');
+  });
+
   it("shows the agents as status and counts", async () => {
     fakeDeck.reset({ snapshot: { ...emptySnapshot, codex: { status: "Bereit", sessions: [], sessionCount: 3, activeCount: 2, waitingCount: 1 } } as unknown as Snapshot });
     await onPhone(widget("agents", { agent: "codex" }), ["agents"]);

@@ -11,6 +11,10 @@
 .remote-placeholder[data-fit="tiny"] .remote-placeholder-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   font-size: calc(12px * var(--font-scale)); line-height: 1.2; }
 .remote-placeholder[data-fit="line"] .remote-placeholder-name { font-size: calc(12px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The placeholder names its widget itself: the card's title row would say it twice, so it gives way outside the editor,
+   as on a card without a title (themes.css .no-title; the card keeps its name for screen readers, role="article"). */
+.app[data-role="device"] .grid-stack:not(.editing) .grid-stack-item-content:has(.remote-placeholder) .widget-drag-handle { display: none; }
+.app[data-role="device"] .grid-stack:not(.editing) .grid-stack-item-content:has(.remote-placeholder) .widget-body { padding-top: 14px; }
 .remote-sheet-rights dl { display: grid; gap: 6px; margin: 0; }
 .remote-sheet-rights dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .remote-sheet-rights dt { color: #a4a8b2; }
