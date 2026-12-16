@@ -1,0 +1,233 @@
+// The read-only cards with the direct controls (lane L9i1): hardware, weather, network, drives and batteries. On a phone
+// (and a tablet card too small for the normal look) every value is a button that opens a sheet with its large history or
+// details, what does not fit the card becomes "+N" (a sheet with everything), nothing is cut. The PC's panel and a tablet
+// card with room keep the normal look. Invented data.
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+import { newDeviceLayout } from "../deviceLayouts";
+import { defaultProfile } from "../profile";
+import { emptySnapshot } from "../snapshotStore";
+import { fakeDeck } from "../test/fakeDeck";
+import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
+import { asRole } from "../test/roles";
+import type { HostRole } from "../transport";
+import type { DeviceLayout, Sensor, Snapshot, Weather, Widget, WidgetKind } from "../types";
+import { NetworkWidget } from "../extraWidgets";
+import { BatteriesWidget, StorageWidget } from "../SystemWidgets";
+import { SensorWidget } from "./Sensors";
+import { WeatherWidget } from "./Weather";
+
+/** The register's switch for the five kinds (widgets/ never imports the register, widgetRegister.test.ts). */
+function WidgetContent({ widget: w }: { widget: Widget }) {
+  switch (w.kind) {
+    case "sensors": return <SensorWidget widget={w} />;
+    case "network": return <NetworkWidget />;
+    case "storage": return <StorageWidget widget={w} />;
+    case "batteries": return <BatteriesWidget widget={w} />;
+    default: return <WeatherWidget />;
+  }
+}
+
+const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 3, config });
+
+const sensor = (id: string, name: string, value: number | null, unit = "%", extra: Partial<Sensor> = {}): Sensor =>
+  ({ id, name, group: "Demo", kind: unit === "%" ? "Load" : "Temperature", unit, value, ...extra });
+const sensors: Sensor[] = [
+  sensor("windows/cpu/load", "CPU-Auslastung", 42),
+  sensor("windows/ram/load", "RAM-Auslastung", 61),
+  sensor("/gpu-demo/0/load/0", "GPU Core", 17),
+  sensor("/demo/temp/1", "Mainboard", 38, "°C", { min: 31, max: 47 }),
+  sensor("/demo/temp/2", "SSD", 44, "°C"),
+  sensor("/demo/fan/1", "Lüfter 1", 52),
+  sensor("/demo/fan/2", "Lüfter 2", 48),
+  sensor("/demo/fan/3", "Lüfter 3", null),
+];
+const drives = ["C", "D", "E", "F", "G", "H", "I", "J"].map((letter, i) => ({
+  letter: `${letter}:`, label: i ? `Daten ${i}` : "System", format: "NTFS", total: 1e12, free: (i + 1) * 9e10, media: i ? "hdd" : "nvme",
+  model: null, ready: true, temperature: i ? null : 41, health: i ? null : "healthy", life: i ? null : 97, read: i ? null : 2.5e6, write: i ? null : 1e6,
+}));
+const devices = ["mouse", "keyboard", "headset", "controller", "speaker", "phone", "other", "other"].map((type, i) => ({
+  id: `dev-${i}`, name: "", type, connection: "bluetooth", level: 10 + i * 10, charging: i === 2, connected: i !== 7, source: "Bluetooth",
+}));
+const network = { connected: true, wireless: true, linkMbps: 866, downBytes: 4_200_000, upBytes: 310_000, pingRouter: 3, pingInternet: 18, lossPercent: 0 };
+const hours = Array.from({ length: 48 }, (_, i) => `2026-12-16T${String(i % 24).padStart(2, "0")}:00`).map((t, i) => i < 24 ? t : t.replace("16T", "17T"));
+const weather: Weather = { provider: "Open-Meteo", attribution: "CC BY 4.0", updatedAt: "2026-12-16T10:00:00Z", data: {
+  current: { time: "2026-12-16T10:00", temperature_2m: 6.4, weather_code: 3, is_day: 1 },
+  hourly: { time: hours, temperature_2m: hours.map((_, i) => 2 + (i % 12)), weather_code: hours.map(() => 3) },
+  daily: { time: ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"], weather_code: [3, 61, 2, 0, 71],
+    temperature_2m_max: [8, 7, 9, 10, 2], temperature_2m_min: [1, 2, 0, -2, -4] },
+  current_units: { temperature_2m: "°C" },
+} };
+
+const snapshot = { ...emptySnapshot, sensors, network, storage: { drives, at: 1 }, batteries: { devices, unsupported: [{ name: "", reason: "Eigenes Protokoll" }], at: 1, failedProviders: ["Logitech HID++"] } } as unknown as Snapshot;
+
+/** A card of `width` × `height` px with one widget, on a device with a layout of `form` (or the panel). */
+async function card(w: Widget, { role, form = "phone", width = 240, height = 180, controlMode }:
+  { role: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"] }) {
+  asRole(role);
+  const profile = defaultProfile();
+  profile.settings.weather = { ...profile.settings.weather, enabled: true, name: "Demo-Stadt", latitude: 50, longitude: 8 };
+  profile.deviceLayouts = [{ ...newDeviceLayout(form, "Gerät"), ...(controlMode ? { controlMode } : {}) }];
+  fakeDeck.reset({ profile, snapshot });
+  fakeDeck.actions.run.mockImplementation(async (method: string) => method === "weather.read" ? weather : undefined);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+  await render(<div className="app"><div className="grid-stack-item-content"><WidgetContent widget={w} /></div></div>);
+}
+const cardEl = () => document.querySelector<HTMLElement>(".grid-stack-item-content")!;
+const tiles = () => [...document.querySelectorAll<HTMLElement>(".grid-stack-item-content .info-tile")];
+const sheet = () => document.querySelector<HTMLElement>(".widget-sheet");
+const more = () => document.querySelector<HTMLElement>(".grid-stack-item-content .plus-chip");
+
+beforeEach(() => { localStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); });
+
+const kinds: [WidgetKind, Widget["config"]][] = [
+  ["sensors", { sensorIds: sensors.map((s) => s.id) }], ["network", {}], ["storage", {}], ["batteries", {}], ["weather", {}],
+];
+
+describe("the read-only cards on the PC's panel", () => {
+  it.each(kinds)("%s is unchanged: no tiles, no sheet button, no mark on the card", async (kind, config) => {
+    await card(widget(kind, config), { role: "panel" });
+    expect(tiles()).toEqual([]);
+    expect(more()).toBeNull();
+    expect(document.querySelector(".info-direct, .info-cover")).toBeNull();
+    expect(cardEl().dataset.controlStyle).toBeUndefined();
+  });
+});
+
+describe("the read-only cards with the normal look on a device", () => {
+  it.each(kinds)("%s keeps a tablet card with room as on the PC", async (kind, config) => {
+    await card(widget(kind, config), { role: "remote", form: "tablet", width: 640, height: 420 });
+    expect(cardEl().dataset.controlStyle).toBe("normal");
+    expect(tiles()).toEqual([]);
+    expect(document.querySelector(".info-cover")).toBeNull();
+  });
+
+  it.each(kinds)("%s switches a too small tablet card to the direct controls (the safety net)", async (kind, config) => {
+    await card(widget(kind, config), { role: "remote", form: "tablet", width: 200, height: 110 });
+    expect(cardEl().dataset.controlStyle).toBe("direct");
+    expect(document.querySelector(".info-direct, .info-cover")).not.toBeNull();
+  });
+});
+
+describe("hardware with the direct controls on a phone", () => {
+  it("makes every value a button, the rest \"+N\"; a tap opens the large history of that value", async () => {
+    await card(widget("sensors", { sensorIds: sensors.map((s) => s.id) }), { role: "remote" });
+    expect(cardEl().dataset.controlStyle).toBe("direct");
+    // 240 × 180: three columns, two rows of tiles – five values and "+3".
+    expect(tiles()).toHaveLength(5);
+    expect(more()?.textContent).toBe("+3");
+    const cpu = getByRole("button", /^CPU: 42 %/);
+    await click(cpu);
+    expect(sheet()).not.toBeNull();
+    expect(getByRole("dialog").getAttribute("aria-labelledby")).toBeTruthy();
+    expect(sheet()!.querySelector(".info-big")?.textContent).toBe("42%");
+    // One reading so far: the history says it fills up; the next reading draws it, live in the open sheet.
+    expect(sheet()!.querySelector(".info-graph-empty")).not.toBeNull();
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    await act(async () => { fakeDeck.actions.patchSnapshot({ sensors: sensors.map((s) => s.id === "windows/cpu/load" ? { ...s, value: 55 } : s) }); });
+    expect(sheet()!.querySelector(".info-graph-plot")?.getAttribute("aria-label")).toBe("Verlauf: Tiefstwert 42 %, Höchstwert 55 %");
+    expect(sheet()!.querySelector(".info-big")?.textContent).toBe("55%");
+  });
+
+  it("lists every value in the \"+N\" sheet, the missing one as missing", async () => {
+    await card(widget("sensors", { sensorIds: sensors.map((s) => s.id) }), { role: "remote" });
+    await click(more()!);
+    const sections = sheet()!.querySelectorAll(".info-detail");
+    expect(sections).toHaveLength(sensors.length);
+    expect(sheet()!.textContent).toContain("Lüfter 3");
+    expect(sheet()!.textContent).toContain("Nicht verfügbar");
+    // The temperature range since the start comes with it.
+    expect(sheet()!.textContent).toContain("↓ 31 · ↑ 47");
+  });
+
+  it("shows everything without \"+N\" when all values fit", async () => {
+    await card(widget("sensors", { sensorIds: sensors.slice(0, 3).map((s) => s.id) }), { role: "remote" });
+    expect(tiles()).toHaveLength(3);
+    expect(more()).toBeNull();
+  });
+
+  it("shows the tiles in the device centre's preview, too", async () => {
+    await card(widget("sensors", { sensorIds: sensors.map((s) => s.id) }), { role: "preview" });
+    expect(tiles().length).toBeGreaterThan(0);
+  });
+});
+
+describe("network with the direct controls on a phone", () => {
+  it("keeps its look with download, upload and ping as buttons; a tap opens the history or the connection details", async () => {
+    await card(widget("network"), { role: "remote" });
+    // The normal look fits a half phone card: the values themselves are the buttons, nothing becomes "+N".
+    expect(document.querySelector(".net-view")).not.toBeNull();
+    expect([...document.querySelectorAll<HTMLElement>(".info-cover")].map((b) => b.dataset.tile)).toEqual(["down", "up", "ping"]);
+    expect(more()).toBeNull();
+    await click(getByRole("button", /^Download/));
+    expect(sheet()!.querySelector(".info-graph")).not.toBeNull();
+    cleanup();
+    await card(widget("network"), { role: "remote" });
+    await click(getByRole("button", /^Ping/));
+    expect(sheet()!.textContent).toContain("18 ms");
+    expect(sheet()!.textContent).toContain("866");
+  });
+});
+
+describe("drives with the direct controls on a phone", () => {
+  it("shows the drives that fit, \"+N\" for the others, and a drive's details on a tap", async () => {
+    await card(widget("storage"), { role: "remote" });
+    expect(tiles()).toHaveLength(5);
+    expect(more()?.textContent).toBe("+3");
+    await click(getByRole("button", /^C:/));
+    expect(sheet()!.textContent).toContain("NVMe");
+    expect(sheet()!.textContent).toContain("41 °C");
+    expect(sheet()!.textContent).toContain("Lebensdauer 97 %");
+    cleanup();
+    await card(widget("storage"), { role: "remote" });
+    await click(more()!);
+    expect(sheet()!.querySelectorAll(".info-detail")).toHaveLength(drives.length);
+  });
+});
+
+describe("batteries with the direct controls on a phone", () => {
+  it("shows the devices that fit, \"+N\", and what cannot be read stays visible", async () => {
+    await card(widget("batteries"), { role: "remote" });
+    expect(more()).not.toBeNull();
+    // The failed source stays on the card (a failure is never hidden).
+    expect(cardEl().textContent).toContain("Nicht lesbar: Logitech");
+    await click(getByRole("button", /^Headset/));
+    expect(sheet()!.textContent).toContain("Lädt");
+    cleanup();
+    await card(widget("batteries"), { role: "remote" });
+    await click(more()!);
+    // Every device, and the devices found but not readable below them.
+    expect(sheet()!.querySelectorAll(".info-detail")).toHaveLength(devices.length + 1);
+    expect(sheet()!.textContent).toContain("Gefunden, aber nicht lesbar");
+    expect(sheet()!.textContent).toContain("Eigenes Protokoll");
+  });
+});
+
+describe("weather with the direct controls on a phone", () => {
+  it("opens the hours and the next days with a tap on the card", async () => {
+    await card(widget("weather"), { role: "remote" });
+    // The normal look stays; the card itself is the button.
+    expect(document.querySelector(".weather-content")).not.toBeNull();
+    const open = getByRole("button", /Stunden und nächste Tage/);
+    await click(open);
+    expect(sheet()).not.toBeNull();
+    expect(sheet()!.querySelectorAll(".info-hour").length).toBeGreaterThanOrEqual(12);
+    expect(sheet()!.querySelectorAll(".info-day")).toHaveLength(5);
+    expect(sheet()!.textContent).toContain("Open-Meteo");
+    await click(getByRole("button", "Schließen"));
+    expect(sheet()).toBeNull();
+    expect(queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("tap targets", () => {
+  it("every tile and \"+N\" is a real button", async () => {
+    await card(widget("storage"), { role: "remote" });
+    for (const tile of tiles()) expect(tile.tagName).toBe("BUTTON");
+    expect(allByRole("button").length).toBe(tiles().length + 1);
+  });
+});
