@@ -10,13 +10,17 @@
 //   node android-cdp.mjs proxy --listen <port> --target <port>
 //       The Wi-Fi way for the emulator: http://<PC alias>:<listen>/ forwarded to the Debug host's loopback listener with
 //       Host, Origin and Referer rewritten to localhost:<target> (WebSocket upgrades included). Runs until killed.
-//   node android-cdp.mjs proof-proxy --listen <port> --target <port> [--fake 1 --key-file <file>]
+//   node android-cdp.mjs proof-proxy --listen <port> --target <port> [--fake 1 --key-file <file>] [--log <file.jsonl>]
 //       The cable through the test: adb reverse points the phone's localhost:<target> here, everything is passed on
 //       unchanged to the Debug host. With --fake 1 (a host without /api/app/proof yet) it answers the app's cable proof
 //       itself from the test device's key in <key-file> ({device, key}, written by the bench), like the host will.
-//   node android-cdp.mjs squatter --listen <port> --log <file.jsonl> [--mode wrong|429|stall]
-//       A program that took the cable's port over: answers every page and script request (a script that would read the
-//       key) and the cable proof with a wrong MAC, with 429 for ever, or not at all; logs method and path only.
+//       --log notes the time of every cable proof (nothing else), so the bench can act right after one of the app's
+//       5-second checks. Idle connections are closed after 1 s: no WebView connection outlives a takeover for long
+//       (as when the cable is pulled), so the next request really reaches whatever holds the port then.
+//   node android-cdp.mjs squatter --listen <port> --log <file.jsonl> [--mode wrong|429|stall|reset] [--first load|save|load-only]
+//       A program that took the cable's port over: answers every page and script request (a script that tries to read
+//       the key and to plant its own, in the order --first gives) and the cable proof with a wrong MAC, with 429 for
+//       ever, not at all, or by cutting the connection (reset); logs method and path only.
 import http from "node:http";
 import net from "node:net";
 import fs from "node:fs";
@@ -126,6 +130,7 @@ function proxy() {
 function proofProxy() {
   const listen = Number(opt.listen), target = Number(opt.target), fake = opt.fake === "1";
   const server = http.createServer((req, res) => {
+    if (opt.log && req.method === "POST" && req.url === "/api/app/proof") fs.appendFileSync(opt.log, JSON.stringify({ at: Date.now() }) + "\n");
     if (fake && req.method === "POST" && req.url === "/api/app/proof") {
       let body = "";
       req.on("data", (chunk) => { body += chunk; if (body.length > 4096) req.destroy(); });
@@ -160,26 +165,37 @@ function proofProxy() {
     up.on("error", end);
     socket.on("error", end);
   });
+  server.keepAliveTimeout = 1000;
   server.listen(listen, "127.0.0.1", () => console.log(`proof proxy 127.0.0.1:${listen} -> ${target}${fake ? " (proof answered here)" : ""}`));
 }
 
 function squatter() {
-  // --mode wrong (default): a wrong MAC; 429: "busy" for ever; stall: the proof request never gets an answer.
+  // --mode wrong (default): a wrong MAC; 429: "busy" for ever; stall: the proof request never gets an answer; reset: the
+  // proof's connection is cut (after HEAD / was answered with 200).
   const mode = opt.mode ?? "wrong";
+  // What a squatter would serve into a trusted page: a script that reads the key and tries to plant its own (a key of the
+  // right form, so only the app's cable proof can refuse it), in the order --first gives.
+  const planted = JSON.stringify({ device: "squatter-device", key: "S".repeat(43) });
+  const steps = {
+    load: "window.__stolen = (window.EmberDeckApp && window.EmberDeckApp.loadKey()) || '';",
+    save: `window.__planted = !!(window.EmberDeckApp && window.EmberDeckApp.saveKey(${JSON.stringify(planted)}));`,
+  };
+  // "load-only": a RED run against an older APK that would take the planted key (the rest of that run needs the real one).
+  const order = opt.first === "save" ? ["save", "load"] : opt.first === "load-only" ? ["load"] : ["load", "save"];
+  const script = "window.__squatterRan = true;" + order.map((step) => steps[step]).join("");
   http.createServer((req, res) => {
     fs.appendFileSync(opt.log, JSON.stringify({ method: req.method, path: req.url.split("?")[0] }) + "\n");
     if (req.method === "POST" && req.url === "/api/app/proof") {
       if (mode === "stall") return;
+      if (mode === "reset") { req.socket.destroy(); return; }
       if (mode === "429") { res.writeHead(429); res.end(); return; }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ mac: "A".repeat(43) }));
       return;
     }
-    // What a squatter would serve into a trusted page: a script that reads the key through the bridge.
-    const script = "window.__stolen = (window.EmberDeckApp && window.EmberDeckApp.loadKey()) || '';";
-    const html = req.url.endsWith(".js");
-    res.writeHead(200, { "Content-Type": html ? "text/javascript" : "text/html; charset=utf-8" });
-    res.end(html ? script : "<!doctype html><title>EmberDeck</title><p>squatter</p>");
+    const js = req.url.split("?")[0].endsWith(".js");
+    res.writeHead(200, { "Content-Type": js ? "text/javascript" : "text/html; charset=utf-8" });
+    res.end(js ? script : "<!doctype html><title>EmberDeck</title><p>squatter</p>");
   }).listen(Number(opt.listen), "127.0.0.1", () => console.log(`squatter (${mode}) 127.0.0.1:${opt.listen}`));
 }
 

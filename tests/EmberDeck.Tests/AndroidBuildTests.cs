@@ -121,13 +121,13 @@ public sealed class AndroidBuildTests
             Assert.True(code.IndexOf(read, StringComparison.Ordinal) > gate, read);
         // While the latest cable proof is not good (busy, wrong, stalled): no key for the page and every cable request
         // that is not a new main-frame load (which proves for itself) is answered 503.
-        Assert.Contains("(!Connection.isCableOrigin(bound) || cableProven)", code);
-        Assert.Matches(@"if \(!cableProven && store\.hasKey\(\)\) \{\s*return refused\(503, ""Busy""\);", code);
+        Assert.Contains("(!Connection.isCableOrigin(bound) || cableProven())", code);
+        Assert.Matches(@"if \(!cableProven\(\) && store\.hasKey\(\)\) \{\s*return refused\(503, ""Busy""\);", code);
         // A busy cable counts as failed after a few checks or 15 to 30 s after the last good proof, and then shows the
         // cable proof's own code, not "unreachable".
         Assert.Matches(@"BUSY_CAP_MS = (1[5-9]|2\d|30)000;", code);
         Assert.Matches(@"BUSY_CAP_CHECKS = [23];", code);
-        Assert.Contains("busyChecks >= BUSY_CAP_CHECKS || SystemClock.elapsedRealtime() - lastProofOk > BUSY_CAP_MS", code);
+        Assert.Contains("busyChecks >= BUSY_CAP_CHECKS || SystemClock.elapsedRealtime() - cableTrust.provenAt() > BUSY_CAP_MS", code);
         Assert.Contains("boolean refused = proof == PROOF_FOREIGN || proof == PROOF_BUSY;", code);
         // connect()'s proof covers one main-frame load: used up first thing, and only for a few seconds.
         Assert.Matches(@"if \(request\.isForMainFrame\(\)\) \{\s*ProofToken token = provenLoad\.getAndSet\(null\);", code);
@@ -137,5 +137,36 @@ public sealed class AndroidBuildTests
         Assert.Contains("int document = activity.keyWriteToken();", bridge);
         Assert.Contains("activity.keySaved(document);", bridge);
         Assert.Contains("if (token == navigation) {", code);
+    }
+
+    [Fact]
+    public void Every_key_access_on_the_cable_proves_the_cable_afresh_and_a_pairing_page_recovers()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var bridge = Repository.Read("android/src/io/github/morty8170/emberdeck/AppBridge.java");
+        // I-A: loadKey, saveKey and clearKey each prove the cable on access (bridge thread, at most 2 s); a write that
+        // replaces or clears a stored key proves with that old key, only a first key keeps the pairing exemption.
+        Assert.Matches(@"int document = activity\.keyReadToken\(\);[\s\S]*?activity\.provenForKey\(document, stored\)", bridge);
+        Assert.Matches(@"public boolean saveKey[\s\S]*?activity\.writeProven\(document\)[\s\S]*?activity\.store\(\)\.saveKey\(", bridge);
+        Assert.Matches(@"public void clearKey\(\) \{[\s\S]*?activity\.writeProven\(document\)[\s\S]*?activity\.store\(\)\.clearKey\(\)", bridge);
+        Assert.Matches(@"KEY_PROOF_MS = (1\d{3}|2000);", code);
+        Assert.Contains(".get(KEY_PROOF_MS, TimeUnit.MILLISECONDS)", code);
+        Assert.Matches(@"boolean writeProven\(int document\) \{\s*String\[\] old = proofKey\(\);", code);
+        Assert.Matches(@"boolean provenForKey\(int document, String\[\] key\) \{[\s\S]*?noteProof\(ticket, key, proof\)[\s\S]*?!cableTrust\.doubted\(document\)", code);
+        Assert.Matches(@"int keyReadToken\(\) \{[\s\S]*?!cableTrust\.doubted\(document\)", code);
+        // M-2: every thread reports through CableTrust with a ticket; nothing writes a bare flag any more.
+        Assert.DoesNotContain("cableProven =", code);
+        Assert.DoesNotContain("lastProofOk", code);
+        Assert.Contains("cableTrust.begin()", code);
+        // I-B: a failed cable request costs only a document with a key to lose; a page without one gets the cable back.
+        Assert.Matches(@"public void onReceivedError\([\s\S]*?protectsKey\(\)[\s\S]*?cableTrust\.fail\(", code);
+        Assert.Matches(@"if \(key == null && onCable && proof == PROOF_OK\) \{\s*cableTrust\.ok\(ticket,", code);
+        // M-3: the first good proof for a doubted cable page loads it afresh.
+        Assert.Matches(@"onCable && cable && document == navigation && cableTrust\.doubted\(document\)\) \{[\s\S]*?connect\(\);", code);
+        // M-4: an answer to HEAD followed by a broken-off proof is something foreign on the port, not "unreachable".
+        Assert.Contains("return proof == PROOF_GONE ? PROOF_FOREIGN : proof;", code);
+        // USB gone (sticky USB_STATE, only a change from connected to not connected) counts as a failure at once.
+        Assert.Contains("\"android.hardware.usb.action.USB_STATE\"", code);
+        Assert.Contains("Context.RECEIVER_NOT_EXPORTED", code);
     }
 }

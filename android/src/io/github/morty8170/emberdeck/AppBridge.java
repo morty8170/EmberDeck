@@ -12,9 +12,11 @@ import java.util.regex.Pattern;
  * The page's bridge "EmberDeckApp" (src/ui/src/remote/appBridge.ts): keep awake, orientation, brightness, the pairing
  * key and what the app knows about itself. Methods run on the WebView's bridge thread; everything that touches the
  * window goes to the UI thread through the activity. Only pages of the profile's two origins are ever loaded
- * (Connection.allowedNavigation). The key goes only to a page the activity trusts for it (MainActivity.keyReadAllowed:
+ * (Connection.allowedNavigation). The key goes only to a page the activity trusts for it (MainActivity.keyReadToken:
  * a profile origin, on the cable only after the cable proof or for EmberDeck's own pairing launch); replacing or
- * clearing it needs the same, or a phone that holds no key yet.
+ * clearing it needs the same, or a phone that holds no key yet. On the cable every key access proves the cable afresh
+ * on this thread (MainActivity.provenForKey, at most 2 seconds): a read with the stored key, a replacement or a clear
+ * with the old key; only a first key (pairing launch, unpaired phone) needs none.
  */
 final class AppBridge {
     /** The key as credentials.ts checks it: 32 bytes as base64url without padding. */
@@ -71,11 +73,12 @@ final class AppBridge {
         activity.runOnUiThread(() -> activity.brightness(value));
     }
 
-    /** {"device","key"} as JSON for this page, or "" (not paired, or this page may not have it). */
+    /** {"device","key"} as JSON for this page, or "" (not paired, this page may not have it, or the cable did not prove). */
     @JavascriptInterface
     public String loadKey() {
-        String[] stored = activity.keyReadAllowed() ? activity.store().loadKey() : null;
-        if (stored == null) {
+        int document = activity.keyReadToken();
+        String[] stored = document < 0 ? null : activity.store().loadKey();
+        if (stored == null || !activity.provenForKey(document, stored)) {
             return "";
         }
         try {
@@ -94,9 +97,10 @@ final class AppBridge {
             if (!DEVICE.matcher(device).matches() || !KEY.matcher(key).matches()) {
                 return false;
             }
-            // The permission and the "stored here" mark belong to the same document (navigation token).
+            // The permission and the "stored here" mark belong to the same document (navigation token); on the cable a
+            // stored key is replaced only after a fresh proof with it.
             int document = activity.keyWriteToken();
-            if (document < 0) {
+            if (document < 0 || !activity.writeProven(document)) {
                 return false;
             }
             boolean saved = activity.store().saveKey(device, key);
@@ -111,7 +115,8 @@ final class AppBridge {
 
     @JavascriptInterface
     public void clearKey() {
-        if (activity.keyWriteToken() >= 0) {
+        int document = activity.keyWriteToken();
+        if (document >= 0 && activity.writeProven(document)) {
             activity.store().clearKey();
         }
     }

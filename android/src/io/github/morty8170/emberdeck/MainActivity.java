@@ -2,8 +2,11 @@ package io.github.morty8170.emberdeck;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -43,8 +46,13 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Collections;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -71,6 +79,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private static final int BUSY_CAP_CHECKS = 3;
     /** connect()'s proof covers the page load it starts only within this time. */
     private static final long PROOF_TOKEN_MS = 5000;
+    /** A key access on the cable waits at most this long for its own cable proof (the bridge thread blocks meanwhile). */
+    private static final long KEY_PROOF_MS = 2000;
+    /** Sticky system broadcast with the extra "connected": the USB cable (and with it adb reverse) is there or not. */
+    private static final String USB_STATE = "android.hardware.usb.action.USB_STATE";
     /** A pairing launch that has not reached the cable within this time is dropped. */
     private static final long PAIR_VALID_MS = 60000;
     private static final int PROBE_TIMEOUT_MS = 2000;
@@ -90,6 +102,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService probes = Executors.newSingleThreadExecutor();
+    /** The bridge's own cable proofs (never queued behind a slow 5-second check on the probe thread). */
+    private final ExecutorService keyProofs = Executors.newSingleThreadExecutor();
+    /**
+     * The latest word on the cable (CableTrust: tickets keep the four reporting threads in order). While it is not proven
+     * and a key is stored, no page gets the key and every cable request is answered 503 (shouldInterceptRequest).
+     */
+    private final CableTrust cableTrust = new CableTrust();
     private final SecureRandom random = new SecureRandom();
     private final Runnable tick = this::tick;
     private final Runnable blankRetry = this::blankRetry;
@@ -112,14 +131,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private volatile int trust = TRUST_NONE;
     /** The shown document stored the key itself (a pairing launch's page may read only that key, never an older one). */
     private volatile boolean keySavedHere;
-    /** Counts documents: a key write belongs to the document it was allowed for (keyWriteToken/keySaved). */
+    /** Counts documents: a key access belongs to the document it was allowed for (keyReadToken/keyWriteToken/keySaved). */
     private volatile int navigation;
-    /**
-     * The latest check of the cable said: this PC (good proof, or nothing to protect yet). While it does not (busy,
-     * failed, timed out), no page gets the key and every cable request is answered 503 (shouldInterceptRequest).
-     */
-    private volatile boolean cableProven = true;
-    private volatile long lastProofOk;
     private int busyChecks;
     /** Why the cable proof refused the last page load (PROOF_*), for the screen it leads to. */
     private volatile int proofRefusal = -1;
@@ -138,6 +151,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private boolean resumed;
     private long lastBack;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private BroadcastReceiver usbReceiver;
+    private boolean usbConnected;
     private boolean debuggable;
 
     /** Debug builds only (logcat tag EmberDeckApp, read by Test-AndroidApp.ps1): the way decisions, pairing codes hidden. */
@@ -182,6 +197,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             return;
         }
         watchNetwork();
+        watchUsb();
         // A restored activity (process killed, task reopened from Recents) replays its old intent: never read again.
         handleIntent(getIntent(), state == null);
     }
@@ -228,7 +244,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 // already gone
             }
         }
+        if (usbReceiver != null) {
+            try {
+                unregisterReceiver(usbReceiver);
+            } catch (RuntimeException ignored) {
+                // already gone
+            }
+        }
         probes.shutdownNow();
+        keyProofs.shutdownNow();
         if (web != null) {
             root.removeView(web);
             web.destroy();
@@ -347,10 +371,18 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         String[] key = pendingPair == null ? store.loadKey() : null;
         int gen = ++generation;
         probes.execute(() -> {
-            boolean answers = probe(Connection.cableUrl(p.port()));
-            int proof = !answers ? PROOF_GONE : key == null ? PROOF_OK : prove(p.port(), key);
-            noteProof(key, proof);
-            boolean cable = proof == PROOF_OK;
+            // A good proof overtaken by a failure recorded meanwhile (another thread) does not count: asked once more.
+            int result;
+            boolean counts;
+            int attempts = 0;
+            do {
+                long ticket = cableTrust.begin();
+                result = checkCable(p.port(), key);
+                counts = noteProof(ticket, key, result);
+            } while (result == PROOF_OK && !counts && ++attempts < 2);
+            boolean cable = result == PROOF_OK && counts;
+            // Still overtaken: the cable answered, but no proof counts yet - like a busy PC.
+            int proof = result == PROOF_OK && !counts ? PROOF_BUSY : result;
             String target = Connection.start(p, cable);
             boolean ok = cable || (target != null && probe(target));
             ui.post(() -> {
@@ -394,20 +426,52 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     /**
-     * Records a cable proof's result (any thread): a good one marks the cable as this PC, anything else - busy, wrong,
-     * timed out, gone - takes that mark away at once (no key for any page, every cable request 503). Without a stored
-     * key there is nothing to prove and nothing to protect.
+     * Records the result of a cable proof that began with {@code ticket} (any thread) and says whether it counts: a good
+     * one marks the cable as this PC unless a failure was recorded since it began (CableTrust); anything else - busy,
+     * wrong, timed out, gone - takes that mark away at once (no key for any page, every cable request 503) and doubts
+     * the shown document if it protects a key. Without a key nothing was proven and nothing is recorded.
      */
-    private void noteProof(String[] key, int proof) {
+    private boolean noteProof(long ticket, String[] key, int proof) {
         if (key == null) {
-            return;
+            return proof == PROOF_OK;
         }
         if (proof == PROOF_OK) {
-            lastProofOk = SystemClock.elapsedRealtime();
-            cableProven = true;
-        } else {
-            cableProven = false;
+            return cableTrust.ok(ticket, SystemClock.elapsedRealtime());
         }
+        cableTrust.fail(ticket, navigation, protectsKey());
+        return false;
+    }
+
+    private boolean cableProven() {
+        return cableTrust.proven();
+    }
+
+    /**
+     * The key the shown document's cable is proven with: none for a pairing launch's page before it stored its own key
+     * (an older key may belong to a pairing the PC has forgotten) and none while the phone holds no key.
+     */
+    private String[] proofKey() {
+        return trust == TRUST_PAIR && !keySavedHere ? null : store.loadKey();
+    }
+
+    /** The shown document is on the cable and has a key to lose (only such a document is doubted when the cable fails). */
+    private boolean protectsKey() {
+        return Connection.isCableOrigin(origin) && proofKey() != null;
+    }
+
+    /**
+     * HEAD on the cable, then (with a key) the cable proof. Something that answers HEAD but breaks the proof off (reset,
+     * cut, refused; not a timeout) is something on the port that cannot prove: PROOF_FOREIGN, never "unreachable".
+     */
+    private int checkCable(int port, String[] key) {
+        if (!probe(Connection.cableUrl(port))) {
+            return PROOF_GONE;
+        }
+        if (key == null) {
+            return PROOF_OK;
+        }
+        int proof = prove(port, key);
+        return proof == PROOF_GONE ? PROOF_FOREIGN : proof;
     }
 
     /**
@@ -460,7 +524,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         // A pairing launch's cable (EmberDeck just set it up) and an unpaired phone count as this PC; a proven load was
         // marked by its proof (noteProof).
         if (Connection.isCableOrigin(origin) && (level == TRUST_PAIR || !store.hasKey())) {
-            cableProven = true;
+            cableTrust.exempt();
         }
         web.loadUrl(url);
     }
@@ -477,7 +541,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
      * the shown document or the phone, with the cable proof, so a program that took the port over is noticed) and prefer
      * the cable. A busy cable (proof answered 429/503 or timed out) keeps the page, but without the key and without any
      * cable request (noteProof), and only for BUSY_CAP_MS after the last good proof or BUSY_CAP_CHECKS checks; then it
-     * counts as failed (connect(): E-APP-CABLE-PROOF or the Wi-Fi way).
+     * counts as failed (connect(): E-APP-CABLE-PROOF or the Wi-Fi way). A cable page that went through a time without a
+     * good proof (doubted: parts of it may have failed or come from whatever held the port) is loaded afresh as soon as
+     * the cable proves again.
      */
     private void tick() {
         if (!resumed || web == null || screenKind == SETUP || screenKind == WEBVIEW_OLD) {
@@ -494,16 +560,23 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             return;
         }
         int gen = generation;
+        int document = navigation;
         boolean onCable = Connection.isCableOrigin(current);
         // A pairing page proves the cable once it stored its own key (an older stored key may belong to a pairing the PC
         // has forgotten and would fail while the new pairing runs).
-        String[] key = trust == TRUST_PAIR && !keySavedHere ? null : store.loadKey();
+        String[] key = proofKey();
         probes.execute(() -> {
-            boolean answers = probe(Connection.cableUrl(p.port()));
-            int proof = !answers ? PROOF_GONE : key == null ? PROOF_OK : prove(p.port(), key);
-            noteProof(key, proof);
-            boolean cable = proof == PROOF_OK;
+            long ticket = cableTrust.begin();
+            int proof = checkCable(p.port(), key);
+            boolean counts = noteProof(ticket, key, proof);
+            // A page without a proof to lose (a pairing launch's page before it stored its own key, a phone without a key)
+            // gets back what navigate() gave it as soon as the cable answers: it is never left unproven for good.
+            if (key == null && onCable && proof == PROOF_OK) {
+                cableTrust.ok(ticket, SystemClock.elapsedRealtime());
+            }
+            boolean cable = proof == PROOF_OK && counts;
             boolean shown = onCable ? cable : probe(current + "/");
+            trace("check cable=" + onCable + " proof=" + proof + " counts=" + counts);
             ui.post(() -> {
                 if (gen != generation || isFinishing() || isDestroyed()) {
                     return;
@@ -511,7 +584,12 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 if (proof != PROOF_BUSY) {
                     busyChecks = 0;
                 }
-                if (!onCable && cable) {
+                if (onCable && cable && document == navigation && cableTrust.doubted(document)) {
+                    // The cable proves again, but this page lived through a time without a proof: never trusted again,
+                    // a fresh load (it also brings back parts of the page that failed meanwhile).
+                    trace("cable proven again: fresh load of the doubted page");
+                    connect();
+                } else if (!onCable && cable) {
                     connect();
                 } else if (shown) {
                     failures = 0;
@@ -521,7 +599,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                     // No backoff here: the page waits without key and cable requests, so the limit comes in the
                     // regular 5-second rhythm (about 15 to 25 seconds after the last good proof).
                     busyChecks++;
-                    if (busyChecks >= BUSY_CAP_CHECKS || SystemClock.elapsedRealtime() - lastProofOk > BUSY_CAP_MS) {
+                    if (busyChecks >= BUSY_CAP_CHECKS || SystemClock.elapsedRealtime() - cableTrust.provenAt() > BUSY_CAP_MS) {
                         trace("busy cable for too long");
                         busyChecks = 0;
                         connect();
@@ -643,6 +721,51 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
     }
 
+    /** The next check of the way in 300 ms instead of the regular 5 seconds (any thread). */
+    private void checkSoon() {
+        ui.removeCallbacks(tick);
+        ui.postDelayed(tick, 300);
+    }
+
+    /**
+     * The USB cable going away ends adb reverse at once and frees the cable's port for any program on the phone: that
+     * counts as a failed cable check right then, not only at the next 5-second check. Only a change from connected to
+     * not connected counts (the sticky state at registration is the starting point); without the broadcast (no USB on
+     * this device) nothing changes.
+     */
+    private void watchUsb() {
+        usbReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                boolean connected = intent.getBooleanExtra("connected", false);
+                boolean lost = usbConnected && !connected && !isInitialStickyBroadcast();
+                usbConnected = connected;
+                if (lost) {
+                    usbLost();
+                }
+            }
+        };
+        try {
+            IntentFilter filter = new IntentFilter(USB_STATE);
+            Intent current = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ? registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                    : registerReceiver(usbReceiver, filter);
+            usbConnected = current != null && current.getBooleanExtra("connected", false);
+            trace("usb " + (current == null ? "state unknown" : usbConnected ? "connected" : "not connected"));
+        } catch (RuntimeException e) {
+            usbReceiver = null;
+        }
+    }
+
+    /** UI thread (the receiver's): the cable is gone, the shown cable page (with a key) is unproven and doubted. */
+    private void usbLost() {
+        trace("usb disconnected");
+        cableTrust.fail(cableTrust.begin(), navigation, protectsKey());
+        if (resumed) {
+            checkSoon();
+        }
+    }
+
     /* ---------------- WebView ---------------- */
 
     private void createWebView() {
@@ -684,9 +807,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
          * the cable once paired needs a cable proof of its own (a page reload included): connect()'s proof covers
          * exactly the load it started (a token used up here, a few seconds old at most), and the first load of a fresh
          * pairing launch needs none. Every other cable request (scripts loaded later, pictures, fetch) is answered 503
-         * while the latest proof is not good (cableProven), so a program that took the port over cannot slip code into
-         * a trusted page. Note: WebSocket connections (ws://) never pass through here; the phone page's CSP limits them to
-         * ws: and its code to its own origin (and the bridge's key only goes to that origin).
+         * while the latest proof is not good (cableProven()). A request decided here before the next check noticed a
+         * takeover still reaches whatever holds the port, and what it serves runs in the page: that code never gets or
+         * replaces the key, because every key access proves the cable afresh (provenForKey), and a page that went
+         * through a failed check is never trusted again (doubted, loaded afresh). Note: WebSocket connections (ws://)
+         * never pass through here; the phone page's CSP limits them to ws: and its code to its own origin.
          */
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -712,19 +837,21 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 if (token != null && target.equals(token.origin()) && SystemClock.elapsedRealtime() - token.at() < PROOF_TOKEN_MS) {
                     return null;
                 }
+                long ticket = cableTrust.begin();
                 int proof = prove(p.port(), key);
-                noteProof(key, proof);
-                if (proof == PROOF_OK) {
+                if (noteProof(ticket, key, proof)) {
                     if (trust == TRUST_NONE) {
                         trust = TRUST_PROVEN;
                     }
                     return null;
                 }
+                // A good proof overtaken by a failure recorded meanwhile counts as busy (the next check decides).
+                int refusal = proof == PROOF_OK ? PROOF_BUSY : proof;
                 trust = TRUST_NONE;
-                proofRefusal = proof;
-                return proof == PROOF_BUSY ? refused(503, "Busy") : refused(403, "Forbidden");
+                proofRefusal = refusal;
+                return refusal == PROOF_BUSY ? refused(503, "Busy") : refused(403, "Forbidden");
             }
-            if (!cableProven && store.hasKey()) {
+            if (!cableProven() && store.hasKey()) {
                 return refused(503, "Busy");
             }
             return null;
@@ -753,14 +880,18 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 trace("main frame error " + error.getErrorCode() + " " + error.getDescription() + " for " + request.getUrl());
                 ui.post(() -> pageFailed(AppCodes.UNREACHABLE, 0));
             } else if ((error.getErrorCode() == ERROR_CONNECT || error.getErrorCode() == ERROR_IO || error.getErrorCode() == ERROR_TIMEOUT)
-                    && Connection.isCableOrigin(Connection.originOf(request.getUrl().toString())) && store.hasKey()) {
-                // A cable request failed (the cable may be gone and its port free for another program): no key and no
-                // cable request until a new proof, which is asked for at once.
-                cableProven = false;
-                ui.post(() -> {
-                    ui.removeCallbacks(tick);
-                    ui.postDelayed(tick, 300);
-                });
+                    && Connection.isCableOrigin(Connection.originOf(request.getUrl().toString()))) {
+                // A cable request failed (the cable may be gone and its port free for another program): a document with a
+                // key to lose gets no key and no cable request until a new proof, which is asked for at once. A document
+                // without one (a pairing launch's page before it stored its own key, a phone without a key) keeps the
+                // cable: nothing could ever prove it again (it has no key the PC is sure to know).
+                if (protectsKey()) {
+                    trace("cable request failed (" + error.getErrorCode() + "): unproven until the next proof");
+                    cableTrust.fail(cableTrust.begin(), navigation, true);
+                    checkSoon();
+                } else {
+                    trace("cable request failed (" + error.getErrorCode() + "): no key to lose, cable kept");
+                }
             }
         }
 
@@ -964,29 +1095,90 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         return Connection.isCableOrigin(origin) ? "cable" : "wifi";
     }
 
-    /** One of the profile's origins, and on the cable only while the latest cable check was good (cableProven). */
+    /** One of the profile's origins, and on the cable only while the latest cable check was good (cableProven()). */
     private boolean boundAndCurrent() {
         String bound = origin;
-        return bound != null && Connection.allowedNavigation(profile, bound + "/") && (!Connection.isCableOrigin(bound) || cableProven);
+        return bound != null && Connection.allowedNavigation(profile, bound + "/") && (!Connection.isCableOrigin(bound) || cableProven());
     }
 
     /**
-     * The shown page may read the key: one of the profile's origins and proven (cable proof, or the trusted profile's
-     * Wi-Fi address); on the cable not while the latest proof is not good; a pairing launch's page only the key it
-     * stored itself, never one stored before.
+     * The document a key read belongs to, or -1 when the shown page may not read the key: one of the profile's origins
+     * and proven (cable proof, or the trusted profile's Wi-Fi address); on the cable not while the latest proof is not
+     * good and never for a page that lived through a time without one (doubted); a pairing launch's page only the key it
+     * stored itself, never one stored before. The read itself still proves the cable (provenForKey).
      */
-    boolean keyReadAllowed() {
+    int keyReadToken() {
+        int document = navigation;
         int level = trust;
-        return boundAndCurrent() && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere));
+        return boundAndCurrent() && !cableTrust.doubted(document) && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere)) ? document : -1;
     }
 
     /**
      * The document a key write belongs to (a positive number), or -1 when the shown page may not store or clear the key:
-     * allowed for a proven page, a pairing launch's page, or any page while none is stored.
+     * allowed for a proven page, a pairing launch's page, or any page while none is stored (never for a doubted page).
+     * The write itself still proves the cable with the old key (writeProven).
      */
     int keyWriteToken() {
         int document = navigation;
-        return boundAndCurrent() && (trust != TRUST_NONE || !store.hasKey()) ? document : -1;
+        return boundAndCurrent() && !cableTrust.doubted(document) && (trust != TRUST_NONE || !store.hasKey()) ? document : -1;
+    }
+
+    /**
+     * Proof on access (bridge thread): on the cable, a key read, write or clear first proves the cable afresh with
+     * {@code key} (at most KEY_PROOF_MS), so whatever took the port over since the last check never gets the key and
+     * never plants its own. True only for a good proof that counts (CableTrust), while {@code document} is still shown and
+     * not doubted; a failed proof is recorded like any other (no key, cable requests 503, the next check at once). On
+     * the Wi-Fi way (the trusted profile's own address) there is no cable to prove: true while the document is shown.
+     */
+    boolean provenForKey(int document, String[] key) {
+        String bound = origin;
+        if (!Connection.isCableOrigin(bound)) {
+            return bound != null && document == navigation;
+        }
+        Profile p = profile;
+        if (p == null || key == null) {
+            return false;
+        }
+        long ticket = cableTrust.begin();
+        int proof = proveWithin(p.port(), key);
+        if (!noteProof(ticket, key, proof)) {
+            trace("key access refused: cable proof " + proof);
+            checkSoon();
+            return false;
+        }
+        return document == navigation && bound.equals(origin) && !cableTrust.doubted(document);
+    }
+
+    /**
+     * Proof on access for a key write or clear: replacing or clearing a stored key on the cable needs a fresh proof with
+     * that old key. A first key needs none (the existing exemption: EmberDeck's own pairing launch before its page stored
+     * a key of its own - an older key may belong to a pairing the PC has forgotten -, or a phone without a key).
+     */
+    boolean writeProven(int document) {
+        String[] old = proofKey();
+        return old == null ? document == navigation : provenForKey(document, old);
+    }
+
+    /** prove() with a deadline for the bridge thread: a proof that takes longer than KEY_PROOF_MS counts as busy. */
+    private int proveWithin(int port, String[] key) {
+        Future<Integer> pending;
+        try {
+            pending = keyProofs.submit(() -> prove(port, key));
+        } catch (RejectedExecutionException e) {
+            return PROOF_GONE;
+        }
+        try {
+            return pending.get(KEY_PROOF_MS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            pending.cancel(true);
+            return PROOF_BUSY;
+        } catch (InterruptedException e) {
+            pending.cancel(true);
+            Thread.currentThread().interrupt();
+            return PROOF_BUSY;
+        } catch (ExecutionException e) {
+            return PROOF_GONE;
+        }
     }
 
     /** A key was stored for document {@code token} (AppBridge.saveKey); it counts only if that page is still shown. */

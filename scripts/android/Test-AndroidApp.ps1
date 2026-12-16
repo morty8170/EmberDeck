@@ -28,15 +28,23 @@
    7. Cable out (adb reverse --remove-all): reconnect screen E-APP-UNREACHABLE (or, with -Wifi, the Wi-Fi way through a
       proxy at the emulator's alias of the PC); cable back: dashboard over localhost after the cable proof, the page gets
       the key, still exactly one paired device.
-   8. Port taken over. First a "squatter" that keeps the proof busy (429) and one that never answers it: the trusted page
-      gets no key and no cable request served (fetch and a script loaded later: 503), and after the busy limit the app
-      shows E-APP-CABLE-PROOF (or takes the Wi-Fi way). Then one that answers pages and a wrong proof: the app refuses the cable
-      (E-APP-CABLE-PROOF, or the Wi-Fi way) and never requests a page from it - while it runs, after closing it with
-      back twice and reopening it from Recents (Android replays the pairing launch), after its process was killed and it
-      is reopened from Recents, and when the old pairing address is sent again (with and without the history flag); in
-      none of these does the replayed pairing launch skip the proof. Cable back: dashboard again.
+   8. Port taken over. Each "squatter" takes the port right after one of the app's 5-second checks (the pass-through
+      logs every cable proof), and the page at once asks the cable for a fetch and a script: inside that window they
+      reach the squatter, whose script runs in the trusted page and calls loadKey() and saveKey() - both prove the cable
+      afresh and are refused, no key leaves and none is planted. A squatter that leaves again before the next check: the
+      page that lived through it is loaded afresh once the cable proves again (and only that one gets the key). One that
+      keeps the proof busy (429) and one that never answers it: after the window the page gets no key and no cable
+      request served (fetch and a script loaded later: 503), and after the busy limit the app shows E-APP-CABLE-PROOF (or
+      takes the Wi-Fi way). One that answers HEAD and cuts the proof's connection: E-APP-CABLE-PROOF, not
+      E-APP-UNREACHABLE. Then one that answers pages and a wrong proof: the app refuses the cable (E-APP-CABLE-PROOF, or
+      the Wi-Fi way) and never requests a page from it - while it runs, after closing it with back twice and reopening it
+      from Recents (Android replays the pairing launch), after its process was killed and it is reopened from Recents,
+      and when the old pairing address is sent again (with and without the history flag); in none of these does the
+      replayed pairing launch skip the proof. Cable back: dashboard again.
    9. Another app (android/test/probe, built here with a throwaway key): Android refuses it the entrance .OpenFromPc
       (android.permission.DUMP), and values passed to the launcher activity are ignored (the stored profile is unchanged).
+  10. Pairing again while the phone still holds its key: a cable request of the pairing page fails (cable out for a
+      moment); the page keeps the cable - it can still store its key and load from the cable - and then gets that key.
   Screenshots (-Shots <folder>): setup, dashboard, reconnect, cable-proof (and wifi). Test values (temporary data folder,
   test device key, throwaway probe key) are made fresh per run and removed; pairing codes are never printed. Only
   processes this script started are ended.
@@ -59,6 +67,9 @@ param(
     [switch]$UseHostCommands,
     # Opt-in for a host without /api/app/proof (lane L2 not merged yet): the pass-through answers the cable proof itself.
     [switch]$FakeProof,
+    # Only for a RED run against an older APK (-Apk): the squatter's script only tries to read the key, so an app that
+    # would take a planted key keeps the real one and the later steps still say something. Never for a release check.
+    [switch]$ReadOnlySquatter,
     [string]$Shots,
     [string]$ShotPrefix = '',
     [switch]$KeepEmulator,
@@ -98,6 +109,8 @@ $hostProcess = $null
 $helpers = New-Object System.Collections.Generic.List[object]
 $dataDir = Join-Path $run ('data-' + [guid]::NewGuid().ToString('N').Substring(0, 12))
 $keyFile = Join-Path $run 'device-key.json'
+# The pass-through notes the time of every cable proof (no content): the bench acts right after one of the app's checks.
+$proofLog = Join-Path $run 'proofs.jsonl'
 $probePackage = "$AndroidPackage.probe"
 
 function Adb([string[]]$arguments, [switch]$Quiet) {
@@ -153,7 +166,8 @@ $stateExpression = @'
     dashboard: !!hold && !document.querySelector(".remote-pair") && !waiting, pair: !!document.querySelector(".remote-pair"),
     link: link?.getAttribute("data-state") ?? null, waiting, stale: !!hold?.hasAttribute("data-stale"),
     elements: hold ? hold.querySelectorAll("*").length : 0, boot: !!document.getElementById("boot"),
-    keyForPage: typeof window.EmberDeckApp?.loadKey === "function" ? window.EmberDeckApp.loadKey() !== "" : null, info };
+    keyForPage: typeof window.EmberDeckApp?.loadKey === "function" ? window.EmberDeckApp.loadKey() !== "" : null,
+    tainted: !!window.__squatterRan, info };
 })()
 '@
 
@@ -206,13 +220,100 @@ function Open-FromRecents {
     Start-Sleep -Seconds 4
 }
 
-# A program on the cable's port that keeps the proof busy (429) or never answers it (stall): the trusted page may stay a
-# short while, but gets no key and no cable request served (fetch and a script loaded later: 503, the squatter's script
-# never runs); after the busy limit the app shows E-APP-CABLE-PROOF (or takes the Wi-Fi way); the real PC back: dashboard.
+function Proof-Count { if (Test-Path -LiteralPath $proofLog) { @(Get-Content -LiteralPath $proofLog).Count } else { 0 } }
+
+# Waits for the next cable proof at the pass-through (no page evaluation meanwhile, whose key reads also prove): that was
+# one of the app's 5-second checks, so the next one is about 5 s away. False when none came within 8 s.
+function Wait-AfterCheck {
+    $start = Proof-Count
+    $until = (Get-Date).AddSeconds(8)
+    while ((Get-Date) -lt $until) {
+        if ((Proof-Count) -gt $start) { return $true }
+        Start-Sleep -Milliseconds 100
+    }
+    return $false
+}
+
+# True when the app stores the squatter's planted device (prefs read in the app's own sandbox, nothing printed).
+function Planted-Key { [bool]((Adb @('shell', 'run-as', $AndroidPackage, 'cat', 'shared_prefs/emberdeck.xml') -Quiet) -match 'squatter-device') }
+
+function Start-Squatter([string]$mode, [int]$port, [string]$first) {
+    if ($ReadOnlySquatter) { $first = 'load-only' }
+    $log = Join-Path $run "squatter-$mode-$port.jsonl"
+    $process = Start-Helper @('squatter', '--listen', "$port", '--log', "`"$log`"", '--mode', $mode, '--first', $first)
+    return [pscustomobject]@{ process = $process; log = $log; port = $port; mode = $mode; first = $first }
+}
+
+function Squatter-Requests($squat) { @(if (Test-Path -LiteralPath $squat.log) { Get-Content -LiteralPath $squat.log | ForEach-Object { $_ | ConvertFrom-Json } }) }
+
+function Stop-Squatter($squat) { if (-not $squat.process.HasExited) { Stop-Process -Id $squat.process.Id -Force } }
+
+# The page asks the cable for a fetch and a script at once (no early return): inside the window before the app's next check
+# they reach whatever holds the port. Only yes/no answers come back (never a key).
+$windowExpression = @'
+(async () => {
+  const url = (name) => "/assets/emberdeck-" + name + "-" + Date.now() + ".js";
+  let status;
+  try { status = (await fetch(url("window"), { cache: "no-store" })).status; } catch (e) { status = "error"; }
+  let loaded = false;
+  await new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = url("window-lazy");
+    s.onload = () => { loaded = true; resolve(); };
+    s.onerror = () => resolve();
+    document.head.appendChild(s);
+  });
+  return { status, loaded, ran: !!window.__squatterRan, loadRefused: window.__stolen === "", stolen: !!window.__stolen,
+    saveRefused: window.__planted === false, planted: !!window.__planted };
+})()
+'@
+
+# I-A: the port taken over between two of the app's checks; the squatter's script runs in the trusted page at once and
+# calls loadKey() and saveKey() (order: $squat.first). Both prove the cable afresh and are refused; nothing leaves, nothing
+# is planted. Returns the takeover time and how many requests the squatter had by the end of the window.
+function Check-KeyWindow($squat) {
+    $synced = Wait-AfterCheck
+    Adb @('reverse', "tcp:$RemotePort", "tcp:$($squat.port)") | Out-Null
+    $at = Get-Date
+    try { $w = Page $windowExpression 'localhost' } catch { $w = $null }
+    $name = "Übernahme zwischen zwei Prüfungen ($($squat.mode), zuerst $($squat.first))"
+    Say "Kabel-Port zeigt auf einen fremden Dienst ($($squat.mode)), $([int]((Get-Date) - $at).TotalMilliseconds) ms für die Seitenanfragen"
+    Check "$name`: fremdes Skript lief in der vertrauten Seite (Fenster getroffen)" ([bool]($w -and $w.ran)) $(if ($w) { "fetch $($w.status), Skript geladen $($w.loaded), direkt nach einer Prüfung $synced" } else { 'keine Seite' })
+    $planted = Planted-Key
+    $saveRefused = $w -and ($w.saveRefused -or $squat.first -eq 'load-only')
+    Check "$name`: loadKey() und saveKey() verweigert, nichts abgeflossen, nichts gepflanzt" ([bool]($w -and $w.ran -and $w.loadRefused -and $saveRefused -and -not $w.stolen -and -not $w.planted -and -not $planted)) $(if ($w) { "Schlüssel gelesen $($w.stolen), fremder Schlüssel angenommen $($w.planted), in der App gespeichert $planted" } else { 'keine Seite' })
+    return [pscustomobject]@{ at = $at; requests = @(Squatter-Requests $squat).Count }
+}
+
+# M-3: a takeover that is over again before the app's next check. The page that lived through it (the squatter's script
+# ran in it) never gets the key again: once the cable proves again the app loads it afresh, and only that page gets the key.
+function Check-QuickTakeover {
+    $squat = Start-Squatter 'wrong' ($SquatPort + 3) 'save'
+    Check-KeyWindow $squat | Out-Null
+    Adb $cable | Out-Null
+    Stop-Squatter $squat
+    # A script left behind in that page waits for the real PC: as long as the affected page is shown (across the app's next
+    # check), its key reads stay refused although every new proof is good again.
+    $seen = $false
+    $leak = $false
+    $until = (Get-Date).AddSeconds(8)
+    while ((Get-Date) -lt $until -and -not $leak) {
+        try { $s = Page '({ tainted: !!window.__squatterRan, key: window.EmberDeckApp.loadKey() !== "" })' 'localhost' } catch { $s = $null }
+        if ($s -and $s.tainted) { $seen = $true; $leak = [bool]$s.key }
+        Start-Sleep -Milliseconds 500
+    }
+    Check 'Kurze Übernahme vorbei, echter PC zurück: die betroffene Seite bekommt den Schlüssel trotzdem nicht' (-not $leak) "betroffene Seite noch gesehen $seen, Schlüssel bekommen $leak"
+    $state = Wait-Page { param($s) $s -and $s.origin -like 'http://localhost:*' -and $s.dashboard -and -not $s.tainted -and $s.keyForPage } 40 'localhost'
+    Check 'Kurze Übernahme vorbei: die betroffene Seite wird neu geladen, erst die neue bekommt den Schlüssel' ([bool]$state) $(if ($state) { "origin $($state.origin)" } else { 'keine frische Seite mit Schlüssel' })
+}
+
+# A program on the cable's port that keeps the proof busy (429) or never answers it (stall). Taken over between two
+# checks (Check-KeyWindow); after that window the trusted page gets no key and no cable request served (fetch and a script
+# loaded later: 503, nothing more reaches the squatter); after the busy limit the app shows E-APP-CABLE-PROOF (or takes the
+# Wi-Fi way); the real PC back: dashboard with the key.
 $busyExpression = @'
 (async () => {
-  const key = window.EmberDeckApp.loadKey();
-  if (key) return { key: true };
+  const key = window.EmberDeckApp.loadKey() !== "";
   let status;
   try { status = (await fetch("/assets/emberdeck-late-" + Date.now() + ".js", { cache: "no-store" })).status; } catch (e) { status = "error"; }
   let loaded = false;
@@ -223,25 +324,21 @@ $busyExpression = @'
     s.onerror = () => resolve();
     document.head.appendChild(s);
   });
-  return { key: false, status, loaded, stolen: !!window.__stolen };
+  return { key, status, loaded };
 })()
 '@
-function Check-BusySquatter([string]$mode, [int]$port) {
-    $log = Join-Path $run "squatter-$mode.jsonl"
-    $busy = Start-Helper @('squatter', '--listen', "$port", '--log', "`"$log`"", '--mode', $mode)
-    Adb @('reverse', "tcp:$RemotePort", "tcp:$port") | Out-Null
-    $takenOver = Get-Date
-    Say "Kabel-Port zeigt auf einen fremden Dienst, der den Nachweis $(if ($mode -eq 'stall') { 'hängen lässt' } else { 'mit 429 beantwortet' })"
-    # Until the app's next check notices the busy cable, the page still holds the last good proof.
+function Check-BusySquatter([string]$mode, [int]$port, [string]$first) {
+    $squat = Start-Squatter $mode $port $first
+    $window = Check-KeyWindow $squat
     $gated = $null
     $until = (Get-Date).AddSeconds(25)
     while ((Get-Date) -lt $until) {
         try { $gated = Page $busyExpression 'localhost' } catch { $gated = $null }
-        if ($gated -and -not $gated.key) { break }
+        if ($gated -and -not $gated.key -and "$($gated.status)" -eq '503') { break }
         Start-Sleep -Seconds 2
     }
     Check "Kabel beschäftigt ($mode): kein Schlüssel für die Seite" ([bool]($gated -and -not $gated.key))
-    Check "Kabel beschäftigt ($mode): kein Kabel-Abruf (fetch und nachgeladenes Skript 503)" ([bool]($gated -and "$($gated.status)" -eq '503' -and -not $gated.loaded -and -not $gated.stolen)) $(if ($gated) { "fetch $($gated.status), Skript geladen $($gated.loaded)" } else { 'keine Seite' })
+    Check "Kabel beschäftigt ($mode): kein Kabel-Abruf (fetch und nachgeladenes Skript 503)" ([bool]($gated -and "$($gated.status)" -eq '503' -and -not $gated.loaded)) $(if ($gated) { "fetch $($gated.status), Skript geladen $($gated.loaded)" } else { 'keine Seite' })
     # The busy limit: 3 checks in the 5-second rhythm or 20 s after the last good proof, plus the probes' 2-second
     # timeouts and this loop's polling - at most 40 s after the takeover.
     if ($Wifi) {
@@ -252,14 +349,46 @@ function Check-BusySquatter([string]$mode, [int]$port) {
         $limited = Wait-ScreenText @('E-APP-CABLE-PROOF') 75
         $what = 'E-APP-CABLE-PROOF'
     }
-    $after = [int]((Get-Date) - $takenOver).TotalSeconds
+    $after = [int]((Get-Date) - $window.at).TotalSeconds
     Check "Kabel beschäftigt ($mode): nach der Frist $what (höchstens 40 s)" ($limited -and $after -le 40) "$after s nach der Übernahme"
-    $requests = @(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { $_ | ConvertFrom-Json } })
-    Check "Kabel beschäftigt ($mode): fremder Dienst lieferte nichts" (-not @($requests | Where-Object method -eq 'GET').Count) "$($requests.Count) Anfragen: $((@($requests | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
-    if (-not $busy.HasExited) { Stop-Process -Id $busy.Id -Force }
+    $later = @(Squatter-Requests $squat | Select-Object -Skip $window.requests)
+    Check "Kabel beschäftigt ($mode): nach dem Fenster lieferte der fremde Dienst nichts mehr" (-not @($later | Where-Object method -eq 'GET').Count) "$($later.Count) Anfragen danach: $((@($later | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
+    Stop-Squatter $squat
     Adb $cable | Out-Null
     $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage } 60 'localhost'
     Check "Kabel beschäftigt ($mode): echter PC zurück, Dashboard mit Schlüssel" ([bool]$state)
+}
+
+function Wait-ScreenCode([string[]]$codes, [int]$seconds) {
+    $until = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $until) {
+        $screen = Screen-Text
+        foreach ($code in $codes) { if ($screen.Contains($code)) { return $code } }
+        Start-Sleep -Seconds 2
+    }
+    return $null
+}
+
+# M-4: something answers HEAD / with 200 and then cuts the proof's connection: that is something foreign on the port
+# (E-APP-CABLE-PROOF, or the Wi-Fi way), never "PC unreachable"; no page from it.
+function Check-ResetSquatter {
+    $squat = Start-Squatter 'reset' ($SquatPort + 4) 'load'
+    Adb @('reverse', "tcp:$RemotePort", "tcp:$($squat.port)") | Out-Null
+    if ($Wifi) {
+        $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 45 $WifiHost
+        $ok = [bool]($state -and $state.info.via -eq 'wifi')
+        $what = "WLAN-Weg $ok"
+    } else {
+        $code = Wait-ScreenCode @('E-APP-CABLE-PROOF', 'E-APP-UNREACHABLE') 45
+        $ok = $code -eq 'E-APP-CABLE-PROOF'
+        $what = "Bildschirm $(if ($code) { $code } else { 'ohne Code' })"
+    }
+    $documents = @(Squatter-Requests $squat | Where-Object { $_.method -eq 'GET' -and $_.path -eq '/' }).Count
+    Check 'Nachweis-Verbindung abgebrochen (HEAD 200): E-APP-CABLE-PROOF statt E-APP-UNREACHABLE, keine Seite vom fremden Dienst' ($ok -and $documents -eq 0) "$what, Seitenabrufe $documents"
+    Stop-Squatter $squat
+    Adb $cable | Out-Null
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage } 60 'localhost'
+    Check 'Nach dem Abbruch: echter PC zurück, Dashboard mit Schlüssel' ([bool]$state)
 }
 
 # While a squatter holds the cable's port: the app shows E-APP-CABLE-PROOF (or uses the Wi-Fi way) and requests no page
@@ -403,7 +532,7 @@ try {
     }
     if (-not $init.app.isolated) { throw 'Abbruch: der Host läuft nicht mit eigenem Datenordner.' }
     $proofStatus = Get-HostProofStatus
-    $proxyArgs = @('proof-proxy', '--listen', "$ProofPort", '--target', "$RemotePort")
+    $proxyArgs = @('proof-proxy', '--listen', "$ProofPort", '--target', "$RemotePort", '--log', "`"$proofLog`"")
     if ($FakeProof) { $proxyArgs += @('--fake', '1', '--key-file', "`"$keyFile`"") }
     Start-Helper $proxyArgs | Out-Null
     Say "Host auf einen fremden Kabel-Nachweis: HTTP $proofStatus. $(if ($FakeProof) { '-FakeProof: der Durchreicher beantwortet den Kabel-Nachweis mit dem Testschlüssel dieses Laufs' } else { 'Der Kabel-Nachweis kommt vom Host selbst' })"
@@ -463,7 +592,11 @@ try {
         Page 'window.EmberDeckApp.setOrientation("auto"); true' 'localhost' | Out-Null
         Start-Sleep -Seconds 3
     } catch { Check 'Querformat über setOrientation' $false $_.Exception.Message }
-    # The pairing launch's page stores the key in the app (until L3 does it itself: from the page's own storage).
+    # The pairing launch's page stores the key in the app (until L3 does it itself: from the page's own storage). Reading
+    # it back proves the cable with it, so with -FakeProof the pass-through must know the key first (the real host knows
+    # it from the pairing itself).
+    $own = Page '(() => localStorage.getItem("emberdeck.remote." + location.origin) || "")()' 'localhost'
+    if ($own) { [IO.File]::WriteAllText($keyFile, [string]$own, (New-Object Text.UTF8Encoding($false))) }
     $saved = Page @'
 (() => {
   const bridge = window.EmberDeckApp;
@@ -495,8 +628,10 @@ try {
     Check 'Dasselbe Gerät (keine zweite Kopplung)' ($after.Count -eq 1 -and $after[0].id -eq $paired[0].id) "$($after.Count) Gerät(e)"
 
     # ---------- 8. a program takes the cable's port over ----------
-    Check-BusySquatter '429' ($SquatPort + 1)
-    Check-BusySquatter 'stall' ($SquatPort + 2)
+    Check-QuickTakeover
+    Check-BusySquatter '429' ($SquatPort + 1) 'load'
+    Check-BusySquatter 'stall' ($SquatPort + 2) 'save'
+    Check-ResetSquatter
     $squatLog = Join-Path $run 'squatter.jsonl'
     $squatter = Start-Helper @('squatter', '--listen', "$SquatPort", '--log', "`"$squatLog`"")
     Adb @('reverse', "tcp:$RemotePort", "tcp:$SquatPort") | Out-Null
@@ -562,6 +697,47 @@ try {
     Check 'Fremde App: App zeigt weiter EmberDeck über das Kabel' ([bool]($state -and $state.dashboard)) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
     Adb @('uninstall', $probePackage) -Quiet | Out-Null
     if ($state -and $state.info -and $state.info.codes) { Say "App-Codes: $((@($state.info.codes) | ForEach-Object { $_.code }) -join ', ')" }
+
+    # ---------- 10. pairing again while the phone holds a key: a failed cable request does not strand the page ----------
+    $repair = Host-Call 'remote.pair.start'
+    $repairUrl = [string]$repair.pairing.url
+    if ($repairUrl -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine zweite Kopplungsadresse' }
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    $intent = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$repairUrl'")
+    if ($Wifi) { $intent += @('--es', 'lan', "'$proxyLan'") }
+    Adb $intent | Out-Null
+    # The pairing launch's page reads only a key it stored itself: on the cable, without the phone's older key.
+    $state = Wait-Page { param($s) $s -and $s.origin -like 'http://localhost:*' -and ($s.dashboard -or $s.pair) -and $s.keyForPage -eq $false } 45 'localhost'
+    $pairPage = [bool]($state -and (App-Trace) -match 'trust=1')
+    Check 'Neue Kopplung bei gespeichertem Schlüssel: Kopplungsseite am Kabel' $pairPage $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
+    # The cable out for a moment: a picture of the pairing page that exists on the PC fails (connection refused), then the
+    # cable is back. First 2.5 s without the cable: the pass-through closes the WebView's idle connections after 1 s, so
+    # the picture needs a new connection ("loaded" would mean it still reached the PC: the step then says nothing). The
+    # outage stays shorter than one 5-second check period, so the app keeps the pairing page.
+    Adb @('reverse', '--remove', "tcp:$RemotePort") | Out-Null
+    Start-Sleep -Milliseconds 2500
+    try {
+        $glitch = Page 'new Promise((resolve) => { const i = new Image(); i.onload = () => resolve("loaded"); i.onerror = () => resolve("failed"); i.src = "/icons/apple-touch-icon-180.png?emberdeck-glitch=" + Date.now(); })' 'localhost'
+    } catch { $glitch = $_.Exception.Message }
+    Adb $cable | Out-Null
+    Say "Kabel kurz getrennt, vorhandenes Bild der Kopplungsseite: $glitch"
+    $repairExpression = @'
+(async () => {
+  const own = localStorage.getItem("emberdeck.remote." + location.origin);
+  const saved = !!own && window.EmberDeckApp.saveKey(own);
+  let status;
+  try { status = (await fetch("/?emberdeck-repair=" + Date.now(), { cache: "no-store" })).status; } catch (e) { status = "error"; }
+  return { saved, status, key: window.EmberDeckApp.loadKey() !== "" };
+})()
+'@
+    $repaired = $null
+    $until = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $until) {
+        try { $repaired = Page $repairExpression 'localhost' } catch { $repaired = $null }
+        if ($repaired -and $repaired.saved -and "$($repaired.status)" -ne '503') { break }
+        Start-Sleep -Seconds 2
+    }
+    Check 'Kopplungsseite nach einem fehlgeschlagenen Kabel-Abruf: speichert ihren Schlüssel, lädt vom Kabel, bekommt den Schlüssel' ([bool]($pairPage -and $glitch -eq 'failed' -and $repaired -and $repaired.saved -and "$($repaired.status)" -eq '200' -and $repaired.key)) $(if ($repaired) { "Bild beim Ausfall $glitch, saveKey $($repaired.saved), fetch $($repaired.status), Schlüssel $($repaired.key), Ausfall in der Spur $([bool]((App-Trace) -match 'cable request failed'))" } else { "Bild beim Ausfall $glitch, keine Seite" })
 } catch {
     Check 'Ablauf' $false $_.Exception.Message
 } finally {
