@@ -169,6 +169,28 @@ public sealed class ReleaseChecksTests
         Assert.False(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk' 'AB12' '-').ok").GetValue<bool>());
     }
 
+    /// <summary>-RecordGate re-records a green gate without running it again, but never invents an Android result: it
+    /// carries over a passed (or skipped-with-reason) one for the same tree and refuses everything else.</summary>
+    [Fact]
+    public void Record_gate_carries_over_the_android_result_and_never_invents_one()
+    {
+        const string tree = "abc123";
+        var passed = Run($"Get-AndroidGateCarry \"version=0.31.0`ntree={tree}`nreport=r.md`nandroid=passed`n\" '{tree}'");
+        Assert.True(passed["ok"]!.GetValue<bool>());
+        Assert.Equal("android=passed\n", passed["lines"]!.GetValue<string>());
+        var skipped = Run($"Get-AndroidGateCarry \"tree={tree}`nandroid=e2e-skipped`nandroidE2ESkipReason=no emulator, real phone`n\" '{tree}'");
+        Assert.True(skipped["ok"]!.GetValue<bool>());
+        Assert.Contains("androidE2ESkipReason=no emulator, real phone", skipped["lines"]!.GetValue<string>());
+        // Refused: no record, a record without Android, another tree, an empty current tree.
+        foreach (var refused in new[] { "Get-AndroidGateCarry '' 'abc123'", "Get-AndroidGateCarry \"tree=abc123`n\" 'abc123'", $"Get-AndroidGateCarry \"tree=other`nandroid=passed`n\" '{tree}'", "Get-AndroidGateCarry \"tree=abc123`nandroid=passed`n\" ''" })
+        {
+            var result = Run(refused);
+            Assert.False(result["ok"]!.GetValue<bool>(), refused);
+            Assert.Contains("needs a full run (step 3b)", result["message"]!.GetValue<string>());
+        }
+        Assert.Contains("Get-AndroidGateCarry", Repository.Read("scripts/release/Prepare-Release.ps1"));
+    }
+
     /// <summary>The gate record is what Publish-Release.ps1 trusts. It may only exist after the gate AND every Android
     /// check passed: parsed structurally (AST), the one call that writes it (besides -RecordGate) comes after each throw
     /// of step 3b and outside the gate block, and an older record is removed before anything runs.</summary>

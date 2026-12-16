@@ -113,3 +113,17 @@ function Test-AndroidApkBuilt([bool]$Exists, [string]$Path, [string]$BuiltHash, 
     if ($Exists) { return [pscustomobject]@{ ok = $true; message = "APK built ($Path); the artifact check verified its release signature" } }
     [pscustomobject]@{ ok = $false; message = "The release build has no Android app ($Path missing). Releases always ship the APK, signed with the release key (.security-local/android-release.p12 via the junction of the working copy)." }
 }
+
+# -RecordGate: the Android result of an existing gate record ($RecordText, empty when none) may be carried over to a new
+# record for the same content ($CurrentTree); it is never invented. lines = the record lines to keep.
+function Get-AndroidGateCarry([string]$RecordText, [string]$CurrentTree) {
+    $refuse = { param($why) [pscustomobject]@{ ok = $false; android = ''; lines = ''; message = "Prepare-Release.ps1 needs a full run (step 3b): $why" } }
+    if (-not "$RecordText".Trim()) { return (& $refuse 'there is no gate record with an Android result for this version.') }
+    $values = @{}
+    foreach ($line in ("$RecordText" -split "`r?`n")) { if ($line -match '^([A-Za-z0-9]+)=(.*)$') { $values[$Matches[1]] = $Matches[2] } }
+    if ($values['android'] -ne 'passed' -and $values['android'] -ne 'e2e-skipped') { return (& $refuse 'the existing record has no passed Android check.') }
+    if (-not $CurrentTree -or $values['tree'] -ne $CurrentTree) { return (& $refuse 'the content changed since the Android checks ran.') }
+    $lines = "android=$($values['android'])`n"
+    if ($values['android'] -eq 'e2e-skipped') { $lines += "androidE2ESkipReason=$($values['androidE2ESkipReason'])`n" }
+    [pscustomobject]@{ ok = $true; android = $values['android']; lines = $lines; message = 'Android result carried over' }
+}

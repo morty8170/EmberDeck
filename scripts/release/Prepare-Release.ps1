@@ -12,7 +12,9 @@
 #      checksums) and prints the next steps and the time every step took
 # Usage:  powershell -File scripts/release/Prepare-Release.ps1 -Version 0.18.0
 #         -NotesOnly   only (re)write the release notes for an existing build
-#         -RecordGate  only record that the gate passed for the current (committed or staged) content
+#         -RecordGate  only record that the gate passed for the current (committed or staged) content; needs an existing
+#                      record of this version with a passed Android check (step 3b) for the same tree, which it carries
+#                      over - otherwise a full run is needed
 #         -SkipGate    skip step 3 (only for trying the script; a release must not be published without the gate)
 #         -NoTour "<reason>"   release without a what's-new tour although the interface changed visibly (step 2)
 #         -SkipAndroidE2E "<reason>"   no emulator test of the Android app (step 3b); without an emulator the release
@@ -125,7 +127,14 @@ function Write-GateRecord([string]$v, [string]$androidExtra = '') {
 }
 
 if ($NotesOnly) { Write-Host "Release notes: $(Write-ReleaseNotes $Version)"; exit 0 }
-if ($RecordGate) { Write-GateRecord $Version; Write-Host "Gate record written for $Version."; exit 0 }
+if ($RecordGate) {
+    # Re-records an already green gate for the current content without running it again, but never invents an Android
+    # result: the existing record must carry a passed (or skipped-with-reason) Android check for exactly this tree.
+    $old = Join-Path $root "artifacts/release-notes/v$Version.gate.txt"
+    $carry = Get-AndroidGateCarry $(if (Test-Path -LiteralPath $old) { [IO.File]::ReadAllText($old, $utf8) } else { '' }) (git write-tree).Trim()
+    if (-not $carry.ok) { throw $carry.message }
+    Write-GateRecord $Version $carry.lines; Write-Host "Gate record written for $Version (Android result carried over: $($carry.android))."; exit 0
+}
 
 # What's-new tour, checked before anything changes: an interface that changed visibly since the last tag (the same
 # measure as the full screen-fit advice in step 4) needs a tour for the new minor version in newsTour.ts, or a reason
