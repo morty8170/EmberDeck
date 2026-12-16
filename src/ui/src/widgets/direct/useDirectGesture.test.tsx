@@ -122,6 +122,13 @@ describe("tap", () => {
     expect(spies.onTap).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps iOS from selecting text or showing its callout (save picture …) while holding", async () => {
+    let style: Record<string, unknown> = {};
+    function Probe() { style = useDirectGesture({ onLongPress: spies.onLongPress }).surface.style as Record<string, unknown>; return null; }
+    await render(<Probe />);
+    expect(style).toMatchObject({ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" });
+  });
+
   it("lets the browser keep its own touch handling only for taps (no double-tap zoom delay)", async () => {
     await render(<Tile options={(s) => ({ onTap: s.onTap })} />);
     expect(tile().style.touchAction).toBe("manipulation");

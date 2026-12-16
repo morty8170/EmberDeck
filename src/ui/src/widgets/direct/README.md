@@ -57,6 +57,10 @@ tablets with the buttons; the measured card is the safety net in every mode.
    </div>
    ```
 
+   Pictures inside a surface (avatars, covers) get `draggable={false}` and `alt=""` where the surface names them: a
+   mouse would start dragging the picture and Safari would offer it to save. The surface style already turns off text
+   selection and the iOS callout (`WebkitTouchCallout: "none"`); keep `surface.style` when merging your own style.
+
    The tap is the element's click (one activation, no ghost click). A drag starts only along its axis, a swipe only
    sideways; moving the other way first leaves the touch to the page or the sheet. Sideways gestures carry
    `data-direct-sideways`, so the page swipe passes them by.

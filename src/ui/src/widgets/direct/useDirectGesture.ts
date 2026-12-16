@@ -262,8 +262,8 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
     onPointerDown: handlers.onPointerDown, onPointerMove: handlers.onPointerMove, onPointerUp: handlers.onPointerUp,
     onPointerCancel: handlers.onPointerCancel, onLostPointerCapture: handlers.onLostPointerCapture,
     onClickCapture: handlers.onClickCapture, onClick: handlers.onClick, onContextMenu: handlers.onContextMenu,
-    // No text selection or callout while holding (Safari still needs the prefixed name).
-    style: { touchAction, userSelect: "none", WebkitUserSelect: "none" },
+    // No text selection and no iOS callout ("save picture", link preview) while holding (Safari needs the prefixed names).
+    style: { touchAction, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" },
     ...(sideways ? { "data-direct-sideways": "" as const } : {}),
   };
   const button: DirectButtonProps = {
