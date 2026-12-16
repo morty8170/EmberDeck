@@ -583,7 +583,8 @@ Android the EmberDeck app shows the dashboard full screen; the system bars come 
 - At night the phone dims (**Dim at night**), and after a time without a touch it can show a clock or black
   (**Screensaver**); a tap wakes it. A slow pixel shift moves the picture a little. These are done by the page with CSS
   and work on every device; in a browser they do not change the phone's real brightness (that is up to you). In the
-  EmberDeck app, **Dim at night** lowers the phone's real brightness instead and gives it back to the system by day.
+  EmberDeck app, **Dim at night** lowers the phone's real brightness instead (never above what the phone is set to) and gives it back to the system by
+  day. Moving the phone's own brightness slider ends the dimming at once.
   EmberDeck's OLED protection and monitor brightness (DDC/CI) of the PC never act on a phone.
 - A phone that is on all day, charging all day, ages its battery. Many phones offer a **charge limit** (for example
   80 %) in their battery settings; use it. Keep the phone cool and out of direct sun.

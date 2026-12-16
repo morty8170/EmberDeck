@@ -94,7 +94,8 @@ export function MediaWidget({ expanded = false, widget, size, direct = false }: 
     if (action === "toggle") setPending({ playing: !media.playing, until: Date.now() + 3000 });
     void run("media.control", {action});
   };
-  const spotify = /spotify/i.test(media.source ?? "");
+  // A device gets a path-like player id as an opaque handle (RemoteProjection.MediaId): the app's name still says Spotify.
+  const spotify = /spotify/i.test(media.source ?? "") || /spotify/i.test(media.appName ?? "");
   const extras = spotifyExtras(size, expanded);
   // The card's own visualizer: while music plays (also with "Bewegung reduzieren"), in the colours of the cover.
   const visualizer = widget?.config.visualizer && media.playing ? widget.config.visualizer : null;

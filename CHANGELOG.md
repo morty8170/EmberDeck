@@ -6,6 +6,16 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android app: the phone's own brightness works again at night.** **Dim at night** held the screen at a fixed 15 %
+  and ignored the phone's brightness slider. The dimming is now a ceiling (never brighter than the phone is set to),
+  and moving the phone's slider ends it at once.
+- **Spotify on small music cards of phones and tablets:** the liked-songs heart, the next titles and the Spotify library in
+  the title's sheet were missing when the first check of the Spotify account failed (the link was not open yet) or the
+  player's id reached the device only as a handle. The check is repeated until the account answers, and the app's name
+  also identifies Spotify.
+
 ## [0.31.0] - 2026-12-16
 
 ### Added

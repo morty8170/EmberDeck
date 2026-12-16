@@ -32,11 +32,21 @@ export function useSpotifyConnected() {
     listeners.add(setStatus);
     // The integrations are the PC's settings: a phone or the preview asks Spotify's player itself (quietly; no answer
     // just leaves the Spotify extras away).
+    let stop: (() => void) | undefined;
     if (!known && hostRole() === "panel") void run("integrations.status").then((r) => { if (r?.spotify) setSpotifyStatus(r.spotify); });
-    else if (!known) void call("spotify.read", deviceArgs({ part: "player" }, ["part"]))
-      // No answer (no Spotify, no media area for this device): the Spotify extras simply stay away.
-      .then((r) => { if (r) setSpotifyStatus({ connected: r.connected !== false, redirectUri: "", signingIn: false }); }).catch(() => undefined);
-    return () => { listeners.delete(setStatus); };
+    else if (!known?.connected) {
+      // No answer (the link is not open yet, Spotify is offline, no media area for this device): the Spotify extras stay
+      // away for now and the question is asked again until the account answers as connected (bug 0.31.1: a first
+      // failed read left the sheet of a phone without heart, queue and library for good).
+      stop = startPolling(() => {
+        if (known?.connected) return;
+        void call("spotify.read", deviceArgs({ part: "player" }, ["part"]))
+          .then((r) => { if (r) setSpotifyStatus({ connected: r.connected !== false, redirectUri: "", signingIn: false }); })
+          // Not answered now: the next round asks again.
+          .catch(() => undefined);
+      }, 30_000);
+    }
+    return () => { stop?.(); listeners.delete(setStatus); };
   }, [run, deviceArgs]);
   return !!status?.connected;
 }

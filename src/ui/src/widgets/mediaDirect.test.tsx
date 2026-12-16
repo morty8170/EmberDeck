@@ -156,6 +156,36 @@ describe("media with the direct controls on a phone", () => {
     expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).not.toBeNull();
   });
 
+  // Bug 0.31.1: on a phone the Spotify extras of the sheet (heart, queue, library) did not come when the first read of the
+  // account failed (the link was not open yet) or the player's id was only a handle.
+  it("finds the connected account by itself on a device (no status handed over), heart and library included", async () => {
+    await card({ role: "remote", media: track({ source: "Spotify.exe" }) });
+    await click(getByRole("button", titleName));
+    const sheet = getByRole("dialog", "Slow Ember");
+    expect(queryByRole("button", "Spotify-Bibliothek öffnen", sheet)).not.toBeNull();
+    expect(queryByRole("button", "Zu Lieblingssongs hinzufügen", sheet)).not.toBeNull();
+  });
+
+  it("asks again when the first read of the account failed, so the sheet gets its Spotify extras later", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { call } = await import("../bridge");
+    const answer = vi.mocked(call).getMockImplementation()!;
+    vi.mocked(call).mockRejectedValue(new Error("Keine Verbindung"));
+    await card({ role: "remote", media: track({ source: "Spotify.exe" }) });
+    await click(getByRole("button", titleName));
+    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).toBeNull();
+    vi.mocked(call).mockImplementation(answer);
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).not.toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("knows Spotify by the app's name when the player's id is only a handle on the device", async () => {
+    await card({ role: "remote", media: track({ source: "h-3f9a", appName: "Spotify" }) });
+    await click(getByRole("button", titleName));
+    expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).not.toBeNull();
+  });
+
   it("names the way to „Bedienen“ instead of sending while the device only views", async () => {
     await card({ role: "remote", tier: "view" });
     await click(cover()!);
