@@ -179,9 +179,18 @@ behaviour; a patch version (0.x.y) only fixes things.
   panels also the overview of tiles) at the same scroll position, instead of starting at the top each time. A touch or
   key while it scrolls back stops it, so nothing moves under your finger. It lasts until EmberDeck is closed. The tour,
   help links and **Report a problem** (*Problem melden*) still open their own section at the top.
+- **Larger preview while editing a device layout:** in **Devices & layouts** (*Geräte & Layouts*) the preview gets the
+  room while you edit: the device bar folds away behind the phone symbol at the start of the tools (**Devices**,
+  *Geräte*; one tap opens it again), the tools stay in one row with **Done** (*Fertig*) at its end, the details column
+  is narrower, and an upright phone has **Rotate**, **Size** and **Identify** beside it. At the window's first size an
+  upright phone shows about twice as tall as before (266 → 520 pixels), a turned one about 1.5 times; in narrower
+  windows the tools show their symbols only. Connection hints stay visible while editing.
 
 ### Fixed
 
+- **Device centre readable in every theme:** a theme's scene (for example the honey sun and the bear's honey pot of
+  **Honey bear**) showed through the device centre and made the device's name and status hard to read. The device
+  centre now has a calm surface of its own; the scene stays behind it.
 - **Discord card cut off on phones:** in a call the Discord card on a phone or tablet (especially a phone turned in a
   browser) used the panel's three rows, scrolled and was cut off. It now shows one head line and as many avatars as fit,
   with **+N** for the rest.

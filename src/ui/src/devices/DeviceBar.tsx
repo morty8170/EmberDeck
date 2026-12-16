@@ -22,7 +22,9 @@ export type CenterChoice = { kind: "device"; id: string } | { kind: "size"; id: 
 export const layoutBadge = (profile: Profile, device: RemoteDeviceInfo) =>
   layoutOfDevice(profile, device)?.mode === "custom" ? t("Angepasst") : t("Automatisch");
 
-export function DeviceBar({ devices, profile, choice, onChoose, paused, note, hint }: {
+export function DeviceBar({ id, devices, profile, choice, onChoose, paused, note, hint }: {
+  /** For the device centre's "Geräte" while a layout is edited (it opens and closes the bar). */
+  id?: string;
   /** The paired devices; null while the status is not known. */
   devices: readonly RemoteDeviceInfo[] | null;
   profile: Profile;
@@ -39,7 +41,7 @@ export function DeviceBar({ devices, profile, choice, onChoose, paused, note, hi
   const deviceRadios = useRadioGroup(list.map((d) => d.id), choice.kind === "device" ? choice.id : undefined);
   const sizeRadios = useRadioGroup(deviceSizeIds, choice.kind === "size" ? choice.id : undefined);
   // data-tour: the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts) starts here.
-  return <nav className="device-bar" aria-label={t("Geräte & Layouts")} data-tour="device-bar">
+  return <nav id={id} className="device-bar" aria-label={t("Geräte & Layouts")} data-tour="device-bar">
     {note ?? (list.length
       ? <div className="device-bar-group" role="radiogroup" aria-label={t("Geräte")} onKeyDown={deviceRadios.onKeyDown}>
         {list.map((device, index) => {

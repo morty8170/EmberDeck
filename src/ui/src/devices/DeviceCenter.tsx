@@ -196,12 +196,22 @@ export function DeviceCenter({ prefer = null, openCount = 0, edit: editRequest =
     : <p className="device-bar-note">{t("Der Stand von Handy & Tablet wird gelesen …")}</p>;
   const paused = !!status && (status.usage === "panel" || !status.enabled);
   const identifyWhy = useId();
-  return <section ref={root} className="device-center" aria-label={t("Geräte & Layouts")} tabIndex={-1}>
-    <DeviceBar devices={devices} profile={profile} choice={choice} onChoose={choose} paused={paused} note={note}
-      hint={status && <CenterHints status={status} />} />
+  // While a layout is edited the preview takes the room (lane FX6): the device bar folds away behind "Geräte" in the
+  // tools (folded at the start of every session); the hints about the connection stay in sight. Another device chosen
+  // from the opened bar ends the session as before.
+  const [barOpen, setBarOpen] = useState(false);
+  // Folded again as soon as a session ends, so the next one never starts with the bar open for a frame.
+  useEffect(() => { if (!editor.editing) setBarOpen(false); }, [editor.editing]);
+  const barId = useId();
+  const hints = status && <CenterHints status={status} />;
+  return <section ref={root} className={`device-center${editor.editing ? " editing" : ""}`} aria-label={t("Geräte & Layouts")} tabIndex={-1}>
+    {!editor.editing || barOpen
+      ? <DeviceBar id={barId} devices={devices} profile={profile} choice={choice} onChoose={choose} paused={paused} note={note} hint={hints} />
+      : hints}
     <div className="device-center-body">
-      <div className={`device-preview${editor.editing ? " editing" : ""}`}>
-        {editor.editing && <DeviceEditTools editor={editor} />}
+      {/* data-orientation: an upright preview has its tools beside it while editing, a turned one below (devices.css). */}
+      <div className={`device-preview${editor.editing ? " editing" : ""}`} data-orientation={current.orientation}>
+        {editor.editing && <DeviceEditTools editor={editor} devices={{ open: barOpen, controls: barId, onToggle: () => setBarOpen((open) => !open) }} />}
         {/* data-tour: the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts) highlights the preview (its card
             then goes beside it, not over the tools below) and the side. */}
         <div ref={stage} className="device-preview-stage" data-tour="device-preview">
