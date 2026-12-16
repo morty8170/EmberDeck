@@ -1,24 +1,42 @@
 /* The agents' card with "KI-Freigaben" on a phone or tablet (DeviceApprovals.tsx, lane L8c). A calm content card: one
    request at a time, long commands cut to a few lines (never a scrolling area inside the widget, E8), touch targets of
-   44 px. Safari (iPhone, iPad) and Chromium alike: only line clamping with its -webkit- form, which both understand. */
-.device-approvals { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 2px 4px; overflow: hidden; }
+   44 px. Safari (iPhone, iPad) and Chromium alike: only line clamping with its -webkit- form, which both understand.
+   The buttons and the pager never shrink; the request's text takes the room they leave and shows less, level by level
+   (approvalLevels; --code and --why are its lines), until it fits (review F2). */
+.device-approvals { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 0 4px; overflow: hidden; --code: 3; --why: 2; }
 .device-approvals-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .device-approvals-head > span { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px * var(--font-scale)); }
 .device-approvals-empty { margin: auto 0; display: flex; align-items: center; gap: 6px; color: var(--muted); }
-.device-approval { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.device-approval { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+/* Clipped, never scrolled; its parts keep their size, so what does not fit shows as overflow and the level steps down. */
+.device-approval-text { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.device-approval-text > * { flex-shrink: 0; }
 .device-approval-action { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--accent); }
+.device-approval :where(code, p, .device-approval-where, .device-approval-files) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
 .device-approval code {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
-  overflow-wrap: anywhere; white-space: pre-wrap; font-size: calc(13px * var(--font-scale)); line-height: 1.35;
-  padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--text) 8%, transparent);
+  -webkit-line-clamp: var(--code); overflow-wrap: anywhere; white-space: pre-wrap; font-size: calc(13px * var(--font-scale)); line-height: 1.35;
+  /* Above and below a border, not padding: the clamp clips at the padding's edge, so no line below peeks into it. */
+  padding: 0 4px; border: 4px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--text) 8%, transparent);
 }
-.device-approval p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: calc(13px * var(--font-scale)); }
+.device-approval p { margin: 0; -webkit-line-clamp: var(--why); font-size: calc(13px * var(--font-scale)); }
 .device-approval small { color: var(--muted); overflow-wrap: anywhere; font-size: calc(12px * var(--font-scale)); }
-.device-approval-where, .device-approval-files { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
-.device-approval .device-approval-warning { color: var(--warning, #f5a524); }
-.device-approval-actions { margin-top: auto; display: flex; gap: 8px; }
-.device-approval-actions button { flex: 1; min-height: 44px; justify-content: center; }
+.device-approval .device-approval-warning { --why: 2; color: var(--warning, #f5a524); }
+/* The levels (DeviceApprovals.tsx approvalLevels); each names what it leaves out. */
+.device-approvals[data-fit="short"] { --code: 2; --why: 1; }
+.device-approvals[data-fit~="lean"] { --code: 2; }
+.device-approvals[data-fit~="line"] { --code: 1; }
+.device-approvals[data-fit~="lean"] :is(.device-approval-why, .device-approval-files),
+.device-approvals[data-fit~="line"] .device-approval-where,
+.device-approvals[data-fit~="flat"] > .device-approvals-head { display: none; }
+.device-approval-actions { display: flex; gap: 8px; }
+.device-approval-actions button { flex: 1; min-height: 44px; justify-content: center; padding: 0 10px; white-space: nowrap; }
 .device-approval-actions button[aria-disabled="true"] { opacity: .6; }
+/* A narrow row (actionLevels): "Ganzen Text zeigen" as its symbol, then the other labels without symbols, then every
+   button as its symbol; the label stays its name (aria-label). */
+.device-approval-actions[data-fit~="icon"] > .device-approval-open { flex: none; width: 44px; padding: 0; }
+.device-approval-actions[data-fit~="icon"] > .device-approval-open > span,
+.device-approval-actions[data-fit~="text"] > button:not(.device-approval-open) > svg,
+.device-approval-actions[data-fit~="bare"] > button > span { display: none; }
 .device-approvals-pager { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .device-approvals-pager button { min-width: 44px; min-height: 44px; }
 /* The whole text of a request: a modal sheet above the page (it may scroll, the card never does), clear of the Home

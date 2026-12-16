@@ -26,8 +26,9 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * stylesheets of the direct controls a phone loads with its widgets, 53,513 bytes measured – media, mixer, read-only
  * and info tiles, home, notes and lists, Discord call, timer, PC controls, the shared sheet; the start stylesheets
  * shrank by 46,684 meanwhile (B15 15,111; BUD 19,103 for the setup steps and 12,470 for the settings window's own
- * rules, which load with their part now); measured 558,281). */
-export const remoteBudget = { js: 1_700_000, css: 559_000 };
+ * rules, which load with their part now); measured 558,281). CSS +500 (lane FX4, review F2: the approval card's levels –
+ * its text shows less until it fits, its buttons and pager never shrink, a narrow row shows symbols; measured 559,351). */
+export const remoteBudget = { js: 1_700_000, css: 559_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
