@@ -60,8 +60,9 @@ export function useEdgeSwipe(blocked: boolean, onOpen: (panel: "notifications" |
   };
 }
 
-/** Controls that move sideways themselves keep their swipes. */
-const sideways = "input,select,textarea,[role=slider],.np-track,.ui-resizable-handle,.gaming-library-list,.np-strip-list,.scroll-x";
+/** Controls that move sideways themselves keep their swipes (data-direct-sideways: a direct control's swipe or horizontal
+ * value on a phone or tablet, widgets/direct/useDirectGesture.ts). */
+const sideways = "input,select,textarea,[role=slider],.np-track,.ui-resizable-handle,.gaming-library-list,.np-strip-list,.scroll-x,[data-direct-sideways]";
 
 /** Swipes left and right between pages (only while `enabled`). A swipe may start on a widget (most of a widget is
  * buttons); a recognised swipe swallows the tap that would otherwise follow on the widget under the finger. */

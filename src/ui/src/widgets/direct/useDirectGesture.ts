@@ -1,0 +1,268 @@
+// Direct gestures on a widget's own content (lane L9a "Das Ding selbst ist der Knopf"): tap, long press, a value dragged
+// along one axis, a swipe sideways – with Pointer Events, so a finger, a pen and a mouse behave alike (Safari 17 on
+// iPhone/iPad, Chrome and the Android WebView, the PC's preview). Every gesture keeps an accessible way: the tap is the
+// element's own click (keyboard Enter/Space and screen readers activate it), the long press also answers the context-menu
+// key, Shift+F10 and a right click, a dragged value is a real slider with arrow, page, Home and End keys. A swipe needs
+// its own buttons in the widget as well (e.g. "Nächster Titel"), the hook gives it no keys.
+//
+// Rules it follows
+// - The tap is the click, never pointerup: one activation per tap, no ghost click on what appears under the finger.
+//   A long press, a drag, a swipe, a finger that moved more than TAP_SLOP px or a touch the browser took over
+//   (pointercancel) swallows the click that follows it (keyboard and screen reader clicks, detail 0, are never
+//   swallowed).
+// - Scroll intent cancels: a drag starts only when the finger moves along its axis first, a swipe only sideways first;
+//   moving the other way first leaves the touch to the page (a page swipe, a scrolling sheet). touch-action says the
+//   same to the browser: "manipulation" for taps (no double-tap zoom delay), "pan-x" for a vertical value, "pan-y" for a
+//   horizontal value or a swipe. Elements with a sideways gesture carry data-direct-sideways: the page swipe
+//   (shell/useSwipes.ts) does not start on them.
+// - A drag is relative, like the iPhone's control centre: the value moves by the finger's way over the element's length
+//   (up and right raise it), in the drag's steps, and onChange only sees new values; release (or a cancel by the
+//   browser) commits the last one.
+// - Only the primary pointer and the main mouse button count.
+//
+// API
+//   const g = useDirectGesture({ onTap?, onLongPress?, onSwipe?(step: 1 | -1), drag?, label?, disabled?, longPressMs? });
+//   g.surface   spread on the element that is touched (pointer handlers, touch-action, click guard)
+//   g.button    spread on a real <button> (the surface itself, or a separate one): type, aria-label, onClick, disabled
+//   g.slider    with `drag`: spread on the element that is the value (role slider, aria-value*, keys); else null
+//   g.dragging  a drag is under way; g.dragValue its live value (null otherwise) – draw the fill from it
+//
+//   <button className="voice-avatar" {...g.surface} {...g.button} aria-pressed={muted}>…</button>       tap (+ long press)
+//   <div className="lamp" {...g.surface} {...g.slider}>…</div> <button {...g.button}>An/Aus</button>     drag + its switch
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+
+/** Movement in px up to which a touch is still a tap or a long press. */
+export const TAP_SLOP = 10;
+/** Sideways way in px of a swipe (and clearly more sideways than up or down, as the page swipe). */
+export const SWIPE_MIN = 40;
+/** Hold time of a long press in ms. */
+export const LONG_PRESS_MS = 500;
+/** How long after a gesture its click is swallowed at most (ms). */
+const SWALLOW_MS = 1000;
+
+export interface DirectDrag {
+  axis: "x" | "y";
+  value: number;
+  min: number;
+  max: number;
+  /** Default 1. */
+  step?: number;
+  /** Accessible name of the slider, e.g. "Helligkeit Schreibtisch". */
+  label: string;
+  /** Spoken value, e.g. (v) => `${v} Prozent`. */
+  valueText?: (value: number) => string;
+  /** Every new value while dragging (and each key press): show it, send it throttled. */
+  onChange: (value: number) => void;
+  /** The value at release (and each key press). */
+  onCommit?: (value: number) => void;
+}
+
+export interface DirectGestureOptions {
+  onTap?: () => void;
+  onLongPress?: () => void;
+  /** 1 = next (the finger moved left), -1 = previous (right). */
+  onSwipe?: (step: 1 | -1) => void;
+  drag?: DirectDrag;
+  /** Accessible name of the button (the tap's action, e.g. "Mikrofon stummschalten"). */
+  label?: string;
+  disabled?: boolean;
+  longPressMs?: number;
+}
+
+export interface DirectSurfaceProps {
+  onPointerDown: (event: PointerEvent<HTMLElement>) => void;
+  onPointerMove: (event: PointerEvent<HTMLElement>) => void;
+  onPointerUp: (event: PointerEvent<HTMLElement>) => void;
+  onPointerCancel: (event: PointerEvent<HTMLElement>) => void;
+  onLostPointerCapture: (event: PointerEvent<HTMLElement>) => void;
+  onClickCapture: (event: MouseEvent<HTMLElement>) => void;
+  onClick: (event: MouseEvent<HTMLElement>) => void;
+  onContextMenu: (event: MouseEvent<HTMLElement>) => void;
+  style: CSSProperties;
+  "data-direct-sideways"?: "";
+}
+export interface DirectButtonProps {
+  type: "button";
+  "aria-label"?: string;
+  disabled?: boolean;
+  onClick: (event: MouseEvent<HTMLElement>) => void;
+  onContextMenu: (event: MouseEvent<HTMLElement>) => void;
+}
+export interface DirectSliderProps {
+  role: "slider";
+  tabIndex: number;
+  "aria-label": string;
+  "aria-valuemin": number;
+  "aria-valuemax": number;
+  "aria-valuenow": number;
+  "aria-valuetext"?: string;
+  "aria-orientation": "horizontal" | "vertical";
+  "aria-disabled"?: true;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}
+export interface DirectGesture {
+  surface: DirectSurfaceProps;
+  button: DirectButtonProps;
+  slider: DirectSliderProps | null;
+  dragging: boolean;
+  dragValue: number | null;
+}
+
+/** A value kept between min and max, on its steps (counted from min). */
+export function stepValue(raw: number, min: number, max: number, step = 1): number {
+  const stepped = Math.round((raw - min) / step) * step + min;
+  return Math.min(max, Math.max(min, Number(stepped.toFixed(10))));
+}
+
+type Mode = "pending" | "drag" | "swipe" | "cancel" | "done";
+interface Touch { id: number; x: number; y: number; mode: Mode; size: number; start: number; last: number }
+
+export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
+  const latest = useRef(options);
+  latest.current = options;
+  const touch = useRef<Touch | null>(null);
+  const timer = useRef(0);
+  const swallowAt = useRef(0);
+  const [dragValue, setDragValue] = useState<number | null>(null);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const handlers = useMemo(() => {
+    const swallow = () => { swallowAt.current = performance.now(); };
+    const stopTimer = () => window.clearTimeout(timer.current);
+    const longPress = () => { swallow(); latest.current.onLongPress?.(); };
+    const endDrag = (t: Touch, commit: boolean) => {
+      if (t.mode !== "drag") return;
+      if (commit) latest.current.drag?.onCommit?.(t.last);
+      setDragValue(null);
+    };
+    const capture = (event: PointerEvent<HTMLElement>) => {
+      try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* the pointer is already gone */ }
+    };
+    /** The browser took the touch over (it scrolls), or the surface lost its capture: no tap; a drag commits. */
+    const cancel = (event: PointerEvent<HTMLElement>) => {
+      const t = touch.current;
+      if (!t || event.pointerId !== t.id) return;
+      stopTimer();
+      touch.current = null;
+      swallow();
+      endDrag(t, true);
+    };
+    return {
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        const o = latest.current;
+        if (o.disabled || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+        stopTimer();
+        swallowAt.current = 0;
+        const box = event.currentTarget.getBoundingClientRect();
+        const value = o.drag?.value ?? 0;
+        const t: Touch = { id: event.pointerId, x: event.clientX, y: event.clientY, mode: "pending", size: o.drag?.axis === "x" ? box.width : box.height, start: value, last: value };
+        touch.current = t;
+        if (o.onLongPress) timer.current = window.setTimeout(() => {
+          if (touch.current !== t || t.mode !== "pending") return;
+          t.mode = "done";
+          longPress();
+        }, o.longPressMs ?? LONG_PRESS_MS);
+      },
+      onPointerMove: (event: PointerEvent<HTMLElement>) => {
+        const t = touch.current, o = latest.current;
+        if (!t || event.pointerId !== t.id) return;
+        const dx = event.clientX - t.x, dy = event.clientY - t.y;
+        if (t.mode === "pending") {
+          if (Math.hypot(dx, dy) <= TAP_SLOP) return;
+          stopTimer();
+          // Whatever it becomes, it is no tap any more.
+          swallow();
+          if (o.drag) {
+            const along = o.drag.axis === "x" ? dx : dy, across = o.drag.axis === "x" ? dy : dx;
+            t.mode = Math.abs(along) >= Math.abs(across) ? "drag" : "cancel";
+          } else if (o.onSwipe) t.mode = Math.abs(dx) >= Math.abs(dy) ? "swipe" : "cancel";
+          else t.mode = "cancel";
+          if (t.mode === "drag" || t.mode === "swipe") capture(event);
+          if (t.mode === "drag") setDragValue(t.last);
+        }
+        if (t.mode === "drag" && o.drag) {
+          const { axis, min, max, step } = o.drag;
+          const way = axis === "x" ? dx : -dy;
+          const next = stepValue(t.start + (way / Math.max(1, t.size)) * (max - min), min, max, step);
+          if (next !== t.last) { t.last = next; setDragValue(next); o.drag.onChange(next); }
+        }
+      },
+      onPointerUp: (event: PointerEvent<HTMLElement>) => {
+        const t = touch.current, o = latest.current;
+        if (!t || event.pointerId !== t.id) return;
+        stopTimer();
+        touch.current = null;
+        if (t.mode === "drag") endDrag(t, true);
+        else if (t.mode === "swipe") {
+          const dx = event.clientX - t.x, dy = event.clientY - t.y;
+          if (Math.abs(dx) >= SWIPE_MIN && Math.abs(dy) <= Math.abs(dx) * 0.6) o.onSwipe?.(dx < 0 ? 1 : -1);
+        }
+        // A tap: the click that follows calls onTap.
+      },
+      onPointerCancel: cancel,
+      onLostPointerCapture: (event: PointerEvent<HTMLElement>) => {
+        // Only the surface's own capture: taking it over from a child (a touch is captured by the picture under the
+        // finger first) makes the child lose it, and that event bubbles up here.
+        if (event.target === event.currentTarget) cancel(event);
+      },
+      onClickCapture: (event: MouseEvent<HTMLElement>) => {
+        // A pointer click right after another gesture is not a tap (keyboard and screen readers click with detail 0).
+        if (swallowAt.current && event.detail !== 0 && performance.now() - swallowAt.current < SWALLOW_MS) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        swallowAt.current = 0;
+      },
+      onClick: () => { const o = latest.current; if (!o.disabled) o.onTap?.(); },
+      onContextMenu: (event: MouseEvent<HTMLElement>) => {
+        // Never the browser's own menu on a direct control (Android offers "save picture" on an avatar).
+        event.preventDefault();
+        const o = latest.current;
+        if (o.disabled || !o.onLongPress) return;
+        const t = touch.current;
+        if (t && t.mode === "done") return; // the hold already fired
+        if (t) { stopTimer(); t.mode = "done"; }
+        longPress();
+      },
+      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+        const o = latest.current, drag = o.drag;
+        if (o.disabled || !drag) return;
+        const step = drag.step ?? 1, page = Math.max(step, (drag.max - drag.min) / 10);
+        const moves: Record<string, number> = { ArrowUp: drag.value + step, ArrowRight: drag.value + step, ArrowDown: drag.value - step, ArrowLeft: drag.value - step,
+          PageUp: drag.value + page, PageDown: drag.value - page, Home: drag.min, End: drag.max };
+        if (!(event.key in moves)) return;
+        event.preventDefault();
+        const next = stepValue(moves[event.key], drag.min, drag.max, step);
+        if (next === drag.value) return;
+        drag.onChange(next);
+        drag.onCommit?.(next);
+      },
+    };
+  }, []);
+
+  const { drag, onSwipe, disabled, label } = options;
+  const sideways = drag ? drag.axis === "x" : !!onSwipe;
+  const touchAction = drag ? (drag.axis === "x" ? "pan-y" : "pan-x") : onSwipe ? "pan-y" : "manipulation";
+  const surface: DirectSurfaceProps = {
+    onPointerDown: handlers.onPointerDown, onPointerMove: handlers.onPointerMove, onPointerUp: handlers.onPointerUp,
+    onPointerCancel: handlers.onPointerCancel, onLostPointerCapture: handlers.onLostPointerCapture,
+    onClickCapture: handlers.onClickCapture, onClick: handlers.onClick, onContextMenu: handlers.onContextMenu,
+    // No text selection or callout while holding (Safari still needs the prefixed name).
+    style: { touchAction, userSelect: "none", WebkitUserSelect: "none" },
+    ...(sideways ? { "data-direct-sideways": "" as const } : {}),
+  };
+  const button: DirectButtonProps = {
+    type: "button", onClick: handlers.onClick, onContextMenu: handlers.onContextMenu,
+    ...(label ? { "aria-label": label } : {}), ...(disabled ? { disabled: true } : {}),
+  };
+  const shown = dragValue ?? drag?.value ?? 0;
+  const slider: DirectSliderProps | null = drag ? {
+    role: "slider", tabIndex: disabled ? -1 : 0, "aria-label": drag.label,
+    "aria-valuemin": drag.min, "aria-valuemax": drag.max, "aria-valuenow": shown,
+    ...(drag.valueText ? { "aria-valuetext": drag.valueText(shown) } : {}),
+    "aria-orientation": drag.axis === "x" ? "horizontal" : "vertical",
+    ...(disabled ? { "aria-disabled": true as const } : {}),
+    onKeyDown: handlers.onKeyDown,
+  } : null;
+  return { surface, button, slider, dragging: dragValue !== null, dragValue };
+}

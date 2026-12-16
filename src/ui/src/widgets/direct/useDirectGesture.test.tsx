@@ -1,0 +1,278 @@
+// useDirectGesture (lane L9a): tap, long press, drag along one axis and swipe sideways with Pointer Events, the same on
+// a finger, a pen and a mouse; the tap comes from the element's click (so keyboard and screen readers work and no ghost
+// click follows), every other gesture swallows the click after it, and each gesture has its accessible way (a real
+// button, a real slider with arrow keys, the context-menu key for the long press). Page swipes leave sideways controls
+// alone.
+import { act, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, getByRole, render } from "../../test/dom";
+import { usePageSwipe } from "../../shell/useSwipes";
+import { LONG_PRESS_MS, SWIPE_MIN, TAP_SLOP, useDirectGesture, type DirectGestureOptions } from "./useDirectGesture";
+
+const makeSpies = () => ({ onTap: vi.fn<() => void>(), onLongPress: vi.fn<() => void>(), onSwipe: vi.fn<(step: 1 | -1) => void>(),
+  onChange: vi.fn<(value: number) => void>(), onCommit: vi.fn<(value: number) => void>() });
+type Spies = ReturnType<typeof makeSpies>;
+let spies: Spies;
+
+/** A tile with the gesture: tap/long press/swipe on a real button, or a vertical (or horizontal) value as a slider whose
+ * committed value comes back as a widget's state would (after the spies saw it). */
+function Tile({ options, as = "button" }: { options: (s: Spies, value: number) => DirectGestureOptions; as?: "button" | "slider" }) {
+  const [value, setValue] = useState(40);
+  const given = options(spies, value);
+  const g = useDirectGesture(given.drag ? { ...given, drag: { ...given.drag, onCommit: (v) => { given.drag!.onCommit?.(v); setValue(v); } } } : given);
+  if (as === "slider") return <div className="tile" {...g.surface} {...g.slider} data-dragging={g.dragging || undefined} data-shown={g.dragValue ?? value}>
+    <span className="fill">{value}</span></div>;
+  return <button className="tile" {...g.surface} {...g.button}>Avatar</button>;
+}
+
+const tile = () => document.querySelector<HTMLElement>(".tile")!;
+const pointer = (type: string, x: number, y: number, over: Partial<PointerEventInit> = {}) =>
+  act(async () => { tile().dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 7, isPrimary: true, pointerType: "touch", button: 0, ...over })); });
+/** A click as a pointer makes it (detail 1); a keyboard or screen reader activation has detail 0. */
+const pointerClick = () => act(async () => { tile().dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
+const keyClick = () => act(async () => { tile().click(); });
+const tap = async (x = 50, y = 50, over: Partial<PointerEventInit> = {}) => { await pointer("pointerdown", x, y, over); await pointer("pointerup", x, y, over); await pointerClick(); };
+const sized = (width: number, height: number) => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, width, height, right: width, bottom: height, toJSON: () => ({}) } as DOMRect);
+
+beforeEach(() => {
+  spies = makeSpies();
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe("tap", () => {
+  it("taps once by finger, pen or mouse, and by keyboard or screen reader through the real button", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap, onLongPress: s.onLongPress, label: "Mikrofon stummschalten" })} />);
+    const button = getByRole("button", "Mikrofon stummschalten");
+    expect(button.getAttribute("type")).toBe("button");
+    await tap();
+    await tap(50, 50, { pointerType: "mouse" });
+    await tap(50, 50, { pointerType: "pen" });
+    await keyClick();
+    expect(spies.onTap).toHaveBeenCalledTimes(4);
+    expect(spies.onLongPress).not.toHaveBeenCalled();
+  });
+
+  it("is no tap when the finger moved away first (the start of a scroll or a page swipe)", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap, onLongPress: s.onLongPress })} />);
+    await pointer("pointerdown", 50, 50);
+    await pointer("pointermove", 50 + TAP_SLOP + 2, 50);
+    await pointer("pointerup", 50 + TAP_SLOP + 2, 50);
+    await pointerClick();
+    expect(spies.onTap).not.toHaveBeenCalled();
+    // The next tap counts again.
+    await tap();
+    expect(spies.onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("is cancelled when the browser takes the touch over (pointercancel: it scrolls a sheet)", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap })} />);
+    await pointer("pointerdown", 50, 50);
+    await pointer("pointercancel", 50, 50);
+    await pointerClick();
+    expect(spies.onTap).not.toHaveBeenCalled();
+  });
+
+  it("ignores a second finger and other mouse buttons", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap, onLongPress: s.onLongPress, longPressMs: 300 })} />);
+    vi.useFakeTimers();
+    await pointer("pointerdown", 50, 50, { isPrimary: false, pointerId: 8 });
+    await pointer("pointerdown", 50, 50, { pointerType: "mouse", button: 1 });
+    await act(async () => { vi.advanceTimersByTime(400); });
+    expect(spies.onLongPress).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while disabled", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap, onLongPress: s.onLongPress, disabled: true })} />);
+    vi.useFakeTimers();
+    await pointer("pointerdown", 50, 50);
+    await act(async () => { vi.advanceTimersByTime(LONG_PRESS_MS + 50); });
+    await keyClick();
+    expect([spies.onTap.mock.calls.length, spies.onLongPress.mock.calls.length]).toEqual([0, 0]);
+    expect((tile() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("lets the browser keep its own touch handling only for taps (no double-tap zoom delay)", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap })} />);
+    expect(tile().style.touchAction).toBe("manipulation");
+    expect(tile().dataset.directSideways).toBeUndefined();
+  });
+});
+
+describe("long press", () => {
+  it("fires once after holding still; the click at the end is no tap and the browser's menu stays shut", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap, onLongPress: s.onLongPress })} />);
+    vi.useFakeTimers();
+    await pointer("pointerdown", 50, 50);
+    await act(async () => { vi.advanceTimersByTime(LONG_PRESS_MS - 10); });
+    expect(spies.onLongPress).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(20); });
+    expect(spies.onLongPress).toHaveBeenCalledTimes(1);
+    // Android's own long press follows as a context menu: kept shut, not a second long press.
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    await act(async () => { tile().dispatchEvent(menu); });
+    expect(menu.defaultPrevented).toBe(true);
+    await pointer("pointerup", 50, 50);
+    await pointerClick();
+    expect(spies.onLongPress).toHaveBeenCalledTimes(1);
+    expect(spies.onTap).not.toHaveBeenCalled();
+  });
+
+  it("is cancelled by moving the finger", async () => {
+    await render(<Tile options={(s) => ({ onLongPress: s.onLongPress })} />);
+    vi.useFakeTimers();
+    await pointer("pointerdown", 50, 50);
+    await pointer("pointermove", 50, 50 + TAP_SLOP + 1);
+    await act(async () => { vi.advanceTimersByTime(LONG_PRESS_MS * 2); });
+    expect(spies.onLongPress).not.toHaveBeenCalled();
+  });
+
+  it("has a way without holding: the context-menu key, Shift+F10 or a right click", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap, onLongPress: s.onLongPress })} />);
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    await act(async () => { tile().dispatchEvent(menu); });
+    expect(spies.onLongPress).toHaveBeenCalledTimes(1);
+    expect(menu.defaultPrevented).toBe(true);
+    // A keyboard activation right after it still taps (it is no pointer click).
+    await keyClick();
+    expect(spies.onTap).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("drag (a value along one axis)", () => {
+  it("vertical: up raises, relative to where the finger started (like the iPhone's control centre); release commits", async () => {
+    sized(80, 200);
+    await render(<Tile as="slider" options={(s, value) => ({ drag: { axis: "y", value, min: 0, max: 100, label: "Helligkeit Schreibtisch", onChange: s.onChange, onCommit: s.onCommit } })} />);
+    const slider = getByRole("slider", "Helligkeit Schreibtisch");
+    expect([slider.getAttribute("aria-valuenow"), slider.getAttribute("aria-valuemin"), slider.getAttribute("aria-valuemax"), slider.getAttribute("aria-orientation")])
+      .toEqual(["40", "0", "100", "vertical"]);
+    expect(tile().style.touchAction).toBe("pan-x");
+    await pointer("pointerdown", 40, 150);
+    await pointer("pointermove", 40, 100);
+    // 50 px of 200 = a quarter of the range.
+    expect(spies.onChange).toHaveBeenLastCalledWith(65);
+    expect(tile().dataset.dragging).toBe("true");
+    expect(tile().dataset.shown).toBe("65");
+    expect(slider.getAttribute("aria-valuenow")).toBe("65");
+    await pointer("pointermove", 40, -500);
+    expect(spies.onChange).toHaveBeenLastCalledWith(100);
+    await pointer("pointermove", 40, 130);
+    expect(spies.onChange).toHaveBeenLastCalledWith(50);
+    await pointer("pointerup", 40, 130);
+    await pointerClick();
+    expect(spies.onCommit).toHaveBeenCalledTimes(1);
+    expect(spies.onCommit).toHaveBeenCalledWith(50);
+    expect(tile().dataset.dragging).toBeUndefined();
+    expect(tile().dataset.shown).toBe("50");
+  });
+
+  it("sends a value only when it changes, in its steps", async () => {
+    sized(200, 80);
+    await render(<Tile as="slider" options={(s, value) => ({ drag: { axis: "x", value, min: 0, max: 100, step: 10, label: "Lautstärke", onChange: s.onChange, onCommit: s.onCommit } })} />);
+    expect(tile().style.touchAction).toBe("pan-y");
+    expect(tile().dataset.directSideways).toBe("");
+    await pointer("pointerdown", 100, 40);
+    await pointer("pointermove", 100 + TAP_SLOP + 1, 40);
+    await pointer("pointermove", 100 + TAP_SLOP + 3, 40);
+    await pointer("pointermove", 130, 40);
+    expect(spies.onChange.mock.calls.map(([v]) => v)).toEqual([50, 60]);
+  });
+
+  it("leaves the gesture to the page when the other axis moves first (a page swipe over a lamp)", async () => {
+    sized(80, 200);
+    await render(<Tile as="slider" options={(s, value) => ({ onTap: s.onTap, drag: { axis: "y", value, min: 0, max: 100, label: "Helligkeit", onChange: s.onChange, onCommit: s.onCommit } })} />);
+    await pointer("pointerdown", 40, 100);
+    await pointer("pointermove", 80, 102);
+    await pointer("pointermove", 80, 20);
+    await pointer("pointerup", 80, 20);
+    await pointerClick();
+    expect([spies.onChange.mock.calls.length, spies.onCommit.mock.calls.length, spies.onTap.mock.calls.length]).toEqual([0, 0, 0]);
+  });
+
+  it("keeps dragging when it takes the touch over from a child (the child's lost capture bubbles up)", async () => {
+    sized(80, 200);
+    await render(<Tile as="slider" options={(s, value) => ({ drag: { axis: "y", value, min: 0, max: 100, label: "Helligkeit", onChange: s.onChange, onCommit: s.onCommit } })} />);
+    await pointer("pointerdown", 40, 150);
+    await pointer("pointermove", 40, 130);
+    await act(async () => { tile().querySelector(".fill")!.dispatchEvent(new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 7, isPrimary: true })); });
+    await pointer("pointermove", 40, 100);
+    expect(spies.onChange).toHaveBeenLastCalledWith(65);
+    expect(spies.onCommit).not.toHaveBeenCalled();
+    // The surface's own lost capture ends it like a cancel.
+    await act(async () => { tile().dispatchEvent(new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 7, isPrimary: true })); });
+    expect(spies.onCommit).toHaveBeenCalledWith(65);
+  });
+
+  it("commits what it showed when the browser cancels the drag", async () => {
+    sized(80, 200);
+    await render(<Tile as="slider" options={(s, value) => ({ drag: { axis: "y", value, min: 0, max: 100, label: "Helligkeit", onChange: s.onChange, onCommit: s.onCommit } })} />);
+    await pointer("pointerdown", 40, 150);
+    await pointer("pointermove", 40, 110);
+    await pointer("pointercancel", 40, 110);
+    expect(spies.onCommit).toHaveBeenCalledWith(60);
+  });
+
+  it("is a real slider for keyboard and screen readers: arrows, page keys, Home and End", async () => {
+    await render(<Tile as="slider" options={(s, value) => ({ drag: { axis: "y", value, min: 0, max: 100, step: 5, label: "Helligkeit", valueText: (v) => `${v} Prozent`,
+      onChange: s.onChange, onCommit: s.onCommit } })} />);
+    const slider = getByRole("slider", "Helligkeit");
+    expect(slider.tabIndex).toBe(0);
+    expect(slider.getAttribute("aria-valuetext")).toBe("40 Prozent");
+    const press = (key: string) => act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+    await press("ArrowUp");
+    expect(spies.onCommit).toHaveBeenLastCalledWith(45);
+    await press("ArrowLeft");
+    expect(spies.onCommit).toHaveBeenLastCalledWith(40);
+    await press("PageUp");
+    expect(spies.onCommit).toHaveBeenLastCalledWith(50);
+    await press("End");
+    expect(spies.onCommit).toHaveBeenLastCalledWith(100);
+    await press("End");
+    expect(spies.onCommit).toHaveBeenCalledTimes(4);
+    await press("Home");
+    expect(spies.onCommit).toHaveBeenLastCalledWith(0);
+    expect(spies.onChange.mock.calls.map(([v]) => v)).toEqual([45, 40, 50, 100, 0]);
+  });
+});
+
+describe("swipe (sideways)", () => {
+  it("left is the next one, right the previous one; short or steep moves are none, and none of them is a tap", async () => {
+    await render(<Tile options={(s) => ({ onTap: s.onTap, onSwipe: s.onSwipe })} />);
+    expect(tile().style.touchAction).toBe("pan-y");
+    expect(tile().dataset.directSideways).toBe("");
+    const swipe = async (dx: number, dy: number) => {
+      await pointer("pointerdown", 200, 100);
+      await pointer("pointermove", 200 + dx / 2, 100 + dy / 2);
+      await pointer("pointermove", 200 + dx, 100 + dy);
+      await pointer("pointerup", 200 + dx, 100 + dy);
+      await pointerClick();
+    };
+    await swipe(-(SWIPE_MIN + 20), 6);
+    await swipe(SWIPE_MIN + 20, -6);
+    await swipe(-(SWIPE_MIN - 10), 0);
+    await swipe(-(SWIPE_MIN + 20), 50);
+    await swipe(10, 80);
+    expect(spies.onSwipe.mock.calls.map(([step]) => step)).toEqual([1, -1]);
+    expect(spies.onTap).not.toHaveBeenCalled();
+  });
+
+  it("keeps the page from turning when the swipe starts on it (usePageSwipe passes sideways controls by)", async () => {
+    const turned = vi.fn();
+    function Page() {
+      const swipe = usePageSwipe(true, turned);
+      const g = useDirectGesture({ onSwipe: spies.onSwipe });
+      return <div className="page" {...swipe}><button className="tile" {...g.surface} {...g.button}>Cover</button><p className="free">frei</p></div>;
+    }
+    await render(<Page />);
+    const touch = (target: Element, type: string, x: number) => act(async () => {
+      const t = { identifier: 1, target, clientX: x, clientY: 100 } as unknown as Touch;
+      target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] }));
+    });
+    await touch(tile(), "touchstart", 300);
+    await touch(tile(), "touchend", 100);
+    expect(turned).not.toHaveBeenCalled();
+    const free = document.querySelector(".free")!;
+    await touch(free, "touchstart", 300);
+    await touch(free, "touchend", 100);
+    expect(turned).toHaveBeenCalledWith(1);
+  });
+});
