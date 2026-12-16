@@ -2,6 +2,8 @@
 // prices, GitHub and the game library show whole rows with "+N" (a sheet with all of them) and a tap shows the details;
 // the agents' status, the limits, the clock, the game being played and the picture frame open their details with a tap.
 // A tablet card with room keeps the normal look, and the PC's panel is unchanged. Invented data only.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./DeckContext", async (original) => ({ ...(await original()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
 import { newDeviceLayout } from "./deviceLayouts";
@@ -327,5 +329,14 @@ describe("the picture frame", () => {
     expect(sheet()?.querySelector("h2")?.textContent).toBe(name);
     expect(sheet()?.querySelector("img")?.getAttribute("alt")).toBe(name);
     expect(getByRole("button", "Nächstes Bild")).toBeTruthy();
+  });
+  it("leaves the frame's arrows above the picture's button and visible on a device (the stylesheet)", () => {
+    // The test page applies no stylesheet: the rule itself is checked.
+    const css = readFileSync(join(__dirname, "widgets", "infoDirect.css"), "utf8");
+    const layer = (pattern: RegExp) => Number(css.match(pattern)?.[1] ?? NaN);
+    const picture = layer(/\.photo-open\s*\{[^}]*z-index:\s*(\d+)/);
+    const arrows = layer(/\[data-control-style="direct"\] \.photo-nav\s*\{[^}]*z-index:\s*(\d+)/);
+    expect(arrows).toBeGreaterThan(picture);
+    expect(css).toMatch(/\[data-control-style="direct"\] \.photo-nav\s*\{[^}]*opacity:\s*\.85/);
   });
 });

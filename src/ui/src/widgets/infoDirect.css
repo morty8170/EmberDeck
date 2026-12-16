@@ -42,6 +42,10 @@ button.direct-row:focus-visible { outline: 2px solid var(--accent); outline-offs
 .grid-stack-item-content[data-control-style="direct"] .limits-agent,
 .grid-stack-item-content[data-control-style="direct"] .device-approvals,
 .grid-stack-item-content[data-control-style="direct"] .device-approvals-head { position: relative; }
+/* The picture frame: the picture's button (tap = large, swipe = next/previous) lies under the frame's arrows, which stay
+   visible on a device (on touch they would show only on hover) and narrow, so the middle of the picture opens it. */
+.info-open.photo-open { z-index: 1; }
+.grid-stack-item-content[data-control-style="direct"] .photo-nav { z-index: 2; opacity: .85; width: 44px; }
 /* The approvals card while a request is shown: only its head line opens the details, a finger's height. */
 .device-approvals-head:has(> .info-open) { min-height: 44px; }
 
