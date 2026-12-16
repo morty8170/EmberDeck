@@ -141,6 +141,11 @@ public sealed partial class RemoteController : IDisposable
     /// listener for the page; then the state is "noResponse" (until a later page or pairing changes it).</summary>
     public static readonly TimeSpan OpenWindow = TimeSpan.FromSeconds(12);
 
+    /// <summary>An opening in the EmberDeck app ("remote.app.open") that nothing answered within this time goes out once
+    /// more with the same address, then waits <see cref="OpenWindow"/>: the app restarts its process after a cable gap
+    /// before it trusts the cable again and leaves the pairing code of that start unused (L1 round 5, integration B5).</summary>
+    public static readonly TimeSpan AppOpenAgainAfter = TimeSpan.FromSeconds(10);
+
     /// <summary>Opening again while the last opening is still "opening" reuses its window only while its cable secret stays
     /// valid at least this long (the page has to load and pair with it).</summary>
     public static readonly TimeSpan ReuseLeft = TimeSpan.FromSeconds(30);
@@ -598,8 +603,9 @@ public sealed partial class RemoteController : IDisposable
         }
         before?.End();
         Raise();
+        var url = PairUrl(loopback, offer.CableSecretB64!);
         bool opened;
-        try { opened = await (app ? OpenInApp(bridge, serial, PairUrl(loopback, offer.CableSecretB64!)) : bridge.OpenAsync(serial, PairUrl(loopback, offer.CableSecretB64!))).ConfigureAwait(false); }
+        try { opened = await (app ? OpenInApp(bridge, serial, url) : bridge.OpenAsync(serial, url)).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Never left on "opening" without a wait (the assistant would hide "Erneut am Handy öffnen").
@@ -617,7 +623,7 @@ public sealed partial class RemoteController : IDisposable
                 _opened = new RemoteUsbOpened(serial, false, RemoteUsbOpenStates.Failed);
             }
         }
-        if (waits && opened) WaitForPage(watch, bridge).Forget("remote-usb-open");
+        if (waits && opened) WaitForPage(watch, bridge, app ? () => OpenInApp(bridge, serial, url) : null).Forget("remote-usb-open");
         else if (waits) watch.End();
         Raise();
         return Status();
@@ -637,11 +643,26 @@ public sealed partial class RemoteController : IDisposable
             : null;
 
     /// <summary>No request for the page within <see cref="OpenWindow"/>: "noResponse", and the adb rule is read back (it
-    /// may be gone). The opening is watched on until its cable secret runs out; the pairing, a newer opening or the end of
+    /// may be gone). An opening in the app (<paramref name="openAgain"/>) that nothing answered within
+    /// <see cref="AppOpenAgainAfter"/> is sent once more first (same window and address), and the window counts from
+    /// there. The opening is watched on until its cable secret runs out; the pairing, a newer opening or the end of
     /// EmberDeck ends the wait first.</summary>
-    private async Task WaitForPage(OpenWatch watch, IUsbBridge bridge)
+    private async Task WaitForPage(OpenWatch watch, IUsbBridge bridge, Func<Task<bool>>? openAgain = null)
     {
         var token = watch.Token;
+        if (openAgain != null)
+        {
+            try { await _delay(AppOpenAgainAfter, token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+            bool again;
+            lock (_gate) again = _watch == watch && _opened?.State == RemoteUsbOpenStates.Opening;
+            if (again)
+            {
+                Log.Info("remote-usb", "open in app: sent again");
+                try { await openAgain().ConfigureAwait(false); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info("remote-usb", "open in app again: " + ex.GetType().Name); }
+            }
+        }
         try { await _delay(OpenWindow, token).ConfigureAwait(false); }
         catch (OperationCanceledException) { return; }
         bool silent;

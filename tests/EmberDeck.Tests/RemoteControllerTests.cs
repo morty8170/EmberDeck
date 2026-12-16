@@ -1035,6 +1035,54 @@ public sealed partial class RemoteControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task An_app_opening_nothing_answers_is_sent_once_more_with_the_same_address()
+    {
+        // Integration B5 (L1 round 5): the app restarts its process after a cable gap before it trusts the cable again and
+        // leaves the pairing code of that start unused. When nothing reached the loopback listener after a while, the same
+        // start goes out once more (same window, same one-time secret, same Wi-Fi address), then "noResponse" as always.
+        var (controller, bridge) = await ReadyToOpen();
+        var (app, calls) = FakeApp();
+        bridge.App = app;
+        await controller.OpenApp("TEST0001");
+        var first = Assert.Single(calls);
+        Assert.Equal([RemoteController.AppOpenAgainAfter], _waits.Asked);
+        Assert.Equal(TimeSpan.FromSeconds(10), RemoteController.AppOpenAgainAfter);
+        _waits.EndAll();
+        await Eventually(() => { lock (calls) return calls.Count == 2; }, "sent again");
+        Assert.Equal(first, calls[1]);
+        Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
+        // Then the usual window from the second start.
+        await Eventually(() => _waits.Asked.Count == 2, "the window after it");
+        Assert.Equal(RemoteController.OpenWindow, _waits.Asked[1]);
+        _waits.EndAll();
+        await Eventually(() => controller.Status().Usb!.Opened!.State == RemoteUsbOpenStates.NoResponse, "no response");
+        // Never a third time; the pairing with the first address still counts.
+        await Eventually(() => _waits.Asked.Count == 3, "watched on");
+        Assert.Equal(2, calls.Count);
+        Assert.Equal(PairResult.Ok, PairWith(RemoteCrypto.FromB64Url(first.Split(' ')[Array.IndexOf(first.Split(' '), "url") + 1].Split("#pair=")[1]), "EmberDeck"));
+        Assert.Equal(RemoteUsbOpenStates.Confirmed, controller.Status().Usb!.Opened!.State);
+    }
+
+    [Fact]
+    public async Task An_app_opening_that_was_answered_or_a_browser_opening_is_never_sent_again()
+    {
+        var (controller, bridge) = await ReadyToOpen();
+        var (app, calls) = FakeApp();
+        bridge.App = app;
+        await controller.OpenApp("TEST0001");
+        // The app's page reached the loopback listener before the 10 s: no second start.
+        _server.Serve(loopback: true);
+        _waits.EndAll();
+        await Eventually(() => _waits.Asked.Count == 2, "watched on");
+        Assert.Single(calls);
+        Assert.Equal(RemoteUsbOpenStates.Loaded, controller.Status().Usb!.Opened!.State);
+        // The browser's opening keeps its single start and its window (unchanged).
+        await controller.OpenOnPhone("TEST0001");
+        Assert.Equal(RemoteController.OpenWindow, _waits.Asked[^1]);
+        Assert.Single(bridge.Opened);
+    }
+
+    [Fact]
     public async Task An_app_opening_never_reuses_a_browser_window_and_without_the_lan_the_app_knows_only_the_cable()
     {
         // The browser opening is still "opening": the app gets a window of its own (its pairing must say "app").
