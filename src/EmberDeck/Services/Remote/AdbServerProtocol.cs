@@ -68,11 +68,11 @@ internal static partial class AdbServerProtocol
     /// "error: adb server …"; cancellation passes.</summary>
     internal static async Task<AdbRun> ReverseLoopbackAsync(string serial, int port, int server, CancellationToken cancel)
     {
+        // One client for the whole call: every way out (an early refusal, an error, cancellation, success) closes it.
+        using var client = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
         NetworkStream stream;
-        TcpClient? client = null;
         try
         {
-            client = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
             await client.ConnectAsync(IPAddress.Loopback, server, cancel).ConfigureAwait(false);
             stream = client.GetStream();
             await SendAsync(stream, "host:transport:" + serial, cancel).ConfigureAwait(false);
@@ -82,21 +82,17 @@ internal static partial class AdbServerProtocol
             // The device's own answer (adbd's reverse service).
             if (await StatusAsync(stream, cancel).ConfigureAwait(false) is { } refused) return Failed(DeviceRefused, refused);
         }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { client?.Dispose(); throw; }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is SocketException or IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException)
         {
-            client?.Dispose();
             return Failed(ServerFailed, "adb server not reachable (" + ex.GetType().Name + ")");
         }
-        using (client)
-        {
-            // The device said OKAY: the rule stands, whatever happens to the rest of its answer.
-            string rest;
-            try { rest = await RestAsync(stream, cancel).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException
-                || (ex is OperationCanceledException && !cancel.IsCancellationRequested)) { rest = ""; }
-            return new AdbRun(0, rest, "");
-        }
+        // The device said OKAY: the rule stands, whatever happens to the rest of its answer.
+        string rest;
+        try { rest = await RestAsync(stream, cancel).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException
+            || (ex is OperationCanceledException && !cancel.IsCancellationRequested)) { rest = ""; }
+        return new AdbRun(0, rest, "");
     }
 
     private static AdbRun Failed(int code, string message) => new(code, "", "error: " + message + "\n");

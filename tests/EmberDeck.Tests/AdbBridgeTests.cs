@@ -890,6 +890,51 @@ public sealed class AdbBridgeTests
     }
 
     [Fact]
+    public async Task A_failed_retry_of_a_wide_device_never_forgets_a_rule_that_is_still_there()
+    {
+        // Follow-up of review FX3: the retry fails before adb's own rule was removed (the adb server errs) - the device
+        // stays known as wide, the rules are read back, and the stop removes the rule.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.LoopbackRefusal = _ => "cannot bind listener: listening on specified hostname currently unsupported";
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        Assert.Equal(D("TEST0001", "device", reversed: true, wide: true), Assert.Single(bridge.Status.Devices));
+        adb.LoopbackRefusal = _ => "adb server not reachable (SocketException)";
+        _now += AdbBridge.RetryAfter;
+        await bridge.PollAsync();
+        Assert.Equal(0, adb.Count(Remove("TEST0001")));
+        Assert.Equal(D("TEST0001", "device", reversed: true, wide: true), Assert.Single(bridge.Status.Devices));
+        await bridge.PollAsync();
+        Assert.Equal(1, adb.Count("-s TEST0001 reverse --list"));
+        Assert.Equal(D("TEST0001", "device", reversed: true, wide: true), Assert.Single(bridge.Status.Devices));
+        await bridge.StopAsync();
+        Assert.Equal(1, adb.Count(Remove("TEST0001")));
+        Assert.Empty(adb.Rules);
+
+        // The retry fails after adb's own rule was removed (the server errs on the second try): read back, the rule is
+        // missing, and the loopback rule is set again.
+        var other = new FakeAdb { Devices = List(("TEST0002", "device")) };
+        var serverDown = false;
+        other.LoopbackRefusal = serial => other.Rules.Contains(serial) ? "cannot bind listener: Address already in use"
+            : serverDown ? "adb server: closed" : "cannot bind listener: listening on specified hostname currently unsupported";
+        var second = Bridge(other);
+        await second.PollAsync();
+        Assert.True(Assert.Single(second.Status.Devices).Wide);
+        serverDown = true;
+        _now += AdbBridge.RetryAfter;
+        await second.PollAsync();
+        Assert.Equal(1, other.Count(Remove("TEST0002")));
+        Assert.Empty(other.Rules);
+        other.LoopbackRefusal = _ => null;
+        await second.PollAsync();
+        Assert.Equal(1, other.Count("-s TEST0002 reverse --list"));
+        await second.PollAsync();
+        Assert.Equal(D("TEST0002", "device", reversed: true), Assert.Single(second.Status.Devices));
+        Assert.Contains("TEST0002", other.Rules);
+        Assert.Empty(other.Wide);
+    }
+
+    [Fact]
     public async Task A_device_on_every_address_is_tried_with_the_loopback_rule_again_a_few_times()
     {
         // Review FX3 I-2: wide is not for the whole cable session. Every RetryAfter (WideTries times while it stays
