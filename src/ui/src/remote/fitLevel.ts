@@ -131,7 +131,11 @@ export function fitLists(body: HTMLElement, skip: Element | null, step?: HTMLEle
  * ellipsis or a line clamp (both end a text on purpose, with the whole text as tooltip). Text hidden on purpose (no size,
  * invisible, a page of a list that is not shown) does not count. The same rule as the phone fit test
  * (showcase/phonefit.showcase.ts). */
-export function textCut(root: HTMLElement): boolean {
+export const textCut = (root: HTMLElement): boolean => cutTexts(root, true).length > 0;
+
+/** The elements whose text is cut off inside `root` (see textCut); with `first`, only the first one. */
+export function cutTexts(root: HTMLElement, first = false): HTMLElement[] {
+  const found: HTMLElement[] = [];
   const rb = root.getBoundingClientRect();
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -141,7 +145,7 @@ export function textCut(root: HTMLElement): boolean {
     let boxes: DOMRect[] | null = null;
     for (let p: HTMLElement | null = parent; p && p !== root; p = p.parentElement) {
       const s = getComputedStyle(p);
-      if (s.display === "none" || s.visibility === "hidden" || (s.clipPath && s.clipPath !== "none") || p.dataset.deviceHidden !== undefined) { skip = true; break; }
+      if (s.display === "none" || s.visibility === "hidden" || (s.clipPath && s.clipPath !== "none") || p.dataset.deviceHidden !== undefined || p.dataset.deviceCut !== undefined) { skip = true; break; }
       // An ellipsis or a line clamp ends the text inside its own box on purpose; that box must be seen whole.
       const clamp = s.getPropertyValue("-webkit-line-clamp");
       if (s.textOverflow === "ellipsis" || (clamp && clamp !== "none")) { boxes = [p.getBoundingClientRect()]; clip = { left: rb.left, top: rb.top, right: rb.right, bottom: rb.bottom }; continue; }
@@ -154,13 +158,19 @@ export function textCut(root: HTMLElement): boolean {
     if (skip) continue;
     const range = root.ownerDocument.createRange();
     range.selectNodeContents(node);
-    for (const r of boxes ?? range.getClientRects()) {
-      if (r.width <= 1 || r.height <= 1) continue;
-      if (r.left < clip.left - 1 || r.top < clip.top - 1 || r.right > clip.right + 1 || r.bottom > clip.bottom + 1) return true;
-    }
+    const out = [...(boxes ?? range.getClientRects())].some((r) => r.width > 1 && r.height > 1
+      && (r.left < clip.left - 1 || r.top < clip.top - 1 || r.right > clip.right + 1 || r.bottom > clip.bottom + 1));
+    if (out) { found.push(parent); if (first) break; }
   }
-  return false;
+  return found;
 }
+
+/** The last level of all: a text still cut off at the smallest level is hidden (remote.css: [data-device-cut]) instead
+ * of showing half of it. Cleared again at the start of every fitting. */
+export function hideCutEntries(root: HTMLElement) {
+  for (const text of cutTexts(root)) text.dataset.deviceCut = "";
+}
+export const clearCutEntries = (root: HTMLElement) => root.querySelectorAll<HTMLElement>("[data-device-cut]").forEach((el) => { delete el.dataset.deviceCut; });
 
 /** A text the widget ends after a few lines (-webkit-line-clamp) keeps its whole wording as its tooltip, as the media
  * title does: set where the widget has none and the text is really shortened. */

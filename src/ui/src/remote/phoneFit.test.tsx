@@ -162,6 +162,7 @@ describe("shortcut tiles on a phone", () => {
     expect(visible()).toEqual(["Kachel 1", "Kachel 2", "Kachel 3", "Kachel 4"]);
     const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
     expect(rules.find((r) => r.selector.includes("[data-device-list][data-device-list]"))?.declarations).toContainEqual({ prop: "overflow", value: "hidden", important: false });
-    expect(rules.find((r) => r.selector.includes("[data-device-hidden][data-device-hidden]"))?.declarations).toContainEqual({ prop: "visibility", value: "hidden", important: false });
+    // Entries of other pages, and a text still cut at the smallest level, are hidden whole.
+    expect(rules.find((r) => r.selector.includes("[data-device-hidden]") && r.selector.includes("[data-device-cut]"))?.declarations).toContainEqual({ prop: "visibility", value: "hidden", important: false });
   });
 });

@@ -15,7 +15,7 @@ import type { AgentState, DiscordVoiceMember, Widget } from "../types";
 import { DeviceLaunchContext, useRefusal } from "../widgetContext";
 import type { AgentCounts } from "./deviceData";
 import { DiscordIdle } from "./DiscordIdle";
-import { bodyLevels, contentFits, DOTS_ROOM, fitLists, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
+import { bodyLevels, clearCutEntries, contentFits, DOTS_ROOM, fitLists, hideCutEntries, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
 import { launchGranted, wayText, widgetShown, type WidgetShown } from "./grants";
 import "./grants.css";
 import { useLinkState } from "./useLink";
@@ -84,12 +84,17 @@ function DeviceLists() {
       // Whole entries first; when the body still cuts text off, it steps down a level and its lists are fitted again.
       let found: ListFit | null = null;
       const card = body.closest<HTMLElement>(".grid-stack-item-content") ?? body;
+      clearCutEntries(body);
+      let fits = false;
       for (const [i, level] of bodyLevels.entries()) {
         if (i > 0 && document.documentElement.hasAttribute("data-fit-strict")) break;
         body.dataset.fit = level;
         found = fitLists(body, el, i === 0 ? step : undefined);
-        if (contentFits(body) && contentFits(card) && !textCut(body)) break;
+        fits = contentFits(body) && contentFits(card) && !textCut(body);
+        if (fits) break;
       }
+      // Still cut at the smallest level: what is cut goes whole.
+      if (!fits) hideCutEntries(body);
       titleClamped(body);
       if (!found) { setFit(null); return; }
       const at = el.getBoundingClientRect();
@@ -131,7 +136,7 @@ function DeviceLists() {
  * place. Nothing drawn when not even one avatar fits (the head line still says how many are there); everybody while the
  * room is not laid out yet (width 0). */
 export interface DeviceVoiceFit { avatar: number; cols: number; shown: number; more: number; names: boolean }
-const VOICE_GAP_X = 8, VOICE_GAP_Y = 6, VOICE_NAME_GAP = 4, VOICE_MIN_AVATAR = 28;
+const VOICE_GAP_X = 8, VOICE_GAP_Y = 6, VOICE_NAME_GAP = 6, VOICE_MIN_AVATAR = 28;
 export function fitDeviceVoice(width: number, height: number, count: number, fontScale = 1): DeviceVoiceFit {
   if (!(width > 0) || count < 1) return { avatar: 48, cols: Math.max(1, count), shown: count, more: 0, names: true };
   const nameLine = (avatar: number) => Math.ceil(Math.min(14, Math.max(11, avatar * .25)) * fontScale * 1.25);

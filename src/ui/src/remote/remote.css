@@ -86,7 +86,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-call { display: flex; flex-direction: column; gap: 8px; }
 .remote-call-head { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; line-height: 1.3;
   font-size: calc(14px * var(--font-scale)); }
-.remote-call-head > svg { flex: none; color: #9aa4ff; }
+.remote-call-head > svg { flex: none; }
 .remote-call-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .remote-call-count { flex: none; display: inline-flex; align-items: center; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .remote-call-count-full { display: none; }
@@ -99,7 +99,6 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-call-controls { flex: none; display: flex; justify-content: center; align-items: center; gap: 12px; }
 .device-voice-room { flex: 1 1 0; min-height: 0; padding: 4px; overflow: hidden; display: grid; place-items: center; }
 .device-voice { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 8px; justify-content: center; align-content: center; }
-.device-voice .voice-member { gap: 4px; }
 .device-voice .voice-name { font-size: calc(clamp(11px, var(--avatar) * .25, 14px) * var(--font-scale)); line-height: 1.2; }
 .device-voice:not([data-names]) .voice-name { display: none; }
 .device-voice-more { display: grid; place-items: center; width: var(--avatar); height: var(--avatar); border-radius: 50%; background: #ffffff14;
@@ -158,14 +157,19 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 
 /* The game library on a device: smaller covers, so a row of whole tiles fits a phone's flat card; on low cards the tile
    keeps its cover and one line of its name (the whole name is its tooltip), the "last played" line goes. */
-.app[data-role="device"] .widget .game-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(72px, 18cqw, 140px), 1fr)); gap: 10px; }
+.app[data-role="device"] .game-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(72px, 18cqw, 140px), 1fr)); gap: 10px; }
 @container deck-widget (max-height: 280px) {
-  .app[data-role="device"] .widget .game-tile > small { display: none; }
-  .app[data-role="device"] .widget .game-tile-title { -webkit-line-clamp: 1; }
+  .app[data-role="device"] .game-tile > small { display: none; }
+  .app[data-role="device"] .game-tile-title { -webkit-line-clamp: 1; }
 }
 /* Flat cards: covers only; the name stays the tile's name for screen readers. */
 @container deck-widget (max-height: 200px) {
-  .app[data-role="device"] .widget .game-tile-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .app[data-role="device"] .game-tile-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* The network card's flattest variant puts value and unit in one row; on a device's narrow tile the unit wraps below. */
+@container deck-widget (max-height: 110px) {
+  .app[data-role="device"] .widget .net-rate { flex-wrap: wrap; align-content: center; row-gap: 0; }
 }
 
 /* The mixer card on a device: compact strips, centred beside "+N" (which opens the mixer sheet). On an iPhone a single
@@ -200,12 +204,12 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
    (the mixer list, the device sheet) lie outside the cards and keep scrolling. Attributes twice: above the panel's
    own list rules without !important. */
 .app[data-role="device"] .widget [data-device-list][data-device-list] { overflow: hidden; overscroll-behavior: none; scroll-behavior: auto; }
-.app[data-role="device"] .widget [data-device-hidden][data-device-hidden] { visibility: hidden; }
+.app[data-role="device"] .widget :is([data-device-hidden], [data-device-cut]) { visibility: hidden; }
 /* The last way to fit (remote/fitLevel.ts bodyLevels): when a widget's own small variants still cut text off, its whole
    body shows a little smaller, step by step, instead of cutting it. */
-.app[data-role="device"] .widget-body[data-fit="z90"] { zoom: .9; }
-.app[data-role="device"] .widget-body[data-fit="z80"] { zoom: .8; }
-.app[data-role="device"] .widget-body[data-fit="z70"] { zoom: .7; }
+.widget-body[data-fit="z90"] { zoom: .9; }
+.widget-body[data-fit="z80"] { zoom: .8; }
+.widget-body[data-fit="z70"] { zoom: .7; }
 .remote-more-anchor { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
 .remote-more { position: absolute; translate: -100% 0; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
   border-radius: 999px; border: 1px solid #ffffff1f; background: #1b1c22e6; color: var(--muted); font-size: calc(12px * var(--font-scale)); white-space: nowrap; }
@@ -342,7 +346,6 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .discord-idle[data-fit="short"] .discord-idle-main > :is(svg, span) { display: none; }
 .discord-idle:is([data-fit="state"], [data-fit="who"]) .discord-idle-main { display: none; }
 .discord-idle[data-fit="who"] :is(.discord-idle-state, .remote-call-controls) { display: none; }
-.discord-idle:is([data-fit="state"], [data-fit="who"]) { justify-content: center; }
 .discord-idle-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .discord-idle-avatar { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: #ffffff12; color: #c9ced8; }
 .discord-idle-avatar img { width: 100%; height: 100%; object-fit: cover; }

@@ -3,13 +3,13 @@
 .remote-placeholder-way { max-width: 34em; color: var(--muted); font-size: calc(12px * var(--font-scale)); line-height: 1.35; overflow-wrap: anywhere; }
 .remote-placeholder[data-kind="not-shared"] .remote-placeholder-way { color: var(--text); opacity: .82; }
 /* Its levels by the card's room (RemoteWidgets.tsx, remote/fitLevel.ts): everything; symbol, name and reason; symbol and
-   name; the name alone in at most three lines. The whole sentence is the button's name and tooltip and its sheet. */
+   name; the name alone in at most two lines. The whole sentence is the button's name and tooltip and its sheet. */
 .remote-placeholder[data-fit="reason"] .remote-placeholder-way { display: none; }
 .remote-placeholder:is([data-fit="name"], [data-fit="tiny"]) :is(.remote-placeholder-reason, .remote-placeholder-way) { display: none; }
 .remote-placeholder[data-fit="tiny"] > svg { display: none; }
-.remote-placeholder[data-fit="tiny"] { padding: 4px 8px; }
-.remote-placeholder[data-fit="tiny"] .remote-placeholder-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.remote-placeholder-sheet .remote-placeholder-sheet-text { margin: 0; line-height: 1.5; }
+.remote-placeholder[data-fit="tiny"] { padding: 2px 6px; }
+.remote-placeholder[data-fit="tiny"] .remote-placeholder-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: calc(12px * var(--font-scale)); line-height: 1.2; }
 .remote-sheet-rights dl { display: grid; gap: 6px; margin: 0; }
 .remote-sheet-rights dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .remote-sheet-rights dt { color: #a4a8b2; }
