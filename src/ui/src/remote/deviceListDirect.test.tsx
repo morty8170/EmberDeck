@@ -4,6 +4,8 @@
 // opens a sheet with the full text or the details; what does not fit is "+N" with a sheet of everything. A tablet card
 // with room keeps the normal look, a too small one switches (the safety net), and the PC's panel is unchanged.
 // Invented data.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { newDeviceLayout } from "../deviceLayouts";
@@ -112,6 +114,17 @@ describe("the window switcher with the direct controls on a phone", () => {
     await click(getByRole("button", "Fenster 8 nach vorne holen", sheet()!));
     expect(sent("windows.focus")).toEqual([{ widget: "w-windows", id: "hW8" }]);
     expect(sheet()).toBeNull();
+  });
+
+  it("keeps an entry and \"+N\" in an iPhone card at 3 columns (about 90 px of content)", async () => {
+    await card("windows", { width: 90, height: 60 });
+    // One column, the entry shrunk to the width, one row: the window and "+7" share the row.
+    expect(entries()).toEqual(["Fenster 1 nach vorne holen"]);
+    const chip = getByRole("button", "7 weitere anzeigen");
+    expect(chip.closest(".direct-list-last")).toBe(document.querySelector(".direct-entry")!.closest(".direct-list-last"));
+    // The grid's column may shrink below one entry's width (never wider than the card).
+    const css = readFileSync(join(__dirname, "../widgets/listDirect.css"), "utf8");
+    expect(css).toMatch(/grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, /);
   });
 
   it("keeps entries in a narrow half-width phone card (one column), never only \"+N\"", async () => {

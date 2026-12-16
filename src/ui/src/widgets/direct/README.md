@@ -124,7 +124,10 @@ tablets with the buttons; the measured card is the safety net in every mode.
 
 4. **"+N" and the sheet.** What does not fit the card becomes a "+N" button (44 px) that opens `WidgetSheet` with
    everything; the same gestures apply inside. Count with `useFitCount` (it measures the list's content box and keeps
-   the last place for the chip) and show `<PlusChip>`:
+   the last place for the chip) and show `<PlusChip>`. A list narrower than one entry still gets one column (let the
+   entry shrink: grid `minmax(min(100%, <width>), 1fr)`, text with ellipsis, still 44 px high); with only one place the
+   entry shows and the chip shares that place (`shown + 1 > capacity`: put the chip beside the entry, see
+   `../listDirect.tsx`):
 
    ```tsx
    const { shown, hidden } = useFitCount(listRef, { width: 52, height: 52 }, 8, people.length);

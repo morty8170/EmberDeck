@@ -63,14 +63,18 @@ function DirectList({ kind, entries, item, title, icon, closeOnTap = false }:
   const list = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const scale = useFontScale(list);
-  const { shown, hidden } = useFitCount(list, { width: item.width * scale, height: item.height * scale }, GAP, entries.length);
+  const { shown, hidden, capacity } = useFitCount(list, { width: item.width * scale, height: item.height * scale }, GAP, entries.length);
   const [open, setOpen] = useState(false);
   const inSheet = closeOnTap ? entries.map((e) => ({ ...e, onTap: (opener: HTMLElement | null) => { setOpen(false); e.onTap(opener); } })) : entries;
   const size = { "--direct-item-w": `${item.width}px`, "--direct-item-h": `${item.height}px` } as CSSProperties;
+  const visible = entries.slice(0, shown);
+  const chip = hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />;
+  // No place of its own for "+N" (one place only, e.g. an iPhone card at 3 columns): the last entry and the chip share it.
+  const shared = !!chip && visible.length > 0 && shown + 1 > capacity;
   return <>
     <div ref={list} className={`direct-list direct-list-${kind}`} style={size}>
-      {entries.slice(0, shown).map((e) => <EntryButton key={e.key} entry={e} />)}
-      {hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />}
+      {(shared ? visible.slice(0, -1) : visible).map((e) => <EntryButton key={e.key} entry={e} />)}
+      {shared ? <div className="direct-list-last"><EntryButton entry={visible[visible.length - 1]} />{chip}</div> : chip}
     </div>
     {open && <WidgetSheet title={title} subtitle={t("{n} Einträge", { n: entries.length })} icon={icon} returnFocus={more} onClose={() => setOpen(false)}>
       <div className={`direct-sheet-list direct-sheet-${kind}`}>{inSheet.map((e) => <EntryButton key={e.key} entry={e} />)}</div>
