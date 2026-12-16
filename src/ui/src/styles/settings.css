@@ -1,13 +1,5 @@
 /* Settings layout and tabs, widget library, sensor and page pickers, shortcut settings, details, segmented
    control. */
-.settings-layout {
-  display: grid;
-}
-.settings-tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
 .settings-tabs > button {
   display: flex;
   justify-content: space-between;
@@ -106,12 +98,6 @@
 .check-row > span:last-child {
   color: #aebdd0;
   font-variant-numeric: tabular-nums;
-}
-.page-setting {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 12px;
 }
 .page-setting input {
   flex: 1;

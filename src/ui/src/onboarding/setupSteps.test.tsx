@@ -29,15 +29,15 @@ import { LoadErrorDialog } from "./Recovery";
 import { firstRunProfile } from "./state";
 import { Dialog } from "../dialogs";
 import { tabbable, topOverlay } from "../overlayStack";
-import { readStyles } from "../test/styles";
+import { readStyle, readStyles } from "../test/styles";
 import { cssRules } from "../test/cssRules";
 import { type } from "../test/dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The setup's stylesheets: setup.css loads at start (the setup's layer while it loads, tour, hint cards), setup-steps.css
- * with the setup itself (Setup.tsx, bundleBudget.ts). */
-const setupCss = () => readFileSync(join(__dirname, "setup.css"), "utf8") + "\n" + readFileSync(join(__dirname, "setup-steps.css"), "utf8");
+/** The setup's stylesheets: setup.css loads at start (the setup's layer while it loads, tour, hint cards),
+ * styles/setup-steps.css with the setup itself (Setup.tsx, bundleBudget.ts). */
+const setupCss = () => readFileSync(join(__dirname, "setup.css"), "utf8") + "\n" + readStyle("setup-steps.css");
 
 /** Layer rules taken from the real stylesheets (component tests load no CSS), with the z-index scale resolved. */
 function realLayers(selectors: string[]): string {

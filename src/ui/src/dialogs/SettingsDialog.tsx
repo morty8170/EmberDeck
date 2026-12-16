@@ -44,6 +44,8 @@ import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 import { releaseNotes } from "../onboarding/releaseNotes";
 import { rememberedSettingsPlace, settingsStart, useSettingsPlace } from "./settingsPlace";
+// The window's own rules load with it (bundleBudget.ts); its shared ones stay in the global stylesheets.
+import "../styles/settings-window.css";
 
 // "Handy & Tablet" and its switch at the top of "Anzeige & Geräte" load with the settings window, not with the start
 // (lazyPart.tsx); the window starts loading them as it opens. The PC's only: they refuse on a phone (notOnPhone.ts).

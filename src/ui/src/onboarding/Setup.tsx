@@ -5,7 +5,7 @@ import "../locales/en-remote-pc";
 import "../locales/en-setup-device";
 import "../locales/en-setup-rights";
 // The steps' own styles load with the setup (bundleBudget.ts); setup.css (App.tsx) keeps its layer while it loads.
-import "./setup-steps.css";
+import "../styles/setup-steps.css";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, MonitorSmartphone, Music2, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";
