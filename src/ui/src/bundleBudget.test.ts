@@ -59,6 +59,13 @@ describe("start budget", () => {
     expect(entryBudgets.index).toBe(startBudget);
   });
 
+  it("keeps the phone page's budget near its measured build (lane BUD, all lanes merged: JS 1,651,343, CSS 570,751)", () => {
+    // The CSS was raised for the direct controls' stylesheets only (bundleBudget.ts); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(1_700_000);
+    expect(remoteBudget.css).toBeLessThanOrEqual(572_000);
+    expect(entryBudgets.remote).toMatchObject(remoteBudget);
+  });
+
   it("checks each page against its own budget: the panel's start, the phone page with the interface it loads at once", () => {
     const named = (fileName: string, name: string, bytes: number, imports: string[] = [], dynamicImports: string[] = [], css: string[] = []): BuiltFile =>
       ({ type: "chunk", fileName, name, code: "x".repeat(bytes), isEntry: name === "index" || name === "remote", imports, dynamicImports, viteMetadata: { importedCss: new Set(css) } });
