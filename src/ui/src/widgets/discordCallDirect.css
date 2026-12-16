@@ -3,6 +3,13 @@
    are the switches, "+N" opens the sheet. Outside a call the round microphone and sound switches and the favourites as
    chips in one row. Nothing wraps or scrolls on the card; only the sheet scrolls. Solid surfaces, no glass. */
 .remote-call[data-direct] .remote-call-head { min-height: 44px; }
+/* The slot after the name (count or hint) takes only the room left (basis 0: the name keeps its text first; grow 9: the
+   room left is nearly all its own), so 🎧 and leave stay whole at text 1.4; the count is the short one (symbol and
+   number, its sentence is its name), and below 2.6em of its own width (em: its text size) the slot shows nothing (FF2). */
+.remote-call[data-direct] .remote-call-head > :is(.remote-call-count, .hint-chip) { flex: 9 1 0; min-width: 0; overflow: hidden; container-type: inline-size; }
+.remote-call[data-direct] .remote-call-count-full { display: none; }
+.remote-call[data-direct] .remote-call-count-short { display: inline-flex; }
+@container (width < 2.6em) { .remote-call[data-direct] :is(.remote-call-count-short, .hint-chip-pill) { visibility: hidden; } }
 .direct-call-actions { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-inline-start: auto; }
 .direct-call-actions > button, .direct-leave { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0;
   border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
