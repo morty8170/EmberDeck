@@ -196,10 +196,11 @@ final class ConnectionTest {
     }
 
     void testKeylessPairingTrustLastsOnlyThePcsPairingWindow() {
-        // Review FRA-I1: without a key nothing proves the cable; the pairing page is trusted only while the PC's one-time
-        // cable secret can still pair (120 s from before the launch, plus a short margin for a handshake under way).
+        // Review FRA-I1: without a key nothing proves the cable; the pairing page is trusted only while the PC's pairing can
+        // still finish: the cable secret takes a pair frame for 120 s, the person at the PC has 2 minutes to confirm, and
+        // the key is saved a few seconds later (AndroidBuildTests ties the value to the PC's constants).
         long launch = 50_000;
-        check(Connection.PAIR_TRUST_MS >= 120_000 && Connection.PAIR_TRUST_MS <= 180_000, "the secret's 120 s and a short margin");
+        check(Connection.PAIR_TRUST_MS >= 245_000 && Connection.PAIR_TRUST_MS <= 270_000, "120 s + 2 min and a short margin");
         check(Connection.pairTrustOpen(launch, launch), "right after the launch");
         check(Connection.pairTrustOpen(launch, launch + Connection.PAIR_TRUST_MS - 1), "until the end of the window");
         check(!Connection.pairTrustOpen(launch, launch + Connection.PAIR_TRUST_MS), "not after it");

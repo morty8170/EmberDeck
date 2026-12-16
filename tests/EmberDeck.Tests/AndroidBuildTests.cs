@@ -219,6 +219,21 @@ public sealed class AndroidBuildTests
     }
 
     [Fact]
+    public void The_keyless_pairing_window_covers_the_PC_s_whole_pairing()
+    {
+        // FRA follow-up: the window must outlast the PC's own pairing - the cable secret takes a pair frame for 120 s,
+        // and the person at the PC then has up to 2 minutes to confirm - plus a few seconds until the key is saved, so a
+        // slow confirmation never leaves an orphan device on the PC. Not much more: after it a bare HEAD answer is worth
+        // nothing.
+        var connection = Repository.Read("android/src/io/github/morty8170/emberdeck/Connection.java");
+        var value = Regex.Match(connection, @"static final long PAIR_TRUST_MS = ([0-9_]+);");
+        Assert.True(value.Success);
+        var window = TimeSpan.FromMilliseconds(long.Parse(value.Groups[1].Value.Replace("_", "")));
+        var pc = EmberDeck.Services.Remote.RemotePairing.QrLifetime + EmberDeck.Services.Remote.RemoteServer.PairConfirmTimeout;
+        Assert.InRange(window, pc + TimeSpan.FromSeconds(5), pc + TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
     public void The_app_s_own_screens_never_keep_the_display_on_for_good()
     {
         var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");

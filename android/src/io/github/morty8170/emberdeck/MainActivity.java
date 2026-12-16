@@ -705,7 +705,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /**
      * Review FRA-I1: the shown page is a pairing launch's page and still within that launch's window (pairTrustOpen,
-     * 150 s): only then does a bare HEAD answer count for a page without a key of its own - no proof is possible, and
+     * 250 s, the PC's whole pairing): only then does a bare HEAD answer count for a page without a key of its own - no proof is possible, and
      * after the PC's pairing window anything could answer (the PC's adb reverse rule may have gone without a USB event).
      */
     private boolean keylessPairTrust() {
