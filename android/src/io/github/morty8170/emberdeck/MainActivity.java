@@ -144,6 +144,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /** The launch address with #pair=, loaded once when the cable answers soon after the launch. */
     private String pendingPair;
     private long pendingPairAt;
+    /** The pairing launch's address the last choice loaded (null: the shown or loading page is no pairing page). */
+    private String shownPair;
     /** The address to load once about:blank has replaced the previous document. */
     private String pendingLoad;
     private int pendingTrust;
@@ -347,6 +349,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             profile = next;
             store.saveProfile(next);
         }
+        // The PC sends a pairing launch once more when nothing reached it after 10 s (integration B5): a repeat of a
+        // launch this process still waits to load, or whose pairing page is loading or shown, keeps that pairing.
+        String waiting = pendingPair;
+        long waitingAt = pendingPairAt;
         pendingPair = null;
         if (gapped && cableUsed) {
             // EmberDeck has set the cable up again, but this process may keep connections from the gap: it restarts
@@ -359,6 +365,14 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         if (url.contains("#pair=") && store.firstUseOfPairing(url)) {
             pendingPair = url;
             pendingPairAt = SystemClock.elapsedRealtime();
+        } else if (url.equals(waiting)) {
+            pendingPair = waiting;
+            pendingPairAt = waitingAt;
+            trace("launch repeated: the pairing still waits");
+        } else if (url.equals(shownPair) && (pendingLoad != null ? pendingTrust : trust) == TRUST_PAIR) {
+            needsConnect = false;
+            trace("launch repeated: the pairing page stays");
+            return;
         }
         trace("launch accepted, pairing " + (pendingPair != null));
     }
@@ -447,6 +461,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
         // A pairing launch is good for the first choice after it only.
         pendingPair = null;
+        shownPair = level == TRUST_PAIR ? url : null;
         if (target == null) {
             showUnreachable(refused ? AppCodes.CABLE_PROOF : AppCodes.UNREACHABLE, 0);
             delay = proof == PROOF_BUSY ? Math.min(delay * 2, BUSY_MAX_MS) : RETRY_MS;

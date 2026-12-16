@@ -794,10 +794,14 @@ try {
     $intent = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$repairUrl'")
     if ($Wifi) { $intent += @('--es', 'lan', "'$proxyLan'") }
     Adb $intent | Out-Null
+    # The PC's resend (integration B5): the same launch once more right after - the pairing must go on all the same.
+    Adb $intent | Out-Null
     # The pairing launch's page reads only a key it stored itself: on the cable, without the phone's older key.
     $state = Wait-Page { param($s) $s -and $s.origin -like 'http://localhost:*' -and ($s.dashboard -or $s.pair) -and $s.keyForPage -eq $false } 45 'localhost'
     $pairPage = [bool]($state -and (App-Trace) -match 'trust=1')
     Check 'Neue Kopplung bei gespeichertem Schlüssel: Kopplungsseite am Kabel' $pairPage $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
+    $repeated = [bool]((App-Trace) -match 'launch repeated: the pairing (still waits|page stays)')
+    Check 'Kopplungsstart zweimal (Wiederholung des PCs, B5): die Kopplung läuft weiter' ($pairPage -and $repeated) "Wiederholung erkannt $repeated"
     # A picture of the pairing page fails while the cable stays: the pass-through cuts that one connection (an IO error
     # in the WebView, not a gap - a real gap would end in a process restart, and a restart never continues a pairing).
     try {
