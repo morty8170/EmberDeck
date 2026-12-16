@@ -23,6 +23,8 @@ import { useAudioPages } from "./remote/audioPages";
 import { remoteHaDomains } from "./remote/haDomains";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
+import { lazyPart } from "./lazyPart";
+import { useControlStyle } from "./widgets/direct/controlStyle";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -181,6 +183,11 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 const DEVICE_TIMER_READ_MS = 3000;
 /** A device's alarm stays this long unless touched. */
 const RINGING_MS = 60_000;
+/** The whole card the timer's normal controls need on a device (ring, start, +1, reset), CSS px at text size 1; a
+ * smaller card (and a phone by default) shows the ring as a dial instead (lane L9t, widgets/direct/README.md). */
+export const timerNormalSize = { width: 260, height: 170 } as const;
+/** The dial (widgets/TimerDirect.tsx): loaded only on a device that uses it, never on the panel. */
+const TimerDial = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.TimerDial), { frame: () => null });
 /**
  * Shows and sets the kitchen timer the host keeps (TimerService, kitchenTimer.ts): the same timer on the panel and on
  * every phone or tablet, running on while a page reloads. It rings on the PC (the host's notice "Timer abgelaufen", as
@@ -193,6 +200,8 @@ export function TimerWidget({ widget }: { widget: Widget }) {
   const args = useWidgetArgs();
   const profile = useProfile();
   const [role] = useState(hostRole);
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("timer", root, timerNormalSize) === "direct";
   const state = useKitchenTimer(widget.id);
   const [now, setNow] = useState(hostNow);
   const running = state.end !== null;
@@ -264,10 +273,16 @@ export function TimerWidget({ widget }: { widget: Widget }) {
   const reset = () => { touch(); send(run("timer.reset", args({ id: widget.id }))); };
   const preset = (minutes: number) => { touch(); send(run("timer.set", args({ id: widget.id, minutes }, ["minutes"]))); };
   const progress = 1 - left / Math.max(1, state.duration);
-  return <div className="timer-widget" data-ringing={ringing || undefined} onPointerDown={ringing ? () => setRinging(false) : undefined}>
+  const status = ringing ? t("Timer abgelaufen") : running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : t("{value} Minuten", { value: Math.round(state.duration / 60) });
+  if (direct) return <div ref={root} className="timer-direct" data-ringing={ringing || undefined} onPointerDown={ringing ? () => setRinging(false) : undefined}>
+    <TimerDial time={clock(left)} status={status} fill={left / Math.max(1, state.duration)} minutes={Math.round(state.duration / 60)} min={1} max={120}
+      dialLabel={t("Timer-Minuten")} running={running} toggleLabel={running ? t("Pause") : t("Start")} pauseIcon={running} resetLabel={t("Zurücksetzen")}
+      ringing={ringing} need="pcControl" method="timer.start" onMinutes={preset} onToggle={running ? pause : start} onReset={reset} />
+  </div>;
+  return <div ref={root} className="timer-widget" data-ringing={ringing || undefined} onPointerDown={ringing ? () => setRinging(false) : undefined}>
     <div className="timer-face" style={{ ["--progress" as string]: `${Math.round(progress * 360)}deg` }}>
       <strong aria-live="off">{clock(left)}</strong>
-      <small role={ringing ? "alert" : undefined}>{ringing ? t("Timer abgelaufen") : running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : t("{value} Minuten", { value: Math.round(state.duration / 60) })}</small>
+      <small role={ringing ? "alert" : undefined}>{status}</small>
     </div>
     <div className="timer-actions">
       {running ? <button className="play-button" aria-label={t("Pause")} onClick={pause}><Pause size={26} /></button>

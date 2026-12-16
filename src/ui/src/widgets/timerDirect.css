@@ -1,0 +1,28 @@
+/* The timer's direct controls on a phone or tablet (TimerDirect.tsx): the ring is a dial filling the card, its middle the
+   start/pause button, a small ↺ in the corner; the one-time hint takes its own row under the dial, never over it. Only
+   cards marked direct draw this (controlStyle.ts); the panel never loads it. Theme variables, no glass. */
+.timer-direct { position: relative; height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center;
+  align-items: center; container-type: size; container-name: timer-direct; }
+.timer-dial { position: relative; width: min(100cqw, 100cqh); max-width: 100%; max-height: 100%; aspect-ratio: 1; border-radius: 50%;
+  cursor: grab; }
+.timer-dial[data-running] { cursor: default; }
+.timer-dial-ring { position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--surface, #221e25) 70%, transparent 71%), conic-gradient(var(--accent) var(--fill, 0deg), #ffffff1f 0); }
+.timer-dial-ring:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.timer-dial-middle { position: absolute; inset: 17%; min-width: 44px; min-height: 44px; border-radius: 50%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px; padding: 0 4px; background: transparent; color: inherit; border: 0; overflow: hidden; }
+.timer-dial-middle strong { font-size: calc(clamp(15px, 16cqmin, 40px) * var(--font-scale)); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.timer-dial-middle small { max-width: 100%; font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.timer-dial-icon { display: grid; place-items: center; color: var(--accent); }
+.timer-dial-reset { position: absolute; top: 0; right: 0; z-index: 1; width: 44px; height: 44px; min-width: 44px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--surface, #2a252b); border: 1px solid #ffffff24; color: inherit; }
+.timer-dial-reset:disabled { opacity: .45; }
+.timer-dial-hint { max-width: 100%; min-width: 0; display: flex; justify-content: center; }
+/* Small dials: the time and its symbol only (the status stays the button's content for screen readers via the time). */
+@container timer-direct (max-height: 130px) { .timer-dial-middle small { display: none; } }
+@container timer-direct (max-height: 96px) { .timer-dial-icon { display: none; } }
+.timer-direct[data-ringing] .timer-dial-ring { animation: timer-ring 1s ease-in-out infinite; box-shadow: 0 0 0 3px var(--accent); }
+.timer-direct[data-ringing] .timer-dial-middle small { color: var(--accent); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .timer-direct[data-ringing] .timer-dial-ring { animation: none; } }
+.app.reduce-motion .timer-direct[data-ringing] .timer-dial-ring { animation: none; }

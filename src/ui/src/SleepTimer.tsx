@@ -7,6 +7,14 @@ import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { Dialog, Stepper, Toggle } from "./dialogs";
 import { useElementSize, useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
+import { lazyPart } from "./lazyPart";
+import { useControlStyle } from "./widgets/direct/controlStyle";
+
+/** What the sleep timer's normal controls need in a card on a device (the kitchen timer's value, extraWidgets.tsx
+ * timerNormalSize); below it, and on a phone by default, its ring is a dial (lane L9t). */
+const sleepNormalSize = { width: 260, height: 170 } as const;
+/** The dial (widgets/TimerDirect.tsx): loaded only on a device that uses it, never on the panel. */
+const SleepDial = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.SleepDial), { frame: () => null });
 
 const presets = [15, 30, 45, 60, 90] as const;
 const clock = (s: number) => {
@@ -81,6 +89,9 @@ export function SleepTimerWidget() {
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
   const [open, setOpen] = useState(false);
+  const direct = useControlStyle("timer", root, sleepNormalSize) === "direct";
+  // The same root element in every variant (one <div>), so the size above keeps following it.
+  if (direct) return <div ref={root} className="timer-direct"><SleepDial /></div>;
   const tiny = size.height > 0 && (size.height < 150 || size.width < 200);
   // Below 160 px there is no room for two touch-sized buttons: one button that opens the choice.
   const single = size.width > 0 && size.width < 160;
