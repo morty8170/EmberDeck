@@ -75,7 +75,8 @@ describe("contrast (WCAG AA 4.5:1)", () => {
   it("writes text on accent surfaces in the ink chosen for the accent, not in a fixed colour", () => {
     // A fixed dark literal follows the theme (themableColors.ts) and turns light in light themes: primary buttons
     // reached 3.5-4.4:1 and the menu bar's order numbers 2.8-3.9:1 there (measured in all ten themes, both schemes).
-    const surfaces = [...styles.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    // With the sheets whose rules moved out of the global ones (the settings window's mode games, lane BUD).
+    const surfaces = [...(styles + "\n" + readStyle("settings-window.css")).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .filter(([, , body]) => /(^|;)\s*background(-color)?:\s*var\(--accent\)\s*(;|$)/.test(body) && /(^|;)\s*color:/.test(body))
       .map(([, selector, body]) => ({ selector: selector.trim(), color: /(?:^|;)\s*color:\s*([^;]+)/.exec(body)![1].trim() }));
     for (const { selector, color } of surfaces) expect(color, selector).toMatch(/^var\(--accent-ink/);

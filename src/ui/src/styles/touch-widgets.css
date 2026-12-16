@@ -100,7 +100,6 @@
 .place-results > button { min-height: 64px; padding: 12px 16px; background: #ffffff0b; border: 1px solid #ffffff16; border-radius: 14px; text-align: left; }
 .place-results > button > span { display: block; font-size: calc(13px * var(--font-scale)); color: var(--muted); margin-top: 4px; }
 .place-results > button[aria-selected=true] { border-color: var(--accent); }
-.dock-order { display: flex; flex-direction: column; gap: 8px; margin: 18px 0; }
 .dock-order > div { display: flex; align-items: center; gap: 8px; background: #ffffff08; border-radius: 15px; padding: 6px 12px; }
 .dock-order strong { flex: 1; font-size: calc(15px * var(--font-scale)); }
 .dock-order button { min-width: 56px; min-height: 56px; font-size: calc(22px * var(--font-scale)); }

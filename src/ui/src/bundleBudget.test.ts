@@ -5,6 +5,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { entryBudgets, entryProblems, notOnPhoneModule, notOnPhoneParts, overBudget, remoteBudget, startBudget, startBudgetPlugin, startBytes,
   type BuiltFile } from "./bundleBudget";
+import { lazyStyleFiles, styleFiles } from "./test/styles";
 
 const chunk = (fileName: string, bytes: number, imports: string[] = [], isEntry = false): BuiltFile =>
   ({ type: "chunk", fileName, code: "x".repeat(bytes), isEntry, imports });
@@ -59,10 +60,10 @@ describe("start budget", () => {
     expect(entryBudgets.index).toBe(startBudget);
   });
 
-  it("keeps the phone page's budget near its measured build (lane BUD, all lanes merged: JS 1,651,343, CSS 570,751)", () => {
+  it("keeps the phone page's budget near its measured build (lane BUD, all lanes merged: JS 1,651,521, CSS 558,281)", () => {
     // The CSS was raised for the direct controls' stylesheets only (bundleBudget.ts); a further raise needs a measurement.
     expect(remoteBudget.js).toBeLessThanOrEqual(1_700_000);
-    expect(remoteBudget.css).toBeLessThanOrEqual(572_000);
+    expect(remoteBudget.css).toBeLessThanOrEqual(559_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });
 
@@ -138,18 +139,42 @@ describe("start budget", () => {
   });
 
   it("loads the setup steps' styles with the setup, not at start; the setup's layer, tour and hint cards stay (lane BUD)", () => {
-    // onboarding/setup-steps.css holds the rules that only apply inside the setup's own steps; App.tsx keeps setup.css
+    // styles/setup-steps.css holds the rules that only apply inside the setup's own steps; App.tsx keeps setup.css
     // for the layer shown while the setup loads and for the tour, hint cards, help and toasts it also styles.
     const root = __dirname;
-    expect(readFileSync(join(root, "onboarding", "Setup.tsx"), "utf8")).toMatch(/^import "\.\/setup-steps\.css";$/m);
+    expect(readFileSync(join(root, "onboarding", "Setup.tsx"), "utf8")).toMatch(/^import "\.\.\/styles\/setup-steps\.css";$/m);
     expect(readFileSync(join(root, "App.tsx"), "utf8")).not.toContain("setup-steps.css");
     const start = readFileSync(join(root, "onboarding", "setup.css"), "utf8");
-    const steps = readFileSync(join(root, "onboarding", "setup-steps.css"), "utf8");
+    const steps = readFileSync(join(root, "styles", "setup-steps.css"), "utf8");
     for (const selector of [".setup-frame {", ".connections-grid {", ".pair-step {"]) {
       expect(start).not.toContain(selector);
       expect(steps).toContain(selector);
     }
     for (const selector of [".setup.setup-pending {", ".tour-card {", ".hint-card {"]) expect(start).toContain(selector);
+  });
+
+  it("loads the settings window's own rules with the window, not at start (lane BUD follow-up)", () => {
+    // styles/settings-window.css: rules only the window's files use, moved from the global sheets (and setup.css's
+    // "Hilfe & Info" part); the window's shared rules stay global.
+    const root = __dirname;
+    expect(readFileSync(join(root, "dialogs", "SettingsDialog.tsx"), "utf8")).toMatch(/^import "\.\.\/styles\/settings-window\.css";$/m);
+    const globals = styleFiles().map((file) => readFileSync(join(root, "styles", file), "utf8")).join("\n") + readFileSync(join(root, "onboarding", "setup.css"), "utf8");
+    expect(styleFiles()).not.toContain("settings-window.css");
+    const window = readFileSync(join(root, "styles", "settings-window.css"), "utf8");
+    for (const selector of [".settings-side {", ".remote-device-list {", ".hotkey-row {", ".mode-rule {", ".help-chapters {"]) {
+      expect(globals).not.toContain(`\n${selector}`);
+      expect(window).toContain(`\n${selector}`);
+    }
+    for (const selector of [".settings-tabs > button {", ".help-actions {"]) expect(globals).toContain(selector);
+  });
+
+  it("names every stylesheet that loads with its part for the stylesheet tests (lazyStyleFiles)", () => {
+    // Each file of src/styles that styles/index.ts leaves out loads with its part and is checked like the global ones.
+    const root = __dirname;
+    const own = readdirSync(join(root, "styles")).filter((file) => file.endsWith(".css") && !styleFiles().includes(file));
+    expect([...lazyStyleFiles].sort()).toEqual(own.sort());
+    for (const [css, part] of [["setup-steps.css", "onboarding/Setup.tsx"], ["settings-window.css", "dialogs/SettingsDialog.tsx"]])
+      expect(readFileSync(join(root, part), "utf8")).toMatch(new RegExp(`^import "\\.\\./styles/${css.replace(".", "\\.")}";$`, "m"));
   });
 
   it("is checked by every build", () => {

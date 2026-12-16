@@ -82,7 +82,6 @@
 .settings-search.in-header.open { flex: 1 1 340px; max-width: 520px; min-width: 0; }
 .settings-search.in-header input { flex: 1 1 auto; width: auto; min-width: 0; min-height: 52px; }
 .settings-search-toggle.active { border-color: var(--accent); color: var(--accent); }
-.settings-search-results ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .settings-search-results button { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 12px; border-radius: 12px; text-align: left; }
 .settings-search-results button:hover, .settings-search-results button:focus-visible { background: #ffffff10; }
 .settings-search-results small { color: #b4abb1; }
@@ -140,8 +139,6 @@
 .server-initials.server-initials { display: grid; place-items: center; flex: none; padding: 0; line-height: 0; }
 .server-initials > svg { display: block; margin: auto; }
 
-.release-details { margin: 6px 0 4px; }
-.release-details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; }
 .release-details h4 { margin: 10px 0 4px; }
 
 /* Very narrow CPU/GPU/RAM cards: the memory line shows only what is in use (the total is in the tooltip). */
