@@ -24,15 +24,20 @@ public partial class MainWindow
     }
 
     /// <summary>A device answered an agent's request: a Windows notice "zugelassen/abgelehnt von „&lt;Gerät&gt;“" (the
-    /// person at the PC sees what a phone allowed); the log only notes the choice.</summary>
-    private void NoticeApproval(string device, string agent, string choice)
+    /// person at the PC sees what a phone allowed), or – when the answer may not have reached the agent – that the device
+    /// answered and the delivery is uncertain; the log only notes the choice.</summary>
+    private void NoticeApproval(string device, string agent, string choice, bool delivered)
     {
-        Log.Info("remote", "approval: " + choice);
+        Log.Info("remote", "approval: " + choice + (delivered ? "" : " (delivery uncertain)"));
         if (_closed || _tray == null) return;
+        var allow = choice == RemoteApprovals.Accept;
         _tray.Notify(Loc.T("KI-Freigabe vom Gerät", "AI approval from a device"),
-            choice == RemoteApprovals.Accept
-                ? Loc.T($"Anfrage von „{agent}“ zugelassen von „{device}“.", $"Request of “{agent}” allowed from “{device}”.")
-                : Loc.T($"Anfrage von „{agent}“ abgelehnt von „{device}“.", $"Request of “{agent}” declined from “{device}”."),
+            !delivered
+                ? Loc.T($"Antwort von „{device}“ an „{agent}“ ({(allow ? "zulassen" : "ablehnen")}) – Zustellung unsicher. Im Agenten prüfen.",
+                    $"Answer from “{device}” to “{agent}” ({(allow ? "allow" : "decline")}) – delivery uncertain. Check in the agent.")
+                : allow
+                    ? Loc.T($"Anfrage von „{agent}“ zugelassen von „{device}“.", $"Request of “{agent}” allowed from “{device}”.")
+                    : Loc.T($"Anfrage von „{agent}“ abgelehnt von „{device}“.", $"Request of “{agent}” declined from “{device}”."),
             () => OpenRemote("center"));
     }
 }

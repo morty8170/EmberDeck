@@ -47,8 +47,9 @@ describe("remote support of widget kinds", () => {
     // Starting: saved tiles, games, built widgets, music apps (media, lane L8b), Steam profile and chat (friends, lane L8c).
     expect(kindsOf(remoteLaunch)).toEqual(["custom", "friends", "game", "media", "shortcuts"]);
     expect(remoteLaunch.media!.scopes).toEqual(["media"]);
-    // Steam's windows: the host's "steam.open" needs the data area games as well (lane L8c).
-    expect(remoteLaunch.friends!.scopes).toEqual(["friends", "games"]);
+    // Steam's windows need no more data areas than the card itself: without games the card stays, only without Steam's
+    // buttons (SteamFriends.tsx; lane L8c review).
+    expect(remoteLaunch.friends!.scopes).toEqual(["friends"]);
     expect(kindsOf(remotePcActions)).toEqual(["power"]);
     expect(kindsOf(remotePcControl)).toEqual(["controls", "dnd", "oled", "powerplan", "timer", "windows"]);
     expect(kindsOf(remoteDiscordControl)).toEqual(["discord"]);
@@ -139,7 +140,10 @@ describe("remote support of widget kinds", () => {
     expect(base.commands.every((command) => launch.commands.includes(command))).toBe(true);
     expect(base.config.every((field) => launch.config.includes(field))).toBe(true);
     expect(launch.commands).toContain("steam.open");
+    // It needs nothing the base does not need: a Launch device without "Spiele" keeps the card.
+    expect(launch.scopes).toEqual(base.scopes);
     expect(widgetAvailability(widget("friends"), ["friends", "games"], { launch: true })).toBe("live");
+    expect(widgetAvailability(widget("friends"), ["friends"], { launch: true })).toBe("live");
     expect(widgetAvailability(widget("friends"), ["friends", "games"], { launch: false })).toBe("live");
     expect(widgetAvailability(widget("friends"), ["games"], { launch: true })).toBe("not-shared");
     // The same for the other base kinds of lane L8c: the agents' right repeats the base's status.

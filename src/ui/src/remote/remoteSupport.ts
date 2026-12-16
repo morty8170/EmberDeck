@@ -114,9 +114,10 @@ export const remoteLaunch: Partial<Record<WidgetKind, LiveKind>> = {
   custom: pending(live([], [], [])),
   // Lane L8b completes it: the media widget's music apps ("media.launch", "media.resume").
   media: pending(live(["media"], [], [])),
-  // A friend's profile or chat in Steam ("steam.open"; its host entry also needs the data area games). It replaces the
-  // base entry, so it repeats everything of it (lane L8c).
-  friends: live(["friends", "games"], ["steam.friends", "steam.open"], ["friendsFilter", "friendFavorites"]),
+  // A friend's profile or chat in Steam ("steam.open"). It replaces the base entry, so it repeats everything of it and
+  // needs no more than it (lane L8c, review): the host's "steam.open" also needs the data area games, so without it the
+  // card stays as for any device and only hides Steam's buttons (SteamFriends.tsx).
+  friends: live(["friends"], ["steam.friends", "steam.open"], ["friendsFilter", "friendFavorites"]),
 };
 
 /** With the device's own grant "PC-Aktionen" (ruling R42; the tier "Bedienen" at least): the PC actions widget runs

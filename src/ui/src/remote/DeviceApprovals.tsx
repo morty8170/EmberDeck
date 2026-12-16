@@ -2,12 +2,17 @@
 // status and, one at a time, its open requests with the summary the PC's approval dialog shows first (what, the command,
 // file or address, why, where) and "Ablehnen" / "Zulassen". Like the PC's dialog, allowing counts only after a moment
 // and only for a press that began on the button, and a Claude session started outside EmberDeck asks a second time for
-// tools that change something; invisible and direction-changing characters are shown as markers. Questions, the change
-// preview and "for this session" stay on the PC. Several requests are paged ("1 von 3"), never scrolled. Plain requests
-// over the page's own connection (remote/deviceInbox.ts): the same in Safari on an iPhone or iPad as in the Android app.
+// tools that change something; invisible and direction-changing characters are shown as markers.
+// Only what the person sees completely can be allowed (review L8c): a command, web page or search the host sent whole
+// ("complete"), and – when the card cannot show all of it (lines, padding, length, a narrow card: measured) – only after
+// the whole text was opened in its own sheet (a modal sheet may scroll; the card never does). File changes and other
+// tools (their content or preview is the PC's, ruling R18), questions and "for this session" stay on the PC; the host
+// refuses all of that as well. Several requests are paged ("1 von 3"), never scrolled. Plain requests over the page's
+// own connection (remote/deviceInbox.ts): the same in Safari on an iPhone or iPad as in the Android app.
 // RemoteGate (RemoteWidgets.tsx) shows this card instead of the status card when `approvalsGranted(link)`.
-import { useEffect, useRef, useState } from "react";
-import { Bot, Check, ChevronLeft, ChevronRight, LoaderCircle, ShieldAlert } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Bot, Check, ChevronLeft, ChevronRight, LoaderCircle, ShieldAlert, TextSearch } from "lucide-react";
 import { useSnapshot } from "../DeckContext";
 import { useDemand } from "../featureHooks";
 import { approvalArmMs, approvalClickAllowed } from "../approvalGuard";
@@ -34,55 +39,108 @@ function action(request: DeviceRequest): string {
   };
   return titles[request.kind] ?? titles.other;
 }
-/** Kinds whose command, file or address must be readable before anything is allowed. */
-const needsDetail = new Set<ApprovalKind>(["command", "write", "edit", "notebook", "fetch", "search"]);
-/** Kinds that change files: their preview is the PC's. */
-const changesFiles = new Set<ApprovalKind>(["write", "edit", "notebook", "files"]);
+/** What a device may allow at all (ruling R18; RemoteApprovals.AllowableKinds): the card shows the whole request. */
+const allowable = new Set<ApprovalKind>(["command", "fetch", "search"]);
+/** Changes of files and other tools: checked and allowed at the PC (ruling R18). */
+const atThePc = new Set<ApprovalKind>(["write", "edit", "notebook", "files", "tool"]);
+
+/** A text the card's few lines may not show whole: a line break or tab, padding (three blanks or more), or longer than
+ * the card shows on a small phone. The card measures as well (what it actually cuts); this holds where nothing can be
+ * measured. */
+const longer = (text: string | null | undefined, max: number) => !!text && (/[\r\n\t\v\f]/.test(text) || /\s{3,}/.test(text) || text.length > max);
+
+/** The whole text of a request in a sheet above the page (it may scroll; the card never does). */
+function WholeText({ request, onClose }: { request: DeviceRequest; onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    close.current?.focus();
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  const detail = request.detail ? revealHidden(request.detail) : null;
+  const reason = request.reason ? revealHidden(request.reason) : null;
+  const where = request.where ? revealHidden(request.where) : null;
+  return createPortal(<div className="device-approval-sheet-backdrop">
+    <div className="device-approval-sheet" role="dialog" aria-modal="true" aria-label={t("Ganzer Text der Anfrage")}>
+      <strong>{action(request)}</strong>
+      <div className="device-approval-sheet-text">
+        {detail && <pre>{detail.text}</pre>}
+        {reason && <p>{reason.text}</p>}
+        {where && <small>{t("in")} {where.text}</small>}
+      </div>
+      <button ref={close} type="button" className="secondary-button" onClick={onClose}>{t("Schließen")}</button>
+    </div>
+  </div>, document.body);
+}
 
 function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: (choice: ApprovalChoice) => Promise<boolean> }) {
   const [busy, setBusy] = useState(false);
-  // As the PC's dialog: allowing is armed after a moment, and only a press that began on the button counts.
+  // As the PC's dialog: allowing is armed after a moment, and only a press that began on the button counts. It arms
+  // again after the whole text was shown (a tap meant for "Schließen" never allows).
   const [armed, setArmed] = useState(false);
+  const [round, setRound] = useState(0);
   const pressed = useRef<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const code = useRef<HTMLElement>(null);
+  const why = useRef<HTMLParagraphElement>(null);
+  const place = useRef<HTMLElement>(null);
   useEffect(() => {
     setArmed(false);
     setConfirming(false);
     pressed.current = null;
     const arm = window.setTimeout(() => setArmed(true), approvalArmMs);
     return () => window.clearTimeout(arm);
-  }, [request.id]);
+  }, [request.id, round]);
   useEffect(() => {
     if (!confirming) return;
     const reset = window.setTimeout(() => setConfirming(false), secondTapMs);
     return () => window.clearTimeout(reset);
   }, [confirming]);
+  // What the card actually cuts (line clamping, a narrow card, a large font): measured, again when the card's size changes.
+  useLayoutEffect(() => {
+    const measure = () => setCut([code.current, why.current, place.current].some((el) => !!el && el.scrollHeight > el.clientHeight + 1));
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    for (const el of [code.current, why.current, place.current]) if (el) observer.observe(el);
+    return () => observer.disconnect();
+  }, [request.id, request.detail, request.reason, request.where]);
   const detail = request.detail ? revealHidden(request.detail) : null;
   const reason = request.reason ? revealHidden(request.reason) : null;
-  // A command whose text did not reach the device (it is kept on the PC) is never allowed blind.
-  const blind = needsDetail.has(request.kind) && !detail;
-  // "Ablehnen" first, as the PC's dialog puts the focus on it; "Zulassen" only with a readable detail.
-  const choices = (["decline", "accept"] as const).filter((choice) => request.choices.includes(choice) && (choice !== "accept" || !blind));
+  // A command, address or search that did not reach the device whole (it is kept on the PC) is never allowed.
+  const blind = allowable.has(request.kind) && !detail;
+  const incomplete = allowable.has(request.kind) && !blind && request.complete !== true;
+  const mayAllow = allowable.has(request.kind) && !blind && !incomplete && request.kind !== "question";
+  // Not all of it on the card: allowing waits until the whole text was opened.
+  const needsWhole = mayAllow && (cut || longer(request.detail, 100) || longer(request.reason, 140) || longer(request.where, 60));
+  // "Ablehnen" first, as the PC's dialog puts the focus on it.
+  const choices = (["decline", "accept"] as const).filter((choice) => request.choices.includes(choice) && (choice !== "accept" || (mayAllow && (!needsWhole || seen))));
   const answer = async (choice: ApprovalChoice) => {
     if (busy) return;
     setBusy(true);
     try { await onDecide(choice); } finally { setBusy(false); }
   };
+  const closeSheet = useCallback(() => { setSheet(false); setSeen(true); setRound((n) => n + 1); }, []);
   const shownFiles = request.files.slice(0, 3);
   const moreFiles = request.files.length - shownFiles.length + request.moreFiles;
   return <div className="device-approval" role="group" aria-label={t("Deine Freigabe ist gefragt")}>
     <span className="device-approval-action"><ShieldAlert size={16} aria-hidden="true" />{action(request)}</span>
     {request.kind === "files" && request.detail
-      ? <code>{t("Schreibzugriff auf {grantRoot}", { grantRoot: request.detail })}</code>
-      : detail && <code>{detail.text}</code>}
+      ? <code ref={code}>{t("Schreibzugriff auf {grantRoot}", { grantRoot: request.detail })}</code>
+      : detail && <code ref={code}>{detail.text}</code>}
     {shownFiles.length > 0 && <small className="device-approval-files">{shownFiles.join(" · ")}{moreFiles > 0 && ` · +${moreFiles}`}</small>}
-    {reason && <p>{reason.text}</p>}
-    {request.where && <small className="device-approval-where">{t("in")} {request.where}</small>}
+    {reason && <p ref={why}>{reason.text}</p>}
+    {request.where && <small ref={place} className="device-approval-where">{t("in")} {request.where}</small>}
     {(detail?.hidden || reason?.hidden) && <p className="device-approval-warning">{t("Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.")}</p>}
     {request.kind === "question" && <small className="device-approval-note">{t("Antworten nur am PC.")}</small>}
     {blind && <small className="device-approval-note">{t("Genaue Angaben nur am PC.")}</small>}
-    {changesFiles.has(request.kind) && !blind && <small className="device-approval-note">{t("Vorschau der Änderung am PC.")}</small>}
-    {choices.length > 0 && <div className="device-approval-actions">
+    {incomplete && <small className="device-approval-note">{t("Ganzer Befehl nur am PC.")}</small>}
+    {atThePc.has(request.kind) && <small className="device-approval-note">{t("Prüfen und zulassen am PC.")}</small>}
+    {(choices.length > 0 || (needsWhole && !seen)) && <div className="device-approval-actions">
       {choices.map((choice) => {
         const allow = choice === "accept";
         return <button key={choice} type="button" disabled={busy}
@@ -99,15 +157,20 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
           {allow ? (confirming ? t("Wirklich zulassen?") : t("Zulassen")) : t("Ablehnen")}
         </button>;
       })}
+      {needsWhole && !seen && request.choices.includes("accept") && <button type="button" className="secondary-button" onClick={() => setSheet(true)}>
+        <TextSearch size={16} aria-hidden="true" />{t("Ganzen Text zeigen")}
+      </button>}
     </div>}
+    {sheet && <WholeText request={request} onClose={closeSheet} />}
   </div>;
 }
 
 export function DeviceApprovals({ widget }: { widget: Widget }) {
   useDemand("agents");
-  const provider = widget.config.agent ?? "codex";
-  const state = useSnapshot((s) => s[provider]) as AgentState & Partial<AgentCounts>;
-  const waiting = state.waitingCount ?? 0;
+  // A card of an agent EmberDeck does not know shows Codex, as the PC's card does by default.
+  const provider = widget.config.agent === "claude" ? "claude" : "codex";
+  const state = useSnapshot((s) => s[provider]) as (AgentState & Partial<AgentCounts>) | undefined;
+  const waiting = state?.waitingCount ?? 0;
   // Only the device answers, and only with the right; the device centre's preview shows the way instead (it never
   // answers for a device).
   const device = hostRole() === "remote";
@@ -121,7 +184,7 @@ export function DeviceApprovals({ widget }: { widget: Widget }) {
     <div className="device-approvals-head">
       <Bot size={22} strokeWidth={1.5} aria-hidden="true" />
       <strong>{provider === "claude" ? "Claude Code" : "Codex"}</strong>
-      <span>{current?.project ?? t(state.status)}</span>
+      <span>{current?.project ?? (state?.status ? t(state.status) : "")}</span>
     </div>
     {!device ? <p className="device-approvals-empty">{t("Freigaben beantwortest du auf dem Gerät.")}</p>
       : !granted ? <p className="device-approvals-empty">{t("Für dieses Gerät nicht freigegeben.")}</p>

@@ -69,6 +69,8 @@ export interface DeviceRequest {
   /** The files of a Codex file change (ten at most) and how many more there are. */
   files: string[];
   moreFiles: number;
+  /** The host sent every text whole (none cut or rewritten on the way): only then may it be allowed from the device. */
+  complete: boolean;
   /** A Claude session started outside EmberDeck; `confirm`: allowing needs a second tap (as on the PC). */
   external: boolean;
   confirm: boolean;

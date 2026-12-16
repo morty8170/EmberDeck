@@ -21,3 +21,19 @@
 .device-approval-actions button[aria-disabled="true"] { opacity: .6; }
 .device-approvals-pager { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .device-approvals-pager button { min-width: 44px; min-height: 44px; }
+/* The whole text of a request: a modal sheet above the page (it may scroll, the card never does), clear of the Home
+   Screen app's safe areas on an iPhone or iPad. */
+.device-approval-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: flex-end; justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(0, 0, 0, .55);
+}
+.device-approval-sheet {
+  width: min(640px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 16px;
+  border-radius: 16px; background: var(--card, #1d1b1a); color: var(--text); box-shadow: 0 10px 40px rgba(0, 0, 0, .45);
+}
+.device-approval-sheet-text { min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+.device-approval-sheet pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(13px * var(--font-scale)); line-height: 1.4; }
+.device-approval-sheet p { margin: 0; }
+.device-approval-sheet small { color: var(--muted); overflow-wrap: anywhere; }
+.device-approval-sheet button { min-height: 44px; }

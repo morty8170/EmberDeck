@@ -15,22 +15,54 @@ public static partial class RemoteProjection
     /// Assistant entity, a Codex session …), so a device gets it only as a handle of its session.</summary>
     public const string NotificationHandle = "notification";
 
-    /// <summary>The sources EmberDeck's notifications come from (NotificationCenter callers and
-    /// NotificationCenter.FromInterface): a fixed vocabulary; any other source is sent as none.</summary>
-    public static readonly FrozenSet<string> NotificationSources = new[]
+    /// <summary>The sources of EmberDeck's notifications a device may get, each with the data area its content belongs to
+    /// besides "Mitteilungen" (review L8c): batteries, drives and sensors with System, the sleep timer with Media, Home
+    /// Assistant with its area, the agents with Agents, Discord with its voice area, price alerts with none (the markets
+    /// widget goes to every device). Windows' own notices (its protection, the panel's monitor), EmberDeck's own, the
+    /// kitchen timer's and every other source stay on the PC.</summary>
+    public static readonly FrozenDictionary<string, RemoteScopes> NotificationSources = new Dictionary<string, RemoteScopes>
     {
-        "EmberDeck", "Windows", "Hardware", "Medien", "Discord", "Home Assistant", "Codex", "Claude Code", "Timer", "Kurse",
+        ["Hardware"] = RemoteScopes.System,
+        ["Medien"] = RemoteScopes.Media,
+        ["Home Assistant"] = RemoteScopes.HomeAssistant,
+        ["Codex"] = RemoteScopes.Agents,
+        ["Claude Code"] = RemoteScopes.Agents,
+        ["Discord"] = RemoteScopes.DiscordVoice,
+        ["Kurse"] = RemoteScopes.None,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>The fixed headlines of the agents' notifications (CodexAdapter, ClaudeTelemetry). Any other headline (Claude's
+    /// own notification title) is sent as "Claude-Mitteilung" or "Codex-Mitteilung"; an agent's text never (a task's title, a
+    /// question, a folder, an error), except the fixed sentence of a reached limit.</summary>
+    private static readonly FrozenSet<string> AgentTitles = new[]
+    {
+        "Aufgabe beendet", "Nicht unterstützte Codex-Anfrage abgelehnt", "5-Stunden-Limit erreicht", "Wochenlimit erreicht",
+        "Claude hat eine Rückfrage", "Claude wartet auf Freigabe", "Claude wartet auf dich", "Claude-Antwort beendet", "Claude-Fehler",
+        "Claude-Mitteilung",
     }.ToFrozenSet(StringComparer.Ordinal);
+    private const string LimitMessage = "Claude meldet 100 % Nutzung. Resetzeit im KI-Center.";
+
+    /// <summary>A battery device's kind as the batteries card names it (SystemWidgets.tsx typeLabel), never its name (R46).</summary>
+    private static string BatteryKind(string? type) => type switch
+    {
+        "mouse" => "Maus", "keyboard" => "Tastatur", "headset" => "Headset", "controller" => "Controller", "speaker" => "Lautsprecher",
+        "phone" => "Telefon", _ => "Gerät",
+    };
 
     /// <summary>At most this many notifications, the newest first (the card shows three).</summary>
     internal const int MaxNotifications = 20;
     internal const int MaxNotificationTitle = 120, MaxNotificationMessage = 300;
 
     /// <summary>The notification centre's list (NotificationCenter.Read, newest first) as a device gets it with the data
-    /// area "Mitteilungen": id as a handle, source and priority from a fixed vocabulary, title and text as host texts
-    /// (<see cref="RemoteFieldPolicy.SafeText"/>: one with a path, an address or a token stays on the PC), the time and
-    /// whether it was read. Nothing else – no pictures, icons or actions. Garbage gives no entry.</summary>
-    public static JsonArray Notifications(JsonNode? list, RemoteHandles handles)
+    /// area "Mitteilungen": only notifications whose source is in <see cref="NotificationSources"/> and whose own data area
+    /// the device also holds; id as a handle; title and text as host texts, checked whole
+    /// (<see cref="RemoteFieldPolicy.SafeText"/>: one with a path, an address or a token stays on the PC) and then cut; per
+    /// source what the other data areas also withhold: a battery by its kind, a Home Assistant entity only when the device's
+    /// dashboard shows it, an agent's notice with its fixed headline only, a Discord mention without the text channel's
+    /// words. Priority, time and whether it was read. Nothing else – no pictures, icons or actions. Garbage gives no entry.</summary>
+    /// <param name="batteryType">The kind of a battery device by its id (the host's "batteries" state); null: unknown.</param>
+    /// <param name="haEntities">The Home Assistant entities on the device's dashboard; null: none.</param>
+    public static JsonArray Notifications(JsonNode? list, RemoteHandles handles, RemoteScopes scopes, Func<string, string?>? batteryType = null, IReadOnlySet<string>? haEntities = null)
     {
         ArgumentNullException.ThrowIfNull(handles);
         var output = new JsonArray();
@@ -38,18 +70,53 @@ public static partial class RemoteProjection
         {
             if (output.Count == MaxNotifications) break;
             if (Str(item["id"]) is not { Length: > 0 and <= 512 } id || Str(item["title"]) is not { } title) continue;
+            if (Str(item["source"]) is not { } source || !NotificationSources.TryGetValue(source, out var needed) || !RemoteFieldPolicy.Granted(scopes, needed)) continue;
+            var message = Str(item["message"]);
+            switch (source)
+            {
+                case "Hardware" when id.StartsWith("battery:", StringComparison.Ordinal):
+                    var device = id["battery:".Length..] is var rest && rest.LastIndexOf(':') is var cut and > 0 ? rest[..cut] : rest;
+                    title = "Akku fast leer: " + BatteryKind(batteryType?.Invoke(device));
+                    break;
+                case "Home Assistant" when id.StartsWith("ha:", StringComparison.Ordinal):
+                    var end = id.IndexOf(':', 3);
+                    if (end < 0 || haEntities?.Contains(id[3..end]) != true) continue;
+                    break;
+                case "Codex" or "Claude Code":
+                    if (!AgentTitles.Contains(title)) title = source == "Claude Code" ? "Claude-Mitteilung" : "Codex-Mitteilung";
+                    message = message == LimitMessage ? message : null;
+                    break;
+                case "Discord":
+                    (title, message) = ("Neue Erwähnung in Discord", null);
+                    break;
+            }
             output.Add(new JsonObject
             {
                 ["id"] = handles.Handle(NotificationHandle, id),
-                ["source"] = Str(item["source"]) is { } source && NotificationSources.Contains(source) ? source : null,
-                ["title"] = RemoteFieldPolicy.SafeText(Clip(title, MaxNotificationTitle)),
-                ["message"] = Str(item["message"]) is { Length: > 0 } message ? RemoteFieldPolicy.SafeText(Clip(message, MaxNotificationMessage)) : null,
+                ["source"] = source,
+                ["title"] = RemoteFieldPolicy.SafeText(title) is { } safeTitle ? Clip(safeTitle, MaxNotificationTitle) : null,
+                ["message"] = message is { Length: > 0 } && RemoteFieldPolicy.SafeText(message) is { } safeMessage ? Clip(safeMessage, MaxNotificationMessage) : null,
                 ["priority"] = Str(item["priority"]) == "high" ? "high" : "normal",
                 ["time"] = Time(item["time"]),
                 ["read"] = item["read"] is JsonValue read && read.TryGetValue<bool>(out var seen) && seen,
             });
         }
         return output;
+    }
+
+    /// <summary>Whether the projection's last line (<see cref="Scrub"/>, run on every answer as well) would remove or
+    /// rewrite this text on its way to a device: a file: address, an address of the dashboard's own hosts. A request whose
+    /// text a device would not see as it is may not be allowed from there (RemoteApprovals).</summary>
+    internal static bool Rewritten(string value) =>
+        !ReferenceEquals(Clean(value, new Ctx(RemoteScopes.All, new RemoteHandles(), "/m/probe", null)), value);
+
+    /// <summary>The kind of each battery device by its id, from the host's state ("batteries.devices[].type").</summary>
+    internal static Func<string, string?> BatteryTypes(JsonObject? state)
+    {
+        var types = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var device in ((state?["batteries"] as JsonObject)?["devices"] as JsonArray ?? []).OfType<JsonObject>())
+            if (Str(device["id"]) is { } id && Str(device["type"]) is { } type) types[id] = type;
+        return id => types.GetValueOrDefault(id);
     }
 
     /// <summary>Steam's own words for a friend's state (SteamService.State); any other is "offline".</summary>

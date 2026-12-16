@@ -23,12 +23,15 @@ public sealed partial class RemoteCommandTable
 
     static partial void RegisterData(Dictionary<string, Entry> entries)
     {
-        // "Mitteilungen": the notification centre's list, reduced (RemoteProjection.Notifications). A device reads it,
-        // never marks or deletes anything.
+        // "Mitteilungen": the notification centre's list, reduced (RemoteProjection.Notifications): each notification also
+        // needs its source's own data area, batteries go by their kind (the host's state), Home Assistant entities only
+        // those of the device's dashboard. A device reads it, never marks or deletes anything.
         entries["notifications.list"] = View(RemoteScopes.Notifications, async (t, c) =>
         {
             t.WidgetOf(c, "notifications");
-            return RemoteProjection.Notifications(await t.Host("notifications.list", []), c.Caller.Handles);
+            var list = await t.Host("notifications.list", []);
+            return RemoteProjection.Notifications(list, c.Caller.Handles, c.Caller.Scopes, RemoteProjection.BatteryTypes(t._hooks.Snapshot()),
+                RemoteDashboard.HaEntities(t._savedProfile(), c.LayoutId));
         });
         // "Steam-Freunde": who is online and what they play (RemoteProjection.Friends). Opening a friend's profile or chat
         // in Steam is the core's "steam.open" (tier "Programme starten", data area Games, not while Windows is locked).
@@ -61,7 +64,7 @@ public sealed partial class RemoteCommandTable
         {
             if (output.Count == MaxRequests) break;
             if (Text(request["key"]) is not { Length: > 0 } key || Text(request["agent"]) != agent) continue;
-            var kept = Pick(request, "agent", "project", "kind", "tool", "detail", "reason", "where", "moreFiles", "external", "confirm", "at")!;
+            var kept = Pick(request, "agent", "project", "kind", "tool", "detail", "reason", "where", "moreFiles", "external", "confirm", "complete", "at")!;
             var files = new JsonArray();
             foreach (var path in (request["files"] as JsonArray ?? []).Select(Text).OfType<string>().Take(RemoteApprovals.MaxFiles)) files.Add(path);
             kept["files"] = files;
@@ -76,8 +79,9 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>"agents.decide": a request of the card's agent by its handle, "accept" or "decline" and nothing else from
     /// the device. Allowing needs a Windows session that is not locked (someone at the PC could see what the agent then
-    /// does, as for the starts); declining makes nothing happen, so it works anyway. The request must still be open and
-    /// offer that answer to a device; the host's own command checks it again under the broker's lock and reports it.</summary>
+    /// does, as for the starts) and a request the device was shown completely; declining makes nothing happen, so it
+    /// works anyway. The request must still be open and offer that answer to a device; the host's own command checks it
+    /// again under the broker's lock and reports it.</summary>
     private async Task<JsonNode?> Decide(Call c)
     {
         var agent = AgentOf(c);
@@ -88,6 +92,8 @@ public sealed partial class RemoteCommandTable
             ?? throw RemoteApprovals.Gone();
         if (Text(open["agent"]) != agent) throw RemoteRefused.NotGranted();
         if (!(open["choices"] as JsonArray ?? []).Select(Text).Contains(choice)) throw RemoteRefused.PcOnly();
+        // Allowing only what the device shows completely (review L8c): a cut or rewritten text could hide a step.
+        if (choice == RemoteApprovals.Accept && Flag(open["complete"]) != true) throw RemoteRefused.PcOnly();
         await Host("agents.decide", new() { ["request"] = key, ["choice"] = choice, ["device"] = c.Caller.Device.Name });
         return true;
     }

