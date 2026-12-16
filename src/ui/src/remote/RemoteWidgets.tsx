@@ -15,7 +15,7 @@ import type { AgentState, DiscordVoiceMember, Widget } from "../types";
 import { DeviceLaunchContext, useRefusal } from "../widgetContext";
 import type { AgentCounts } from "./deviceData";
 import { DiscordIdle } from "./DiscordIdle";
-import { bodyLevels, clearCutEntries, contentFits, DOTS_ROOM, fitLists, hideCutEntries, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
+import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_ROOM, fitLists, hideCutEntries, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
 import { launchGranted, wayText, widgetShown, type WidgetShown } from "./grants";
 import "./grants.css";
 import { useLinkState } from "./useLink";
@@ -91,7 +91,7 @@ function DeviceLists() {
       if (paged || body.dataset.fit !== "full" || body.querySelector("[data-device-cut]")) return false;
       const card = body.closest<HTMLElement>(".grid-stack-item-content") ?? body;
       const lists = [...body.querySelectorAll<HTMLElement>("[data-device-list]")];
-      return contentFits(body) && contentFits(card) && lists.every((l) => l.scrollHeight <= l.clientHeight + 1 && l.scrollWidth <= l.clientWidth + 1) && !textCut(body);
+      return contentFits(body) && contentFits(card) && lists.every((l) => l.scrollHeight <= l.clientHeight + 1 && l.scrollWidth <= l.clientWidth + 1) && !textCut(body) && !controlCut(body);
     };
     const run = (step?: HTMLElement) => {
       // Whole entries first; when the body still cuts text off, it steps down a level and its lists are fitted again.
@@ -110,7 +110,7 @@ function DeviceLists() {
         reached = i;
         body.dataset.fit = level;
         found = fitLists(body, el, i === 0 ? step : undefined);
-        fits = contentFits(body) && contentFits(card) && !textCut(body);
+        fits = contentFits(body) && contentFits(card) && !textCut(body) && !controlCut(body);
         if (fits) break;
       }
       const now = performance.now();

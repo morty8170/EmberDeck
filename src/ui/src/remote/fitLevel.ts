@@ -174,6 +174,29 @@ export function cutTexts(root: HTMLElement, first = false): HTMLElement[] {
   return found;
 }
 
+/** Whether a button, link, field or slider inside `root` is cut off by `root` or a box that clips it (a round button has
+ * no text the text check could find). Parts hidden on purpose (a page of a list not shown, invisible) do not count. The
+ * same rule as the phone fit test's "control cut". */
+export function controlCut(root: HTMLElement): boolean {
+  const rb = root.getBoundingClientRect();
+  for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role='button'], [role='slider']")) {
+    if (el.closest("[inert], [data-device-hidden], [data-device-cut]")) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) continue;
+    const clip = { left: rb.left, top: rb.top, right: rb.right, bottom: rb.bottom };
+    let hidden = false;
+    for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.display === "none" || s.visibility === "hidden" || (s.clipPath && s.clipPath !== "none")) { hidden = true; break; }
+      if (!/(hidden|clip)/.test(s.overflowX + s.overflowY)) continue;
+      const b = p.getBoundingClientRect();
+      clip.left = Math.max(clip.left, b.left); clip.top = Math.max(clip.top, b.top); clip.right = Math.min(clip.right, b.right); clip.bottom = Math.min(clip.bottom, b.bottom);
+    }
+    if (!hidden && (r.left < clip.left - 1 || r.top < clip.top - 1 || r.right > clip.right + 1 || r.bottom > clip.bottom + 1)) return true;
+  }
+  return false;
+}
+
 /** The last level of all: a text still cut off at the smallest level is hidden for the eye only (remote.css:
  * [data-device-cut], screen readers still read it) instead of showing half of it; the nearest part with a name, or else
  * the part around it, gets the whole text as its tooltip. The value says which way it ran out ("x": across, "y": down),

@@ -14,7 +14,7 @@ import { setTransport } from "../transport";
 import type { Widget } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
-import { clearCutEntries, entryPages, fitLists, hideCutEntries, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
+import { clearCutEntries, controlCut, entryPages, fitLists, hideCutEntries, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -60,6 +60,18 @@ describe("text that a line clamp ends", () => {
     // As high as its line: the clamp ends the text, nothing is cut.
     boxHeight = 16;
     expect(textCut(root)).toBe(false);
+  });
+
+  it("aCutButtonMakesTheCardStepDown", () => {
+    // A button only partly in its card (the news card's one entry, the audio devices' "+N") has no text the text check
+    // could find; the card steps down a level instead (RemoteWidgets.tsx DeviceLists), as the phone fit test asks.
+    const root = document.createElement("div");
+    root.innerHTML = '<button class="clamped">Weiter</button><button class="hidden-page" data-device-hidden="">Seite 2</button>';
+    document.body.append(root);
+    boxHeight = 120; // the button reaches 20 px below the card (the card is 100 px high)
+    expect(controlCut(root)).toBe(true);
+    boxHeight = 40;
+    expect(controlCut(root)).toBe(false);
   });
 
   it("cutTextIsHiddenForTheEyeOnlyAndKeepsItsTooltip", () => {
