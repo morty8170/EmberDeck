@@ -149,6 +149,8 @@ export function NetworkWidget() {
   const direct = useControlStyle("network", root, infoNormalSize.network) === "direct";
   const [sheet, setSheet] = useState<"down" | "up" | "ping" | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
+  // Loaded ahead, so a tap opens the sheet at once.
+  useEffect(() => { if (direct) NetworkSheet.preload(); }, [direct]);
   useEffect(() => {
     if (!net?.connected) return;
     const h = history.current;
@@ -164,7 +166,7 @@ export function NetworkWidget() {
   const quality = ping == null ? "bad" : ping > 80 || (net.lossPercent ?? 0) > 5 ? "high" : "good";
   const cover = (which: "down" | "up" | "ping", what: string, value: string, state?: string) => direct && <InfoCover tile={which} cue={which === "ping" ? "end" : "corner"}
     name={state ? t("{what}: {value}, {state} – Details zeigen", { what, value, state }) : t("{what}: {value} – Details zeigen", { what, value })}
-    onOpen={(button) => { opener.current = button; setSheet(which); }} />;
+    onOpen={(button) => { opener.current = button; setSheet((open) => open === which ? null : which); }} />;
   return <div ref={root} className="net-view">
     <div className="net-rates">
       <div className="net-rate down" aria-label={`Download ${rate(net.downBytes, unit)} ${rateUnit}`}>

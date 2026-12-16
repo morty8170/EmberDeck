@@ -11,7 +11,8 @@ import { newDeviceLayout } from "../deviceLayouts";
 import { defaultProfile } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
 import { fakeDeck } from "../test/fakeDeck";
-import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, key, queryByRole, render } from "../test/dom";
+import { pendingSheetFrame } from "./InfoCover";
 import { asRole } from "../test/roles";
 import type { HostRole } from "../transport";
 import type { DeviceLayout, Sensor, Snapshot, Weather, Widget, WidgetKind } from "../types";
@@ -350,6 +351,33 @@ describe("weather with the direct controls on a phone", () => {
     await click(getByRole("button", "Schließen"));
     expect(sheet()).toBeNull();
     expect(queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("keyboard and loading (fix round 1)", () => {
+  it("Escape closes a value's sheet and the focus goes back to its tile", async () => {
+    await card(widget("storage"), { role: "remote" });
+    const tile = getByRole("button", /^C:/);
+    tile.focus();
+    await click(tile);
+    expect(sheet()).not.toBeNull();
+    await key(sheet()!, "Escape");
+    expect(sheet()).toBeNull();
+    expect(document.activeElement).toBe(tile);
+  });
+
+  it("a sheet that is still loading or failed to load shows a calm panel on the page, never nothing", async () => {
+    // The page is there first (a sheet opens on a tap), then the card's sheet part renders its frame.
+    document.body.append(Object.assign(document.createElement("div"), { className: "app" }));
+    await render(<div className="grid-stack-item-content"><span id="in-card">{pendingSheetFrame(<p role="status">Wird geladen …</p>, "loading")}</span></div>);
+    const panel = document.querySelector<HTMLElement>(".info-sheet-pending")!;
+    expect(panel.textContent).toBe("Wird geladen …");
+    // On the page (a card may hold fixed parts in its own box), not inside the card.
+    expect(panel.parentElement?.classList.contains("app")).toBe(true);
+    expect(document.querySelector("#in-card .info-sheet-pending")).toBeNull();
+    cleanup();
+    await render(<div className="app">{pendingSheetFrame(<p>x</p>, "waiting")}</div>);
+    expect(document.querySelector(".info-sheet-pending")).toBeNull();
   });
 });
 

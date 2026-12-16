@@ -28,6 +28,8 @@ export function WeatherWidget() {
   const direct = useControlStyle("weather", root, infoNormalSize.weather) === "direct";
   const [sheet, setSheet] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  // Loaded ahead, so a tap opens the sheet at once.
+  useEffect(() => { if (direct) WeatherSheet.preload(); }, [direct]);
   const config = profile.settings.weather;
   useEffect(() => {
     if (!config.enabled) {
@@ -115,7 +117,7 @@ export function WeatherWidget() {
       {staleNote && <small className="weather-stale" role="status" title={weather.stale ? t(weather.stale) : undefined}>{staleNote}</small>}
       <small className="attribution" aria-hidden="true">{t("Open-Meteo · CC BY 4.0")}</small>
       <p className="sr-only">{source}</p>
-      {direct && <InfoCover ref={opener} name={t("Wetter: Stunden und nächste Tage")} onOpen={() => setSheet(true)} />}
+      {direct && <InfoCover ref={opener} name={t("Wetter: Stunden und nächste Tage")} onOpen={() => setSheet((open) => !open)} />}
       {direct && sheet && <WeatherSheet weather={weather} place={t(config.name)} start={start} staleNote={staleNote} returnFocus={opener} onClose={() => setSheet(false)} />}
     </div>
   );

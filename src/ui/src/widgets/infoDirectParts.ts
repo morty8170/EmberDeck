@@ -2,14 +2,16 @@
 // one of these cards with the direct controls (lazyPart.tsx), never on the PC's panel, so the panel's start stays as it
 // was. Until the file is there the card's place stays calm (a slow load shows the usual loading line).
 import { lazyPart } from "../lazyPart";
+import { pendingSheetFrame } from "./InfoCover";
 
 const load = () => import("./InfoDirect");
 export const SensorsDirect = lazyPart(() => load().then((m) => m.SensorsDirect));
 export const StorageDirect = lazyPart(() => load().then((m) => m.StorageDirect));
 export const BatteriesDirect = lazyPart(() => load().then((m) => m.BatteriesDirect));
-// The network and weather cards keep their normal look (it fits a half phone card); their values open these sheets.
-export const NetworkSheet = lazyPart(() => load().then((m) => m.NetworkSheet), { frame: () => null });
-export const WeatherSheet = lazyPart(() => load().then((m) => m.WeatherSheet), { frame: () => null });
+// The network and weather cards keep their normal look (it fits a half phone card); their values open these sheets. A
+// slow or failed load shows in a calm panel at the bottom of the page, never as nothing (InfoCover.tsx).
+export const NetworkSheet = lazyPart(() => load().then((m) => m.NetworkSheet), { frame: pendingSheetFrame });
+export const WeatherSheet = lazyPart(() => load().then((m) => m.WeatherSheet), { frame: pendingSheetFrame });
 
 /** What the normal look of each card needs (CSS px at --font-scale 1, the whole card box; widgets/direct/README.md):
  * a phone card smaller than 1.5 times this and a tablet card smaller than this show the direct controls. First values
