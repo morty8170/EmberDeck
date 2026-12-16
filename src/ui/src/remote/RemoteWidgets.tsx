@@ -119,7 +119,13 @@ function DeviceLists() {
       if (records.some((r) => !el.contains(r.target) && !(r.type === "attributes" && r.attributeName === "style" && (r.target as HTMLElement).dataset?.deviceList !== undefined))) schedule();
     });
     mutation.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class", "data-paged"] });
-    return () => { cancelAnimationFrame(frame); resize.disconnect(); mutation.disconnect(); };
+    // The text size (--font-scale on the page's root element, from the layout and the window) changes the content
+    // without changing the card's size.
+    const app = body.closest(".app");
+    const scale = new MutationObserver(schedule);
+    if (app) scale.observe(app, { attributes: true, attributeFilter: ["style"] });
+    window.addEventListener("resize", schedule);
+    return () => { cancelAnimationFrame(frame); resize.disconnect(); mutation.disconnect(); scale.disconnect(); window.removeEventListener("resize", schedule); };
   }, []);
   const label = !fit ? "" : fit.dots ? t("Weitere Kacheln: Seite {page} von {pages}", { page: fit.at + 1, pages: fit.pages })
     : fit.more ? t("Weitere Einträge ({n})", { n: fit.more }) : t("Zum Anfang");
