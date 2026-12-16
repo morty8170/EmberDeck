@@ -1,0 +1,40 @@
+/* The PC controls with the direct controls on a phone or tablet (PcControlDirect.tsx, lane L9p). Loaded only there; the
+   PC's panel never shows these classes. Calm surfaces as every tile (no glass, DESIGN_SYSTEM.md). */
+.app .widget-body:has(> .direct-tiles), .app .widget-body:has(> .powerplan-widget.direct) { padding: 0; }
+.app .direct-tiles, .app .powerplan-widget.direct { height: 100%; min-height: 0; }
+/* The fitted places: the box useFitCount measures (its padding counts out), the grid inside without its own padding. */
+.app .direct-fit { height: 100%; padding: 8px; box-sizing: border-box; overflow: hidden; }
+.app .direct-fit > .tile-grid.direct-grid { padding: 0; gap: 8px; }
+.app .direct-fit .plus-chip { width: 100%; height: 100%; min-width: 44px; min-height: 44px; border-radius: 18px; }
+/* The sheet holds every tile in rows of comfortable touch size; it scrolls, the card never does. */
+.app .direct-sheet-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); grid-auto-rows: 104px; gap: 10px; }
+
+/* A value on its tile: the fill rises from the bottom on a card, grows from the left in the sheet. */
+.app .deck-tile.direct-level { isolation: isolate; }
+.app .direct-level-fill {
+  position: absolute; inset: 0; z-index: 0; border-radius: inherit; outline: none;
+  background: linear-gradient(to top, color-mix(in srgb, var(--accent) 30%, transparent) var(--level, 0%), transparent var(--level, 0%));
+}
+.app .direct-level[data-axis="x"] .direct-level-fill {
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 30%, transparent) var(--level, 0%), transparent var(--level, 0%));
+}
+.app .direct-level-fill:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.app .direct-level.dragging { border-color: var(--accent); }
+.app .direct-level-open, .app .direct-plan-next {
+  position: relative; z-index: 1; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; color: inherit;
+  font: inherit; cursor: pointer;
+}
+
+/* The power plan: its name stays readable even on the smallest tile (tiles.css hides a tile's text below 104 px). */
+.app .deck-tile.direct-plan .deck-tile-text { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; }
+.app .deck-tile.direct-plan .deck-tile-text strong { font-size: calc(clamp(11px, min(12cqw, 16cqh), 22px) * var(--font-scale)); -webkit-line-clamp: 2; line-clamp: 2; }
+.app .deck-tile.direct-plan .deck-tile-text small { font-size: calc(clamp(10px, min(8cqw, 10cqh), 15px) * var(--font-scale)); }
+.app .deck-tile.direct-plan .deck-tile-inner { gap: 2px; padding: 6px; }
+.app .deck-tile.direct-plan .deck-tile-icon svg { width: clamp(18px, min(24cqh, 22cqw), 44px); height: clamp(18px, min(24cqh, 22cqw), 44px); }
+/* The list button: a small mark in the corner, a 44 px target. */
+.app .direct-plan-list {
+  position: absolute; top: 0; right: 0; z-index: 2; width: 44px; height: 44px; display: grid; place-items: start end; padding: 8px;
+  border: 0; background: transparent; color: var(--muted); cursor: pointer;
+}
+.app .direct-plan-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 12px; }
+.app .direct-plan-list:disabled { opacity: .4; }

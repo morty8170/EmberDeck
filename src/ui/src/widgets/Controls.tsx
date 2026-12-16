@@ -1,6 +1,6 @@
 // PC controls: the large touch tile, the single switches (volume, microphone, do not disturb, OLED protection) and
 // the card that combines the chosen tiles.
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType, type Ref } from "react";
 import { Bell, BellOff, LockKeyhole, Mic, MicOff, Minus, Plus, Volume2, VolumeX } from "lucide-react";
 import { micMuteCalls, microphones, mixerSelection, volumeStep } from "../mixer";
 import { TileGrid, usePowerTiles } from "../PowerWidget";
@@ -19,19 +19,23 @@ import { t } from "../i18n";
 import { useWidgetArgs } from "../widgetContext";
 import { DeviceMixerSheet } from "./Audio";
 import { VolumeSlider } from "./VolumeSlider";
+import { useControlStyle } from "./direct/controlStyle";
+import { controlsNormalSize, pcTileNormalSize, useDirectGuard } from "./pcDirect";
 import "./pcControl.css";
 
 /** Large touch tile: the single switch widgets and the PC controls use the same look. */
-export function DeckTile({ icon: Icon, title, short, state, pressed, disabled = false, refused = false, onClick, solo = false, label, level, className = "" }: {
+export function DeckTile({ icon: Icon, title, short, state, pressed, disabled = false, refused = false, onClick, solo = false, label, level, className = "", tileRef }: {
   icon: ComponentType<{ size?: number; strokeWidth?: number }>; title: string; state: string; pressed?: boolean; disabled?: boolean;
   onClick: () => void; solo?: boolean; label?: string; level?: number; className?: string;
   /** Shorter wordings of the title for narrow tiles (one line each, longest first) instead of a word broken in two. */
   short?: string[];
   /** Not for this device (a right it lacks): shown calm and unavailable, a touch only says where to allow it. */
   refused?: boolean;
+  /** The tile's button (e.g. for useControlStyle, which finds the card from it). */
+  tileRef?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <button className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={label ?? (short?.length ? `${title}, ${state}` : undefined)}
+    <button ref={tileRef} className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={label ?? (short?.length ? `${title}, ${state}` : undefined)}
       disabled={disabled} aria-disabled={refused || undefined} data-refused={refused || undefined} onClick={onClick}>
       <span className="deck-tile-inner">
         <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
@@ -136,11 +140,17 @@ export function MicTile({ solo = false }: { solo?: boolean }) {
 const DND_ASK_MS = 8000;
 /** "Nicht stören" of the PC (its notifications). On the panel it switches the profile; a phone or tablet with the right
  * "PC-Steuerung" asks the PC for it (dnd.set: the panel switches it, and the profile brings it back to every device). */
-export function DndTile({ solo = false }: { solo?: boolean }) {
+export function DndTile({ solo = false, direct: inCard = false }: { solo?: boolean; direct?: boolean }) {
   const { update, run } = useDeckActions();
   const profile = useProfile();
   const args = useWidgetArgs();
   const [device] = useState(() => hostRole() !== "panel");
+  // Its own card decides for itself; in the PC controls the card decides (`direct`). With the direct controls the right
+  // is checked before the tap sends and the preview never sends (pcDirect.ts).
+  const tile = useRef<HTMLButtonElement>(null);
+  const own = useControlStyle("dnd", solo ? tile : unattached, pcTileNormalSize) === "direct";
+  const direct = solo ? own : inCard;
+  const guard = useDirectGuard();
   const saved = profile.settings.dnd;
   const [asked, setAsked] = useState<boolean | null>(null);
   useEffect(() => { setAsked(null); }, [saved]);
@@ -150,9 +160,10 @@ export function DndTile({ solo = false }: { solo?: boolean }) {
     return () => window.clearTimeout(timer);
   }, [asked]);
   const on = asked ?? saved;
-  return <DeckTile icon={on ? BellOff : Bell} title={t("Nicht stören")} state={on ? t("Ein") : t("Aus")} solo={solo} pressed={on}
+  return <DeckTile icon={on ? BellOff : Bell} title={t("Nicht stören")} state={on ? t("Ein") : t("Aus")} solo={solo} pressed={on} tileRef={tile}
     onClick={() => {
       if (!device) { update((p) => { p.settings.dnd = !p.settings.dnd; }); return; }
+      if (direct && !guard("dnd.set", "pcControl")) return;
       setAsked(!on);
       void Promise.resolve(run("dnd.set", args({ on: !on }, ["on"]))).then((done) => { if (done !== true) setAsked(null); });
     }} />;
@@ -164,6 +175,11 @@ export function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: ()
   const tiles = widget.config.controlTiles ?? defaultControlTiles;
   const { tile, dialog } = usePowerTiles();
   const pcActions = usePcActionsHeld();
+  // A phone or tablet card too small for the named tiles: the direct tiles (brightness dragged, power plan tapped to the
+  // next one …) and "+N" for the rest (PcControlDirect.tsx, loaded only there). The panel is unchanged.
+  const probe = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("controls", probe, controlsNormalSize(tiles.length)) === "direct";
+  if (direct) return <div ref={probe} className="direct-tiles"><DirectControls widget={widget} onOpen={onOpen} /></div>;
   const render = (id: ControlTile) => {
     switch (id) {
       case "volume": return <VolumeTile key={id} onOpen={onOpen} />;
@@ -175,21 +191,26 @@ export function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: ()
       default: return pcActions ? tile(id) : <RefusedPowerTile key={id} action={id} />;
     }
   };
-  return <><TileGrid count={tiles.length}>{tiles.map(render)}</TileGrid>{dialog}</>;
+  return <><TileGrid count={tiles.length} probe={probe}>{tiles.map(render)}</TileGrid>{dialog}</>;
 }
+/** The PC controls' direct tiles on a device (PcControlDirect.tsx). */
+const DirectControls = lazyPart(() => import("./PcControlDirect").then((m) => m.DirectControls), { frame: () => null });
+/** A ref never attached: a tile inside the PC controls leaves the decision to its card. */
+const unattached = { current: null };
 /** The panel always; a phone or tablet with "PC-Aktionen" and at least "Bedienen" (as its ready frame says). */
-function usePcActionsHeld(): boolean {
+export function usePcActionsHeld(): boolean {
   const link = useLinkState();
   const [panel] = useState(() => hostRole() === "panel");
   return panel || (link?.pcActions === true && (link.tier === "control" || link.tier === "launch"));
 }
 /** A PC action of the PC controls on a device without the grant "PC-Aktionen" (loaded only there). */
-const RefusedPowerTile = lazyPart(() => import("./RefusedPowerTile").then((m) => m.RefusedPowerTile));
+export const RefusedPowerTile = lazyPart(() => import("./RefusedPowerTile").then((m) => m.RefusedPowerTile));
 /** OLED protection: on the panel with its own monitors; on a phone or tablet (right "PC-Steuerung") the PC decides the
- * monitor and its key (DeviceOled.tsx, loaded only there). */
-export function OledWidget({ widget, compact = false }: { widget: Widget; compact?: boolean }) {
+ * monitor and its key (DeviceOled.tsx, loaded only there; its own card decides on the direct controls, in the PC
+ * controls the card: `direct`). */
+export function OledWidget({ widget, compact = false, direct = false }: { widget: Widget; compact?: boolean; direct?: boolean }) {
   const [device] = useState(() => hostRole() !== "panel");
-  return device ? <DeviceOled compact={compact} /> : <PanelOled widget={widget} compact={compact} />;
+  return device ? <DeviceOled compact={compact} direct={direct} /> : <PanelOled widget={widget} compact={compact} />;
 }
 // Parts most panels never show load when first needed (lazyPart.tsx, bundleBudget.ts): the brightness tile and the
 // device's OLED tile.

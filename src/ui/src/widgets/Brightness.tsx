@@ -58,18 +58,24 @@ function useLevels() {
   return { levels, read, set };
 }
 
-export function BrightnessTile() {
+/** The tile's monitors and levels: the main monitor's level is read while the tile shows and its sheet (`open`) is closed
+ * (the sheet reads every monitor). Also the direct tile's (PcControlDirect.tsx). */
+export function useBrightnessTile(open: boolean) {
   const monitors = useMonitors();
   const { levels, read, set } = useLevels();
-  const [open, setOpen] = useState(false);
   const main = monitors?.length ? firstDisplay(monitors) : undefined;
   const mainId = main?.id;
   const readMain = useRef(read);
   readMain.current = read;
-  // The main monitor's level while the tile shows and its sheet is closed (the sheet reads every monitor).
   useEffect(() => (mainId && !open ? startPolling(() => readMain.current(mainId), READ_MS) : undefined), [mainId, open]);
   const level = mainId ? levels[mainId] : undefined;
   const state = !monitors ? "…" : !main ? t("Kein Monitor") : level === undefined ? "…" : level === null ? t("Nicht einstellbar") : `${level} %`;
+  return { monitors, levels, read, set, main, level, state };
+}
+
+export function BrightnessTile() {
+  const [open, setOpen] = useState(false);
+  const { monitors, levels, read, set, main, level, state } = useBrightnessTile(open);
   return <>
     <DeckTile icon={Sun} title={t("Helligkeit")} state={state} disabled={!main} level={typeof level === "number" ? level / 100 : undefined}
       label={t("Helligkeit {state}, für jeden Monitor einstellen", { state })} onClick={() => setOpen(true)} />
@@ -78,7 +84,7 @@ export function BrightnessTile() {
 }
 
 /** One slider per monitor, the main one first. */
-function BrightnessSheet({ monitors, levels, read, set, onClose }: { monitors: DisplayEntry[]; levels: Levels; read: (id: string) => void; set: (id: string, value: number) => void; onClose: () => void }) {
+export function BrightnessSheet({ monitors, levels, read, set, onClose }: { monitors: DisplayEntry[]; levels: Levels; read: (id: string) => void; set: (id: string, value: number) => void; onClose: () => void }) {
   const { toast } = useDeckActions();
   const mayControl = useMayControl();
   const hint = useControlHint();
