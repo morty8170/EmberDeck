@@ -81,13 +81,12 @@ export function AutoUpdateCard({ latest, onLater, onInstall }: { latest: string;
     started.current = true;
     onInstall();
   }, [left, onInstall]);
-  return <HintCard label={t("Update wird installiert")} onDismiss={onLater}>
+  return <HintCard label={t("Update wird installiert")} onDismiss={onLater} actions={<>
+    <button className="secondary-button" onClick={onLater}>{t("Später")}</button>
+    <button className="primary-button" onClick={() => { if (!started.current) { started.current = true; onInstall(); } }}>{t("Jetzt aktualisieren")}</button>
+  </>}>
     <h2>{t("Update auf {latest}", { latest })}</h2>
     <p role="timer" aria-live="off">{t("EmberDeck installiert das Update in {seconds} s und startet danach neu. Einstellungen und Dashboards bleiben erhalten.", { seconds: left })}</p>
-    <div className="hint-card-actions">
-      <button className="secondary-button" onClick={onLater}>{t("Später")}</button>
-      <button className="primary-button" onClick={() => { if (!started.current) { started.current = true; onInstall(); } }}>{t("Jetzt aktualisieren")}</button>
-    </div>
   </HintCard>;
 }
 

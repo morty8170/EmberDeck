@@ -1,16 +1,20 @@
 // Component tests (happy-dom, no host) for the hint card contents: the update notice (install or release page, why an
 // automatic update waits), what's new (closes by itself after 25 s) and the community invitation. Escape inside a card
-// gives its quiet answer. Versions invented.
-import { act } from "react";
+// gives its quiet answer. Every card fits any window: its text scrolls, its buttons never do. Versions invented.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
+import { AutoUpdateCard } from "../onboarding/Updates";
 import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
 import { blur, cleanup, click, focus, getByRole, key, queryByRole, render } from "../test/dom";
 import type { UpdateState } from "../types";
-import { CommunityCard, NewsCard, newsCardMs, TourOfferCard, UpdateNoticeCard } from "./HintCards";
+import { ClaudeLimitsCard } from "./ClaudeLimitsNotice";
+import { CommunityCard, NewsCard, newsCardMs, RemoteOfferCard, TourOfferCard, UpdateNoticeCard } from "./HintCards";
 
 const release = (over: Partial<UpdateState> = {}): UpdateState => ({ status: "available", current: "0.25.2", latest: "0.26.0", canInstall: true, ...over });
 beforeEach(() => fakeDeck.reset());
@@ -176,5 +180,67 @@ describe("CommunityCard", () => {
     expect([onLater.mock.calls.length, onMember.mock.calls.length, onJoin.mock.calls.length]).toEqual([1, 1, 1]);
     await render(<CommunityCard lastChance onLater={onLater} onMember={onMember} onJoin={onJoin} />);
     expect(getByRole("button", "Nein, danke")).toBeTruthy();
+  });
+});
+
+// "Neu in EmberDeck" was cut off at the bottom of a window that is not very tall (0.30.0, 1293 × 803): the card grew
+// with its text past the dock and the window's edge, and its main button could not be reached.
+describe("hint cards fit any window", () => {
+  const css = readFileSync(join(__dirname, "..", "onboarding", "setup.css"), "utf8");
+  const rule = (selector: string) => {
+    const at = css.indexOf(selector);
+    expect(at, selector).toBeGreaterThanOrEqual(0);
+    return css.slice(at).split("}")[0];
+  };
+  const noop = () => undefined;
+  const cards: [string, ReactElement][] = [
+    ["Tour anbieten", <TourOfferCard onStart={noop} onDecline={noop} />],
+    ["Neu in Version 0.30.0", <NewsCard version="0.30.0" tour onClose={noop} onAll={noop} onTour={noop} />],
+    ["Update verfügbar", <UpdateNoticeCard state={release()} mode="auto" game={false} onSkip={noop} onDetails={noop} />],
+    ["Update wird installiert", <AutoUpdateCard latest="0.31.0" onLater={noop} onInstall={noop} />],
+    ["Neu: EmberDeck auf Handy oder Tablet", <RemoteOfferCard windowUse onLater={noop} onDecline={noop} onSetUp={noop} />],
+    ["EmberDeck-Community auf Discord", <CommunityCard lastChance={false} onLater={noop} onMember={noop} onJoin={noop} />],
+    ["Claude-Limits", <ClaudeLimitsCard onKeep={noop} onEnable={noop} />],
+  ];
+
+  it("stays between the top edge and the dock; the text shrinks and scrolls, the buttons wrap and never shrink", () => {
+    const card = rule(".hint-card {");
+    // Bound to the window's height minus the dock (as the OLED banner above the dock: --dock-height) and the margins.
+    expect(card).toMatch(/max-height:\s*calc\(100dvh - var\(--dock-height, 76px\) - \d+px\)/);
+    expect(card).toMatch(/display:\s*flex;\s*flex-direction:\s*column/);
+    const body = rule(".hint-card-body {");
+    expect(body).toMatch(/min-height:\s*0/);
+    expect(body).toMatch(/overflow-y:\s*auto/);
+    const actions = rule(".hint-card-actions {");
+    expect(actions).toMatch(/flex:\s*none/);
+    expect(actions).toMatch(/flex-wrap:\s*wrap/);
+    expect(Number(rule(".hint-card-actions > button {").match(/min-height:\s*(\d+)px/)?.[1])).toBeGreaterThanOrEqual(44);
+  });
+
+  it.each(cards)("%s: heading and text in the scrolling part, every button below it", async (label, element) => {
+    await render(element);
+    const card = getByRole("region", label);
+    const body = card.querySelector(":scope > .hint-card-body");
+    const actions = card.querySelector(":scope > .hint-card-actions");
+    expect(body).not.toBeNull();
+    expect(actions).not.toBeNull();
+    expect(body!.querySelector("h2")).not.toBeNull();
+    expect(body!.querySelector("button, .hint-card-actions")).toBeNull();
+    const buttons = [...card.querySelectorAll("button")];
+    expect(buttons.length).toBeGreaterThanOrEqual(2);
+    for (const button of buttons) expect(actions!.contains(button), button.textContent ?? "").toBe(true);
+    // The actions follow the text (the time line of what's new may come after them; it lies on the edge).
+    expect(body!.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps the tour card inside the window too: its text scrolls, head, progress and buttons stay", () => {
+    const card = rule(".tour-card {");
+    // Tour.tsx placeCard keeps 16 px to every edge.
+    expect(card).toMatch(/max-height:\s*calc\(100dvh - 32px\)/);
+    expect(card).toMatch(/display:\s*flex;\s*flex-direction:\s*column/);
+    const text = rule(".tour-card > p {");
+    expect(text).toMatch(/min-height:\s*0/);
+    expect(text).toMatch(/overflow-y:\s*auto/);
+    expect(rule(".tour-progress {")).toMatch(/flex:\s*none/);
   });
 });

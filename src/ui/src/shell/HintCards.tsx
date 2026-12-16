@@ -15,13 +15,12 @@ export function TourOfferCard({ onStart, onDecline, usage = null }: { onStart: (
   const text = usage === "devices" ? t("In einer Minute zeigt EmberDeck dir die Gerätezentrale: Gerät koppeln, Vorschau, Anpassen, Rechte und die Einstellungen für Handy & Tablet. Abbrechen geht jederzeit.")
     : usage === "both" ? t("In zwei Minuten zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets, danach die Gerätezentrale für Handy & Tablet. Abbrechen geht jederzeit.")
     : t("In einer Minute zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets direkt auf dem Dashboard. Abbrechen geht jederzeit.");
-  return <HintCard label={t("Tour anbieten")} onDismiss={onDecline}>
+  return <HintCard label={t("Tour anbieten")} onDismiss={onDecline} actions={<>
+    <button className="secondary-button" onClick={onDecline}>{t("Nein, danke")}</button>
+    <button className="primary-button" onClick={onStart}>{t("Tour starten")}</button>
+  </>}>
     <h2>{t("Kurze Tour gefällig?")}</h2>
     <p>{text}</p>
-    <div className="hint-card-actions">
-      <button className="secondary-button" onClick={onDecline}>{t("Nein, danke")}</button>
-      <button className="primary-button" onClick={onStart}>{t("Tour starten")}</button>
-    </div>
   </HintCard>;
 }
 
@@ -41,19 +40,18 @@ export function NewsCard({ version, tour, onClose, onAll, onTour }: {
   const reducedMotion = useProfile().settings.reducedMotion;
   // Loaded already when the card comes from useTour (it offers what's new only with the notes there).
   const notes = useReleaseNotes();
-  return <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={onClose} autoClose={{ ms: newsCardMs, reducedMotion }}>
+  return <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={onClose} autoClose={{ ms: newsCardMs, reducedMotion }} actions={<>
+    <button className="secondary-button" onClick={onClose}>{t("Schließen")}</button>
+    {tour
+      ? <>
+        <button className="secondary-button" onClick={onAll}>{t("Alle Neuerungen")}</button>
+        <button className="primary-button" onClick={onTour}>{t("Neuheiten zeigen")}</button>
+      </>
+      : <button className="primary-button" onClick={onAll}>{t("Mehr ansehen")}</button>}
+  </>}>
     <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
     <ul>{notes?.releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
     {tour && <p className="muted">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}
-    <div className="hint-card-actions">
-      <button className="secondary-button" onClick={onClose}>{t("Schließen")}</button>
-      {tour
-        ? <>
-          <button className="secondary-button" onClick={onAll}>{t("Alle Neuerungen")}</button>
-          <button className="primary-button" onClick={onTour}>{t("Neuheiten zeigen")}</button>
-        </>
-        : <button className="primary-button" onClick={onAll}>{t("Mehr ansehen")}</button>}
-    </div>
   </HintCard>;
 }
 
@@ -67,17 +65,16 @@ export function UpdateNoticeCard({ state, mode, game, onSkip, onDetails }: {
 }) {
   const { run } = useDeckActions();
   const note = autoUpdateNote(state, mode, Date.now(), game);
-  return <HintCard label={t("Update verfügbar")} onDismiss={onSkip}>
+  return <HintCard label={t("Update verfügbar")} onDismiss={onSkip} actions={<>
+    <button className="secondary-button" onClick={onSkip}>{t("Später")}</button>
+    <button className="secondary-button" onClick={onDetails}>{t("Details")}</button>
+    {state.canInstall
+      ? <button className="primary-button" onClick={() => void run("update.install")}>{t("Jetzt aktualisieren")}</button>
+      : <button className="primary-button" onClick={() => void run("update.page")}>{t("Auf GitHub ansehen")}</button>}
+  </>}>
     <h2>{t("Update verfügbar")}</h2>
     <p>{t("EmberDeck {latest} ist da. Deine Einstellungen und Dashboards bleiben beim Aktualisieren erhalten.", { latest: state.latest ?? "" })}</p>
     {note && <p className="muted">{note}</p>}
-    <div className="hint-card-actions">
-      <button className="secondary-button" onClick={onSkip}>{t("Später")}</button>
-      <button className="secondary-button" onClick={onDetails}>{t("Details")}</button>
-      {state.canInstall
-        ? <button className="primary-button" onClick={() => void run("update.install")}>{t("Jetzt aktualisieren")}</button>
-        : <button className="primary-button" onClick={() => void run("update.page")}>{t("Auf GitHub ansehen")}</button>}
-    </div>
   </HintCard>;
 }
 
@@ -89,16 +86,15 @@ export function RemoteOfferCard({ windowUse, onLater, onDecline, onSetUp }: {
   onDecline: () => void;
   onSetUp: () => void;
 }) {
-  return <HintCard label={t("Neu: EmberDeck auf Handy oder Tablet")} onDismiss={onLater}>
+  return <HintCard label={t("Neu: EmberDeck auf Handy oder Tablet")} onDismiss={onLater} actions={<>
+    <button className="secondary-button" onClick={onLater}>{t("Später")}</button>
+    <button className="secondary-button" onClick={onDecline}>{t("Kein Interesse")}</button>
+    <button className="primary-button" onClick={onSetUp}>{t("Einrichten")}</button>
+  </>}>
     <h2><Smartphone size={20} aria-hidden="true" />{t("Neu: EmberDeck auf Handy oder Tablet")}</h2>
     <p>{t("Ohne zweiten Monitor: iPhone, iPad oder Android im selben WLAN zeigen dein Dashboard. Standardmäßig aus.")}</p>
     {windowUse && <p>{t("Ideal, wenn du keinen zweiten Monitor hast.")}</p>}
     <p className="muted">{t("Du findest es jederzeit unter Einstellungen → Handy & Tablet.")}</p>
-    <div className="hint-card-actions">
-      <button className="secondary-button" onClick={onLater}>{t("Später")}</button>
-      <button className="secondary-button" onClick={onDecline}>{t("Kein Interesse")}</button>
-      <button className="primary-button" onClick={onSetUp}>{t("Einrichten")}</button>
-    </div>
   </HintCard>;
 }
 
@@ -110,14 +106,13 @@ export function CommunityCard({ lastChance, onLater, onMember, onJoin }: {
   onMember: () => void;
   onJoin: () => void;
 }) {
-  return <HintCard label={t("EmberDeck-Community auf Discord")} onDismiss={onLater}>
+  return <HintCard label={t("EmberDeck-Community auf Discord")} onDismiss={onLater} actions={<>
+    <button className="secondary-button" onClick={onLater}>
+      {lastChance ? t("Nein, danke") : t("Später")}</button>
+    <button className="secondary-button" onClick={onMember}>{t("Bin schon dabei")}</button>
+    <button className="primary-button" onClick={onJoin}>{t("Zum Discord-Server")}</button>
+  </>}>
     <h2><DiscordLogo size={20} />{t("Komm in die EmberDeck-Community")}</h2>
     <p>{t("Auf dem EmberDeck-Server bei Discord stellst du Fragen, teilst Ideen, meldest Fehler und erfährst von neuen Versionen. Der Link bleibt unter Einstellungen → Hilfe & Info.")}</p>
-    <div className="hint-card-actions">
-      <button className="secondary-button" onClick={onLater}>
-        {lastChance ? t("Nein, danke") : t("Später")}</button>
-      <button className="secondary-button" onClick={onMember}>{t("Bin schon dabei")}</button>
-      <button className="primary-button" onClick={onJoin}>{t("Zum Discord-Server")}</button>
-    </div>
   </HintCard>;
 }

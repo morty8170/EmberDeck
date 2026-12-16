@@ -198,6 +198,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   (“redirect_uri: Not matching configuration”, “INVALID_CLIENT”) mean. **Check Spotify settings**
   (*Spotify-Einstellungen prüfen*) runs the checks that need no sign-in. Spotify checks the redirect address only after
   you sign in, so EmberDeck cannot warn about it earlier.
+- **“New in EmberDeck” cut off in a window that is not very tall:** after an update the card **New in EmberDeck**
+  (*Neu in EmberDeck*) grew with its text over the dock and past the bottom edge of the window, so its main button
+  (**Show what's new**, *Neuheiten zeigen*) was cut in half and could not be reached (seen at 1293 × 803). The card and
+  the other small cards top right (tour offer, update notices, phone and tablet, community, Claude limits) now end above
+  the dock at any window size: their text gets shorter and scrolls inside the card, the buttons always stay whole and
+  wrap to a second row on a narrow window. The tour's card also stays inside a short window, with its text scrolling.
 
 ### Security
 
