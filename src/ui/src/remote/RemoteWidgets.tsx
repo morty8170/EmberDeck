@@ -133,26 +133,32 @@ function DeviceLists() {
       const lists = found.map((f) => f.list);
       turn.current = (i) => { if (lists[i]) run(lists[i]); };
     };
+    // A fitting still to come marks the body (data-fit-pending), so the phone fit test measures only fitted cards.
     const go = () => {
       frame = 0; last = performance.now();
+      body.removeAttribute("data-fit-pending");
       const quick = styleOnly;
       styleOnly = true;
       if (quick && calm()) return;
       run();
     };
     // A new size (the card, the window, the text size): fitted in the next frame.
-    const schedule = () => { window.clearTimeout(timer); timer = 0; styleOnly = false; cancelAnimationFrame(frame); frame = requestAnimationFrame(go); };
+    const schedule = () => {
+      window.clearTimeout(timer); timer = 0; styleOnly = false; cancelAnimationFrame(frame);
+      body.setAttribute("data-fit-pending", ""); frame = requestAnimationFrame(go);
+    };
     // The widget's own changes: at most four times a second, the last one always – a playing visualizer writes its bars'
     // styles about twenty times a second. Only styles changed: a quick look first, a full fitting only if something runs out.
     const later = (onlyStyles: boolean) => {
       if (!onlyStyles) styleOnly = false;
       if (frame || timer) return;
+      body.setAttribute("data-fit-pending", "");
       const wait = last + 250 - performance.now();
       if (wait > 0) timer = window.setTimeout(() => { timer = 0; frame = requestAnimationFrame(go); }, wait);
       else frame = requestAnimationFrame(go);
     };
+    // The first fitting does not count: the widget's data, arriving right after it, is fitted at once.
     run();
-    last = performance.now();
     if (typeof ResizeObserver !== "function" || typeof MutationObserver !== "function") return;
     const resize = new ResizeObserver(schedule);
     resize.observe(body);
@@ -171,7 +177,10 @@ function DeviceLists() {
     const scale = new MutationObserver(schedule);
     if (app) scale.observe(app, { attributes: true, attributeFilter: ["style"] });
     window.addEventListener("resize", schedule);
-    return () => { cancelAnimationFrame(frame); window.clearTimeout(timer); resize.disconnect(); mutation.disconnect(); scale.disconnect(); window.removeEventListener("resize", schedule); };
+    return () => {
+      cancelAnimationFrame(frame); window.clearTimeout(timer); body.removeAttribute("data-fit-pending");
+      resize.disconnect(); mutation.disconnect(); scale.disconnect(); window.removeEventListener("resize", schedule);
+    };
   }, []);
   const label = (fit: PagedList) => fit.dots ? t("Weitere Kacheln: Seite {page} von {pages}", { page: fit.at + 1, pages: fit.pages })
     : fit.more ? t("Weitere Einträge ({n})", { n: fit.more }) : t("Zum Anfang");

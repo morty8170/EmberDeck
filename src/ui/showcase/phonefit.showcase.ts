@@ -561,10 +561,13 @@ async function settle(frame: Frame, width: number, height: number, ids: string[]
       const parts: (number | string)[] = [innerWidth, innerHeight, document.documentElement.scrollHeight];
       for (const e of [...items, ...document.querySelectorAll(".grid-stack-item-content")]) { const b = e.getBoundingClientRect(); parts.push(Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)); }
       const mine = items.length > 0 && items.every((e) => wanted.includes(e.getAttribute("gs-id") ?? ""));
-      return { shape: parts.join(","), mine, frames: (window as unknown as { __pfFrames: number }).__pfFrames, width: innerWidth, height: innerHeight };
+      // A card whose fitting is still to come (RemoteWidgets.tsx DeviceLists: the widget's own changes are fitted at most
+      // four times a second) is not measured yet.
+      const pending = !!document.querySelector("[data-fit-pending]");
+      return { shape: parts.join(","), mine, pending, frames: (window as unknown as { __pfFrames: number }).__pfFrames, width: innerWidth, height: innerHeight };
     }, ids);
     if (now.shape !== last) { last = now.shape; stableSince = Date.now(); continue; }
-    if (now.mine && now.width === width && now.height === height && now.frames >= 2 && Date.now() - stableSince >= 100) return;
+    if (now.mine && !now.pending && now.width === width && now.height === height && now.frames >= 2 && Date.now() - stableSince >= 100) return;
   }
 }
 
