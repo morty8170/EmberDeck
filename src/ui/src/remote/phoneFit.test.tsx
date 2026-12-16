@@ -14,7 +14,7 @@ import { setTransport } from "../transport";
 import type { Widget } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
-import { entryPages, MORE_ROOM, type EntryLine } from "./fitLevel";
+import { entryPages, MORE_ROOM, textCut, type EntryLine } from "./fitLevel";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -34,6 +34,32 @@ describe("pages of whole lines", () => {
     expect(entryPages(lines, 240, 0, 0, MORE_ROOM.height)).toEqual([{ from: 0, to: 5, offset: 0 }]);
     // A line taller than the list still gets a page of its own.
     expect(entryPages([line(0, 300, 0), line(308, 340, 1)], 150, 0, 0, MORE_ROOM.height).map((p) => [p.from, p.to])).toEqual([[0, 1], [1, 2]]);
+  });
+});
+
+describe("text that a line clamp ends", () => {
+  // The hardware card upright on a phone (L4-4): the temperature's box (two lines at most, clipped) was squeezed below one
+  // line by its column, so "52 °C" showed only its upper half. A clamp ends a text on purpose, but only on whole lines.
+  const rect = (top: number, height: number) => ({ top, left: 0, bottom: top + height, right: 100, height, width: 100, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  let boxHeight = 10;
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.classList.contains("clamped") ? rect(0, boxHeight) : rect(0, 100);
+    });
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() => [rect(0, 16)] as unknown as DOMRectList);
+  });
+  afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ""; });
+
+  it("halfALineInAClampedBoxCountsAsCut", () => {
+    const root = document.createElement("div");
+    // happy-dom reads text-overflow but not -webkit-line-clamp; both are the same deliberate end (fitLevel.ts cutTexts).
+    root.innerHTML = '<span class="clamped" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">52 °C</span>';
+    document.body.append(root);
+    boxHeight = 10;
+    expect(textCut(root)).toBe(true);
+    // As high as its line: the clamp ends the text, nothing is cut.
+    boxHeight = 16;
+    expect(textCut(root)).toBe(false);
   });
 });
 

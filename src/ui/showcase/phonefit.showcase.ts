@@ -12,7 +12,8 @@
 // every widget kind of the catalogue (and the sleep timer) at its smallest size on a phone and in two typical sizes,
 // once on a device that may only look ("Nur ansehen": placeholders) and once with every right.
 // Findings: content larger than its card, ANY element scrolling inside a card, text cut off (its box outside the card or
-// outside a box that clips it, a -webkit-line-clamp without the full text as tooltip or name), a card outside the
+// outside a box that clips it, an ellipsis or line-clamp box lower than its line, a -webkit-line-clamp without the full
+// text as tooltip or name), a card outside the
 // screen, the page scrolling, a widget the page could not show ("passt nicht"), and a card's main text hidden although
 // the card is large enough (media title, Discord channel, the placeholder's name), and a card whose level keeps
 // switching after the page settled (it would flicker; flicker()). Results:
@@ -178,6 +179,9 @@ function baseProfile(): Profile {
   p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, community: { done: true } };
   // Calm and still: the measurement never waits for an animation.
   p.settings.reducedMotion = true;
+  // EMBERDECK_PHONEFIT_ISLAND=off: without the audio island, so the strip above the cards holds nothing and folds away
+  // (remote.css; the preview has no connection dot) – the cards get the strip's height.
+  if (process.env.EMBERDECK_PHONEFIT_ISLAND === "off") p.settings.audioIsland = false;
   p.settings.schema = profileSchema;
   return p;
 }
@@ -386,17 +390,27 @@ function measure(): Measured[] {
       if (!rects.length) continue;
       let clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom };
       let boxes: DOMRect[] = rects;
+      let half: DOMRect | undefined, halfBox: DOMRect | undefined;
       for (let p: Element | null = parent; p && p !== card; p = p.parentElement) {
         const s = getComputedStyle(p);
         // An ellipsis or a line clamp is a deliberate end (the clamp is checked above): the text ends inside that box,
-        // which itself must be seen whole.
+        // which itself must be seen whole – and must hold its lines whole: a box lower than its line (a flex item
+        // squeezed below one line) shows half a line.
         if (s.textOverflow === "ellipsis" || (s.getPropertyValue("-webkit-line-clamp") && s.getPropertyValue("-webkit-line-clamp") !== "none")) {
-          boxes = [p.getBoundingClientRect()]; clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom }; continue;
+          const b = p.getBoundingClientRect();
+          // (A line's box is the font's whole height; its last px or so below a tight line height hide nothing.)
+          if (boxes === rects) { half = rects.find((r) => r.top < b.bottom - 1 && r.bottom - b.bottom > Math.max(2, r.height / 5)); halfBox = b; }
+          boxes = [b]; clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom }; continue;
         }
         if (/(hidden|clip)/.test(s.overflowX + s.overflowY)) {
           const b = p.getBoundingClientRect();
           clip = { left: Math.max(clip.left, b.left), top: Math.max(clip.top, b.top), right: Math.min(clip.right, b.right), bottom: Math.min(clip.bottom, b.bottom) };
         }
+      }
+      if (half && halfBox) {
+        cut.add(parent);
+        add("text cut", `${name(parent)} "${node.textContent.trim().slice(0, 40)}" ${Math.round(half.bottom - halfBox.bottom)} px of its line below its own box`, "y");
+        continue;
       }
       const outside = boxes.find((r) => r.width > 1 && r.height > 1 && (r.left < clip.left - 1 || r.top < clip.top - 1 || r.right > clip.right + 1 || r.bottom > clip.bottom + 1));
       if (outside) {
@@ -492,8 +506,15 @@ async function runTarget(target: Target) {
           if (found.length) await picture(`${target.id}-p${index + 1}-${screen.name}-t${text}.png`, found);
           // EMBERDECK_PHONEFIT_SHOT=preset-communication-1@412x915-turned-browser@0.9,…: pictures of chosen cases for a look.
           const key = `${target.id}@${screen.name}@${text}`;
-          if (process.env.EMBERDECK_PHONEFIT_SHOT?.split(",").includes(key) && index === 0)
+          if (process.env.EMBERDECK_PHONEFIT_SHOT?.split(",").includes(key) && index === 0) {
+            // The preview has no connection dot (ConnectionState.tsx shows it on a paired device only): for a look at the
+            // folded strip it gets the dot's own markup, placed by the page's own stylesheet.
+            if (process.env.EMBERDECK_PHONEFIT_ISLAND === "off") await frame.evaluate(() => {
+              if (!document.querySelector(".remote-link-state")) document.body.insertAdjacentHTML("beforeend", '<div class="remote-link-state" data-state="open"><span class="remote-dot"></span></div>');
+            });
             await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `look-${key.replace(/@/g, "-")}.png`), timeout: 10_000 }).catch(() => undefined);
+            await frame.evaluate(() => document.querySelector(".remote-link-state")?.remove());
+          }
         }
       }
     }
@@ -677,7 +698,17 @@ test("debug one case", async () => {
       }
       return out;
     }, [...await frame.evaluate(measure), ...await frame.evaluate(flicker)]));
+    // The folded strip: where the dot lies beside the cards (the dot's markup as on a paired device, see runTarget).
+    if (process.env.EMBERDECK_PHONEFIT_ISLAND === "off") all.push(await frame.evaluate(() => {
+      document.body.insertAdjacentHTML("beforeend", '<div class="remote-link-state" data-state="open"><span class="remote-dot"></span></div>');
+      const box = (e: Element) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+      const dot = document.querySelector(".remote-dot")!, d = dot.getBoundingClientRect();
+      const near = [...document.querySelectorAll(".grid-stack-item-content")].filter((c) => c.getBoundingClientRect().top < d.bottom + 40);
+      const result = { dot: box(dot), screen: [innerWidth, innerHeight], cards: near.map((c) => ({ card: box(c), heading: c.querySelector(".widget-heading, .widget-title, h2, h3") ? box(c.querySelector(".widget-heading, .widget-title, h2, h3")!) : null })) };
+      return result;
+    }));
     await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `debug-p${index + 1}.png`) });
+    await frame.evaluate(() => document.querySelector(".remote-link-state")?.remove());
   }
   await fs.writeFile(path.join(out, "debug.json"), JSON.stringify(all, null, 1));
 });

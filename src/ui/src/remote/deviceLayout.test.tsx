@@ -89,7 +89,8 @@ afterEach(() => { cleanup(); screen(1024, 768); setLanguage("de"); });
 
 describe("the strip above the cards", () => {
   it("holds the audio island and the connection state, so neither lies on a card", () => {
-    const top = px("--device-bar-top"), island = px("--device-island-h"), bar = px("--device-bar");
+    const shown = ":root:has(.device-island)";
+    const top = px("--device-bar-top"), island = px("--device-island-h"), bar = px("--device-bar", shown);
     // The burn-in shift (up to 4 px up) never takes the island to the edge of the safe area.
     expect(top).toBeGreaterThan(parseFloat(decl(":root", "--device-shift-room-y")));
     expect(island).toBeGreaterThanOrEqual(36);
@@ -100,9 +101,9 @@ describe("the strip above the cards", () => {
     // Island and connection state start at the same line inside the safe area (notch, status bar).
     expect(decl(".device-island", "top")).toBe("calc(var(--safe-top) + var(--device-bar-top))");
     expect(decl(".remote-link-state", "top")).toBe("calc(var(--safe-top) + var(--device-bar-top))");
-    expect(decl(".remote-link-state", "right")).toBe("calc(var(--safe-right) + 10px)");
+    expect(decl(".remote-link-state", "right")).toBe("calc(var(--device-dot-right, var(--safe-right)) + 10px)");
     expect(decl(".remote-link-state", "height")).toBe("var(--device-status-h)");
-    expect(px("--device-status-h")).toBe(island);
+    expect(px("--device-status-h", shown)).toBe(island);
     // While the island is shown the connection state stays right of it with a clear gap; opened, the island takes the
     // top for that moment and the dot and chip step aside (they lie on a higher layer).
     expect(decl(".remote-link-state", "max-width")).toBe("calc(100vw - var(--safe-left) - var(--safe-right) - 20px)");
@@ -129,14 +130,30 @@ describe("the strip above the cards", () => {
     expect(decl(".remote-banner", "top")).toBe("calc(var(--safe-top) + var(--device-bar) + 4px)");
   });
 
-  it("keeps only the connection state's row without the audio island", () => {
-    const off = ':root:has(.app[data-role="device"][data-island="off"])';
-    const status = px("--device-status-h", off);
+  it("keeps only the connection state's row while no audio island is shown", () => {
+    // No island (the setting off, nothing playing, a page with the media widget), but the "Unverschlüsselt" chip.
+    const status = px("--device-status-h");
     expect(status).toBeLessThan(px("--device-island-h"));
-    expect(px("--device-bar", off)).toBeGreaterThanOrEqual(px("--device-bar-top") + status + 4);
+    expect(px("--device-bar")).toBeGreaterThanOrEqual(px("--device-bar-top") + status + 4);
     // The chip is 13 px per line: one line fits that row.
     expect(decl(".remote-chip", "line-height")).toBe("13px");
     expect(status).toBeGreaterThanOrEqual(13 + 2);
+  });
+
+  it("stripCollapsesToTheDotWhenNothingElseIsInIt", () => {
+    // The Android app on the cable: no island, no chip, no notice of the app (L3) – the strip only wasted height.
+    const only = ":root:not(:has(.device-island,.remote-chip,.remote-app-notice))";
+    expect(rules.some((r) => r.selector === only)).toBe(true);
+    // The cards start below the safe area with the gap of the sides.
+    expect(px("--device-bar", only)).toBe(parseFloat(decl(":root", "--device-shift-room-x")));
+    // The dot: small, centred in the connection state's row, which starts at the safe area – so the burn-in shift (which
+    // it keeps) never takes it higher than the safe area – and at least 36 px from a side without inset, so a rounded
+    // screen corner never cuts it; with a notch at the side it keeps 10 px from it.
+    const dot = parseFloat(decl(".remote-dot", "height"));
+    expect(decl(".remote-link-state", "align-items")).toBe("center");
+    expect(px("--device-bar-top", only) + (px("--device-status-h", only) - dot) / 2).toBeGreaterThanOrEqual(parseFloat(decl(":root", "--device-shift-room-y")));
+    expect(decl(only, "--device-dot-right")).toBe("max(var(--safe-right), 26px)");
+    expect(decl(".remote-link-state", "translate")).toBe("var(--device-shift-x, 0px) var(--device-shift-y, 0px)");
   });
 
   it("gives the connection state its own class: the settings' .remote-status pushed it onto the cards", async () => {

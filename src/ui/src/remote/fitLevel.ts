@@ -142,14 +142,22 @@ export function cutTexts(root: HTMLElement, first = false): HTMLElement[] {
     const parent = node.parentElement;
     // A page a list does not show now (inert, reachable with its "+N" button) is not cut off.
     if (!parent || !node.textContent?.trim() || parent.closest("svg") || parent.closest("[inert]")) continue;
-    let clip = { left: rb.left, top: rb.top, right: rb.right, bottom: rb.bottom }, skip = false;
+    let clip = { left: rb.left, top: rb.top, right: rb.right, bottom: rb.bottom }, skip = false, half = false;
     let boxes: DOMRect[] | null = null;
+    const range = root.ownerDocument.createRange();
+    range.selectNodeContents(node);
     for (let p: HTMLElement | null = parent; p && p !== root; p = p.parentElement) {
       const s = getComputedStyle(p);
       if (s.display === "none" || s.visibility === "hidden" || (s.clipPath && s.clipPath !== "none") || p.dataset.deviceHidden !== undefined || p.dataset.deviceCut !== undefined) { skip = true; break; }
-      // An ellipsis or a line clamp ends the text inside its own box on purpose; that box must be seen whole.
+      // An ellipsis or a line clamp ends the text inside its own box on purpose; that box must be seen whole. A box lower
+      // than its line (a flex item squeezed below one line, the hardware card's temperature) shows half a line: cut.
       const clamp = s.getPropertyValue("-webkit-line-clamp");
-      if (s.textOverflow === "ellipsis" || (clamp && clamp !== "none")) { boxes = [p.getBoundingClientRect()]; clip = { left: rb.left, top: rb.top, right: rb.right, bottom: rb.bottom }; continue; }
+      if (s.textOverflow === "ellipsis" || (clamp && clamp !== "none")) {
+        const b = p.getBoundingClientRect();
+        // (A line's box is the font's whole height; its last px or so below a tight line height hide nothing.)
+        if (!boxes) half = [...range.getClientRects()].some((r) => r.width > 1 && r.height > 1 && r.top < b.bottom - 1 && r.bottom - b.bottom > Math.max(2, r.height / 5));
+        boxes = [b]; clip = { left: rb.left, top: rb.top, right: rb.right, bottom: rb.bottom }; continue;
+      }
       if (/(hidden|clip)/.test(s.overflowX + s.overflowY)) {
         const b = p.getBoundingClientRect();
         if (b.width <= 1 || b.height <= 1) { skip = true; break; }
@@ -157,9 +165,7 @@ export function cutTexts(root: HTMLElement, first = false): HTMLElement[] {
       }
     }
     if (skip) continue;
-    const range = root.ownerDocument.createRange();
-    range.selectNodeContents(node);
-    const out = [...(boxes ?? range.getClientRects())].some((r) => r.width > 1 && r.height > 1
+    const out = half || [...(boxes ?? range.getClientRects())].some((r) => r.width > 1 && r.height > 1
       && (r.left < clip.left - 1 || r.top < clip.top - 1 || r.right > clip.right + 1 || r.bottom > clip.bottom + 1));
     if (out) { found.push(parent); if (first) break; }
   }

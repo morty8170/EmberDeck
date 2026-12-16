@@ -14,18 +14,21 @@
   --device-shift-room-y: 4px;
   /* The strip above the cards: below the safe area a small gap, then a row as tall as the audio island's capsule
      (DeviceIsland.tsx, top centre) with the connection state at its right (ConnectionState.tsx), then the gap to the
-     cards. Neither ever lies on a card. Without the audio island (Einstellungen: "Audio-Insel" off) only the connection
-     state's row (below). The gap above is larger than the burn-in shift, so the island never touches the edge. */
+     cards. Neither ever lies on a card. While no island is shown (Einstellungen: "Audio-Insel" off, nothing playing, a
+     page with the media widget) only the connection state's row. The gap above is larger than the burn-in shift, so
+     the island never touches the edge. */
   --device-bar-top: 6px;
   --device-island-w: 126px;
   --device-island-h: 36px;
-  --device-status-h: var(--device-island-h);
-  --device-bar: calc(var(--device-bar-top) + var(--device-island-h) + 6px);
-}
-:root:has(.app[data-role="device"][data-island="off"]) {
   --device-status-h: 16px;
   --device-bar: calc(var(--device-bar-top) + var(--device-status-h) + 6px);
 }
+:root:has(.device-island) { --device-status-h: var(--device-island-h); }
+/* Nothing in the strip but the dot (no island, no "Unverschlüsselt" chip, no notice of the app, as in the Android app on
+   the cable): no strip. The cards start below the safe area with the gap of the sides (--device-shift-room-x); the dot
+   lies small in the top right margin (4 px below the safe area in its 16 px row, so the burn-in shift never takes it
+   higher), at least 36 px from a side without inset, out of a rounded screen corner, on no card's content. */
+:root:not(:has(.device-island, .remote-chip, .remote-app-notice)) { --device-bar: 6px; --device-bar-top: 0px; --device-dot-right: max(var(--safe-right), 26px); }
 /* The device center's preview (remote/previewInsets.ts): the safe area of the phone or tablet drawn around the page, so
    its cut-out and bars cover no content. Only while the root says so; env() is 0 in the PC's frame, and plain lengths
    stay readable for shell/useSwipes.ts. A phone or tablet never gets this and keeps the rule above. */
@@ -203,7 +206,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
    inert, the button at its end turns the page ("+N weitere", for shortcut tiles dots under them). Sheets and dialogs
    (the mixer list, the device sheet) lie outside the cards and keep scrolling. Attributes twice: above the panel's
    own list rules without !important. */
-.app[data-role="device"] .widget [data-device-list][data-device-list] { overflow: hidden; overscroll-behavior: none; scroll-behavior: auto; }
+.app[data-role="device"] .widget [data-device-list][data-device-list] { overflow: hidden; scroll-behavior: auto; }
 .app[data-role="device"] .widget :is([data-device-hidden], [data-device-cut]) { visibility: hidden; }
 /* The last way to fit (remote/fitLevel.ts bodyLevels): when a widget's own small variants still cut text off, its whole
    body shows a little smaller, step by step, instead of cutting it. */
@@ -232,7 +235,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
    burn-in shift. While the audio island is shown the dot and chip stay right of it with a clear gap; on a narrow screen
    (a phone upright) the chip then says only "WLAN" with an open lock, on one line, while the full text stays the one
    screen readers get. */
-.remote-link-state { position: fixed; top: calc(var(--safe-top) + var(--device-bar-top)); right: calc(var(--safe-right) + 10px); z-index: var(--z-banner);
+.remote-link-state { position: fixed; top: calc(var(--safe-top) + var(--device-bar-top)); right: calc(var(--device-dot-right, var(--safe-right)) + 10px); z-index: var(--z-banner);
   height: var(--device-status-h); max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 20px);
   display: flex; align-items: center; gap: 6px; pointer-events: none;
   translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out, opacity .2s; }
