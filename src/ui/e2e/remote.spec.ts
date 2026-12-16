@@ -151,7 +151,8 @@ test.describe("panel", () => {
   });
 });
 
-// The setup's phone and tablet part (onboarding/DeviceStep.tsx, state.ts stepsFor): "Welches Gerät?" decides the way.
+// The setup's phone and tablet part (onboarding/DeviceStep.tsx, state.ts stepsFor): "Welches Gerät?" decides the way;
+// "Was darf das Gerät?" (onboarding/RightsStep.tsx, lane L5b) comes right after it, before the way.
 // It opens on the step "device" of the part on its own ("remote", as from the update card); afterwards the profile is
 // marked set up again for the tests that follow.
 test.describe("setup by device type", () => {
@@ -181,6 +182,13 @@ test.describe("setup by device type", () => {
     await expect(setup().getByText("Ohne Auswahl geht es mit dem WLAN weiter.")).toBeVisible();
     await kinds.getByRole("radio", { name: /^Android-Handy oder -Tablet/ }).click();
     await expect(kinds.getByRole("radio", { name: /^Android-Handy oder -Tablet/ })).toHaveAttribute("aria-checked", "true");
+    await next().click();
+    // The rights of newly paired devices, everything on (the PC's defaults after the one-time raise): seven rights and
+    // "Alle Datenbereiche"; going on without a change saves nothing.
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
+    const rights = setup().getByRole("group", { name: "Was darf das Gerät?" });
+    await expect(rights.getByRole("switch")).toHaveCount(8);
+    await expect(rights.getByRole("switch", { name: /^Programme und Shortcuts starten/ })).toBeChecked();
     await next().click();
     await expect(heading("Wie verbinden?")).toBeVisible();
     const ways = setup().getByRole("radiogroup", { name: "Wie verbinden?" });
@@ -221,13 +229,21 @@ test.describe("setup by device type", () => {
 
   test("iPhone: Wi-Fi only, with the reason, and no choice of the way", async () => {
     await back().click();
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
+    await back().click();
     await expect(heading("Welches Gerät?")).toBeVisible();
     await setup().getByRole("radiogroup", { name: "Welches Gerät?" }).getByRole("radio", { name: /^iPhone/ }).click();
     await expect(setup().getByRole("note").getByText(/iPhone und iPad verbinden sich nur über das WLAN/)).toBeVisible();
     await next().click();
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
+    await next().click();
     await expect(heading("Netzwerk prüfen")).toBeVisible();
     await back().click();
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
+    await back().click();
     await expect(heading("Welches Gerät?")).toBeVisible();
+    await next().click();
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
     await next().click();
     await expect(heading("Netzwerk prüfen")).toBeVisible();
     await expect.poll(async () => (await onboarding())?.remoteDevice).toBe("iphone");
