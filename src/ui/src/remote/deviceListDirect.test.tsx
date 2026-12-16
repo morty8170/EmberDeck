@@ -114,6 +114,13 @@ describe("the window switcher with the direct controls on a phone", () => {
     expect(sheet()).toBeNull();
   });
 
+  it("keeps entries in a narrow half-width phone card (one column), never only \"+N\"", async () => {
+    await card("windows", { width: 140, height: 200 });
+    // 1 column × 4 rows: three windows and "+5".
+    expect(entries()).toHaveLength(3);
+    expect(queryByRole("button", "5 weitere anzeigen")).not.toBeNull();
+  });
+
   it("names the way to „PC-Steuerung“ instead of sending without it", async () => {
     await card("windows", { rights: { pcControl: false } });
     await click(getByRole("button", "Fenster 1 nach vorne holen"));
@@ -141,8 +148,8 @@ describe("notifications with the direct controls on a phone", () => {
     expect(getByRole("dialog").getAttribute("aria-labelledby")).toBeTruthy();
     await click(getByRole("button", "Schließen", sheet()!));
     expect(sheet()).toBeNull();
-    // One column × 3 rows fit: two notifications and "+6".
-    await click(getByRole("button", "6 weitere anzeigen"));
+    // 2 columns × 3 rows fit: five notifications and "+3".
+    await click(getByRole("button", "3 weitere anzeigen"));
     expect(entries(sheet()!)).toHaveLength(8);
     // Read-only: nothing is sent but the list itself.
     expect(fakeDeck.actions.run.mock.calls.every(([m]) => m === "notifications.list")).toBe(true);
@@ -179,7 +186,7 @@ describe("the calendar with the direct controls on a phone", () => {
     await click(getByRole("button", "Schließen", sheet()!));
     // A calendar that failed is still said on the card.
     expect(box().textContent).toContain("Nicht geladen: Arbeit");
-    expect(queryByRole("button", "6 weitere anzeigen")).not.toBeNull();
+    expect(queryByRole("button", "3 weitere anzeigen")).not.toBeNull();
   });
 });
 

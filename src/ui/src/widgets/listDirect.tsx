@@ -23,7 +23,7 @@ import { WidgetSheet } from "./sheet/WidgetSheet";
 import "./listDirect.css";
 
 /** Space between the entries on the card, across and down (CSS px; listDirect.css uses the same). */
-const GAP = 6;
+const GAP = 4;
 
 interface Entry {
   key: string;
@@ -113,7 +113,7 @@ export function WindowsDirect({ windows, focus }: { windows: readonly WindowEntr
     </>,
     onTap: () => tap(w),
   }));
-  return <DirectList kind="windows" entries={entries} item={{ width: 150, height: 48 }} title={t("Fenster")} icon={<AppWindow size={20} />} closeOnTap />;
+  return <DirectList kind="windows" entries={entries} item={{ width: 120, height: 44 }} title={t("Fenster")} icon={<AppWindow size={20} />} closeOnTap />;
 }
 
 /* ---------- Notifications: tap = the full text ---------- */
@@ -139,7 +139,7 @@ export function NotificationsDirect({ items }: { items: readonly DeviceNotificat
   }));
   const n = detail.item;
   return <>
-    <DirectList kind="notifications" entries={entries} item={{ width: 170, height: 48 }} title={t("Mitteilungen")} icon={<Bell size={20} />} />
+    <DirectList kind="notifications" entries={entries} item={{ width: 120, height: 44 }} title={t("Mitteilungen")} icon={<Bell size={20} />} />
     {n && <WidgetSheet title={noteTitle(n)} subtitle={[n.source && t(n.source), when(n.time)].filter(Boolean).join(" · ") || undefined}
       icon={<Bell size={20} />} returnFocus={detail.opener} onClose={detail.close}>
       <div className="direct-detail">
@@ -168,7 +168,7 @@ export function FriendsDirect({ friends }: { friends: readonly Friend[] }) {
   const seen = f && f.state === "offline" && !f.game && f.lastOnline
     ? t("Zuletzt online {time}", { time: new Date(f.lastOnline).toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" }) }) : "";
   return <>
-    <DirectList kind="friends" entries={entries} item={{ width: 150, height: 48 }} title={t("Steam-Freunde")} icon={<Users size={20} />} />
+    <DirectList kind="friends" entries={entries} item={{ width: 120, height: 44 }} title={t("Steam-Freunde")} icon={<Users size={20} />} />
     {f && <WidgetSheet title={f.name} subtitle={stateLabel(f)} icon={<Users size={20} />} returnFocus={detail.opener} onClose={detail.close}>
       <div className="direct-detail direct-detail-friend">
         {/* The same row as on the card with room: Steam's chat and profile only where the device may open them. */}
@@ -202,7 +202,7 @@ export function CalendarDirect({ events }: { events: readonly CalendarEvent[] })
   });
   const e = detail.item;
   return <>
-    <DirectList kind="calendar" entries={entries} item={{ width: 170, height: 48 }} title={t("Termine")} icon={<CalendarDays size={20} />} />
+    <DirectList kind="calendar" entries={entries} item={{ width: 120, height: 44 }} title={t("Termine")} icon={<CalendarDays size={20} />} />
     {e && <WidgetSheet title={e.title || t("Termin")} subtitle={dayLabel(new Date(startOf(e)))} icon={<CalendarDays size={20} />}
       returnFocus={detail.opener} onClose={detail.close}>
       <dl className="direct-detail direct-detail-facts">
