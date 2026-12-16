@@ -396,8 +396,10 @@ export function WindowsWidget() {
   }, [run]);
   const monitors = panel ? snapshot.monitors ?? [] : [];
   const other = monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
-  const focus = (w: WindowEntry) => void Promise.resolve(run("windows.focus", args({ id: w.id }, ["id"]))).then((done) => {
+  // True when the PC brought it forward (the direct controls' "+N" sheet closes only then).
+  const focus = (w: WindowEntry) => Promise.resolve(run("windows.focus", args({ id: w.id }, ["id"]))).then((done) => {
     if (done === true && !panel) toast(t("„{title}“ am PC nach vorne geholt.", { title: w.title }));
+    return done === true;
   });
   // A phone or tablet shows the windows that fit and the rest behind "+N" (its cards never scroll inside); the panel's
   // list scrolls as before.

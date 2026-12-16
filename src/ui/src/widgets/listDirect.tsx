@@ -31,14 +31,17 @@ interface Entry {
   label: string;
   className?: string;
   content: ReactNode;
-  /** `opener`: the tapped button (Safari does not focus a tapped button; a detail sheet gives the focus back to it). */
-  onTap: (opener: HTMLElement | null) => void;
+  /** `opener`: the tapped button (Safari does not focus a tapped button; a detail sheet gives the focus back to it).
+   * `closeSheet`: closes the "+N" sheet the entry stands in (nothing on the card). */
+  onTap: (opener: HTMLElement | null, closeSheet: () => void) => void;
 }
 
+const stay = () => undefined;
+
 /** One entry: a real button with the direct tap (one activation, no ghost click; keyboard and screen readers click it). */
-function EntryButton({ entry }: { entry: Entry }) {
+function EntryButton({ entry, closeSheet = stay }: { entry: Entry; closeSheet?: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const g = useDirectGesture({ onTap: () => entry.onTap(ref.current), label: entry.label });
+  const g = useDirectGesture({ onTap: () => entry.onTap(ref.current, closeSheet), label: entry.label });
   return <button ref={ref} className={`direct-entry ${entry.className ?? ""}`.trim()} {...g.surface} {...g.button}>{entry.content}</button>;
 }
 
@@ -57,15 +60,15 @@ function useFontScale(ref: RefObject<HTMLElement | null>) {
 }
 
 /** The entries that fit the card, the rest behind "+N", and the sheet with all of them. `item`: one entry's size at text
- * size 1 (CSS px). `closeOnTap`: a tap in the sheet also closes it (the window switcher: the window is in front now). */
-function DirectList({ kind, entries, item, title, icon, closeOnTap = false }:
-  { kind: string; entries: Entry[]; item: { width: number; height: number }; title: string; icon: ReactNode; closeOnTap?: boolean }) {
+ * size 1 (CSS px). An entry in the sheet may close it (its onTap's `closeSheet`). */
+function DirectList({ kind, entries, item, title, icon }:
+  { kind: string; entries: Entry[]; item: { width: number; height: number }; title: string; icon: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const scale = useFontScale(list);
   const { shown, hidden, capacity } = useFitCount(list, { width: item.width * scale, height: item.height * scale }, GAP, entries.length);
   const [open, setOpen] = useState(false);
-  const inSheet = closeOnTap ? entries.map((e) => ({ ...e, onTap: (opener: HTMLElement | null) => { setOpen(false); e.onTap(opener); } })) : entries;
+  const closeSheet = () => setOpen(false);
   const size = { "--direct-item-w": `${item.width}px`, "--direct-item-h": `${item.height}px` } as CSSProperties;
   const visible = entries.slice(0, shown);
   const chip = hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />;
@@ -77,7 +80,7 @@ function DirectList({ kind, entries, item, title, icon, closeOnTap = false }:
       {shared ? <div className="direct-list-last"><EntryButton entry={visible[visible.length - 1]} />{chip}</div> : chip}
     </div>
     {open && <WidgetSheet title={title} subtitle={t("{n} Einträge", { n: entries.length })} icon={icon} returnFocus={more} onClose={() => setOpen(false)}>
-      <div className={`direct-sheet-list direct-sheet-${kind}`}>{inSheet.map((e) => <EntryButton key={e.key} entry={e} />)}</div>
+      <div className={`direct-sheet-list direct-sheet-${kind}`}>{entries.map((e) => <EntryButton key={e.key} entry={e} closeSheet={closeSheet} />)}</div>
     </WidgetSheet>}
   </>;
 }
@@ -95,17 +98,19 @@ function useDetail<T>() {
 /** Whether this device may bring a window forward: the right "PC-Steuerung" with "Bedienen" or more. */
 const mayControlPc = (link: LinkState | null) => link?.pcControl === true && (link.tier === "control" || link.tier === "launch");
 
-/** `focus`: the widget's own "windows.focus" with its handle (and the toast that says it happened). */
-export function WindowsDirect({ windows, focus }: { windows: readonly WindowEntry[]; focus: (w: WindowEntry) => void }) {
+/** `focus`: the widget's own "windows.focus" with its handle (and the toast that says it happened); true when the PC
+ * brought the window forward. */
+export function WindowsDirect({ windows, focus }: { windows: readonly WindowEntry[]; focus: (w: WindowEntry) => Promise<boolean> }) {
   const link = useLinkState();
   const refusal = useContext(RefusalTextContext);
   const { toast } = useDeckActions();
-  const tap = (w: WindowEntry) => {
+  /** True when the window came forward (only then the "+N" sheet closes; else the list stays for another try). */
+  const tap = async (w: WindowEntry) => {
     // The device centre's preview shows the control but never acts on the PC.
-    if (hostRole() === "preview") return;
+    if (hostRole() === "preview") return false;
     // Without the right: the way to it, never a command the host would refuse.
-    if (!mayControlPc(link)) { toast(refusal?.("windows.focus") ?? t("Für dieses Gerät nicht freigegeben.")); return; }
-    focus(w);
+    if (!mayControlPc(link)) { toast(refusal?.("windows.focus") ?? t("Für dieses Gerät nicht freigegeben.")); return false; }
+    return focus(w);
   };
   const entries: Entry[] = windows.map((w) => ({
     key: w.id,
@@ -115,9 +120,9 @@ export function WindowsDirect({ windows, focus }: { windows: readonly WindowEntr
       <span className="direct-entry-icon">{w.icon ? <img src={w.icon} alt="" draggable={false} /> : <AppWindow size={20} aria-hidden="true" />}</span>
       <span className="direct-entry-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
     </>,
-    onTap: () => tap(w),
+    onTap: (_opener, closeSheet) => void tap(w).then((done) => { if (done) closeSheet(); }),
   }));
-  return <DirectList kind="windows" entries={entries} item={{ width: 120, height: 44 }} title={t("Fenster")} icon={<AppWindow size={20} />} closeOnTap />;
+  return <DirectList kind="windows" entries={entries} item={{ width: 120, height: 44 }} title={t("Fenster")} icon={<AppWindow size={20} />} />;
 }
 
 /* ---------- Notifications: tap = the full text ---------- */

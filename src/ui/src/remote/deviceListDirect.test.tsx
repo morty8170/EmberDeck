@@ -141,6 +141,23 @@ describe("the window switcher with the direct controls on a phone", () => {
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith(way("windows.focus"));
   });
 
+  it("keeps the \"+N\" sheet open when a window could not come forward (no right, or the PC refused)", async () => {
+    await card("windows", { rights: { pcControl: false } });
+    await click(getByRole("button", "3 weitere anzeigen"));
+    await click(getByRole("button", "Fenster 8 nach vorne holen", sheet()!));
+    expect(sent("windows.focus")).toEqual([]);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(way("windows.focus"));
+    expect(sheet()).not.toBeNull();
+    cleanup();
+    // With the right, but the PC said no (e.g. Windows is locked): the list stays for another try.
+    await card("windows");
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "windows.focus" ? undefined : method === "windows.list" ? windows : undefined));
+    await click(getByRole("button", "3 weitere anzeigen"));
+    await click(getByRole("button", "Fenster 8 nach vorne holen", sheet()!));
+    expect(sent("windows.focus")).toEqual([{ widget: "w-windows", id: "hW8" }]);
+    expect(sheet()).not.toBeNull();
+  });
+
   it("shows the direct controls in the device centre's preview but never sends", async () => {
     await card("windows", { role: "preview" });
     await click(getByRole("button", "Fenster 1 nach vorne holen"));
