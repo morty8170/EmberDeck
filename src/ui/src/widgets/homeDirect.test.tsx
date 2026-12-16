@@ -148,6 +148,14 @@ describe("Home-Schalter with the direct controls on a phone", () => {
     expect(tileOf(slider).dataset.axis).toBe("x");
   });
 
+  it("shows at least one device beside +N on a narrow card (a 390 px iPhone at three columns: about 80 px inside)", async () => {
+    await home({ role: "remote", width: 80, height: 200 }); // narrower than one tile's 84 px: the tile takes the card's width
+    const tiles = document.querySelectorAll(".home-direct-grid > .home-tile");
+    expect(tiles.length).toBeGreaterThanOrEqual(1);
+    expect(getByRole("button", `${5 - tiles.length} weitere anzeigen`)).not.toBeNull();
+    expect(getByRole("button", "Schreibtischlampe schalten")).not.toBeNull();
+  });
+
   it("names the way to the right instead of sending without „Bedienen“", async () => {
     await home({ role: "remote", tier: "view" });
     await click(getByRole("button", "Schreibtischlampe schalten"));

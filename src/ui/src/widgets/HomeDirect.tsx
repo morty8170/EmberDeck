@@ -182,15 +182,20 @@ export function HomeDirect({ controls, selected }: { controls: HaControl[]; sele
   const [all, setAll] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
   const link = useLinkState();
-  // The card's text size widens the tiles (their names grow); read again after every render, it changes rarely.
-  const [scale, setScale] = useState(1);
+  // The card's text size widens the tiles (their names grow), but a tile never needs more than the list's width: on a
+  // narrow card (a 390 px iPhone at three columns, about 85 px inside) one tile takes the whole width, so at least one
+  // device shows beside "+N" (homeDirect.css: min(100%, …)). Read again after every render; useFitCount follows resizes.
+  const [box, setBox] = useState({ scale: 1, width: 0 });
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
-    const next = parseFloat(getComputedStyle(el).getPropertyValue("--font-scale")) || 1;
-    setScale((old) => (old === next ? old : next));
+    const style = getComputedStyle(el);
+    const scale = parseFloat(style.getPropertyValue("--font-scale")) || 1;
+    const width = el.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+    setBox((old) => (old.scale === scale && old.width === width ? old : { scale, width }));
   });
-  const { shown, hidden } = useFitCount(list, { width: HOME_TILE.width * scale, height: HOME_TILE.height }, HOME_GAP, selected.length);
+  const tileWidth = box.width > 0 ? Math.min(HOME_TILE.width * box.scale, box.width) : HOME_TILE.width * box.scale;
+  const { shown, hidden } = useFitCount(list, { width: tileWidth, height: HOME_TILE.height }, HOME_GAP, selected.length);
   const byId = (id: string) => controls.find((c) => c.id === id);
   // The hint goes to the first tile on the card with a value to drag, while this device may use it.
   const hintTile = selected.slice(0, shown).find((id) => { const c = byId(id); return !!c && !!tileModel(c).drag && mayControlHome(link, c.domain); });
