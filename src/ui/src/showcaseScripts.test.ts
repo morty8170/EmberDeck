@@ -24,6 +24,20 @@ describe("showcase scripts", () => {
     // Only the given folder: no wildcard clean-up of older EmberDeck-showcase-* folders.
     expect(remove).not.toMatch(/EmberDeck-(showcase|fit|qa)-\*|Get-ChildItem/);
   });
+  it("captures the setup only in its preview mode: no engine embedded, only its own window closed", () => {
+    const text = script("Capture-Installer.ps1").split("\n").filter((line) => !line.trim().startsWith("#")).join("\n");
+    expect(text).toContain("--page=$($pages[$scene])");
+    // Only payload.txt (the version shown) is embedded, never the engine: the picture's setup cannot install anything.
+    expect(text).not.toMatch(/PayloadDir|engine\.exe/);
+    expect(text).toContain('LogicalName=`"payload.txt`"');
+    // Closes the process it started, nothing found by name.
+    expect(text).toMatch(/\$process = Start-Process -FilePath \$setup[^\n]*-PassThru/);
+    expect(text).not.toMatch(/Get-Process|Stop-Process -Name/);
+    // Update-Showcase runs it for "-Only installer-…" without starting a host.
+    const update = script("Update-Showcase.ps1");
+    expect(update).toContain("'Capture-Installer.ps1') -Raw $raw -Language $Language -Scenes $installerScenes");
+    expect(update).toMatch(/if \(\$hostWanted\) \{/);
+  });
   it("lets -Only pick a single clip", () => {
     const capture = readFileSync(join(__dirname, "..", "showcase", "capture.showcase.ts"), "utf8");
     const clips = capture.slice(capture.indexOf('test("clips"'));
