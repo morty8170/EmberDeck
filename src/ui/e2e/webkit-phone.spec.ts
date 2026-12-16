@@ -7,8 +7,10 @@
 // Checked per device: pairing by the short code in the Home Screen app, every widget kind live with demo data (no
 // placeholder, no crashed widget, no widget the page could not place, no page scroll), cards outside the safe areas of
 // the notch and the home indicator, the approval card's measurement of a cut command ("Ganzen Text zeigen" before
-// "Zulassen"), and the direct controls that exist now (tap the own avatar = the PC's Discord microphone; without the
-// right the way to it, never a command). Pictures of every page go to artifacts/webkit-phone (demo data only).
+// "Zulassen"), the approval card at every phone or tablet size of preview/deviceSizes.ts, upright and turned, at text
+// sizes 1 and 1.4 (its buttons whole inside the card and 44 px, its headline and a whole line of its command, no line cut
+// through, review F2), and the direct controls that exist now (tap the own avatar = the PC's Discord microphone; without
+// the right the way to it, never a command). Pictures of every page go to artifacts/webkit-phone (demo data only).
 // Skipped with a note when WebKit for Playwright is not installed (npx playwright install webkit) or dist is missing
 // (npm run build). Run: npx playwright test e2e/webkit-phone.spec.ts (in src/ui).
 /// <reference path="../src/vite-env.d.ts" />
@@ -95,7 +97,16 @@ const approvalPage = (): DeckPage => ({ id: "wk-approvals", name: "Freigaben", w
   { ...newWidget("agents"), id: "wk-approvals-agents", x: 0, y: 0, w: 3, h: 4, portrait: { x: 0, y: 0, w: 3, h: 6 }, config: { agent: "codex" } },
   { ...newWidget("discord"), id: "wk-approvals-discord", x: 3, y: 0, w: 9, h: 4, portrait: { x: 0, y: 6, w: 6, h: 6 }, config: {} },
 ] });
-function demoProfile(form: "phone" | "tablet", pages: DeckPage[]): Profile {
+/** The approval card at the smallest size a device of `form` gives it (deviceLayouts.ts phoneMinSize: the size its
+ * smallest level must fit, A3), turned and upright, the clock beside it. */
+const minimumApprovalPage = (form: "phone" | "tablet"): DeckPage => {
+  const land = phoneMinSize("agents", form, false, false), port = phoneMinSize("agents", form, true, false);
+  return { id: "wk-approvals-min", name: "Freigaben klein", widgets: [
+    { ...newWidget("agents"), id: "wk-approvals-agents", x: 0, y: 0, w: land.w, h: land.h, portrait: { x: 0, y: 0, w: port.w, h: port.h }, config: { agent: "codex" } },
+    { ...newWidget("clock"), id: "wk-approvals-clock", x: land.w, y: 0, w: 12 - land.w, h: 6, portrait: { x: port.w < 6 ? port.w : 0, y: port.w < 6 ? 0 : port.h, w: port.w < 6 ? 6 - port.w : 6, h: 6 }, config: {} },
+  ] };
+};
+function demoProfile(form: "phone" | "tablet", pages: DeckPage[], fontScale = 1): Profile {
   const p = defaultProfile();
   p.settings.language = "de";
   p.settings.weather = { enabled: true, name: "Sampletown", latitude: 50, longitude: 10, unit: "celsius" };
@@ -103,7 +114,7 @@ function demoProfile(form: "phone" | "tablet", pages: DeckPage[]): Profile {
   p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, community: { done: true } };
   p.settings.reducedMotion = true;
   p.settings.schema = profileSchema;
-  const layout: DeviceLayout = { id: "wk-layout", name: "WebKit", form, mode: "custom", hidden: [], fontScale: 1, autoViews: false, orientation: "auto",
+  const layout: DeviceLayout = { id: "wk-layout", name: "WebKit", form, mode: "custom", hidden: [], fontScale, autoViews: false, orientation: "auto",
     standby: { dimNight: false, saver: "off", saverMinutes: 60, shift: false }, columns: 12, seenPanelWidgets: [], pages };
   p.deviceLayouts = [layout];
   return previewProfile(p, layout.id);
@@ -296,6 +307,69 @@ function problems(insets: { top: number; right: number; bottom: number; left: nu
   }
   return found;
 }
+/** What the approval card (DeviceApprovals.tsx) must never do at any size and text size (review F2): a button outside the
+ * card's box (or a box inside it that clips) or below its 44 px touch target, the headline or the command not whole (at
+ * least one whole line of the command), a text cut through a line, or the card scrolling. Returns the findings and what
+ * was measured. */
+function approvalFit(item: HTMLElement): { found: string[]; measured: string } {
+  const found: string[] = [];
+  const card = item.querySelector<HTMLElement>(".grid-stack-item-content") ?? item;
+  const root = item.querySelector<HTMLElement>(".device-approvals");
+  if (!root) return { found: ["no approval card"], measured: "" };
+  const px = (r: DOMRect) => `[${Math.round(r.left)},${Math.round(r.top)} → ${Math.round(r.right)},${Math.round(r.bottom)}]`;
+  /** The part of the card `el` can be seen in: the card's box, cut by every box between them that clips. */
+  const clipOf = (el: HTMLElement) => {
+    const b = card.getBoundingClientRect();
+    const clip = { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+    for (let p = el.parentElement; p && p !== card; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (!/(hidden|clip|auto|scroll)/.test(s.overflowX + s.overflowY)) continue;
+      const r = p.getBoundingClientRect();
+      clip.left = Math.max(clip.left, r.left); clip.top = Math.max(clip.top, r.top); clip.right = Math.min(clip.right, r.right); clip.bottom = Math.min(clip.bottom, r.bottom);
+    }
+    return clip;
+  };
+  const outside = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect(), c = clipOf(el);
+    return r.left < c.left - 1 || r.top < c.top - 1 || r.right > c.right + 1 || r.bottom > c.bottom + 1;
+  };
+  const shown = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  const name = (el: HTMLElement) => (el.getAttribute("aria-label") || el.textContent || "").trim();
+  const buttons = [...root.querySelectorAll<HTMLElement>("button")].filter(shown);
+  for (const b of buttons) {
+    const r = b.getBoundingClientRect();
+    if (outside(b)) found.push(`button "${name(b)}" ${px(r)} not inside the card's box`);
+    if (r.height < 43.5 || r.width < 43.5) found.push(`button "${name(b)}" ${Math.round(r.width)}x${Math.round(r.height)} below 44 px`);
+    if (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1) found.push(`button "${name(b)}" label runs out of the button`);
+  }
+  const action = root.querySelector<HTMLElement>(".device-approval-action");
+  if (!action || !shown(action) || outside(action)) found.push("the request's headline is not whole");
+  const code = root.querySelector<HTMLElement>(".device-approval code");
+  let line = 0, inner = 0;
+  if (code) {
+    const s = getComputedStyle(code);
+    line = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.35;
+    inner = code.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
+    if (!shown(code) || inner < line - 1) found.push(`the command shows ${Math.round(inner)} px of a ${Math.round(line)} px line`);
+    else if (Math.abs(inner / line - Math.round(inner / line)) > .2) found.push(`the command shows ${(inner / line).toFixed(2)} lines (a line cut through)`);
+    if (outside(code)) { const c = clipOf(code); found.push(`the command ${px(code.getBoundingClientRect())} not inside the card's box ${px(new DOMRect(c.left, c.top, c.right - c.left, c.bottom - c.top))}`); }
+  }
+  // Every other text: inside the card, and a box that ends it (line clamp) as high as a whole number of its lines.
+  for (const el of root.querySelectorAll<HTMLElement>(".device-approval > p, .device-approval > small, .device-approvals-head > *, .device-approvals-pager > span")) {
+    if (!shown(el) || !el.textContent?.trim()) continue;
+    if (outside(el)) found.push(`text "${el.textContent.trim().slice(0, 30)}" ${px(el.getBoundingClientRect())} not inside the card's box`);
+    const s = getComputedStyle(el), l = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2;
+    const clamp = s.getPropertyValue("-webkit-line-clamp");
+    if (clamp && clamp !== "none" && Math.abs(el.clientHeight / l - Math.round(el.clientHeight / l)) > .25)
+      found.push(`text "${el.textContent.trim().slice(0, 30)}" shows ${(el.clientHeight / l).toFixed(2)} lines (a line cut through)`);
+  }
+  if (root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1) found.push(`the card's content ${root.scrollWidth}x${root.scrollHeight} runs out of ${root.clientWidth}x${root.clientHeight}`);
+  const box = card.getBoundingClientRect();
+  return { found, measured: `card ${Math.round(box.width)}x${Math.round(box.height)}, content ${root.clientWidth}x${root.clientHeight}, `
+    + `levels "${root.dataset.fit ?? "-"}" / "${root.querySelector<HTMLElement>(".device-approval-actions")?.dataset.fit ?? "-"}", `
+    + `command ${(inner / (line || 1)).toFixed(1)} lines, buttons ${buttons.map((b) => `${name(b)} ${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`).join(" | ")}` };
+}
+
 /** Waits until the cards stood still and no fitting is pending. */
 async function settle(page: Page) {
   let last = "", since = Date.now();
@@ -501,6 +575,67 @@ for (const target of targets) {
       await expect(allow).toHaveAttribute("data-armed", "true", { timeout: 5_000 });
       await allow.click();
       await expect.poll(() => pc.commands.find((c) => c.method === "agents.decide")?.args).toEqual({ widget: "wk-approvals-agents", request: "wk-r1", choice: "accept" });
+    });
+  });
+
+  test.describe(`WebKit ${target.label}: approval card fits`, () => {
+    const { s, pair, notCrashed, toApprovalPage } = device(target);
+    // Review F2: on an iPhone upright the card cut its command to a sliver and its buttons in half.
+    test("the approval card keeps its buttons and its command whole at every size and text size of its form", async () => {
+      test.setTimeout(420_000);
+      await pair();
+      await toApprovalPage();
+      const { page } = s;
+      const item = page.locator('.grid-stack-item[gs-id="wk-approvals-agents"]');
+      await expect(item.locator(".device-approval")).toBeVisible({ timeout: 15_000 });
+      const sizes = (Object.entries(deviceSizes) as [string, (typeof deviceSizes)[keyof typeof deviceSizes]][]).filter(([, size]) => size.form === target.form);
+      const found: string[] = [], measured: string[] = [];
+      /** Measures the card; a picture of it when something is wrong, and of the fullest state (all three buttons). */
+      const check = async (label: string, picture = false) => {
+        await settle(page);
+        await notCrashed();
+        const fit = await item.evaluate(approvalFit);
+        measured.push(`${label}: ${fit.measured}`);
+        found.push(...fit.found.map((f) => `${label}: ${f}`));
+        if (fit.found.length || picture) await item.screenshot({ path: path.join(out, `${target.id}-5-fit-${label.replace(/[^\w.-]+/g, "_")}.png`) }).catch(() => undefined);
+      };
+      const pager = (n: 1 | 2) => item.getByRole("button", { name: n === 1 ? "Vorherige Anfrage" : "Nächste Anfrage" });
+      // The card at its smallest size on the device, and the page of the finding (where its card is not below that size:
+      // turned on a phone it keeps an own layout's 3 × 4, which a device's layouts no longer give it).
+      const land = phoneMinSize("agents", target.form, false, false), f2 = approvalPage().widgets[0];
+      const variants = [{ name: "smallest", page: minimumApprovalPage, turned: true }, { name: "F2", page: () => approvalPage(), turned: f2.w >= land.w && f2.h >= land.h }];
+      for (const [id, size] of sizes) for (const orientation of ["portrait", "landscape"] as const) for (const scale of [1, 1.4]) for (const variant of variants) {
+        if (orientation === "landscape" && !variant.turned) continue;
+        const view = oriented(size, orientation);
+        await page.setViewportSize({ width: view.width, height: view.height });
+        s.pc.setProfile(demoProfile(target.form, [variant.page(target.form)], scale));
+        await expect(item.locator(".device-approval")).toBeVisible({ timeout: 15_000 });
+        const label = `${variant.name} ${id} ${orientation} ${view.width}x${view.height} text ${scale}`;
+        // The short request ("git status": Ablehnen and Zulassen), then the long one fresh (Ablehnen and "Ganzen Text
+        // zeigen"), then the long one after its whole text was read (all three).
+        // (Pressed by their click event: a button the card cuts off is a finding, not a test that cannot go on. Again until
+        // it took: the new profile may draw the card anew right after a press.)
+        await settle(page);
+        const turn = (n: 1 | 2) => expect(async () => {
+          await pager(n).dispatchEvent("click");
+          await expect(item.getByText(`${n} von 2`)).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 10_000 });
+        await turn(2);
+        await check(`${label}, short request`);
+        await turn(1);
+        await check(`${label}, long request`);
+        const whole = item.getByRole("button", { name: "Ganzen Text zeigen" });
+        if (await whole.count()) {
+          await whole.dispatchEvent("click");
+          await page.getByRole("dialog", { name: "Ganzer Text der Anfrage" }).getByRole("button", { name: "Schließen" }).click();
+          await expect(item.getByRole("button", { name: "Zulassen" })).toBeVisible();
+          await check(`${label}, long request read`, true);
+        }
+      }
+      test.info().annotations.push({ type: "measured", description: measured.join("\n") });
+      expect(found, measured.join("\n")).toEqual([]);
+      // Measuring and stepping down settles: no resize loop and no other script error on the way.
+      expect(s.errors.filter((e) => e.startsWith("pageerror"))).toEqual([]);
     });
   });
 }

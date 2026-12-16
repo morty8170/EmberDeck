@@ -7,12 +7,14 @@
 // ("complete"), and – when the card cannot show all of it (lines, padding, length, a narrow card: measured) – only after
 // the whole text was opened in its own sheet (a modal sheet may scroll; the card never does). File changes and other
 // tools (their content or preview is the PC's, ruling R18), questions and "for this session" stay on the PC; the host
-// refuses all of that as well. Several requests are paged ("1 von 3"), never scrolled. Plain requests over the page's
-// own connection (remote/deviceInbox.ts): the same in Safari on an iPhone or iPad as in the Android app.
+// refuses all of that as well. Several requests are paged ("1 von 3"), never scrolled. The card fits whatever size it
+// gets (review F2): its buttons and the pager never shrink, the request's text shows less (approvalLevels, what a level
+// leaves out counts as not shown) and a narrow row shows symbols (actionLevels). Plain requests over the page's own
+// connection (remote/deviceInbox.ts): the same in Safari on an iPhone or iPad as in the Android app.
 // RemoteGate (RemoteWidgets.tsx) shows this card instead of the status card when `approvalsGranted(link)`.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Bot, Check, ChevronLeft, ChevronRight, LoaderCircle, ShieldAlert, TextSearch } from "lucide-react";
+import { Bot, Check, ChevronLeft, ChevronRight, LoaderCircle, ShieldAlert, ShieldQuestionMark, TextSearch, X } from "lucide-react";
 import { useSnapshot } from "../DeckContext";
 import { useDemand } from "../featureHooks";
 import { approvalArmMs, approvalClickAllowed } from "../approvalGuard";
@@ -37,6 +39,28 @@ export const approvalsGranted = (state: LinkState | null) =>
 /** What an agent's card (status or approvals) needs before the direct controls take over (CSS px at --font-scale 1;
  * widgets/direct/README.md). */
 export const agentsNormalSize = { width: 240, height: 170 } as const;
+
+/** How much of a request the card shows (approvals.css), the most complete first: the text takes the room its buttons
+ * and the pager leave – they never shrink – and steps down until it fits, measured again with every new size or text
+ * size (review F2: on an iPhone upright the command shrank to a sliver and the buttons were cut in half). Each level
+ * names what it leaves out: "short" a line of the command and of the reason; "lean" the reason and the files; "flat" the
+ * agent's line above (name, project, details: the folder says where); "line" the folder and the command's second line.
+ * The command keeps at least one line; what a level leaves out counts as not shown, so "Zulassen" waits for the whole
+ * text (RequestCard). */
+export const approvalLevels = ["full", "short", "lean", "lean flat", "lean flat line"] as const;
+/** The buttons in one row, by its width: every label with its symbol; "Ganzen Text zeigen" as its symbol only; the other
+ * labels without their symbols; every button as its symbol only. Each label stays its button's name (aria-label). */
+export const actionLevels = ["label", "icon", "icon text", "icon bare"] as const;
+
+/** Sets the first of `levels` (as data-fit) at which `fits()` holds, else the last one (remote/fitLevel.ts fitLevel with
+ * its own measure: the card's text box, not the whole card). */
+function fitTo(el: HTMLElement, levels: readonly string[], fits: () => boolean) {
+  for (const level of levels) {
+    el.dataset.fit = level;
+    if (fits()) return;
+  }
+}
+const overflows = (el: HTMLElement | null) => !!el && el.scrollHeight > el.clientHeight + 1;
 
 /** The headline of a request, in the PC dialog's words. */
 function action(request: DeviceRequest): string {
@@ -124,6 +148,8 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
   const code = useRef<HTMLElement>(null);
   const why = useRef<HTMLParagraphElement>(null);
   const place = useRef<HTMLElement>(null);
+  const text = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     setArmed(false);
@@ -137,15 +163,24 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
     const reset = window.setTimeout(() => setConfirming(false), secondTapMs);
     return () => window.clearTimeout(reset);
   }, [confirming]);
-  // What the card actually cuts (line clamping, a narrow card, a large font): measured, again when the card's size changes.
+  // The card's level (approvalLevels) and its buttons' (actionLevels), then what the card actually cuts or leaves out
+  // (line clamping, a narrow card, a large font, a level): measured again when the card, its text or the text size
+  // changes size. The same sizes always end in the same levels, so the observer settles after one round.
+  const buttons = `${busy}|${armed}|${confirming}|${seen}|${cut}`;
   useLayoutEffect(() => {
-    const measure = () => setCut([code.current, why.current, place.current].some((el) => !!el && el.scrollHeight > el.clientHeight + 1));
-    measure();
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(measure);
-    for (const el of [code.current, why.current, place.current]) if (el) observer.observe(el);
-    return () => observer.disconnect();
-  }, [request.id, request.detail, request.reason, request.where]);
+    const box = text.current, root = box?.closest<HTMLElement>(".device-approvals");
+    if (!box || !root) return;
+    const fit = () => {
+      if (row.current) fitTo(row.current, actionLevels, () => row.current!.scrollWidth <= row.current!.clientWidth + 1);
+      fitTo(root, approvalLevels, () => !overflows(box) && !overflows(root));
+      setCut(overflows(box) || [code.current, why.current, place.current].some((el) => !!el && (overflows(el) || getComputedStyle(el).display === "none")));
+    };
+    fit();
+    if (typeof ResizeObserver !== "function") return () => { delete root.dataset.fit; };
+    const observer = new ResizeObserver(fit);
+    for (const el of [root, box, ...box.children, row.current]) if (el) observer.observe(el);
+    return () => { observer.disconnect(); delete root.dataset.fit; };
+  }, [request.id, request.detail, request.reason, request.where, buttons]);
   const detail = request.detail ? revealHidden(request.detail) : null;
   const reason = request.reason ? revealHidden(request.reason) : null;
   const where = request.where ? revealHidden(request.where) : null;
@@ -168,22 +203,27 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
   const shownFiles = request.files.slice(0, 3);
   const moreFiles = request.files.length - shownFiles.length + request.moreFiles;
   return <div className="device-approval" role="group" aria-label={t("Deine Freigabe ist gefragt")}>
-    <span className="device-approval-action"><ShieldAlert size={16} aria-hidden="true" />{action(request)}</span>
-    {request.kind === "files" && request.detail
-      ? <code ref={code}>{t("Schreibzugriff auf {grantRoot}", { grantRoot: request.detail })}</code>
-      : detail && <code ref={code}>{detail.text}</code>}
-    {shownFiles.length > 0 && <small className="device-approval-files">{shownFiles.join(" · ")}{moreFiles > 0 && ` · +${moreFiles}`}</small>}
-    {reason && <p ref={why}>{reason.text}</p>}
-    {where && <small ref={place} className="device-approval-where">{t("in")} {where.text}</small>}
-    {hidden && <p className="device-approval-warning">{t("Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.")}</p>}
-    {request.kind === "question" && <small className="device-approval-note">{t("Antworten nur am PC.")}</small>}
-    {blind && <small className="device-approval-note">{t("Genaue Angaben nur am PC.")}</small>}
-    {incomplete && <small className="device-approval-note">{t("Ganzer Befehl nur am PC.")}</small>}
-    {atThePc.has(request.kind) && <small className="device-approval-note">{t("Prüfen und zulassen am PC.")}</small>}
-    {(choices.length > 0 || needsWhole) && <div className="device-approval-actions">
+    {/* The text takes the room the buttons leave and is clipped there, never scrolled (approvalLevels). */}
+    <div ref={text} className="device-approval-text">
+      <span className="device-approval-action"><ShieldAlert size={16} aria-hidden="true" />{action(request)}</span>
+      {request.kind === "files" && request.detail
+        ? <code ref={code}>{t("Schreibzugriff auf {grantRoot}", { grantRoot: request.detail })}</code>
+        : detail && <code ref={code}>{detail.text}</code>}
+      {shownFiles.length > 0 && <small className="device-approval-files">{shownFiles.join(" · ")}{moreFiles > 0 && ` · +${moreFiles}`}</small>}
+      {reason && <p ref={why} className="device-approval-why">{reason.text}</p>}
+      {where && <small ref={place} className="device-approval-where">{t("in")} {where.text}</small>}
+      {hidden && <p className="device-approval-warning">{t("Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.")}</p>}
+      {request.kind === "question" && <small className="device-approval-note">{t("Antworten nur am PC.")}</small>}
+      {blind && <small className="device-approval-note">{t("Genaue Angaben nur am PC.")}</small>}
+      {incomplete && <small className="device-approval-note">{t("Ganzer Befehl nur am PC.")}</small>}
+      {atThePc.has(request.kind) && <small className="device-approval-note">{t("Prüfen und zulassen am PC.")}</small>}
+    </div>
+    {/* The labels in their own element: on a narrow card only the symbols show, the labels stay the names (actionLevels). */}
+    {(choices.length > 0 || needsWhole) && <div ref={row} className="device-approval-actions">
       {choices.map((choice) => {
         const allow = choice === "accept";
-        return <button key={choice} type="button" disabled={busy}
+        const label = allow ? (confirming ? t("Wirklich zulassen?") : t("Zulassen")) : t("Ablehnen");
+        return <button key={choice} type="button" disabled={busy} aria-label={label}
           className={`${allow ? "primary-button" : "danger-button"}${allow ? " approval-arming" : ""}`}
           data-armed={allow ? armed : undefined} aria-disabled={allow && !armed ? true : undefined}
           onPointerDown={() => { pressed.current = choice; }}
@@ -193,13 +233,15 @@ function RequestCard({ request, onDecide }: { request: DeviceRequest; onDecide: 
             if (allow && request.confirm && !confirming) { setConfirming(true); return; }
             void answer(choice);
           }}>
-          {busy ? <LoaderCircle size={16} className="spin" /> : allow ? <Check size={16} /> : null}
-          {allow ? (confirming ? t("Wirklich zulassen?") : t("Zulassen")) : t("Ablehnen")}
+          {busy ? <LoaderCircle size={16} className="spin" aria-hidden="true" />
+            : allow ? (confirming ? <ShieldQuestionMark size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />) : <X size={16} aria-hidden="true" />}
+          <span>{label}</span>
         </button>;
       })}
       {/* Stays after the text was seen: the person may read it again before allowing. */}
-      {needsWhole && request.choices.includes("accept") && <button ref={opener} type="button" className="secondary-button" onClick={() => setSheet(true)}>
-        <TextSearch size={16} aria-hidden="true" />{t("Ganzen Text zeigen")}
+      {needsWhole && request.choices.includes("accept") && <button ref={opener} type="button" className="secondary-button device-approval-open"
+        aria-label={t("Ganzen Text zeigen")} onClick={() => setSheet(true)}>
+        <TextSearch size={16} aria-hidden="true" /><span>{t("Ganzen Text zeigen")}</span>
       </button>}
     </div>}
     {sheet && <WholeText request={request} onClose={closeSheet} returnTo={opener} />}
