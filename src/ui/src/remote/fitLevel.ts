@@ -140,7 +140,8 @@ export function cutTexts(root: HTMLElement, first = false): HTMLElement[] {
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
-    if (!parent || !node.textContent?.trim() || parent.closest("svg")) continue;
+    // A page a list does not show now (inert, reachable with its "+N" button) is not cut off.
+    if (!parent || !node.textContent?.trim() || parent.closest("svg") || parent.closest("[inert]")) continue;
     let clip = { left: rb.left, top: rb.top, right: rb.right, bottom: rb.bottom }, skip = false;
     let boxes: DOMRect[] | null = null;
     for (let p: HTMLElement | null = parent; p && p !== root; p = p.parentElement) {
@@ -179,7 +180,9 @@ export function titleClamped(root: HTMLElement) {
     const clamp = getComputedStyle(el).getPropertyValue("-webkit-line-clamp");
     if (!clamp || clamp === "none" || el.scrollHeight <= el.clientHeight + 1) continue;
     const text = el.textContent?.trim() ?? "";
-    if (!text || el.closest(`[title]`)?.getAttribute("title")?.includes(text)) continue;
+    // The nearest part that names it (a tooltip or an accessible name) already says all of it.
+    const near = el.closest("[title],[aria-label]");
+    if (!text || (near && ((near.getAttribute("title") ?? "").includes(text) || (near.getAttribute("aria-label") ?? "").includes(text)))) continue;
     el.title = text;
   }
 }

@@ -20,8 +20,9 @@ import { launchGranted, wayText, widgetShown, type WidgetShown } from "./grants"
 import "./grants.css";
 import { useLinkState } from "./useLink";
 
-/** A placeholder's levels (grants.css): everything; symbol, name and reason; symbol and name; the name alone. */
-const placeholderLevels = ["full", "reason", "name", "tiny"] as const;
+/** A placeholder's levels (grants.css): everything; symbol, name and reason; symbol and name; the name alone in two
+ * lines, then in one (ended with "…"; the whole sentence is the button's name and tooltip). */
+const placeholderLevels = ["full", "reason", "name", "tiny", "line"] as const;
 
 /** The calm surface for a widget that is not shown: it names the widget (its catalogue name), says why and, when a right
  * of the device would show it, where on the PC that right is switched on. It shows as much of that as its card holds
@@ -117,7 +118,7 @@ function DeviceLists() {
     const mutation = new MutationObserver((records) => {
       if (records.some((r) => !el.contains(r.target) && !(r.type === "attributes" && r.attributeName === "style" && (r.target as HTMLElement).dataset?.deviceList !== undefined))) schedule();
     });
-    mutation.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class"] });
+    mutation.observe(body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class", "data-paged"] });
     return () => { cancelAnimationFrame(frame); resize.disconnect(); mutation.disconnect(); };
   }, []);
   const label = !fit ? "" : fit.dots ? t("Weitere Kacheln: Seite {page} von {pages}", { page: fit.at + 1, pages: fit.pages })

@@ -344,7 +344,8 @@ function measure(): Measured[] {
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement;
       if (!parent || !node.textContent?.trim() || parent.closest("svg") || cut.has(parent)) continue;
-      if (scrollers.some((s) => s.contains(parent)) || offscreen(parent, card)) continue;
+      // Text of a page a list does not show now (inert: scrolled away, reachable with its "+N" button) is not cut off.
+      if (scrollers.some((s) => s.contains(parent)) || offscreen(parent, card) || parent.closest("[inert]")) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
