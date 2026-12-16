@@ -6,14 +6,16 @@
 import "../locales/en-remote-pc";
 import { controlModes } from "../deviceLayouts";
 import { ChoiceList } from "../dialogs/controls";
-import { t } from "../i18n";
+import { t, tIn } from "../i18n";
 import type { ControlMode, DeviceLayout } from "../types";
 
 export function ControlModeChoice({ layout, onChange }: { layout: DeviceLayout; onChange: (mode: ControlMode) => void }) {
   const stored = layout.controlMode;
   const value: ControlMode = stored !== undefined && (controlModes as readonly unknown[]).includes(stored) ? stored : "auto";
   const tablet = layout.form === "tablet";
-  return <ChoiceList<ControlMode> label={t("Bedienung")} value={value} onChange={onChange} options={[
+  // „Bedienung“ here is the device's setting ("Controls"); the widget settings' section of the same German word stays
+  // "Interaction" on the panel.
+  return <ChoiceList<ControlMode> label={tIn("Gerät", "Bedienung")} value={value} onChange={onChange} options={[
     { value: "auto", label: t("Automatisch (nach Gerät)"),
       detail: tablet ? t("Auf diesem Tablet: Knöpfe wie am PC. Wird eine Karte dafür zu klein, wird sie direkt bedient.")
         : t("Auf diesem Handy: direkt auf Avatar, Cover oder Lampe tippen und ziehen. Sehr große Karten zeigen die Knöpfe.") },

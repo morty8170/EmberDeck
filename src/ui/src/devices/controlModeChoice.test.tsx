@@ -22,6 +22,7 @@ import { defaultProfile } from "../profile";
 import { previewProfile } from "../preview/previewHost";
 import type { DeviceLayout, Profile } from "../types";
 import { DeviceCenter } from "./DeviceCenter";
+import { setLanguage, t } from "../i18n";
 
 const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
   id: "dev-phone-0001", name: "Demo-Pixel", form: "phone", tier: "control", scopes: ["system", "media"], haScripts: false, pcActions: false,
@@ -94,5 +95,15 @@ describe("„Bedienung“ in the device centre", () => {
     const radios = allByRole("radio", getByRole("radiogroup", "Bedienung", display(shown)));
     expect(nameOf(radios[0])).toContain("Auf diesem Tablet");
     expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+  });
+
+  it("is called Controls in English, while the panel's widget-settings section of the same German word stays Interaction", async () => {
+    setLanguage("en");
+    try {
+      const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout()]));
+      const section = [...shown.querySelectorAll<HTMLElement>("section.device-section")].find((s) => s.querySelector("h3")?.textContent === "Display")!;
+      expect(getByRole("radiogroup", "Controls", section)).toBeTruthy();
+      expect(t("Bedienung")).toBe("Interaction");
+    } finally { setLanguage("de"); }
   });
 });

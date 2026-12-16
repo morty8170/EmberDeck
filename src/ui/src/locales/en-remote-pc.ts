@@ -357,7 +357,9 @@ export const enRemotePc: Record<string, string> = {
   "Per USB-Kabel (Android): am Handy http://localhost:{port} öffnen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.": "Over a USB cable (Android): open http://localhost:{port} on the phone and pair on the localhost page with the short code, not with the QR code.",
   "USB-Debugging nach Gebrauch abschalten.": "Turn USB debugging off after use.",
   "Manche Banking-Apps starten nicht, solange USB-Debugging an ist.": "Some banking apps do not start while USB debugging is on.",
-  // ---- „Bedienung“ of a device (devices/ControlModeChoice.tsx, lane L9a; its label „Bedienung“ is in en.ts) ----
+  // ---- „Bedienung“ of a device (devices/ControlModeChoice.tsx, lane L9a). Its label is tIn("Gerät", "Bedienung"):
+  // "Controls" here, while the widget settings' section „Bedienung“ stays "Interaction" (en.ts). ----
+  "Bedienung@Gerät": "Controls",
   "Automatisch (nach Gerät)": "Automatic (by device)",
   "Auf diesem Tablet: Knöpfe wie am PC. Wird eine Karte dafür zu klein, wird sie direkt bedient.": "On this tablet: buttons as on the PC. A card that gets too small for them is controlled directly.",
   "Auf diesem Handy: direkt auf Avatar, Cover oder Lampe tippen und ziehen. Sehr große Karten zeigen die Knöpfe.": "On this phone: tap and drag right on the avatar, cover or lamp. Very large cards show the buttons.",

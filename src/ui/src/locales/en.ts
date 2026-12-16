@@ -1728,8 +1728,7 @@ export const en: Record<string, string> = {
   "Zum Beispiel Nähte, Schnee, HUD-Ecken oder Pfoten auf Karten, Leiste und Fenstern.": "For example stitching, snow, HUD corners or paws on cards, bar and windows.",
   "Zum Verschieben gibt es noch keine zweite Seite. Unten in der Leiste fügt „Seite“ eine hinzu.": "There is no second page to move it to yet. \"Page\" in the bar below adds one.",
   "Beschriftung, Kartenstil, Akzentfarbe, Titelzeile": "Label, card style, accent colour, title row",
-  // Also the device setting „Bedienung“ in the device centre (devices/ControlModeChoice.tsx); the docs call both "Controls".
-  "Bedienung": "Controls",
+  "Bedienung": "Interaction",
   "Hellblau": "Light blue",
   "Lavendel": "Lavender",
   "Hellgrün": "Light green",
