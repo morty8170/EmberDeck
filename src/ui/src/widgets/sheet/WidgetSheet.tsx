@@ -38,13 +38,14 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { t } from "../../i18n";
 import { isTopOverlay, keepTabInside, registerOverlay, topOverlay } from "../../overlayStack";
+import { APP_BACK_EVENT } from "../../remote/appBack";
 import { viewportForm } from "../../remote/device";
 import { hostRole } from "../../transport";
 import "./sheet.css";
 
-/** The window event the Android app dispatches (cancelable) before its own back handling; a sheet that closes on it
- * calls preventDefault, so `!dispatchEvent(...)` tells the app it was handled. */
-export const SHEET_BACK_EVENT = "emberdeck-back";
+/** The window event the Android app dispatches (cancelable) before its own back handling (remote/appBack.ts); a sheet
+ * that closes on it calls preventDefault, so `!dispatchEvent(...)` tells the app it was handled. */
+export const SHEET_BACK_EVENT = APP_BACK_EVENT;
 
 export type SheetPlacement = "bottom" | "side";
 /** Side panel on a tablet held across (short side 600 CSS px or more, remote/device.ts viewportForm), else from the
