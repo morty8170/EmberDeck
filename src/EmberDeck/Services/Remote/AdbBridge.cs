@@ -347,10 +347,9 @@ public sealed partial class AdbBridge : IUsbBridge
                 if (rule == Rule.Loopback) _wide.Remove(serial);
                 else if (rule == Rule.Failed)
                 {
-                    // Removed, not set again: like a device without a rule, set again after RetryAfter.
-                    _reversed.Remove(serial);
-                    _wide.Remove(serial);
-                    _failed[serial] = _now();
+                    // Not known whether adb's own rule was removed before the try failed (a server error comes before the
+                    // removal, a busy port after it): the device keeps its state, and the next round reads the rules back -
+                    // a rule that is still there stays known (the stop removes it), a removed one is set again.
                     _verify = true;
                 }
             }
