@@ -141,7 +141,8 @@
         </ScrollViewer>
         <StackPanel Grid.Row="2" Margin="0,0,0,8">
           <TextBlock x:Name="RightsLater" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,0,0,2" Text="Du kannst das später ändern (Geräte &amp; Layouts → Gerät → Rechte)."/>
-          <TextBlock x:Name="RightsNetwork" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,0,0,0" Text="Das gilt nur für Geräte, die du am PC koppelst und die im selben WLAN sind."/>
+          <TextBlock x:Name="RightsNetwork" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,0,0,2" Text="Das gilt nur für Geräte, die du am PC koppelst – im WLAN oder per USB-Kabel."/>
+          <TextBlock x:Name="RightsWifi" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,0,0,0" Text="Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App."/>
         </StackPanel>
         <Grid Grid.Row="3">
           <Button x:Name="RightsBackButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Content="Zurück" Click="OnRightsBack"/>

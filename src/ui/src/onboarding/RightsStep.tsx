@@ -78,6 +78,8 @@ export function RightsStep({ beforeNext }: { beforeNext: RefObject<(() => Promis
     </div>
     {failed && <p className="setup-note" role="status">{t("Die Rechte konnten nicht gelesen werden. Das Setup geht ohne Änderung weiter; später stellst du sie unter Geräte & Layouts → Gerät → Rechte ein.")}</p>}
     {view && <p className="setup-note" role="note">{t("Ohne „Bedienen“ kann ein neues Gerät das Dashboard nur ansehen.")}</p>}
+    {/* The pairing dialog's Wi-Fi sentence (RemotePairPrompt.cs, the installer's rights page): everything may be preselected. */}
+    <p className="setup-note">{t("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.")}</p>
     <p className="setup-note">{t("Du kannst das später ändern (Geräte & Layouts → Gerät → Rechte). Schon gekoppelte Geräte behalten ihre Rechte.")}</p>
   </div>;
 }

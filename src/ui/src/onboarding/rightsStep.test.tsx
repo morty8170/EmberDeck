@@ -69,6 +69,8 @@ describe("Was darf das Gerät?", () => {
     expect(rows.map((r) => r.checked)).toEqual([true, true, true, false, true, true, false, true]);
     expect(rows.every((r) => !r.disabled)).toBe(true);
     expect(text()).toContain("Geräte & Layouts → Gerät → Rechte");
+    // Review RB M4: the pairing dialog's Wi-Fi sentence, since everything may be preselected here.
+    expect(text()).toContain("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.");
   });
 
   it("rightsStepSavesDefaults: 'Weiter' saves what was changed and goes on to the connection", async () => {

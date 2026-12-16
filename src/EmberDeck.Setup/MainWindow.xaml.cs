@@ -94,7 +94,9 @@ public partial class MainWindow : Window
         UsageInstallButton.Content = L.T("Installieren", "Install");
         RightsTitle.Text = L.T("Was darf ein Handy oder Tablet?", "What may a phone or tablet do?");
         RightsLater.Text = L.T("Du kannst das später ändern (Geräte & Layouts → Gerät → Rechte).", "You can change this later (Devices & layouts → Device → Rights).");
-        RightsNetwork.Text = L.T("Das gilt nur für Geräte, die du am PC koppelst und die im selben WLAN sind.", "This applies only to devices you pair on the PC and that are on the same Wi-Fi.");
+        RightsNetwork.Text = L.T("Das gilt nur für Geräte, die du am PC koppelst – im WLAN oder per USB-Kabel.", "This applies only to devices you pair on the PC – over Wi-Fi or the USB cable.");
+        // The pairing dialog's Wi-Fi sentence (RemotePairPrompt): every right is preselected here.
+        RightsWifi.Text = L.T("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.", "Unencrypted over Wi-Fi – only in your own home network. Safest over the USB cable with the EmberDeck app.");
         RightsBackButton.Content = L.T("Zurück", "Back");
         RightsInstallButton.Content = L.T("Installieren", "Install");
         foreach (var row in _rightRows)
