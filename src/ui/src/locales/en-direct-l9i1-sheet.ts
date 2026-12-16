@@ -1,5 +1,5 @@
-// English texts of the read-only cards' sheets on phones and tablets (lane L9i1, widgets/InfoDirect.tsx): the large
-// history, the facts of a value, the weather's hours and days. Loaded with InfoDirect.tsx, not with the start
+// English texts of the read-only cards' sheets on phones and tablets (lane L9i1, widgets/ReadOnlyDirect.tsx): the large
+// history, the facts of a value, the weather's hours and days. Loaded with ReadOnlyDirect.tsx, not with the start
 // (bundleBudget.ts): importing this module adds its texts to the catalog in en.ts (never replacing one there); every
 // module that shows one of them imports it (src/i18n.test.ts checks that).
 import { en } from "./en";

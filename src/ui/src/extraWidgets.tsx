@@ -25,7 +25,7 @@ import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
 import { useControlStyle } from "./widgets/direct/controlStyle";
 import { InfoCover } from "./widgets/InfoCover";
-import { infoNormalSize, NetworkSheet } from "./widgets/infoDirectParts";
+import { infoNormalSize, NetworkSheet } from "./widgets/readOnlyDirectParts";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {

@@ -1,10 +1,10 @@
-// The direct controls of the read-only cards (InfoDirect.tsx, lane L9i1): loaded the first time a phone or tablet shows
+// The direct controls of the read-only cards (ReadOnlyDirect.tsx, lane L9i1): loaded the first time a phone or tablet shows
 // one of these cards with the direct controls (lazyPart.tsx), never on the PC's panel, so the panel's start stays as it
 // was. Until the file is there the card's place stays calm (a slow load shows the usual loading line).
 import { lazyPart } from "../lazyPart";
 import { pendingSheetFrame } from "./InfoCover";
 
-const load = () => import("./InfoDirect");
+const load = () => import("./ReadOnlyDirect");
 export const SensorsDirect = lazyPart(() => load().then((m) => m.SensorsDirect));
 export const StorageDirect = lazyPart(() => load().then((m) => m.StorageDirect));
 export const BatteriesDirect = lazyPart(() => load().then((m) => m.BatteriesDirect));

@@ -1,9 +1,9 @@
-/* Direct controls of the read-only cards (InfoDirect.tsx, lane L9i1): tiles that are buttons, "+N", and the details in
+/* Direct controls of the read-only cards (ReadOnlyDirect.tsx, lane L9i1): tiles that are buttons, "+N", and the details in
    the sheet. Calm surfaces, no glass (DESIGN_SYSTEM.md); lengths follow --font-scale; the tile size is INFO_TILE in
-   InfoDirect.tsx (66 × 64 at scale 1, gap 6). The tile list clips (never a scroll box): what does not fit is "+N". A value
+   ReadOnlyDirect.tsx (66 × 64 at scale 1, gap 6). The tile list clips (never a scroll box): what does not fit is "+N". A value
    is sized to its tile (--chars: its width in digits), so it is never cut; only a long name ends with "…" (its whole
    text is in the button's name and the sheet's title). */
-.info-direct-root, .info-direct { display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-width: 0; min-height: 0; height: 100%; }
+.info-direct-root, .info-cards { display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-width: 0; min-height: 0; height: 100%; }
 /* A failure or old data above the tiles: whole, it wraps (the tiles take what is left); as a button (the way to the
    failure's help) a finger's size. */
 .info-note { flex: 0 0 auto; color: #f0b45c; font-size: calc(12px * var(--font-scale)); line-height: 1.3; overflow-wrap: anywhere; }
@@ -29,7 +29,7 @@ button.info-note { display: flex; align-items: center; min-height: 44px; padding
 .info-tile.critical > strong, .info-tile.critical .info-tile-label { color: #ef6a5e; }
 .info-tile.warning .info-bar i { background: #f0b45c; }
 .info-tile.critical .info-bar i { background: #ef6a5e; }
-/* A state the value must not hide: a word with a symbol in the bar's place (InfoDirect.tsx TileState), sized to the tile
+/* A state the value must not hide: a word with a symbol in the bar's place (ReadOnlyDirect.tsx TileState), sized to the tile
    like the value; an old or missing value is drawn fainter, its word is not. */
 .info-tile-state { display: flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-size: min(calc(10.5px * var(--font-scale)), calc(100cqi / var(--chars, 8) / .56)); font-weight: 600; line-height: 1.2; }
@@ -40,9 +40,9 @@ button.info-note { display: flex; align-items: center; min-height: 44px; padding
 
 /* The sheet: one value large with its history and facts, or every value one below the other. */
 .info-note-full { margin: 0 0 10px; color: #f0b45c; font-size: calc(13px * var(--font-scale)); }
-.info-detail { display: grid; gap: 10px; padding: 2px 0 14px; }
-.info-detail + .info-detail { padding-top: 12px; border-top: 1px solid var(--line); }
-.info-detail h3 { margin: 0; font-size: calc(15px * var(--font-scale)); font-weight: 600; overflow-wrap: anywhere; }
+.info-section { display: grid; gap: 10px; padding: 2px 0 14px; }
+.info-section + .info-section { padding-top: 12px; border-top: 1px solid var(--line); }
+.info-section h3 { margin: 0; font-size: calc(15px * var(--font-scale)); font-weight: 600; overflow-wrap: anywhere; }
 .info-big { margin: 0; }
 .info-big strong { font-size: calc(32px * var(--font-scale)); font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .info-graph { display: grid; gap: 4px; margin: 0; }

@@ -15,7 +15,7 @@ import { language, t } from "./i18n";
 import { num } from "./numberFormat";
 import { useWidgetArgs } from "./widgetContext";
 import { useControlStyle } from "./widgets/direct/controlStyle";
-import { BatteriesDirect, infoNormalSize, StorageDirect } from "./widgets/infoDirectParts";
+import { BatteriesDirect, infoNormalSize, StorageDirect } from "./widgets/readOnlyDirectParts";
 
 /* ===================================== Drives ===================================== */
 export const mediaLabel = (media: string) => ({ nvme: "NVMe", ssd: "SSD", hdd: "HDD", usb: "USB", network: t("Netzwerk") } as Record<string, string>)[media] ?? t("Laufwerk");

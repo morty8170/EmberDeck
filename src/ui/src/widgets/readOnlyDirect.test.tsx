@@ -97,7 +97,7 @@ describe("the read-only cards on the PC's panel", () => {
     await card(widget(kind, config), { role: "panel" });
     expect(tiles()).toEqual([]);
     expect(more()).toBeNull();
-    expect(document.querySelector(".info-direct, .info-cover")).toBeNull();
+    expect(document.querySelector(".info-cards, .info-cover")).toBeNull();
     expect(cardEl().dataset.controlStyle).toBeUndefined();
   });
 });
@@ -113,7 +113,7 @@ describe("the read-only cards with the normal look on a device", () => {
   it.each(kinds)("%s switches a too small tablet card to the direct controls (the safety net)", async (kind, config) => {
     await card(widget(kind, config), { role: "remote", form: "tablet", width: 200, height: 110 });
     expect(cardEl().dataset.controlStyle).toBe("direct");
-    expect(document.querySelector(".info-direct, .info-cover")).not.toBeNull();
+    expect(document.querySelector(".info-cards, .info-cover")).not.toBeNull();
   });
 });
 
@@ -141,7 +141,7 @@ describe("hardware with the direct controls on a phone", () => {
   it("lists every value in the \"+N\" sheet, the missing one as missing", async () => {
     await card(widget("sensors", { sensorIds: sensors.map((s) => s.id) }), { role: "remote" });
     await click(more()!);
-    const sections = sheet()!.querySelectorAll(".info-detail");
+    const sections = sheet()!.querySelectorAll(".info-section");
     expect(sections).toHaveLength(sensors.length);
     expect(sheet()!.textContent).toContain("Lüfter 3");
     expect(sheet()!.textContent).toContain("Nicht verfügbar");
@@ -190,7 +190,7 @@ describe("drives with the direct controls on a phone", () => {
     cleanup();
     await card(widget("storage"), { role: "remote" });
     await click(more()!);
-    expect(sheet()!.querySelectorAll(".info-detail")).toHaveLength(drives.length);
+    expect(sheet()!.querySelectorAll(".info-section")).toHaveLength(drives.length);
   });
 });
 
@@ -206,7 +206,7 @@ describe("batteries with the direct controls on a phone", () => {
     await card(widget("batteries"), { role: "remote" });
     await click(more()!);
     // Every device, and the devices found but not readable below them.
-    expect(sheet()!.querySelectorAll(".info-detail")).toHaveLength(devices.length + 1);
+    expect(sheet()!.querySelectorAll(".info-section")).toHaveLength(devices.length + 1);
     expect(sheet()!.textContent).toContain("Gefunden, aber nicht lesbar");
     expect(sheet()!.textContent).toContain("Eigenes Protokoll");
   });

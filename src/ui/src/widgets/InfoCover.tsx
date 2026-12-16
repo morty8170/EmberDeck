@@ -1,7 +1,7 @@
 // A value of a read-only card in its normal look as the button that opens its sheet (lane L9i1: the network card's
 // download, upload and ping, the weather card): transparent over the value, at least 44 × 44 px, with a small chevron so
 // it can be seen that a tap opens more. Press and keyboard focus show through remote.css (.info-cover), the device
-// page's own stylesheet, so all of it works before the sheets (InfoDirect.tsx) are loaded. The parent is positioned.
+// page's own stylesheet, so all of it works before the sheets (ReadOnlyDirect.tsx) are loaded. The parent is positioned.
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight } from "lucide-react";

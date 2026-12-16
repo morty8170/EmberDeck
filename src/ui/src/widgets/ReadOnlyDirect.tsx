@@ -4,7 +4,7 @@
 // Nothing is cut: a tile shows the value, the sheet the whole name and every detail. The weather card keeps its look and
 // opens the hours and the next days (WeatherSheet). Failures stay visible: a note line above the tiles and in the sheet.
 //
-// Loaded only on a device whose card uses the direct controls (infoDirectParts.ts, lazyPart.tsx); the PC's panel never
+// Loaded only on a device whose card uses the direct controls (readOnlyDirectParts.ts, lazyPart.tsx); the PC's panel never
 // loads it. Read-only: nothing here sends anything, so the preview shows the same.
 import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Activity, AlertTriangle, ArrowDownToLine, ArrowUpToLine, Ban, Battery, Clock, CloudSun, HardDrive, Router, Unplug, Wifi, Zap } from "lucide-react";
@@ -21,7 +21,7 @@ import { weatherCondition } from "../weather";
 import "../locales/en-direct-l9i1-sheet";
 import { PlusChip, useFitCount } from "./direct/PlusChip";
 import { WidgetSheet } from "./sheet/WidgetSheet";
-import "./infoDirect.css";
+import "./readOnlyDirect.css";
 
 /** One value of a card as a tile. */
 export interface InfoTile {
@@ -47,7 +47,7 @@ export interface InfoTile {
   detail: ReactNode;
 }
 
-/** A tile in CSS px at --font-scale 1 (useFitCount counts with it, infoDirect.css draws it), and the gap between tiles.
+/** A tile in CSS px at --font-scale 1 (useFitCount counts with it, readOnlyDirect.css draws it), and the gap between tiles.
  * 64 high: name, value and one line for the bar or the state. */
 export const INFO_TILE = { width: 66, height: 64 } as const;
 /** How wide a value is in digits (the unit is drawn smaller): the stylesheet sizes the value so it is never cut. */
@@ -96,7 +96,7 @@ export function InfoTiles({ kind, title, icon, tiles, note, onNote, extra }:
   const opener = useRef<HTMLButtonElement | null>(null);
   const more = useRef<HTMLButtonElement>(null);
   const one = open && open !== "*" ? tiles.find((tile) => tile.id === open) : undefined;
-  return <div className={`info-direct info-${kind}`}>
+  return <div className={`info-cards info-${kind}`}>
     {/* A failure or old data, whole (it wraps, never cut); with a way to its help where the card has one. */}
     {note && (onNote ? <button type="button" className="info-note" onClick={onNote}>{note} · {t("Details")}</button>
       : <small className="info-note" role="status">{note}</small>)}
@@ -114,8 +114,8 @@ export function InfoTiles({ kind, title, icon, tiles, note, onNote, extra }:
     </ul>
     {open && (one || open === "*") && <WidgetSheet title={one ? one.title : title} icon={icon} returnFocus={one ? opener : more} onClose={() => setOpen(null)}>
       {note && <p className="info-note-full" role="status">{note}</p>}
-      {one ? <div className="info-detail">{one.detail}</div>
-        : <>{tiles.map((tile) => <section key={tile.id} className="info-detail"><h3>{tile.title}</h3>{tile.detail}</section>)}{extra}</>}
+      {one ? <div className="info-section">{one.detail}</div>
+        : <>{tiles.map((tile) => <section key={tile.id} className="info-section"><h3>{tile.title}</h3>{tile.detail}</section>)}{extra}</>}
     </WidgetSheet>}
   </div>;
 }
@@ -235,7 +235,7 @@ function networkTiles({ net, history, unit }: NetworkProps): InfoTile[] {
 export function NetworkSheet({ which, returnFocus, onClose, ...props }: NetworkProps & { which: "down" | "up" | "ping"; returnFocus?: RefObject<HTMLElement | null>; onClose: () => void }) {
   const tile = networkTiles(props).find((x) => x.id === which)!;
   return <WidgetSheet title={tile.title} icon={<Wifi size={20} />} returnFocus={returnFocus} onClose={onClose}>
-    <div className="info-detail">{tile.detail}</div>
+    <div className="info-section">{tile.detail}</div>
   </WidgetSheet>;
 }
 
@@ -301,7 +301,7 @@ export function BatteriesDirect({ devices, warn, state }: { devices: BatteryDevi
       </>,
     };
   });
-  const unreadable = state.unsupported.length > 0 && <section className="info-detail">
+  const unreadable = state.unsupported.length > 0 && <section className="info-section">
     <h3>{t("Gefunden, aber nicht lesbar")}</h3>
     <ul className="info-plain">{state.unsupported.map((u, index) => <li key={`${index}-${u.name}`}><strong>{u.name || t("Gerät")}</strong> · {t(u.reason)}</li>)}</ul>
   </section>;
@@ -319,7 +319,7 @@ export function WeatherSheet({ weather, place, start, staleNote, returnFocus, on
   return <WidgetSheet title={place} subtitle={`${Math.round(data.current.temperature_2m)}° · ${t(condition.label)}`} icon={<CloudSun size={20} />}
     returnFocus={returnFocus} onClose={onClose}>
     {staleNote && <p className="info-note-full" role="status">{staleNote}</p>}
-    <section className="info-detail">
+    <section className="info-section">
       <h3>{t("Nächste Stunden")}</h3>
       <ul className="info-hours">{hours.map((time, i) => {
         const temp = Math.round(data.hourly.temperature_2m[start + i]);
@@ -329,7 +329,7 @@ export function WeatherSheet({ weather, place, start, staleNote, returnFocus, on
         </li>;
       })}</ul>
     </section>
-    <section className="info-detail">
+    <section className="info-section">
       <h3>{t("Nächste Tage")}</h3>
       <ul className="info-days">{data.daily.time.map((day, i) => {
         const dayCondition = weatherCondition(data.daily.weather_code?.[i] ?? 0);

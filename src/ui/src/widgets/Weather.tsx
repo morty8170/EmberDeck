@@ -9,7 +9,7 @@ import { useWidgetArgs } from "../widgetContext";
 import { Empty } from "./Basics";
 import { useControlStyle } from "./direct/controlStyle";
 import { InfoCover } from "./InfoCover";
-import { infoNormalSize, WeatherSheet } from "./infoDirectParts";
+import { infoNormalSize, WeatherSheet } from "./readOnlyDirectParts";
 
 export function weatherLabel(code: number) {
   return t(weatherCondition(code).label);

@@ -13,7 +13,7 @@ import { locale, t } from "../i18n";
 import { num } from "../numberFormat";
 import { Empty } from "./Basics";
 import { useControlStyle } from "./direct/controlStyle";
-import { infoNormalSize, SensorsDirect } from "./infoDirectParts";
+import { infoNormalSize, SensorsDirect } from "./readOnlyDirectParts";
 
 function Sparkline({ values }: { values: number[] }) {
   if (values.length < 2) return <div className="sparkline-placeholder" />;
