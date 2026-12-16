@@ -84,6 +84,8 @@ export interface LazyModule<T> {
   (): Promise<T>;
   /** The module once it is loaded, else null. */
   now: () => T | null;
+  /** Starts loading now (a failure is reported, not thrown), e.g. when the window that shows it opens. */
+  preload: () => void;
 }
 
 /** A module most starts never need that is not a component, for example the release notes (onboarding/releaseNotes.ts):
@@ -109,6 +111,8 @@ export function lazyModule<T>(load: () => Promise<T>): LazyModule<T> {
     return loading;
   };
   get.now = () => loaded;
+  // Reported already (above) and asked for again when it is really needed.
+  get.preload = () => { void get().catch(() => undefined); };
   return get;
 }
 

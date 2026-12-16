@@ -167,4 +167,18 @@ describe("modules that load when first needed (data such as the release notes)",
     expect(await notes()).toEqual({ notes: [] });
     expect(load).toHaveBeenCalledTimes(2);
   });
+
+  it("loads ahead of time on preload, without an unhandled failure", async () => {
+    vi.stubGlobal("reportError", vi.fn());
+    const load = vi.fn<() => Promise<{ notes: string[] }>>().mockRejectedValueOnce(new Error("missing")).mockResolvedValueOnce({ notes: ["Neu"] });
+    const notes = lazyModule(load);
+    notes.preload();
+    await arrive();
+    expect(notes.now()).toBeNull();
+    notes.preload();
+    await arrive();
+    expect(notes.now()).toEqual({ notes: ["Neu"] });
+    notes.preload();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
 });

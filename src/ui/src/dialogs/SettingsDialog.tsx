@@ -42,6 +42,7 @@ import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { keepOwnRasters } from "../devices/customLayout";
 import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
+import { releaseNotes } from "../onboarding/releaseNotes";
 import { rememberedSettingsPlace, settingsStart, useSettingsPlace } from "./settingsPlace";
 
 // "Handy & Tablet" and its switch at the top of "Anzeige & Geräte" load with the settings window, not with the start
@@ -185,7 +186,8 @@ export function SettingsDialog({
   useSettingsPlace(place, current, compact, opened.top);
   // "Anzeige & Geräte": where EmberDeck shows (panel, phone and tablet, or both) decides what the panel options mean.
   const remote = useRemoteStatus(current === "display" || current === "layouts" || current === "pages" || current === "automation");
-  useEffect(() => { RemoteSettings.preload(); RemoteUsageSettings.preload(); ProblemReportPanel.preload(); SecurityPanel.preload(); }, []);
+  // With the release notes of "Hilfe & Info" (onboarding/releaseNotes.ts), so its what's-new section is there at once.
+  useEffect(() => { RemoteSettings.preload(); RemoteUsageSettings.preload(); ProblemReportPanel.preload(); SecurityPanel.preload(); releaseNotes.preload(); }, []);
   const panelUsage = !remote.status || remote.status.usage === "panel";
   // "Handy & Tablet" alone: no panel, so the panel-only options below are not shown (unknown usage shows everything).
   const devicesOnly = remote.status?.usage === "devices";

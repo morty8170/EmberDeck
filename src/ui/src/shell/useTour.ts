@@ -29,12 +29,20 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
   const [tourRun, setTourRun] = useState<TourRun | null>(null);
   const [hint, setHint] = useState<"tour" | "news" | null>(null);
   // The release notes load only when what's new may be offered (onboarding/releaseNotes.ts); once they are there, the
-  // same conditions are checked again.
+  // same conditions are checked again. While they load for it, what's new is pending (`newsPending`): App keeps the
+  // other cards back meanwhile, so none shows for those milliseconds and steps back when what's new comes. It ends with
+  // the check that follows (offered or not) or a failed load, never later.
   const [notes, setNotes] = useState(releaseNotes.now);
+  const [newsPending, setNewsPending] = useState(false);
   const offerNews = useEffectEvent(() => {
-    if (!(ready && !blocked && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version))) return;
-    if (!notes) void releaseNotes().then(setNotes, () => undefined);
-    else if (notes.releaseFor(version)) setHint("news");
+    if (!(ready && !blocked && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version))) { setNewsPending(false); return; }
+    if (!notes) {
+      setNewsPending(true);
+      void releaseNotes().then(setNotes, () => setNewsPending(false));
+      return;
+    }
+    setNewsPending(false);
+    if (notes.releaseFor(version)) setHint("news");
   });
   useEffect(() => { offerNews(); }, [ready, version, setupOpen, notes]);
   const markSeen = () => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; });
@@ -46,6 +54,8 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
     /** The tour moved on (for resuming later). */
     moveTour: setTourRun,
     hint,
+    /** What's new may come and waits for its release notes (a few ms): no other card meanwhile (App.tsx, calm). */
+    newsPending,
     /** What's new as a tour (onboarding/newsTour.ts): from the version seen last up to this one; null for fix releases. */
     newsChapter: version ? newsTour(profile.settings.onboarding?.seenVersion, version) : null,
     /** The given chapters (continuing a paused one), or all that fit. */

@@ -299,8 +299,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); },
     usage: center.usage });
   const rerun = useSetupRerun(profile, closeSettings);
-  // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts).
-  const calm = !device && !setupOpen && !tour.tourRun && tour.hint === null && !editing;
+  // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts),
+  // nor while what's new waits for its release notes (tour.newsPending, a few ms).
+  const calm = !device && !setupOpen && !tour.tourRun && tour.hint === null && !tour.newsPending && !editing;
   const updates = useUpdateOffer(profile.settings, calm, gameRunning);
   // Once after the update: the Claude limits no longer refresh by themselves (shell/ClaudeLimitsNotice.tsx). It comes
   // before the community invitation, which then waits for another session.
