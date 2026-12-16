@@ -335,7 +335,9 @@ export function WidgetGrid({
       {device && !editing && hidden.length > 0 && <p className="grid-device-note" role="status">
         {hidden.length === 1 ? t("Ein Widget passt auf diesem Gerät nicht – am PC anordnen.") : t("{count} Widgets passen auf diesem Gerät nicht – am PC anordnen.", { count: hidden.length })}</p>}
       {editing && hidden.length > 0 && <div className="grid-portrait-note" role="status">
-        <p>{t("Im Hochformat passen {count} Widgets nicht auf diese Seite. Ein Widget verkleinern oder entfernen.", { count: hidden.length })}</p>
+        {/* Turned only a page GridStack could not lay out as stored hides a card (gridPlaces.ts): no word of portrait there. */}
+        <p>{portrait ? t("Im Hochformat passen {count} Widgets nicht auf diese Seite. Ein Widget verkleinern oder entfernen.", { count: hidden.length })
+          : t("{count} Widgets passen nicht auf diese Seite. Ein Widget verkleinern oder entfernen.", { count: hidden.length })}</p>
         {/* The hidden widgets have no card here: their settings (remove, move to another page) stay reachable. */}
         <ul className="grid-hidden-list">
           {hidden.map((widget) => <li key={widget.id}>
