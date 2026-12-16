@@ -1,8 +1,9 @@
 // What a phone or tablet draws in place of a widget (WidgetGateContext in widgetContext.ts): the widget itself when it
 // is live on devices and its data area is shared, otherwise a calm surface that says why – the reason it stays on the PC,
 // or the way to the switch on the PC that would show it (grants.ts, R43) – never an empty or invented widget. The
-// agents' widget shows status and counts only, which is all a device gets. Everything here fits its card without
-// scrolling (A3, E8): what does not fit shows less (fitLevel.ts) or "+N", the whole text stays one tap away.
+// agents' widget shows status and counts, with the right "KI-Freigaben" the open requests (DeviceApprovals.tsx).
+// Everything here fits its card without scrolling (A3, E8): what does not fit shows less (fitLevel.ts) or "+N", the
+// whole text stays one tap away.
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Bot, HeadphoneOff, LockKeyhole, MicOff, Monitor, Users } from "lucide-react";
 import { useSnapshot, useSnapshotOf } from "../DeckContext";
@@ -13,6 +14,7 @@ import { t } from "../i18n";
 import { widgetCatalog } from "../profile";
 import type { AgentState, DiscordVoiceMember, Widget } from "../types";
 import { DeviceLaunchContext, useRefusal } from "../widgetContext";
+import { approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
 import type { AgentCounts } from "./deviceData";
 import { DiscordIdle } from "./DiscordIdle";
 import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_ROOM, fitLists, hideCutEntries, MORE_ROOM, textCut, titleClamped, useFitLevel, type ListFit } from "./fitLevel";
@@ -61,7 +63,8 @@ export function RemoteGate({ widget, children }: { widget: Widget; children: Rea
   const shown = widgetShown(widget, link, refusal);
   if (shown.kind !== "live") return <RemotePlaceholder shown={shown} widget={widget} />;
   const launch = launchGranted(link);
-  if (widget.kind === "agents") return <><AgentStatus widget={widget} /><DeviceLists /></>;
+  // With "KI-Freigaben" (and at least "Bedienen") the card with the open requests (DeviceApprovals.tsx), else the status.
+  if (widget.kind === "agents") return approvalsGranted(link) ? <DeviceApprovals widget={widget} /> : <><AgentStatus widget={widget} /><DeviceLists /></>;
   // The device's own Discord buttons (remote/DiscordControls.tsx) go into the `controls` slot.
   if (widget.kind === "discord") return <DiscordCall />;
   // Notes and lists are read on a device, never edited there (a change would only vanish with the next profile).

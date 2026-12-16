@@ -134,7 +134,9 @@ describe("the phone page in the Android app", () => {
     expect(decl(".remote-app-notice", "z-index")).toBe("var(--z-banner)");
     expect(decl(".remote-app-notice button", "width")).toBe("44px");
     expect(decl(".remote-app-notice button", "height")).toBe("44px");
-    expect(css.some((r) => r.selector.startsWith(":root:has(.remote-app-notice)") && r.declarations.some((d) => d.prop === "--device-bar"))).toBe(true);
+    // The strip adds the row itself (remote.css: --device-bar ends in var(--app-notice-h, 0px)); no override here.
+    expect(css.some((r) => r.declarations.some((d) => d.prop === "--device-bar"))).toBe(false);
+    expect(readFileSync(join(__dirname, "remote.css"), "utf8")).toMatch(/--device-bar: calc\([^;]*var\(--app-notice-h, 0px\)\);/);
     // Steps aside while the island, a sheet or a dialog is open (the connection dot's rule).
     expect(css.some((r) => r.selector.includes("role=") && r.selector.endsWith(".remote-app-notice") && r.declarations.some((d) => d.prop === "opacity" && d.value === "0"))).toBe(true);
     cleanup();
