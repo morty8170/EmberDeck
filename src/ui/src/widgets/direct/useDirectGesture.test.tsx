@@ -4,9 +4,11 @@
 // button, a real slider with arrow keys, the context-menu key for the long press). Page swipes leave sideways controls
 // alone.
 import { act, useState } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, getByRole, render } from "../../test/dom";
 import { usePageSwipe } from "../../shell/useSwipes";
+import { WidgetSheet } from "../sheet/WidgetSheet";
 import { LONG_PRESS_MS, SWIPE_MIN, TAP_SLOP, useDirectGesture, type DirectGestureOptions } from "./useDirectGesture";
 
 const makeSpies = () => ({ onTap: vi.fn<() => void>(), onLongPress: vi.fn<() => void>(), onSwipe: vi.fn<(step: 1 | -1) => void>(),
@@ -125,6 +127,38 @@ describe("tap", () => {
     expect(tile().style.touchAction).toBe("manipulation");
     expect(tile().dataset.directSideways).toBeUndefined();
   });
+});
+
+describe("portals inside a surface (React passes their events up the component tree)", () => {
+  /** A long-press surface whose child is drawn elsewhere in the page: a plain portal or the widget sheet. */
+  function Holder({ sheet }: { sheet: boolean }) {
+    const g = useDirectGesture({ onTap: spies.onTap, onLongPress: spies.onLongPress, label: "Avatar" });
+    return <button className="tile" {...g.surface} {...g.button}>
+      {sheet ? <WidgetSheet title="Alle" onClose={() => undefined}><button className="inside">Bea</button></WidgetSheet>
+        : createPortal(<button className="inside">Bea</button>, document.body)}
+    </button>;
+  }
+  const inside = () => document.querySelector<HTMLElement>(".inside")!;
+  const at = (el: Element, type: string) => act(async () => {
+    el.dispatchEvent(type.startsWith("pointer") ? new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 3, isPrimary: true, pointerType: "touch", button: 0 })
+      : new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }));
+  });
+  for (const sheet of [false, true]) {
+    it(`never taps or holds the surface from inside ${sheet ? "a sheet rendered as its child" : "a portal"}`, async () => {
+      await render(<Holder sheet={sheet} />);
+      expect(tile().contains(inside())).toBe(false);
+      vi.useFakeTimers();
+      await at(inside(), "pointerdown");
+      await act(async () => { vi.advanceTimersByTime(LONG_PRESS_MS * 2); });
+      await at(inside(), "pointerup");
+      await at(inside(), "click");
+      await at(inside(), "contextmenu");
+      expect([spies.onTap.mock.calls.length, spies.onLongPress.mock.calls.length]).toEqual([0, 0]);
+      // The surface itself still works.
+      await at(tile(), "click");
+      expect(spies.onTap).toHaveBeenCalledTimes(1);
+    });
+  }
 });
 
 describe("long press", () => {

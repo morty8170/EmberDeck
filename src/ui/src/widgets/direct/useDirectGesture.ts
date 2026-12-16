@@ -131,6 +131,10 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
 
   const handlers = useMemo(() => {
     const swallow = () => { swallowAt.current = performance.now(); };
+    /** An event from a portal drawn elsewhere (a sheet or dialog rendered as a child): React passes it up the component
+     * tree to this element although it happened outside it in the page. Never a gesture of this surface. */
+    const outside = (event: { currentTarget: EventTarget; target: EventTarget }) =>
+      !(event.target instanceof Node) || !(event.currentTarget as Node).contains(event.target);
     /** True the first time this hook sees the event. */
     const first = (event: { nativeEvent: Event }) => {
       if (handled.current.has(event.nativeEvent)) return false;
@@ -159,7 +163,7 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
     return {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
         const o = latest.current;
-        if (o.disabled || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+        if (o.disabled || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0) || outside(event)) return;
         stopTimer();
         swallowAt.current = 0;
         const box = event.currentTarget.getBoundingClientRect();
@@ -215,6 +219,7 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
         if (event.target === event.currentTarget) cancel(event);
       },
       onClickCapture: (event: MouseEvent<HTMLElement>) => {
+        if (outside(event)) return;
         // A pointer click right after another gesture is not a tap (keyboard and screen readers click with detail 0).
         if (swallowAt.current && event.detail !== 0 && performance.now() - swallowAt.current < SWALLOW_MS) {
           event.preventDefault();
@@ -222,8 +227,9 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
         }
         swallowAt.current = 0;
       },
-      onClick: (event: MouseEvent<HTMLElement>) => { const o = latest.current; if (!o.disabled && first(event)) o.onTap?.(); },
+      onClick: (event: MouseEvent<HTMLElement>) => { const o = latest.current; if (!o.disabled && !outside(event) && first(event)) o.onTap?.(); },
       onContextMenu: (event: MouseEvent<HTMLElement>) => {
+        if (outside(event)) return;
         // Never the browser's own menu on a direct control (Android offers "save picture" on an avatar).
         event.preventDefault();
         const o = latest.current;
@@ -235,7 +241,7 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
       },
       onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
         const o = latest.current, drag = o.drag;
-        if (o.disabled || !drag) return;
+        if (o.disabled || !drag || outside(event)) return;
         const step = drag.step ?? 1, page = Math.max(step, (drag.max - drag.min) / 10);
         const moves: Record<string, number> = { ArrowUp: drag.value + step, ArrowRight: drag.value + step, ArrowDown: drag.value - step, ArrowLeft: drag.value - step,
           PageUp: drag.value + page, PageDown: drag.value - page, Home: drag.min, End: drag.max };

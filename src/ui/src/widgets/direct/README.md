@@ -62,7 +62,10 @@ tablets with the buttons; the measured card is the safety net in every mode.
    `data-direct-sideways`, so the page swipe passes them by.
 
 4. **"+N" and the sheet.** What does not fit the card becomes a "+N" button (44 px) that opens `WidgetSheet` with
-   everything; the same gestures apply inside. Pass `returnFocus` (Safari does not focus a tapped button).
+   everything; the same gestures apply inside. Pass `returnFocus` (Safari does not focus a tapped button). Render the
+   sheet (and any dialog) as a sibling of the gesture surface, not inside it: React passes a portal's events up the
+   component tree, so a sheet inside a long-press surface would bubble into it. The hook ignores events whose target
+   lies outside its element in the page and the sheet stops its events, but a sibling keeps it obvious.
 
 5. **Rights.** Check the device's right before acting (`useLinkState()`); without it a tap shows the way to it
    (`useContext(RefusalTextContext)?.(method)` in a toast) instead of sending. The preview (role `preview`) shows the
