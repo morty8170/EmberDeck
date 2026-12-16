@@ -287,11 +287,27 @@ function installBench(init: BenchInit) {
 }
 
 /** What a paired phone shows that the preview does not, so the sizes are measured with it (runs in the frame): the
- * device's Discord buttons where the device may use them – one row of three small round buttons, lane L8b's
- * DiscordControls, in the slot the Discord card keeps for them (RemoteWidgets.tsx DiscordCall, DiscordIdle). Own class
- * of the slot, laid out by the page's stylesheet. */
-function standIns(want: { controls: boolean }): boolean {
+ * connection dot (ConnectionState.tsx) on every screen, with the "Unverschlüsselt (WLAN)" chip on a phone over Wi-Fi –
+ * in a browser or as a Home Screen app (the app on the cable has a secure link) – which brings back the strip's row
+ * (remote.css); and the device's Discord buttons where the device may use them – one row of three small round buttons,
+ * lane L8b's DiscordControls, in the slot the Discord card keeps for them (RemoteWidgets.tsx DiscordCall, DiscordIdle).
+ * The components' own markup and classes, laid out by the page's stylesheet. True when something changed. */
+/** The chip's two forms on a phone over Wi-Fi (browser, Home Screen app), none on the app's own screens (the cable). */
+const chipOn = (screen: string) => /-(browser|homescreen)$/.test(screen) ? (lang === "de" ? "Unverschlüsselt (WLAN)|WLAN" : "Unencrypted (Wi-Fi)|Wi-Fi") : null;
+function standIns(want: { controls: boolean; chip: string | null }): boolean {
   let changed = false;
+  let state = document.querySelector<HTMLElement>(".remote-link-state[data-pf]");
+  if (!state) {
+    document.body.insertAdjacentHTML("beforeend", '<div class="remote-link-state" data-state="open" data-pf><span class="remote-dot" role="img"></span></div>');
+    state = document.querySelector<HTMLElement>(".remote-link-state[data-pf]")!;
+    changed = true;
+  }
+  const chip = state.querySelector(".remote-chip");
+  if (want.chip && !chip) {
+    const [full, short] = want.chip.split("|");
+    state.insertAdjacentHTML("beforeend", `<span class="remote-chip"><span class="remote-chip-full">${full}</span><span class="remote-chip-short" aria-hidden="true">${short}</span></span>`);
+    changed = true;
+  } else if (!want.chip && chip) { chip.remove(); changed = true; }
   for (const card of document.querySelectorAll<HTMLElement>(".remote-discord")) {
     const row = card.querySelector("[data-pf-controls]");
     if (!want.controls) {
@@ -547,7 +563,7 @@ async function runTarget(target: Target) {
           if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
           const t0 = Date.now();
           await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
-          if (await frame.evaluate(standIns, { controls: target.rights === "all" })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+          if (await frame.evaluate(standIns, { controls: target.rights === "all", chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
           const t1 = Date.now();
           const found = [...await frame.evaluate(measure), ...await frame.evaluate(flicker)];
           if (process.env.EMBERDECK_PHONEFIT_TRACE) console.log(`trace ${screen.name} t${text}: settle ${t1 - t0} ms, measure ${Date.now() - t1} ms`);
@@ -555,15 +571,9 @@ async function runTarget(target: Target) {
           if (found.length) await picture(`${target.id}-p${index + 1}-${screen.name}-t${text}.png`, found);
           // EMBERDECK_PHONEFIT_SHOT=preset-communication-1@412x915-turned-browser@0.9,…: pictures of chosen cases for a look.
           const key = `${target.id}@${screen.name}@${text}`;
-          if (process.env.EMBERDECK_PHONEFIT_SHOT?.split(",").includes(key) && index === 0) {
-            // The preview has no connection dot (ConnectionState.tsx shows it on a paired device only): for a look at the
-            // folded strip it gets the dot's own markup, placed by the page's own stylesheet.
-            if (process.env.EMBERDECK_PHONEFIT_ISLAND === "off") await frame.evaluate(() => {
-              if (!document.querySelector(".remote-link-state")) document.body.insertAdjacentHTML("beforeend", '<div class="remote-link-state" data-state="open"><span class="remote-dot"></span></div>');
-            });
+          // (With the stand-ins: the dot, on Wi-Fi screens the chip, standIns.)
+          if (process.env.EMBERDECK_PHONEFIT_SHOT?.split(",").includes(key) && index === 0)
             await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `look-${key.replace(/@/g, "-")}.png`), timeout: 10_000 }).catch(() => undefined);
-            await frame.evaluate(() => document.querySelector(".remote-link-state")?.remove());
-          }
         }
       }
     }
@@ -687,7 +697,7 @@ test("smallest sizes", async () => {
           for (let index = 0; index < pages.length; index++) {
             if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
             await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
-            if (await frame.evaluate(standIns, { controls: true })) await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
+            if (await frame.evaluate(standIns, { controls: true, chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
             for (const f of await frame.evaluate(measure)) {
               if (!f.id) continue;
               const label = entries[Number(f.id.split("-").pop())].label;
@@ -728,7 +738,7 @@ test("debug one case", async () => {
   for (let index = 0; index < devicePages.length; index++) {
     if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
     await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
-    if (await frame.evaluate(standIns, { controls: target.rights === "all" })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
+    if (await frame.evaluate(standIns, { controls: target.rights === "all", chip: chipOn(screen.name) })) await settle(frame, screen.width, screen.height, devicePages[index].widgets.map((w) => w.id));
     await page.waitForTimeout(1000);
     all.push(...await frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
       const body = item.querySelector<HTMLElement>(".widget-body");
@@ -749,17 +759,16 @@ test("debug one case", async () => {
       }
       return out;
     }, [...await frame.evaluate(measure), ...await frame.evaluate(flicker)]));
-    // The folded strip: where the dot lies beside the cards (the dot's markup as on a paired device, see runTarget).
-    if (process.env.EMBERDECK_PHONEFIT_ISLAND === "off") all.push(await frame.evaluate(() => {
-      document.body.insertAdjacentHTML("beforeend", '<div class="remote-link-state" data-state="open"><span class="remote-dot"></span></div>');
+    // Where the strip's parts lie beside the cards (the dot and chip are the stand-ins, standIns).
+    all.push(await frame.evaluate(() => {
       const box = (e: Element) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
-      const dot = document.querySelector(".remote-dot")!, d = dot.getBoundingClientRect();
-      const near = [...document.querySelectorAll(".grid-stack-item-content")].filter((c) => c.getBoundingClientRect().top < d.bottom + 40);
-      const result = { dot: box(dot), screen: [innerWidth, innerHeight], cards: near.map((c) => ({ card: box(c), heading: c.querySelector(".widget-heading, .widget-title, h2, h3") ? box(c.querySelector(".widget-heading, .widget-title, h2, h3")!) : null })) };
-      return result;
+      const parts = [...document.querySelectorAll(".remote-dot, .remote-chip, .device-island .di-pill")].filter((e) => e.getBoundingClientRect().width > 0);
+      const lowest = Math.max(0, ...parts.map((e) => e.getBoundingClientRect().bottom));
+      const near = [...document.querySelectorAll(".grid-stack-item-content")].filter((c) => c.getBoundingClientRect().top < lowest + 40);
+      return { strip: parts.map((e) => ({ part: e.className, box: box(e) })), screen: [innerWidth, innerHeight],
+        cards: near.map((c) => ({ card: box(c), heading: c.querySelector(".widget-heading, .widget-title, h2, h3") ? box(c.querySelector(".widget-heading, .widget-title, h2, h3")!) : null })) };
     }));
     await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `debug-p${index + 1}.png`) });
-    await frame.evaluate(() => document.querySelector(".remote-link-state")?.remove());
   }
   await fs.writeFile(path.join(out, "debug.json"), JSON.stringify(all, null, 1));
 });
