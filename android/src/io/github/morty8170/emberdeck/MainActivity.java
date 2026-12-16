@@ -19,6 +19,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -295,10 +297,28 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
     }
 
+    /** A touch on the screen: the person uses the page, so it may answer back presses again (BackPress.interacted). */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            back.interacted();
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    /** A key other than back (a keyboard on a tablet): the same as a touch. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
+            back.interacted();
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     /**
-     * The page first: an open sheet closes on back (BackPress.ASK_PAGE, the page's cancelable "emberdeck-back"). When the
-     * page does not take it, or does not answer within BackPress.ANSWER_MS: a short hint, and a second press within 2
-     * seconds closes the app.
+     * The page first: what is open on top closes on back (BackPress.ASK_PAGE, the page's cancelable "emberdeck-back").
+     * When the page does not take it, or does not answer within BackPress.ANSWER_MS: a short hint, and a second press
+     * within 2 seconds closes the app; a page that keeps taking back without a touch in between is passed by (BackPress).
      */
     @Override
     @SuppressWarnings("deprecation")
