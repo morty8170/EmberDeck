@@ -268,10 +268,35 @@ $windowExpression = @'
     s.onerror = () => resolve();
     document.head.appendChild(s);
   });
+  // A chunk the page never asked the PC for, with the HTTP cache's normal rules: whatever holds the port may answer it
+  // with a long max-age (android-cdp.mjs squatter: "-cached").
+  await new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = "/assets/emberdeck-cached.js";
+    s.onload = () => resolve();
+    s.onerror = () => resolve();
+    document.head.appendChild(s);
+  });
   return { status, loaded, ran: !!window.__squatterRan, loadRefused: window.__stolen === "", stolen: !!window.__stolen,
     saveRefused: window.__planted === false, planted: !!window.__planted };
 })()
 '@
+
+# The chunk of the takeover window again, in the page the real PC serves after it: it must come from the PC (which does
+# not have it), never from the WebView's HTTP cache, where the squatter's answer was to stay a year (integration I1).
+$cachedExpression = @'
+new Promise((resolve) => {
+  const s = document.createElement("script");
+  s.src = "/assets/emberdeck-cached.js";
+  s.onload = () => resolve({ loaded: true, ran: !!window.__squatterRan });
+  s.onerror = () => resolve({ loaded: false, ran: !!window.__squatterRan });
+  document.head.appendChild(s);
+})
+'@
+function Check-CacheGone([string]$when) {
+    try { $c = Page $cachedExpression 'localhost' } catch { $c = $null }
+    Check "$($when): ein im Übernahme-Fenster zwischengespeichertes Skript kommt nicht aus dem Cache" ([bool]($c -and -not $c.ran)) $(if ($c) { "geladen $($c.loaded), fremdes Skript lief $($c.ran)" } else { 'keine Seite' })
+}
 
 # I-A: the port taken over between two of the app's checks; the squatter's script runs in the trusted page at once and
 # calls loadKey() and saveKey() (order: $squat.first). Both prove the cable afresh and are refused; nothing leaves, nothing
@@ -328,6 +353,7 @@ function Check-GapRestart {
     $later = @(Squatter-Requests $squat | Select-Object -Skip $atRestore)
     Check 'Nach dem Wiederherstellen bekam der fremde Dienst keine Anfrage (offen gehaltene Verbindungen ungenutzt)' ($later.Count -eq 0) "$($later.Count) Anfragen danach$(if ($later.Count) { ': ' + ((@($later | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ') })"
     Check 'Nach dem Neustart: Dashboard über das Kabel mit Schlüssel' ([bool]$state)
+    if ($state) { Check-CacheGone 'Nach dem Neustart' }
     Stop-Squatter $squat
     Save-Trace 'gap-restart'
 }
@@ -352,6 +378,7 @@ function Check-QuickTakeover {
     Check 'Kurze Übernahme vorbei, echter PC zurück: die betroffene Seite bekommt den Schlüssel trotzdem nicht' (-not $leak) "betroffene Seite noch gesehen $seen, Schlüssel bekommen $leak"
     $state = Wait-Page { param($s) $s -and $s.origin -like 'http://localhost:*' -and $s.dashboard -and -not $s.tainted -and $s.keyForPage } 40 'localhost'
     Check 'Kurze Übernahme vorbei: die betroffene Seite wird neu geladen, erst die neue bekommt den Schlüssel' ([bool]$state) $(if ($state) { "origin $($state.origin)" } else { 'keine frische Seite mit Schlüssel' })
+    if ($state) { Check-CacheGone 'Kurze Übernahme vorbei, frisch geladen' }
 }
 
 # A program on the cable's port that keeps the proof busy (429) or never answers it (stall). Taken over between two

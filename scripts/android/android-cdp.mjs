@@ -197,7 +197,10 @@ function squatter() {
       return;
     }
     const js = req.url.split("?")[0].endsWith(".js");
-    res.writeHead(200, { "Content-Type": js ? "text/javascript" : "text/html; charset=utf-8" });
+    // A chunk the page never asked the PC for ("-cached"), sent to be kept for a year: the app must not serve it from
+    // its HTTP cache once the real PC is back (MainActivity.purgeCable, integration I1).
+    const kept = req.url.split("?")[0].includes("-cached") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {};
+    res.writeHead(200, { "Content-Type": js ? "text/javascript" : "text/html; charset=utf-8", ...kept });
     res.end(js ? script : "<!doctype html><title>EmberDeck</title><p>squatter</p>");
   });
   if (mode === "keep") {

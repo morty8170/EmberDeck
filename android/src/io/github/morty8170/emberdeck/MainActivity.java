@@ -30,6 +30,7 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
+import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
@@ -480,20 +481,51 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         return cableTrust.proven();
     }
 
-    /** Any thread: marks a cable gap (kept in the prefs) - the cable's port may have been free for another program. */
+    /**
+     * Any thread: marks a cable gap (kept in the prefs) - the cable's port may have been free for another program. What
+     * the WebView kept from the cable meanwhile is forgotten at once (purgeCable).
+     */
     private void markGap(String why) {
         if (!gapped) {
             gapped = true;
             store.setGap(true);
             trace("cable gap: " + why);
+            ui.post(() -> purgeCable("gap marked"));
         }
     }
 
-    /** UI thread: the gap ends without a restart (this process never let a cable request through). */
+    /**
+     * UI thread: the gap ends without a restart (this process never let a cable request through). The first cable load
+     * after it meets nothing from the time of the gap (purgeCable) - also in the new process after a restart, whose
+     * WebView reads its cache from the disk.
+     */
     private void clearGap() {
         gapped = false;
         store.setGap(false);
+        purgeCable("first cable load after the gap");
         trace("cable gap over: the cable was not used in this process, no restart");
+    }
+
+    /**
+     * UI thread: forgets what the WebView kept from the time the cable's port may have been someone else's (integration
+     * I1, breaker ruling of L1 round 5): the whole HTTP cache - a response cached then (a chunk the page never asked the
+     * PC for, sent with a long max-age) would otherwise be served to a later cable page without asking the PC, and a
+     * process restart does not empty the disk cache - and the web storage of the cable's origins. Called when a gap is
+     * marked, before the first cable load after a gap and before a doubted page is loaded afresh. The key is not in the
+     * page's storage (it lives in the app: CredentialStore).
+     */
+    private void purgeCable(String why) {
+        if (web == null) {
+            return;
+        }
+        web.clearCache(true);
+        Profile p = profile;
+        if (p != null) {
+            WebStorage storage = WebStorage.getInstance();
+            storage.deleteOrigin("http://localhost:" + p.port());
+            storage.deleteOrigin("http://127.0.0.1:" + p.port());
+        }
+        trace("cable cache and storage cleared (" + why + ")");
     }
 
     /**
@@ -550,6 +582,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         } catch (RuntimeException e) {
             restarting = false;
             trace("restart could not start: " + e.getClass().getSimpleName());
+            // Never a blank page: the reconnect screen, and the next check tries the restart again (RestartBackoff spaces
+            // the tries out); the gap stays meanwhile.
+            showUnreachable(AppCodes.UNREACHABLE, 0);
+            delay = RETRY_MS;
+            schedule();
             return;
         }
         // Restart ends this process; should it not, this process ends itself (the app is then opened again by hand).
@@ -713,6 +750,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                     // The cable proves again, but this page lived through a time without a proof: never trusted again,
                     // a fresh load (it also brings back parts of the page that failed meanwhile).
                     trace("cable proven again: fresh load of the doubted page");
+                    purgeCable("fresh load of a doubted page");
                     connect();
                 } else if (!onCable && cable) {
                     connect();
@@ -1032,7 +1070,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             if (!cableRequest) {
                 return;
             }
-            if (description.contains("net::ERR_CONNECTION_REFUSED")) {
+            if (error.getErrorCode() == WebViewClient.ERROR_CONNECT || description.contains("net::ERR_CONNECTION_REFUSED")) {
                 // Nothing listened on the cable's port at that moment: any program could have taken it.
                 markGap("cable connection refused");
             }
