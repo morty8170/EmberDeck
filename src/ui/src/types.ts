@@ -265,6 +265,10 @@ export interface Shortcut {
 /** One step of an action chain: a shortcut action without id and label, or "audio" with the id of a saved audio
  * profile (settings.audioProfiles) as target, applied by the host like "audio.profile". */
 export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: Shortcut["type"] | "audio" };
+/** "Bedienung" of a phone or tablet layout (widgets/direct/controlStyle.ts): "auto" follows the device (phones start
+ * with the direct controls, tablets with the buttons as on the PC), "direct" always uses them, "buttons" keeps the
+ * buttons as long as they fit the card. The card size stays the safety net in every mode. */
+export type ControlMode = "auto" | "direct" | "buttons";
 /** Layout of one phone or tablet layout slot (see deviceLayouts.ts). "auto" shows the start dashboard without the
  * hidden widgets; "custom" shows its own pages. Devices are assigned to a slot on the PC (remote-devices.bin). */
 export interface DeviceLayout {
@@ -287,6 +291,8 @@ export interface DeviceLayout {
   autoViews?: boolean;
   startPage?: number;
   standby?: { dimNight: boolean; saver: "off" | "clock" | "black"; saverMinutes: number; shift: boolean };
+  /** "Bedienung" (missing = "auto"). Sent to the device with its layout; no secret. */
+  controlMode?: ControlMode;
 }
 export interface Profile {
   version: 1;

@@ -1,0 +1,3 @@
+/* "+N" of the direct controls (PlusChip.tsx): a round, calm button, at least a finger's size, in the flow of its list. */
+.plus-chip { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 999px;
+  background: var(--line); color: var(--text, inherit); font-weight: 650; font-size: calc(14px * var(--font-scale)); }

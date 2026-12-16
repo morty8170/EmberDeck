@@ -20,11 +20,13 @@
   --muted: oklch(from #b6c0d0 var(--tc-ml, l) var(--tc-nc, c) var(--tc-nh, h)) /* keep-color */;
   --line: #ffffff20;
   /* One scale for everything above the dashboard (lowest first). Notification banners and hint cards stay below
-     dialogs; agent approvals lie above every other dialog; the waiting-approval pill and toasts above those; tour,
-     setup, guide (also opened from the setup) and update screens on top. */
+     dialogs; a widget's sheet on a phone or tablet (widgets/sheet) too, so a confirmation opened from it lies above it;
+     agent approvals lie above every other dialog; the waiting-approval pill and toasts above those; tour, setup, guide
+     (also opened from the setup) and update screens on top. */
   --z-overlay: 15;
   --z-banner: 30;
   --z-hint: 35;
+  --z-sheet: 38;
   --z-dialog: 40;
   --z-approval: 50;
   --z-pending: 60;

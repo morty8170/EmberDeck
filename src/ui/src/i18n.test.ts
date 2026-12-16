@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { detectLanguage, labels, language, localize, setLanguage, t } from "./i18n";
+import { detectLanguage, labels, language, localize, setLanguage, t, tIn } from "./i18n";
 import { en } from "./locales/en";
 import { enHost } from "./locales/en-host";
 // Catalogs that load with their part, not with the start (they add themselves to `en` when imported).
@@ -24,10 +24,15 @@ function sources(dir: string): string[] {
   });
 }
 const literal = /\b(?:t|msg)\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\$]|\\.)*`)/g;
+// tIn("<context>", "<text>"): the text's own English in that place, catalogued as "<text>@<context>".
+const inContext = /\btIn\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*("(?:[^"\\]|\\.)*")/g;
 const used = new Set<string>();
-for (const file of sources(root))
-  for (const m of readFileSync(file, "utf8").matchAll(literal))
+for (const file of sources(root)) {
+  const source = readFileSync(file, "utf8");
+  for (const m of source.matchAll(literal))
     used.add(m[1][0] === '"' ? JSON.parse(m[1]) : m[1].slice(1, -1).replace(/\\(.)/g, "$1"));
+  for (const m of source.matchAll(inContext)) used.add(`${JSON.parse(m[2])}@${JSON.parse(`"${m[1]}"`)}`);
+}
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
 
 afterEach(() => setLanguage("de"));
@@ -114,6 +119,14 @@ describe("t()", () => {
     setLanguage("en");
     expect(t("Mein Lieblingsspiel")).toBe("Mein Lieblingsspiel");
     expect(t("")).toBe("");
+  });
+  it("gives one German word its own English in one place (tIn): the device's „Bedienung“ is Controls, the panel's stays Interaction", () => {
+    expect([t("Bedienung"), tIn("device", "Bedienung")]).toEqual(["Bedienung", "Bedienung"]);
+    setLanguage("en");
+    expect(t("Bedienung")).toBe("Interaction");
+    expect(tIn("device", "Bedienung")).toBe("Controls");
+    // Without an own entry for that place it is the plain translation.
+    expect(tIn("device", "Speichern")).toBe("Save");
   });
   it("translates host messages, also with a variable part", () => {
     setLanguage("en");
