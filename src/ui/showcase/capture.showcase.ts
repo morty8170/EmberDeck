@@ -621,11 +621,13 @@ function pixelLayout(p: Profile): DeviceLayout {
     seenPanelWidgets: Object.values(p.layouts).flat().flatMap((pg) => pg.widgets.map((w) => w.id)),
     standby: { dimNight: false, saver: "off", saverMinutes: 60, shift: false },
     pages: [{ id: "demo-pixel-page", name: "Home", widgets: [
-      card("discord", "demo-phone-discord", { x: 0, y: 0, w: 5, h: 3 }, { x: 0, y: 0, w: 6, h: 3 }),
+      card("discord", "demo-phone-discord", { x: 0, y: 0, w: 5, h: 3 }, { x: 0, y: 0, w: 6, h: 4 }),
       card("timer", pixelTimerId, { x: 0, y: 3, w: 5, h: 3 }, { x: 3, y: 7, w: 3, h: 5 }),
       card("media", "demo-phone-media", { x: 5, y: 0, w: 3, h: 6 }, { x: 0, y: 7, w: 3, h: 5 }),
-      // Tiles tall enough for their state line (the brightness while it is dragged), turned and upright.
-      card("homecontrols", "demo-phone-home", { x: 8, y: 0, w: 4, h: 6 }, { x: 0, y: 3, w: 6, h: 4 },
+      // Tiles tall enough for their state line (the brightness while it is dragged), turned and upright. Upright the card
+      // stays three rows high: a full-width card of four rows holds the switches' normal tiles 1.5× (homeNormalSize), and
+      // "Automatisch" would show those instead of the direct tiles.
+      card("homecontrols", "demo-phone-home", { x: 8, y: 0, w: 4, h: 6 }, { x: 0, y: 4, w: 6, h: 3 },
         { haEntities: ["light.desk", "light.ceiling", "switch.fan", "scene.evening"] }),
     ] }],
   };
