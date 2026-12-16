@@ -60,14 +60,16 @@ const notEditing = () => null;
 
 const HOLD_MS = 600;
 /** A long press on the rim of the screen (inside the safe area) opens the device sheet; the tap that ends it does not
- * reach the widget underneath. Normal taps and swipes are untouched. */
-function useRimHold(onHold: () => void) {
+ * reach the widget underneath. Normal taps and swipes are untouched, and so is a direct control with a long press of
+ * its own (data-direct-hold, widgets/direct/useDirectGesture.ts): holding it at the rim is its long press. */
+export function useRimHold(onHold: () => void) {
   const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null);
   const cancel = () => { if (hold.current) window.clearTimeout(hold.current.timer); hold.current = hold.current?.fired ? hold.current : null; };
   return {
     onPointerDownCapture: (event: PointerEvent) => {
       if (hold.current) window.clearTimeout(hold.current.timer);
       hold.current = null;
+      if (event.target instanceof Element && event.target.closest("[data-direct-hold]")) return;
       if (!onRim(event.clientX, event.clientY, window.innerWidth, window.innerHeight, safeAreaInsets())) return;
       const state = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
       state.timer = window.setTimeout(() => { state.fired = true; onHold(); }, HOLD_MS);

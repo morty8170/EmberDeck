@@ -63,7 +63,8 @@ tablets with the buttons; the measured card is the safety net in every mode.
 
    The tap is the element's click (one activation, no ghost click). A drag starts only along its axis, a swipe only
    sideways; moving the other way first leaves the touch to the page or the sheet. Sideways gestures carry
-   `data-direct-sideways`, so the page swipe passes them by.
+   `data-direct-sideways`, so the page swipe passes them by; surfaces with a long press carry `data-direct-hold`, so
+   the phone page's rim hold (device sheet, 600 ms within 28 px of the edge) leaves them to their own long press.
 
 4. **"+N" and the sheet.** What does not fit the card becomes a "+N" button (44 px) that opens `WidgetSheet` with
    everything; the same gestures apply inside. Pass `returnFocus` (Safari does not focus a tapped button). Render the

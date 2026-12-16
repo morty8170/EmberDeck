@@ -80,6 +80,7 @@ export interface DirectSurfaceProps {
   onContextMenu: (event: MouseEvent<HTMLElement>) => void;
   style: CSSProperties;
   "data-direct-sideways"?: "";
+  "data-direct-hold"?: "";
 }
 export interface DirectButtonProps {
   type: "button";
@@ -265,6 +266,8 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
     // No text selection and no iOS callout ("save picture", link preview) while holding (Safari needs the prefixed names).
     style: { touchAction, userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" },
     ...(sideways ? { "data-direct-sideways": "" as const } : {}),
+    // Its own long press: the rim hold of the phone page (RemoteApp.tsx, device sheet) leaves it alone.
+    ...(options.onLongPress ? { "data-direct-hold": "" as const } : {}),
   };
   const button: DirectButtonProps = {
     type: "button", onClick: handlers.onClick, onContextMenu: handlers.onContextMenu,
