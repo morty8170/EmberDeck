@@ -32,7 +32,7 @@ const refusal = (method: string) => `Für dieses Gerät nicht freigegeben – ${
 let answers: Record<string, (args: Record<string, unknown>) => unknown>;
 
 /** `w` in a card of `width` × `height` px on the panel or a device with a layout of `form`. */
-async function show(w: Widget, { role = "remote", form = "phone", width = 320, height = 180, rights = {}, controlMode, extra = {}, noLink = false }:
+async function show(w: Widget, { role = "remote", form = "phone", width = 150, height = 100, rights = {}, controlMode, extra = {}, noLink = false }:
   { role?: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; rights?: Partial<LinkState>; controlMode?: DeviceLayout["controlMode"];
     extra?: Partial<Snapshot>; noLink?: boolean } = {}) {
   asRole(role);
@@ -242,7 +242,7 @@ describe("„Nicht stören“ and the OLED protection with the direct controls",
 
 describe("the power plan with the direct controls", () => {
   it("goes to the next plan with a tap, its name visible", async () => {
-    await show(widget("powerplan"), { width: 180, height: 150 });
+    await show(widget("powerplan"), { width: 110, height: 70 });
     expect(card().dataset.controlStyle).toBe("direct");
     expect(queryByRole("radio")).toBeNull();
     const next = getByRole("button", "Energieplan: Ausbalanciert. Zum nächsten wechseln");
@@ -253,7 +253,7 @@ describe("the power plan with the direct controls", () => {
   });
 
   it("lists every plan on a long press and with its own button", async () => {
-    await show(widget("powerplan"), { width: 180, height: 150 });
+    await show(widget("powerplan"), { width: 110, height: 70 });
     await hold(document.querySelector(".direct-plan")!);
     expect(getByRole("dialog", "Energiesparplan")).toBeTruthy();
     expect(allByRole("radio").map((r) => r.textContent)).toEqual(["Ausbalanciert", "Leise", "Höchstleistung"]);
@@ -265,14 +265,14 @@ describe("the power plan with the direct controls", () => {
   });
 
   it("opens the list with a tap when the card has only one plan to choose (never a tap that does nothing)", async () => {
-    await show(widget("powerplan", { powerPlans: ["p1"] }), { width: 180, height: 150 });
+    await show(widget("powerplan", { powerPlans: ["p1"] }), { width: 110, height: 70 });
     await click(getByRole("button", "Energieplan: Ausbalanciert. Alle Energiepläne zeigen"));
     expect(getByRole("dialog", "Energiesparplan")).toBeTruthy();
     expect(sent("power.setPlan")).toEqual([]);
   });
 
   it("says where to allow it without “PC-Steuerung”", async () => {
-    await show(widget("powerplan"), { width: 180, height: 150, rights: { pcControl: false } });
+    await show(widget("powerplan"), { width: 110, height: 70, rights: { pcControl: false } });
     await click(getByRole("button", /Zum nächsten wechseln/));
     expect(sent("power.setPlan")).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith(refusal("power.setPlan"));
@@ -306,7 +306,7 @@ describe("the PC actions with the direct controls", () => {
     expect(card().dataset.controlStyle).toBe("normal");
     expect(document.querySelector(".plus-chip")).toBeNull();
     cleanup();
-    await show(widget("power"), { form: "tablet", width: 160, height: 140 });
+    await show(widget("power"), { form: "tablet", width: 150, height: 110 });
     expect(card().dataset.controlStyle).toBe("direct");
   });
 });

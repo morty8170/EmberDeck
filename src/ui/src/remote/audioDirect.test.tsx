@@ -157,7 +157,7 @@ describe("the volume tile with the direct controls on a phone", () => {
 
 describe("the mixer with the direct controls on a phone", () => {
   it("shows the tiles that fit and “+N” for the rest; drag = volume, the symbol = mute", async () => {
-    await show("mixer", { width: 300, height: 150 });
+    await show("mixer", { width: 300, height: 150, controlMode: "direct" });
     expect(card().dataset.controlStyle).toBe("direct");
     expect(document.querySelector(".mix-strip")).toBeNull();
     // 300 px hold four places: the output first, one app, the microphone last and "+N".
@@ -173,7 +173,7 @@ describe("the mixer with the direct controls on a phone", () => {
   });
 
   it("“+N” opens the sheet with every channel, sideways, with the same gestures", async () => {
-    await show("mixer", { width: 300, height: 150 });
+    await show("mixer", { width: 300, height: 150, controlMode: "direct" });
     await click(getByRole("button", "3 weitere anzeigen"));
     const open = sheet("Dein Audiomixer")!;
     expect([...open.querySelectorAll(".mix-tile-name")].map((n) => n.textContent)).toEqual(["Ausgabe", "Testspiel", "Spotify", "Discord", "Firefox", "Mikro"]);
@@ -187,7 +187,7 @@ describe("the mixer with the direct controls on a phone", () => {
   });
 
   it("with “Nur ansehen” sends nothing and names the way to the right", async () => {
-    await show("mixer", { width: 300, height: 150, tier: "view" });
+    await show("mixer", { width: 300, height: 150, tier: "view", controlMode: "direct" });
     await key(getByRole("slider", "Testspiel Lautstärke"), "ArrowDown");
     await click(getByRole("button", "Testspiel stummschalten"));
     expect(sets()).toEqual([]);
@@ -204,7 +204,7 @@ describe("the mixer with the direct controls on a phone", () => {
   });
 
   it("never sends from the preview", async () => {
-    await show("mixer", { width: 300, height: 150, role: "preview" });
+    await show("mixer", { width: 300, height: 150, role: "preview", controlMode: "direct" });
     await key(getByRole("slider", "Testspiel Lautstärke"), "ArrowDown");
     await click(getByRole("button", "Testspiel stummschalten"));
     expect(sets()).toEqual([]);
@@ -273,18 +273,18 @@ describe("the audio devices with the direct controls on a phone", () => {
   });
 
   it("with “Nur ansehen” names the way; the preview never sends", async () => {
-    await show("audiodevices", { width: 280, height: 200, tier: "view" });
+    await show("audiodevices", { width: 280, height: 200, tier: "view", controlMode: "direct" });
     await click(getByRole("radio", "Kopfhörer (Demo Headset)"));
     expect(defaults()).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(controlHint);
     cleanup();
-    await show("audiodevices", { width: 280, height: 200, role: "preview" });
+    await show("audiodevices", { width: 280, height: 200, role: "preview", controlMode: "direct" });
     await click(getByRole("radio", "Kopfhörer (Demo Headset)"));
     expect(defaults()).toEqual([]);
   });
 
   it("frees the devices again when the PC never answers a switch (review L9x, 2)", async () => {
-    await show("audiodevices", { width: 280, height: 200 });
+    await show("audiodevices", { width: 280, height: 200, controlMode: "direct" });
     fakeDeck.actions.run.mockImplementation(async () => new Promise(() => undefined));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
@@ -300,7 +300,7 @@ describe("the audio devices with the direct controls on a phone", () => {
   });
 
   it("moves between the devices of a group with the arrow keys; only the checked one is in the tab order (review L9x, 3)", async () => {
-    await show("audiodevices", { width: 280, height: 200 });
+    await show("audiodevices", { width: 280, height: 200, controlMode: "direct" });
     const outputs = getByRole("radiogroup", "Ausgabegerät");
     const radios = () => [...outputs.querySelectorAll<HTMLElement>('[role="radio"]')];
     expect(radios().map((r) => r.tabIndex)).toEqual([0, -1, -1]);

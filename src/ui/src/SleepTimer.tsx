@@ -12,7 +12,7 @@ import { useControlStyle } from "./widgets/direct/controlStyle";
 
 /** What the sleep timer's normal controls need in a card on a device (the kitchen timer's value, extraWidgets.tsx
  * timerNormalSize); below it, and on a phone by default, its ring is a dial (lane L9t). */
-const sleepNormalSize = { width: 260, height: 170 } as const;
+const sleepNormalSize = { width: 184, height: 51 } as const;
 /** The dial (widgets/TimerDirect.tsx): loaded only on a device that uses it, never on the panel. */
 const SleepDial = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.SleepDial), { frame: () => null });
 

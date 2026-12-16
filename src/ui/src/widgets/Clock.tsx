@@ -11,7 +11,7 @@ import { useControlStyle } from "./direct/controlStyle";
 import { ClockOpen } from "./infoDirectParts";
 
 /** What the clock needs in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
-export const clockNormalSize = { width: 200, height: 130 } as const;
+export const clockNormalSize = { width: 74, height: 82 } as const;
 
 export function ClockWidget({ widget }: { widget: Widget }) {
   const face = widget.config.clockStyle === "analog" ? <AnalogClock widget={widget} /> : <DigitalClock widget={widget} />;

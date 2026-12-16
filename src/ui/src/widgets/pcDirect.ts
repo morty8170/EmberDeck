@@ -3,8 +3,8 @@
 // direct control acts. The direct parts themselves load only on a device (PcControlDirect.tsx); the PC's panel always
 // shows the normal controls and never reaches this check.
 //
-// Sizes: the whole card box (title line and padding included) in CSS px at --font-scale 1, estimated from the tiles'
-// container rules (tiles.css: a tile shows its name from 104 px on) – not yet measured on the phone fit bench.
+// Sizes: the whole card box (title line and padding included) in CSS px at --font-scale 1, measured on the phone fit bench
+// (Test-Fit.ps1 -Target phone -NormalSizes, German and English, the larger value; widgets/direct/README.md step 1).
 import { useContext } from "react";
 import { useDeckActions } from "../DeckContext";
 import { t } from "../i18n";
@@ -14,16 +14,17 @@ import { RefusalTextContext } from "../widgetContext";
 import type { CardSize } from "./direct/controlStyle";
 
 /** One switch as its own card ("Nicht stören", "OLED-Schutz"): icon, name and state readable. */
-export const pcTileNormalSize: CardSize = { width: 130, height: 100 };
-/** The power plan card's list of plans (SystemWidgets.tsx shows a list from 260 px on). */
-export const powerPlanNormalSize: CardSize = { width: 260, height: 140 };
+export const pcTileNormalSize: CardSize = { width: 123, height: 63 };
+/** The power plan card's button with the plan's name (from 260 px on SystemWidgets.tsx shows a list of the plans). */
+export const powerPlanNormalSize: CardSize = { width: 78, height: 48 };
 /** The PC actions' group of six tiles, each with its name. */
-export const powerGroupNormalSize: CardSize = { width: 320, height: 180 };
-/** The PC controls with `count` tiles, each with its name (about 110 × 84 px per tile, title line and padding). */
+export const powerGroupNormalSize: CardSize = { width: 157, height: 123 };
+/** The PC controls with `count` tiles, each with its name and state (measured with 2, 4, 6 and 8 tiles: about 106 px
+ * per column and 57 px per row, plus padding and the title line). */
 export function controlsNormalSize(count: number): CardSize {
   const cols = count <= 2 ? Math.max(1, count) : count <= 4 ? 2 : count <= 6 ? 3 : 4;
   const rows = Math.ceil(Math.max(1, count) / cols);
-  return { width: cols * 110 + 16, height: rows * 84 + 46 };
+  return { width: cols * 106 + 28, height: rows * 57 + 62 };
 }
 
 /** The right a direct control of the PC controls needs on a device. */

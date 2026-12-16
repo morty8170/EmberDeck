@@ -222,7 +222,7 @@ describe("the calendar with the direct controls on a phone", () => {
 
 describe("the list widgets with the normal controls on a device", () => {
   it("keeps a tablet card with room as on the PC, and switches a too small one (the safety net)", async () => {
-    await card("calendar", { form: "tablet", width: 420, height: 300 });
+    await card("calendar", { form: "tablet", width: 420, height: 400 });
     expect(box().dataset.controlStyle).toBe("normal");
     expect(document.querySelector(".direct-entry")).toBeNull();
     expect(document.querySelector(".calendar-list")).not.toBeNull();
