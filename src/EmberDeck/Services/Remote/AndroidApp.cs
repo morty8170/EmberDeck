@@ -527,8 +527,9 @@ public sealed partial class AndroidApp
                         _seen[serial] = new Seen(true, apk.VersionCode, apk.VersionName, _now());
                     }
                     // No APK that passes its check, or adb could not run it: nothing happened on the device, so no failure
-                    // of this version (review M2); a broken APK stops the automatic update by itself (I1).
-                    else if (code is not (Unavailable or NotRun))
+                    // of this version (review M2); a broken APK stops the automatic update by itself (I1). A refused
+                    // downgrade is no failure either: the phone has a newer app, and the state says "newer" (review RA M-5).
+                    else if (code is not (Unavailable or NotRun or Downgrade))
                     {
                         if (_failures.Count >= FailuresKept && !_failures.ContainsKey(serial)) _failures.Remove(_failures.Keys.First());
                         _failures[serial] = (apk.VersionCode, ErrorCode(code) ?? AndroidAppCodes.InstallFailed);
