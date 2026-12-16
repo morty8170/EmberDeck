@@ -553,7 +553,8 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Equal(["light.desk", "scene.movie"], host.Calls.Where(c => c.Name == "ha.toggle").Select(c => c.Args["entity"]!.GetValue<string>()));
         // An entity id outside the core's pattern is no Home Assistant entity at all.
         Assert.Equal(PcOnly, (await Refused(table, Launcher, "custom.run", Block("w-custom", "b-bad"))).Message);
-        Assert.Empty(host.Notices);
+        // Every switch a device made shows its notice on the PC (review RB M1); refusals show none.
+        Assert.Equal(["Demo-Pixel|custom.run|Licht", "Demo-Pixel|custom.run|Kino"], host.Notices);
     }
 
     [Fact]
@@ -625,7 +626,32 @@ public sealed class RemoteCommandsLaunchTests
         var noMedia = new Caller(RemoteTier.Launch, RemoteScopes.All & ~RemoteScopes.Media);
         foreach (var block in new[] { "b-audio", "b-mic", "b-next", "b-sleep" })
             Assert.Equal(NotGranted, (await Refused(table, noMedia, "custom.run", Block("w-custom2", block))).Message);
-        Assert.Empty(host.Notices);
+        // The audio profile, the microphone and the sleep timer act outside EmberDeck: each shows its notice on the PC
+        // (review RB M1; the microphone by what it did, never silently). The music keys stay quiet like the music widget's.
+        Assert.Equal(["Demo-Pixel|custom.run|Abend", "Demo-Pixel|custom.run|" + Loc.T("Mikrofon stumm", "Microphone muted"),
+            "Demo-Pixel|custom.run|Schlaf", "Demo-Pixel|custom.run|Schlaf"], host.Notices);
+    }
+
+    [Fact]
+    public async Task A_block_that_acts_outside_emberdeck_notifies_the_pc_before_it_runs()
+    {
+        // Review RB M1: a device must never switch the PC's microphone on, its audio profile, a home switch or the sleep
+        // timer without the notice on the PC (lane L8 rule), and the notice is out before the host acts.
+        var host = new Host();
+        host.State = JsonNode.Parse("""{"audio":{"devices":[{"id":"mic-1","flow":"Capture","active":true,"mute":true}]},"sleepTimer":{"active":false}}""")!.AsObject();
+        var seen = new List<string>();
+        foreach (var name in new[] { "ha.toggle", "audio.profile", "audio.set", "sleep.start" })
+            host.Answers[name] = _ => { seen.Add($"{name}|{host.Notices.Count}"); return true; };
+        var table = host.Table();
+        foreach (var (widget, block) in new[] { ("w-custom", "b-light"), ("w-custom2", "b-audio"), ("w-custom2", "b-mic"), ("w-custom2", "b-sleep") })
+            await table.RunAsync(Launcher, "custom.run", A(Block(widget, block)));
+        Assert.Equal(["ha.toggle|1", "audio.profile|2", "audio.set|3", "sleep.start|4"], seen);
+        // All microphones muted: the press opens them, and the notice says so.
+        Assert.Equal("Demo-Pixel|custom.run|" + Loc.T("Mikrofon an", "Microphone on"), host.Notices[2]);
+        // No microphone: nothing is switched and no notice claims it was.
+        host.State = JsonNode.Parse("""{"audio":{"devices":[]}}""")!.AsObject();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => table.RunAsync(Launcher, "custom.run", A(Block("w-custom2", "b-mic"))));
+        Assert.Equal(4, host.Notices.Count);
     }
 
     [Fact]
