@@ -23,6 +23,8 @@ import { useAudioPages } from "./remote/audioPages";
 import { remoteHaDomains } from "./remote/haDomains";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
+import { AudioDevicesDirect, audioDevicesNormalSize } from "./widgets/audioDirectParts";
+import { useControlStyle } from "./widgets/direct/controlStyle";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -32,12 +34,15 @@ export function AudioDevicesWidget(_props: { widget: Widget }) {
   const card = useCardSize(root);
   // A phone or tablet shows whole entries only, in pages ("+N weitere", remote/audioPages.ts); the panel's list scrolls.
   const device = hostRole() !== "panel";
-  const pages = useAudioPages(root, list, device);
+  // A card too small for the list: a tap on a device makes it the default, "+N" opens all of them (AudioDirect.tsx).
+  const direct = useControlStyle("audiodevices", root, audioDevicesNormalSize) === "direct";
+  const pages = useAudioPages(root, list, device && !direct);
   const content = <>
     <AudioDevices flow="Render" />
     {card.height >= 360 && <><h4>{t("Mikrofon")}</h4><AudioDevices flow="Capture" /></>}
   </>;
   if (!device) return <div ref={root} className="audio-devices-widget">{content}</div>;
+  if (direct) return <div ref={root} className="audio-devices-widget audio-direct"><AudioDevicesDirect /></div>;
   return <div ref={root} className="audio-devices-widget" data-paged={pages.paged || undefined}>
     <div ref={list} className="audio-devices-list" style={pages.page ? { height: pages.page.height } : undefined}>{content}</div>
     {pages.paged && <button className="audio-devices-more" onClick={pages.next}
