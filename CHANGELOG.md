@@ -180,7 +180,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   address is a new page, and EmberDeck no longer loads the old one. Under **Settings → Phone & tablet → Over USB
   (Android)** use **Open the page on the phone and pair** (*Seite am Handy öffnen und koppeln*) or type
   `http://127.0.0.1:47823` on the phone, then remove the old device under **Devices & layouts → device → Remove device**
-  (*Gerät entfernen*). The EmberDeck app and the Wi-Fi way are not affected.
+  (*Gerät entfernen*): its key stays in the browser under the old address, which no longer belongs to EmberDeck, so
+  another app on the phone could read it there. The EmberDeck app and the Wi-Fi way are not affected.
 - **Settings reopen where you left them:** closing and opening the settings again shows the last section (on small
   panels also the overview of tiles) at the same scroll position, instead of starting at the top each time. A touch or
   key while it scrolls back stops it, so nothing moves under your finger. It lasts until EmberDeck is closed. The tour,

@@ -474,6 +474,11 @@ describe("USB assistant", () => {
     expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
       "Testmodell · verbunden", "TESTSERIAL02 · Am Handy erlauben", "TESTSERIAL03 · offline", "192.0.2.30:5555 · Nur per USB-Kabel."]);
     expect(section().textContent).toContain("Keine Weiterleitung aktiv.");
+    // Review FX3 M-1: a rule on every address of the phone is named at the device, not only in the help.
+    await hostSends(status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", model: "Testmodell", reversed: true, wide: true }] }));
+    expect(section().querySelector("ul li")?.textContent).toBe("Testmodell · verbunden · Weiterleitung auch im WLAN des Handys erreichbar (Es klappt nicht? erklärt es)");
+    await hostSends(status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", model: "Testmodell", reversed: true }] }));
+    expect(section().querySelector("ul li")?.textContent).toBe("Testmodell · verbunden");
     await hostSends(status({ listening: false, reason: "portInUse", devices: [] }));
     expect(section().textContent).not.toContain("Weiterleitung");
   });

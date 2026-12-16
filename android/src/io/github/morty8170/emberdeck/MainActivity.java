@@ -798,9 +798,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /**
      * This process still runs a while after Restart was started. Shown in front again (resumed): Restart was dropped, it
-     * is started again. Behind Restart (not resumed): Restart is only slow, so no second one (two would end each other's
-     * new process) - wait, RESTART_GIVE_UP_MS at most. Then, or after RESTART_TRIES starts, the last resort: this process
-     * ends itself.
+     * is started again. Behind Restart (not resumed): Restart is only slow, so no second one is started from here - wait,
+     * RESTART_GIVE_UP_MS at most. (A Restart that is slow while this task is in front can still get a second start; that
+     * one finds the old process gone and leaves a new main process alone, Restart's PID check.) Then, or after
+     * RESTART_TRIES starts, the last resort: this process ends itself.
      */
     private void restartStill() {
         if (resumed && restartTries < RESTART_TRIES) {

@@ -696,7 +696,9 @@ Android: Ein iPhone lässt sich nicht per Kabel anbinden, nur per WLAN.**
 **Schon früher im Browser per USB gekoppelt?** Der Browser-Weg nutzte bisher `http://localhost:47823`; jetzt öffnet er
 `http://127.0.0.1:47823`, und die alte Adresse lädt EmberDeck nicht mehr. Für den Browser ist das eine neue Seite, das
 Handy koppelt sich also einmal neu: unten **Seite am Handy öffnen und koppeln** wählen (oder die neue Adresse eintippen)
-und danach das alte Gerät unter **Geräte & Layouts → Gerät → Gerät entfernen** löschen. Die EmberDeck-App betrifft das
+und danach das alte Gerät unter **Geräte & Layouts → Gerät → Gerät entfernen** löschen: Sein Schlüssel bleibt im
+Browser unter der alten Adresse, die nicht mehr EmberDeck gehört, und eine andere App auf dem Handy könnte ihn dort
+lesen. Eine alte Verknüpfung auf `localhost` funktioniert nicht mehr; die neue Seite auf den Startbildschirm legen. Die EmberDeck-App betrifft das
 nicht.
 
 **Der Assistent.** Schalte unter **Einstellungen → Handy & Tablet → Per USB (Android)** oder in der Gerätezentrale unter

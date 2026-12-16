@@ -705,8 +705,9 @@ allow it for the device. The browser and the optional EmberDeck app use the same
 **Paired in the browser over USB before?** The browser way used `http://localhost:47823` before; it now opens
 `http://127.0.0.1:47823`, and EmberDeck no longer loads the old address. For the browser that is a new page, so the
 phone must pair once more: use **Open the page on the phone and pair** below (or type the new address), then remove the
-old device under **Devices & layouts → device → Remove device** (**Gerät entfernen**). The EmberDeck app is not
-affected.
+old device under **Devices & layouts → device → Remove device** (**Gerät entfernen**): its key stays in the browser
+under the old address, which no longer belongs to EmberDeck, so another app on the phone could read it there. An old
+home screen shortcut to `localhost` no longer works; add the new page to the home screen. The EmberDeck app is not affected.
 **This is for Android only: an iPhone cannot be connected by cable, only over Wi-Fi.**
 
 **The assistant.** Under **Settings → Phone & tablet → Over USB (Android)**, or in the device centre under **Pair

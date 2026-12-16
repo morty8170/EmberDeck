@@ -387,7 +387,9 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
       detail={t("Hängt das Handy am Kabel und ist die App älter als die mitgelieferte, spielt EmberDeck die neue Version auf. Ohne Kabel ändert sich nichts.")}
       onChange={(on) => void run("remote.app.autoUpdate", { on }).then(() => run("remote.status")).then(take)} />}
     {usb.enabled && usb.devices.length > 0 && <ul className="remote-usb-devices" aria-label={t("Geräte am Kabel")}>
-      {usb.devices.map((d) => <li key={d.serial}><code>{d.model ?? d.serial}</code>{" · "}{t(stateTexts[d.state])}</li>)}
+      {usb.devices.map((d) => <li key={d.serial}><code>{d.model ?? d.serial}</code>{" · "}{t(stateTexts[d.state])}
+        {/* Review FX3 M-1: the fallback rule on every address of the phone is said here too, not only in the help. */}
+        {d.reversed && d.wide && <>{" · "}{t("Weiterleitung auch im WLAN des Handys erreichbar (Es klappt nicht? erklärt es)")}</>}</li>)}
     </ul>}
     {running && <p className="muted">{usb.reverse ? t("Weiterleitung aktiv.") : t("Keine Weiterleitung aktiv.")}</p>}
     {usb.enabled && <TroubleshootButton device="android" via="usb" label={t("Es klappt nicht? Hilfe für das USB-Kabel")} />}

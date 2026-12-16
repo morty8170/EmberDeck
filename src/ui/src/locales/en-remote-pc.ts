@@ -360,6 +360,7 @@ export const enRemotePc: Record<string, string> = {
   "Nur per USB-Kabel.": "USB cable only.",
   "Weiterleitung aktiv.": "Forwarding active.",
   "Keine Weiterleitung aktiv.": "No forwarding active.",
+  "Weiterleitung auch im WLAN des Handys erreichbar (Es klappt nicht? erklärt es)": "forwarding also reachable from the phone's Wi-Fi (Not working? explains it)",
   "Per USB-Kabel (Android): am Handy http://127.0.0.1:{port} öffnen und auf dieser Seite mit dem kurzen Code koppeln, nicht per QR.": "Over a USB cable (Android): open http://127.0.0.1:{port} on the phone and pair on that page with the short code, not with the QR code.",
   "USB-Debugging nach Gebrauch abschalten.": "Turn USB debugging off after use.",
   "Manche Banking-Apps starten nicht, solange USB-Debugging an ist.": "Some banking apps do not start while USB debugging is on.",
