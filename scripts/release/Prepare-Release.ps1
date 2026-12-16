@@ -241,6 +241,14 @@ Write-Host "Android 3/4 logic tests: $($logicRun.message)" -ForegroundColor Gree
 $skipE2E = $PSBoundParameters.ContainsKey('SkipAndroidE2E')
 $e2eExit = 0
 if (-not $skipE2E) {
+    # The emulator test runs the Debug host of this working copy as it is. The gate's .NET tests built that host before
+    # its release build rebuilt the interface, so it still served a page of the old version; a page whose version
+    # differs from the host's is "outdated" and never connects (0.31.0). Build both again, as Test-UI.ps1 and
+    # Test-Fit.ps1 do, so host and page carry the new version.
+    npm run build --prefix src/ui
+    if ($LASTEXITCODE) { throw 'Interface build for the Android emulator test failed.' }
+    dotnet build src/EmberDeck/EmberDeck.csproj --nologo -v:q
+    if ($LASTEXITCODE) { throw 'Debug host build for the Android emulator test failed.' }
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android/Test-AndroidApp.ps1
     $e2eExit = $LASTEXITCODE
 }
