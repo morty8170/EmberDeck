@@ -16,16 +16,27 @@ final class BrightnessCapTest {
     }
 
     void testTheUsersSliderEndsTheDimming() {
-        check(BrightnessCap.userMoved(0.3f, 0.6f), "raised");
-        check(BrightnessCap.userMoved(0.6f, 0.3f), "lowered");
-        check(!BrightnessCap.userMoved(0.3f, 0.305f), "rounding is not the user");
-        check(!BrightnessCap.userMoved(BrightnessCap.UNKNOWN, 0.6f), "nothing known before");
-        check(!BrightnessCap.userMoved(0.3f, BrightnessCap.UNKNOWN), "unreadable now");
+        // Raw Settings.System values (0 to 255 on most phones).
+        check(BrightnessCap.userMoved(76, 153), "raised");
+        check(BrightnessCap.userMoved(153, 76), "lowered");
+        check(!BrightnessCap.userMoved(76, 77), "rounding is not the user");
+        check(!BrightnessCap.userMoved(BrightnessCap.RAW_UNKNOWN, 153), "nothing known before");
+        check(!BrightnessCap.userMoved(76, BrightnessCap.RAW_UNKNOWN), "unreadable now");
+    }
+
+    void testTheSliderIsSeenOnAWiderScale() {
+        // Review I-1: some phones (e.g. MIUI) store 0 to 2047 or 4095; every position there used to read as 1.0.
+        check(BrightnessCap.userMoved(600, 1800), "raised on 0..2047");
+        check(BrightnessCap.userMoved(4000, 1000), "lowered on 0..4095");
+        check(!BrightnessCap.userMoved(1800, 1810), "a small step on a wide scale is rounding");
+        check(BrightnessCap.userMoved(200, 900), "from the 0..255 range into the wider one");
     }
 
     void testTheSettingIsRead() {
         equal(1f, BrightnessCap.systemLevel(255));
-        equal(1f, BrightnessCap.systemLevel(300));
+        // Above 255 the scale is not known: no ceiling math on it (the page's cap alone applies).
+        equal(BrightnessCap.UNKNOWN, BrightnessCap.systemLevel(300));
+        equal(BrightnessCap.UNKNOWN, BrightnessCap.systemLevel(2047));
         equal(BrightnessCap.UNKNOWN, BrightnessCap.systemLevel(-1));
         check(Math.abs(BrightnessCap.systemLevel(128) - 0.5f) < 0.01f, "half");
     }

@@ -23,6 +23,31 @@ export type SpotifyPlayer = { active: boolean; playing: boolean; device?: Device
 let known: SpotifyStatus | null = null;
 const listeners = new Set<(s: SpotifyStatus | null) => void>();
 export function setSpotifyStatus(status: SpotifyStatus | null) { known = status; listeners.forEach((l) => l(status)); }
+
+type DeviceArgs = ReturnType<typeof useWidgetArgs>;
+/** The Spotify parts on a phone or the preview that wait for the account, each with its widget's arguments. */
+const askers = new Map<symbol, DeviceArgs>();
+let stopAsking: (() => void) | undefined;
+let turn = 0;
+/** One poll for the whole device (review H1 M-3b): one spotify.read per round, with the arguments of one waiting part
+ * after the other (a part whose widget has no media area cannot answer; the next round uses the next part). */
+function askForAccount(key: symbol, args: DeviceArgs) {
+  askers.set(key, args);
+  stopAsking ??= startPolling(() => {
+    const all = [...askers.values()];
+    if (known?.connected || !all.length) return;
+    const args = all[turn++ % all.length];
+    void call("spotify.read", args({ part: "player" }, ["part"]))
+      .then((r) => { if (r) setSpotifyStatus({ connected: r.connected !== false, redirectUri: "", signingIn: false }); })
+      // Not answered now: the next round asks again.
+      .catch(() => undefined);
+  }, 30_000);
+  return () => {
+    askers.delete(key);
+    if (!askers.size) { stopAsking?.(); stopAsking = undefined; }
+  };
+}
+
 /** True when a Spotify account is connected (read once from the host, updated by the integration settings). */
 export function useSpotifyConnected() {
   const { run } = useDeckActions();
@@ -30,21 +55,16 @@ export function useSpotifyConnected() {
   const [status, setStatus] = useState(known);
   useEffect(() => {
     listeners.add(setStatus);
-    // The integrations are the PC's settings: a phone or the preview asks Spotify's player itself (quietly; no answer
-    // just leaves the Spotify extras away).
+    // The integrations are the PC's settings: the panel reads them (and learns changes from the integration settings);
+    // a phone or the preview asks Spotify's player itself (quietly; no answer just leaves the Spotify extras away).
     let stop: (() => void) | undefined;
-    if (!known && hostRole() === "panel") void run("integrations.status").then((r) => { if (r?.spotify) setSpotifyStatus(r.spotify); });
-    else if (!known?.connected) {
+    if (hostRole() === "panel") {
+      if (!known) void run("integrations.status").then((r) => { if (r?.spotify) setSpotifyStatus(r.spotify); });
+    } else if (!known?.connected) {
       // No answer (the link is not open yet, Spotify is offline, no media area for this device): the Spotify extras stay
       // away for now and the question is asked again until the account answers as connected (bug 0.31.1: a first
       // failed read left the sheet of a phone without heart, queue and library for good).
-      stop = startPolling(() => {
-        if (known?.connected) return;
-        void call("spotify.read", deviceArgs({ part: "player" }, ["part"]))
-          .then((r) => { if (r) setSpotifyStatus({ connected: r.connected !== false, redirectUri: "", signingIn: false }); })
-          // Not answered now: the next round asks again.
-          .catch(() => undefined);
-      }, 30_000);
+      stop = askForAccount(Symbol("spotify"), deviceArgs);
     }
     return () => { stop?.(); listeners.delete(setStatus); };
   }, [run, deviceArgs]);

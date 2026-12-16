@@ -11,7 +11,11 @@ final class BrightnessCap {
     static final float SYSTEM = -1f;
     /** The phone's brightness is unknown (the setting cannot be read). */
     static final float UNKNOWN = -1f;
-    /** A change of the system setting by less than this (0 to 1) is rounding, not the user's slider. */
+    /** The raw setting cannot be read (Settings.System default). */
+    static final int RAW_UNKNOWN = -1;
+    /** The usual scale of Settings.System.SCREEN_BRIGHTNESS; some phones (e.g. MIUI) use 0 to 2047 or 4095. */
+    static final int USUAL_MAX = 255;
+    /** A change of the system setting by less than this share of its scale is rounding, not the user's slider. */
     static final float NOTICEABLE = 0.02f;
 
     private BrightnessCap() {
@@ -26,13 +30,24 @@ final class BrightnessCap {
         return system < 0 ? limit : Math.min(limit, system);
     }
 
-    /** The phone's own brightness was moved by its user (not by the page): the dimming steps back. */
-    static boolean userMoved(float before, float now) {
-        return before >= 0 && now >= 0 && Math.abs(now - before) >= NOTICEABLE;
+    /**
+     * The phone's own brightness was moved by its user (not by the page): the dimming steps back. Decided on the raw
+     * setting, so it also works on phones with a scale wider than 0 to 255 (review I-1): a step of at least 2 % of
+     * the larger of 255 and the values seen.
+     */
+    static boolean userMoved(int before, int now) {
+        if (before < 0 || now < 0) {
+            return false;
+        }
+        int scale = Math.max(USUAL_MAX, Math.max(before, now));
+        return Math.abs(now - before) >= Math.max(1, Math.round(NOTICEABLE * scale));
     }
 
-    /** The phone's setting (0 to 255, as Settings.System gives it) as 0 to 1; UNKNOWN when it cannot be read. */
+    /**
+     * The phone's setting (0 to 255, as Settings.System usually gives it) as 0 to 1. UNKNOWN when it cannot be read
+     * or lies above 255 (a wider scale of unknown size): then the page's cap alone applies, no ceiling math.
+     */
     static float systemLevel(int setting) {
-        return setting < 0 ? UNKNOWN : Math.min(1f, setting / 255f);
+        return setting < 0 || setting > USUAL_MAX ? UNKNOWN : setting / (float) USUAL_MAX;
     }
 }

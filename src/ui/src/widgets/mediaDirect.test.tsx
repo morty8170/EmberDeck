@@ -20,7 +20,7 @@ import { defaultProfile } from "../profile";
 import type { LinkState, RemoteLink } from "../remote/remoteLink";
 import { RemoteLinkContext } from "../remote/useLink";
 import { emptySnapshot } from "../snapshotStore";
-import { setSpotifyStatus } from "../Spotify";
+import { setSpotifyStatus, useSpotifyConnected } from "../Spotify";
 import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { asRole } from "../test/roles";
@@ -178,6 +178,37 @@ describe("media with the direct controls on a phone", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
     expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).not.toBeNull();
     vi.useRealTimers();
+  });
+
+  it("asks with one shared poll however many Spotify parts are on the device, and the PC's panel never polls", async () => {
+    // Review H1 M-3/M-3b: one read per round for the whole device; the panel learns the status from its settings.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { call } = await import("../bridge");
+    vi.mocked(call).mockClear();
+    const answer = vi.mocked(call).getMockImplementation()!;
+    vi.mocked(call).mockRejectedValue(new Error("Keine Verbindung"));
+    const reads = () => vi.mocked(call).mock.calls.filter(([method]) => method === "spotify.read").length;
+    function Parts() { useSpotifyConnected(); useSpotifyConnected(); useSpotifyConnected(); return null; }
+    try {
+      asRole("remote");
+      fakeDeck.reset({ profile: defaultProfile() });
+      await render(<Parts />);
+      // One read at the start (StrictMode's remount in the tests starts it once more), then one per round for all three.
+      const atStart = reads();
+      expect(atStart).toBeLessThanOrEqual(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+      expect(reads() - atStart).toBe(1);
+      cleanup();
+      vi.mocked(call).mockClear();
+      asRole("panel");
+      setSpotifyStatus({ connected: false, redirectUri: "", signingIn: false });
+      await render(<Parts />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+      expect(reads()).toBe(0);
+    } finally {
+      vi.mocked(call).mockImplementation(answer);
+      vi.useRealTimers();
+    }
   });
 
   it("knows Spotify by the app's name when the player's id is only a handle on the device", async () => {

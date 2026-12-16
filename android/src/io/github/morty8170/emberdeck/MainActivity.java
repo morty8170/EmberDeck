@@ -1624,24 +1624,24 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /** The page's night dimming (a ceiling, see BrightnessCap): the phone's own setting when it is darker, never more. */
     private float brightnessCap = BrightnessCap.SYSTEM;
-    /** The phone's own setting as it was when the ceiling was applied; the user's slider moves it. */
-    private float brightnessSystem = BrightnessCap.UNKNOWN;
+    /** The phone's own raw setting as it was when the ceiling was applied; the user's slider moves it. */
+    private int brightnessRaw = BrightnessCap.RAW_UNKNOWN;
     private android.database.ContentObserver brightnessWatch;
 
     void brightness(float level) {
         brightnessCap = level;
-        brightnessSystem = systemBrightness();
+        brightnessRaw = rawBrightness();
         applyBrightness();
         // While dimmed, the phone's own brightness slider ends the dimming at once (it is the user's choice).
         if (level >= 0 && brightnessWatch == null) {
             brightnessWatch = new android.database.ContentObserver(ui) {
                 @Override
                 public void onChange(boolean selfChange) {
-                    float now = systemBrightness();
-                    if (brightnessCap >= 0 && BrightnessCap.userMoved(brightnessSystem, now)) {
+                    int now = rawBrightness();
+                    if (brightnessCap >= 0 && BrightnessCap.userMoved(brightnessRaw, now)) {
                         brightnessCap = BrightnessCap.SYSTEM;
                     }
-                    brightnessSystem = now;
+                    brightnessRaw = now;
                     applyBrightness();
                 }
             };
@@ -1658,14 +1658,15 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     private void applyBrightness() {
         WindowManager.LayoutParams attributes = getWindow().getAttributes();
-        float window = BrightnessCap.window(brightnessCap, brightnessSystem);
+        float window = BrightnessCap.window(brightnessCap, BrightnessCap.systemLevel(brightnessRaw));
         attributes.screenBrightness = window < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : window;
         getWindow().setAttributes(attributes);
     }
 
-    private float systemBrightness() {
-        return BrightnessCap.systemLevel(android.provider.Settings.System.getInt(getContentResolver(),
-                android.provider.Settings.System.SCREEN_BRIGHTNESS, -1));
+    /** Settings.System.SCREEN_BRIGHTNESS as stored (usually 0 to 255, wider on some phones); RAW_UNKNOWN if unreadable. */
+    private int rawBrightness() {
+        return android.provider.Settings.System.getInt(getContentResolver(),
+                android.provider.Settings.System.SCREEN_BRIGHTNESS, BrightnessCap.RAW_UNKNOWN);
     }
 
     private void stopBrightnessWatch() {
