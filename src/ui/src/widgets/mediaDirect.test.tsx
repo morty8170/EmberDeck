@@ -3,10 +3,18 @@
 // buttons beside it) and the title opens a sheet with what the player really offers (timeline, shuffle, repeat, the
 // Spotify extras only with Spotify). Without "Bedienen" a tap names the way to it; the preview never sends; a tablet card
 // with room keeps the normal player; the PC's panel is unchanged. Invented data.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+// Spotify's player answers with the track on screen (the heart shows); every other read stays unanswered.
+vi.mock("../bridge", async (original) => ({ ...(await original()), call: vi.fn(async (method: string, args?: { part?: string }) =>
+  method === "spotify.read" && args?.part === "player"
+    ? { connected: true, active: true, playing: true, track: { uri: "spotify:track:demo", name: "Slow Ember" }, liked: false }
+    : new Promise(() => undefined)) }));
 import type { RemoteTierName } from "../commands";
+import { cssRules } from "../test/cssRules";
 import { newDeviceLayout } from "../deviceLayouts";
 import { defaultProfile } from "../profile";
 import type { LinkState, RemoteLink } from "../remote/remoteLink";
@@ -34,15 +42,15 @@ const link = (tier: RemoteTierName): RemoteLink => {
 const way = "Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Demo-Pixel“ → Rechte → Bedienen freigeben.";
 
 /** The media card in a card of `width` × `height` px, on a device with a layout of `form` (or the panel). */
-async function card({ role, form = "phone", tier = "control", width = 320, height = 160, controlMode, media = track() }:
-  { role: HostRole; form?: DeviceLayout["form"]; tier?: RemoteTierName; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"]; media?: Media }) {
+async function card({ role, form = "phone", tier = "control", width = 320, height = 160, controlMode, media = track(), linked = role !== "panel" }:
+  { role: HostRole; form?: DeviceLayout["form"]; tier?: RemoteTierName; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"]; media?: Media; linked?: boolean }) {
   asRole(role);
   const profile = defaultProfile();
   profile.deviceLayouts = [{ ...newDeviceLayout(form, "Gerät"), ...(controlMode ? { controlMode } : {}) }];
   fakeDeck.reset({ profile, snapshot: { ...emptySnapshot, media } as Snapshot });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
-  await render(<RemoteLinkContext.Provider value={role === "panel" ? null : link(tier)}>
+  await render(<RemoteLinkContext.Provider value={linked ? link(tier) : null}>
     <RefusalTextContext.Provider value={role === "panel" ? null : () => way}>
       <div className="app"><div className="grid-stack-item-content"><div className="widget-body"><MediaCard widget={widget} /></div></div></div>
     </RefusalTextContext.Provider>
@@ -52,6 +60,10 @@ const cardBox = () => document.querySelector<HTMLElement>(".grid-stack-item-cont
 const cover = () => document.querySelector<HTMLButtonElement>(".media-direct-cover");
 const runs = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "media.control").map(([, args]) => args);
 const hintText = "Tippe aufs Cover für Play/Pause, wische zum Titelwechsel.";
+/** The title button's name keeps what it shows: title and artist (fix round 1). */
+const titleName = "Slow Ember, Demo Band – Warteschlange und mehr";
+const noPlay = "Der Player bietet gerade kein Abspielen oder Pausieren.";
+const spotifyRuns = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "spotify.act");
 /** A finger moving sideways over the card's surface from x0 to x1. */
 async function swipe(x0: number, x1: number, on: Element = document.querySelector(".media-direct")!) {
   const at = (type: string, x: number) => act(async () => {
@@ -119,7 +131,7 @@ describe("media with the direct controls on a phone", () => {
 
   it("opens a sheet from the title with only what the player offers", async () => {
     await card({ role: "remote", media: track({ controls: { ...all, shuffle: false } }) });
-    await click(getByRole("button", "Slow Ember – Warteschlange und mehr"));
+    await click(getByRole("button", titleName));
     const sheet = getByRole("dialog", "Slow Ember");
     expect(sheet.textContent).toContain("Demo Band");
     expect(sheet.textContent).toContain("Night Desk");
@@ -140,7 +152,7 @@ describe("media with the direct controls on a phone", () => {
   it("offers the Spotify library (queue, devices) in the sheet while Spotify plays with a connected account", async () => {
     setSpotifyStatus({ connected: true, redirectUri: "", signingIn: false });
     await card({ role: "remote", media: track({ source: "Spotify.exe" }) });
-    await click(getByRole("button", "Slow Ember – Warteschlange und mehr"));
+    await click(getByRole("button", titleName));
     expect(queryByRole("button", "Spotify-Bibliothek öffnen", getByRole("dialog", "Slow Ember"))).not.toBeNull();
   });
 
@@ -182,6 +194,73 @@ describe("media with the direct controls on a phone", () => {
     await card({ role: "remote", media: { available: false } });
     expect(document.querySelector(".media-rest")).not.toBeNull();
     expect(cover()).toBeNull();
+  });
+});
+
+describe("media direct controls, review fix round 1", () => {
+  const spotifySheet = async (tier: RemoteTierName, role: HostRole = "remote") => {
+    setSpotifyStatus({ connected: true, redirectUri: "", signingIn: false });
+    await card({ role, tier, media: track({ source: "Spotify.exe" }) });
+    await click(getByRole("button", titleName));
+    return getByRole("dialog", "Slow Ember");
+  };
+
+  it("checks the right before the Spotify heart and library act, and names the way without it", async () => {
+    const sheet = await spotifySheet("view");
+    await click(getByRole("button", "Zu Lieblingssongs hinzufügen", sheet));
+    await click(getByRole("button", "Spotify-Bibliothek öffnen", sheet));
+    expect(spotifyRuns()).toEqual([]);
+    expect(queryByRole("dialog", /Spotify/)).toBeNull();
+    expect(fakeDeck.actions.toast.mock.calls.map(([text]) => text)).toEqual([way, way]);
+  });
+
+  it("lets the Spotify heart act with the right", async () => {
+    const sheet = await spotifySheet("control");
+    await click(getByRole("button", "Zu Lieblingssongs hinzufügen", sheet));
+    expect(spotifyRuns()).toEqual([["spotify.act", { action: "like", uri: "spotify:track:demo" }]]);
+  });
+
+  it("never lets the Spotify heart act in the preview", async () => {
+    const sheet = await spotifySheet("control", "preview");
+    await click(getByRole("button", "Zu Lieblingssongs hinzufügen", sheet));
+    expect(spotifyRuns()).toEqual([]);
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+  });
+
+  it("says why the cover does nothing when the player offers no play/pause", async () => {
+    await card({ role: "remote", media: track({ controls: { ...all, play: false } }) });
+    const c = cover()!;
+    expect(c.disabled).toBe(false);
+    expect(c.getAttribute("aria-disabled")).toBe("true");
+    expect(document.getElementById(c.getAttribute("aria-describedby") ?? "")?.textContent).toBe(noPlay);
+    await click(c);
+    expect(runs()).toEqual([]);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(noPlay);
+  });
+
+  it("keeps the artist in the title button's name, also while the hint stands in its line", async () => {
+    await card({ role: "remote" });
+    expect(document.querySelector(".hint-chip")).not.toBeNull();
+    expect(queryByRole("button", titleName)).not.toBeNull();
+  });
+
+  it("stays quiet in a preview without a link: no refusal, nothing sent", async () => {
+    await card({ role: "preview", linked: false });
+    await click(cover()!);
+    await swipe(240, 150);
+    await click(getByRole("button", "Nächster Titel"));
+    expect(runs()).toEqual([]);
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+  });
+
+  it("gives previous/next a visible place on narrow cards that are tall enough (flat narrow cards: reachable, tucked away)", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "mediaDirect.css"), "utf8"));
+    const narrow = (rule: { context: string[] }) => rule.context.some((c) => c.includes("max-width: 299px"));
+    // Flat narrow cards: tucked away only while nothing in them has the focus.
+    expect(rules.some((r) => narrow(r) && r.selector.includes(".media-direct-skips:not(:focus-within)"))).toBe(true);
+    // Narrow but tall enough: a row of their own under cover and title, visible.
+    const shown = rules.filter((r) => narrow(r) && r.context.some((c) => c.includes("min-height")) && r.selector.includes(".media-direct-skips"));
+    expect(shown.some((r) => r.declarations.some((d) => d.prop === "clip-path" && d.value === "none"))).toBe(true);
   });
 });
 

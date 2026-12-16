@@ -10,14 +10,17 @@
 //   the next titles and the Spotify library (queue, playlists, devices = the output device). Windows' media session gives
 //   no volume or output device of its own; those are the mixer's and the audio devices' widgets (own rights).
 //
-// Rights: the tier "Bedienen" (media.control); without it a tap names the way to it (RefusalTextContext) instead of
-// sending. The device centre's preview shows it but never sends. The one-time hint stands in the artist line until the
-// cover is tapped or a swipe was used. Loaded only where it is used (Media.tsx lazyPart), so the panel never loads it.
-import { useContext, useRef, useState, type CSSProperties, type RefObject } from "react";
+// Rights: the tier "Bedienen" (media.control, spotify.act); without it a tap names the way to it (RefusalTextContext)
+// instead of sending – the sheet's Spotify heart and library too (SpotifyGate). The device centre's preview shows it but
+// never sends, and without its link it stays quiet (no refusal). A player without play/pause keeps the cover a button
+// that says why (aria-disabled, its reason as description, tooltip and message). The one-time hint stands in the artist
+// line until the cover is tapped or a swipe was used; the title button's name keeps title and artist. Loaded only where
+// it is used (Media.tsx lazyPart), so the panel never loads it.
+import { useContext, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Music2, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import type { MediaAction } from "../commands";
 import { useDeckActions } from "../DeckContext";
-import { t } from "../i18n";
+import { msg, t } from "../i18n";
 import { Visualizer } from "../NowPlaying";
 import { useLinkState } from "../remote/useLink";
 import { SpotifyHeart, SpotifyLibraryButton, SpotifyNext } from "../Spotify";
@@ -33,6 +36,8 @@ import "./mediaDirect.css";
 
 /** The one-time hint of these controls. */
 export const MEDIA_COVER_HINT = "media-cover";
+/** Why the cover does nothing: the player offers no play/pause (its name, tooltip and the message of a tap). */
+const NO_PLAY = msg("Der Player bietet gerade kein Abspielen oder Pausieren.");
 
 export interface MediaDirectProps {
   /** The shown state (the optimistic play/pause of Media.tsx applied). */
@@ -56,17 +61,28 @@ export function MediaDirect({ media, raw, control, spotify, visualizer, tint, na
   const [open, setOpen] = useState(false);
   const titleButton = useRef<HTMLButtonElement>(null);
   const hint = useOnceHint(MEDIA_COVER_HINT, allowed);
+  const noPlayId = useId();
   const offered = media.controls;
   const title = media.title || t("Unbekannter Titel");
+  const artist = media.artist || media.source;
+  const preview = hostRole() !== "remote";
+  // A preview frame without its link yet: as the preview everywhere, it shows the controls and stays quiet.
+  const quiet = preview && !link;
 
   /** Whether a tap may act: without the right the way to it; the preview shows but never sends. `gesture`: the cover
-   * or a swipe was used, the hint has done its job. */
-  const may = (gesture: boolean) => {
-    if (!allowed) { toast(refusal?.("media.control") ?? t("Für dieses Gerät nicht freigegeben.")); return false; }
+   * or a swipe was used, the hint has done its job. `method`: the command the tap would send (for the way). */
+  const may = (gesture: boolean, method: "media.control" | "spotify.act" = "media.control") => {
+    if (quiet) return false;
+    if (!allowed) { toast(refusal?.(method) ?? t("Für dieses Gerät nicht freigegeben.")); return false; }
     if (gesture) dismissHint(MEDIA_COVER_HINT);
-    return hostRole() === "remote";
+    return !preview;
   };
   const act = (action: MediaAction, gesture = false) => { if (may(gesture)) control(action); };
+  // A player without play/pause: the cover says why instead of doing nothing (it stays a button with that reason).
+  const tapCover = () => {
+    if (!offered?.play) { if (!quiet) toast(t(NO_PLAY)); return; }
+    act("toggle", true);
+  };
   const skip = (step: 1 | -1, gesture = false) => {
     if (!(step === 1 ? offered?.next : offered?.previous)) return;
     act(step === 1 ? "next" : "previous", gesture);
@@ -78,16 +94,19 @@ export function MediaDirect({ media, raw, control, spotify, visualizer, tint, na
   return <>
     <div className={`media-player media-direct${visualizer ? " with-visualizer" : ""}`} {...card.surface} style={style}>
       {visualizer && <Visualizer live style={visualizer} count={narrow ? 12 : 24} className="media-visualizer" />}
-      <button type="button" className="media-direct-cover" disabled={!offered?.play} data-playing={media.playing || undefined}
-        aria-label={media.playing ? t("Pause") : t("Wiedergabe")} title={media.playing ? t("Pause") : t("Wiedergabe")} onClick={() => act("toggle", true)}>
+      <button type="button" className="media-direct-cover" data-playing={media.playing || undefined}
+        aria-disabled={!offered?.play || undefined} aria-describedby={offered?.play ? undefined : noPlayId}
+        aria-label={media.playing ? t("Pause") : t("Wiedergabe")} title={offered?.play ? (media.playing ? t("Pause") : t("Wiedergabe")) : t(NO_PLAY)} onClick={tapCover}>
         {media.cover ? <img src={media.cover} alt="" draggable={false} /> : <Music2 size={36} aria-hidden="true" />}
         <span className="media-direct-state" aria-hidden="true">{media.playing ? <Pause size={16} /> : <Play size={22} />}</span>
       </button>
+      {!offered?.play && <span id={noPlayId} hidden>{t(NO_PLAY)}</span>}
       <div className="media-direct-text">
         <button ref={titleButton} type="button" className="media-direct-title" aria-haspopup="dialog"
-          aria-label={t("{title} – Warteschlange und mehr", { title })} title={title} onClick={() => setOpen(true)}>
+          aria-label={artist ? t("{title}, {artist} – Warteschlange und mehr", { title, artist }) : t("{title} – Warteschlange und mehr", { title })}
+          title={title} onClick={() => setOpen(true)}>
           <strong>{title}</strong>
-          {!hint.visible && <small className="media-direct-artist">{media.artist || media.source}</small>}
+          {!hint.visible && <small className="media-direct-artist">{artist}</small>}
         </button>
         {hint.visible && <HintChip text={t("Tippe aufs Cover für Play/Pause, wische zum Titelwechsel.")} onDismiss={hint.dismiss} />}
       </div>
@@ -96,14 +115,22 @@ export function MediaDirect({ media, raw, control, spotify, visualizer, tint, na
         <button type="button" className="icon-button media-direct-skip" disabled={!offered?.next} aria-label={t("Nächster Titel")} onClick={() => skip(1)}><SkipForward size={22} /></button>
       </div>
     </div>
-    {open && <MediaSheet media={media} raw={raw} title={title} act={act} skip={skip} seek={seek} spotify={spotify} returnFocus={titleButton} onClose={() => setOpen(false)} />}
+    {open && <MediaSheet media={media} raw={raw} title={title} act={act} skip={skip} seek={seek} spotify={spotify}
+      maySpotify={() => may(false, "spotify.act")} returnFocus={titleButton} onClose={() => setOpen(false)} />}
   </>;
 }
 
+/** A Spotify control of the sheet (the heart, the library with its queue and devices) acts only where the media
+ * actions do: without the right its tap names the way, in the preview nothing happens. Its own state (liked or not)
+ * still shows; only the click stops here (capture phase, before the control's own handler). */
+function SpotifyGate({ may, children }: { may: () => boolean; children: ReactNode }) {
+  return <span className="media-sheet-gate" onClickCapture={(event) => { if (!may()) { event.preventDefault(); event.stopPropagation(); } }}>{children}</span>;
+}
+
 /** The sheet of the title: only what the player offers (rendered beside the card's surface, never inside it). */
-function MediaSheet({ media, raw, title, act, skip, seek, spotify, returnFocus, onClose }: { media: Media; raw: Media; title: string;
+function MediaSheet({ media, raw, title, act, skip, seek, spotify, maySpotify, returnFocus, onClose }: { media: Media; raw: Media; title: string;
   act: (action: MediaAction) => void; skip: (step: 1 | -1) => void; seek: (position: number) => void; spotify: boolean;
-  returnFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+  maySpotify: () => boolean; returnFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
   const offered = media.controls;
   const app = media.appName || media.source;
   return <WidgetSheet title={title} subtitle={media.artist || undefined} icon={<Music2 size={18} />} returnFocus={returnFocus} className="media-sheet" onClose={onClose}>
@@ -113,7 +140,7 @@ function MediaSheet({ media, raw, title, act, skip, seek, spotify, returnFocus, 
         {media.album && <strong>{media.album}</strong>}
         {app && <small>{app}</small>}
       </span>
-      {spotify && <SpotifyHeart title={media.title} size={22} className="media-sheet-heart" />}
+      {spotify && <SpotifyGate may={maySpotify}><SpotifyHeart title={media.title} size={22} className="media-sheet-heart" /></SpotifyGate>}
     </div>
     {(offered?.seek || (raw.duration ?? 0) > 0) && <MediaTimeline media={raw} onSeek={seek} />}
     <div className="media-sheet-buttons">
@@ -127,8 +154,9 @@ function MediaSheet({ media, raw, title, act, skip, seek, spotify, returnFocus, 
         onClick={() => act("repeat")}><Repeat2 size={21} /></button>}
     </div>
     {spotify && <div className="media-sheet-spotify">
+      {/* The next titles only show (a read, allowed while the device views); their actions are in the library. */}
       <SpotifyNext title={media.title} />
-      <SpotifyLibraryButton className="media-sheet-library" />
+      <SpotifyGate may={maySpotify}><SpotifyLibraryButton className="media-sheet-library" /></SpotifyGate>
     </div>}
   </WidgetSheet>;
 }
