@@ -88,6 +88,25 @@ describe("useFitCount and PlusChip", () => {
     expect(queryByRole("button", /weitere anzeigen/)).toBeNull();
   });
 
+  it("counts in screen pixels on a smaller level of a device card's body, so every level shows the same count (fit fix FF4)", async () => {
+    // remote.css draws a body level z70 at zoom .7: the list's own CSS px are larger than the screen's (420 × 160 CSS px
+    // are 294 × 112 on the screen). Counted in CSS px, z70 had room for everyone and stayed the level (the phone fit
+    // bench: Home-Schalter, mixer and PC actions "fit only at zoom .7"); counted on the screen it is the full level's count.
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => box.width);
+    const rect = (scale: number) => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() =>
+      ({ x: 0, y: 0, left: 0, top: 0, width: box.width * scale, height: box.height * scale, right: box.width * scale, bottom: box.height * scale, toJSON: () => ({}) }) as DOMRect);
+    box = { width: 420, height: 160 };
+    rect(0.7);
+    await render(<div className="widget-body" data-fit="z70"><Room /></div>);
+    // (420 − 20) × (160 − 20) CSS px = 280 × 98 on the screen: 4 places, 3 people and "+4" – as at the full level.
+    expect([...document.querySelectorAll(".room > li")].map((li) => li.textContent)).toEqual(["Alex", "Bea", "Cem", "+4"]);
+    cleanup();
+    // At the full level (and outside a device body) a scaled box (a transform, an animation) changes nothing.
+    rect(0.5);
+    await render(<div className="widget-body" data-fit="full"><Room /></div>);
+    expect([...document.querySelectorAll(".room > li")].map((li) => li.textContent)).toEqual(people);
+  });
+
   it("is a finger-sized button (44 px)", () => {
     const rules = cssRules(readFileSync(join(__dirname, "plusChip.css"), "utf8"));
     const own = rules.find((r) => r.selector === ".plus-chip")!.declarations;
