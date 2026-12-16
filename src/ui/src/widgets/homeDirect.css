@@ -1,0 +1,55 @@
+/* Home-Schalter with the direct controls on a phone or tablet (HomeDirect.tsx): one calm tile per device, filled from the
+   bottom like the iPhone's control centre (sideways in a sheet). The card never scrolls: what does not fit is "+N". Tile
+   size and gap match HOME_TILE / HOME_GAP (what useFitCount counts with; the width grows with the text size, the row
+   minimum does not – flat tiles drop their symbol instead). Solid surfaces, no glass (DESIGN_SYSTEM.md). */
+.home-direct { height: 100%; min-height: 0; }
+.home-direct-grid { height: 100%; min-height: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(84px * var(--font-scale, 1))), 1fr));
+  grid-auto-rows: minmax(48px, 1fr); overflow: hidden; }
+.home-direct-grid > .plus-chip { align-self: center; justify-self: center; }
+
+.home-tile { --tile-fill: #ffd166; position: relative; overflow: hidden; min-width: 0; min-height: 0; border-radius: 18px;
+  background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; container: home-tile / size; }
+/* Flat tiles (a turned phone, a large text size): one name line, then no symbol – name and state always stay. */
+@container home-tile (max-height: 100px) { .home-tile-name { -webkit-line-clamp: 1; } }
+@container home-tile (max-height: 84px) { .home-tile-face { padding: 8px 10px; } .home-tile-face > svg { display: none; } }
+/* Very flat: the name alone (on/off still shows in the fill and the colour; the switch's name and description say it). */
+@container home-tile (max-height: 72px) { .home-tile-face { padding: 6px 10px; justify-content: center; } .home-tile-state { display: none; } }
+.home-tile[data-domain="cover"] { --tile-fill: #8fb8de; }
+.home-tile[data-domain="media_player"], .home-tile[data-domain="scene"], .home-tile[data-domain="script"] { --tile-fill: var(--accent); }
+.home-tile.on { border-color: color-mix(in srgb, var(--tile-fill) 45%, #51464e); }
+
+/* The value: the slider element (keyboard and screen reader) draws the fill. */
+.home-tile-level { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; }
+.home-tile-level::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--fill, 0%);
+  background: color-mix(in srgb, var(--tile-fill) 34%, #2a252b); }
+.home-tile[data-axis="x"] .home-tile-level::after { top: 0; right: auto; height: auto; width: var(--fill, 0%); }
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .home-tile:not([data-dragging]) .home-tile-level::after { transition: height 160ms ease-out, width 160ms ease-out; }
+}
+
+/* The switch covers the tile (a finger lands on it anywhere); what the tile shows lies above it, untouchable. */
+.home-tile-switch { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit;
+  background: transparent; color: inherit; }
+.home-tile-switch:active:not(:disabled) { background: #ffffff0d; }
+.home-tile-switch:focus-visible, .home-tile-level:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.home-tile-face { position: relative; z-index: 2; pointer-events: none; height: 100%; min-width: 0; display: flex; flex-direction: column;
+  justify-content: space-between; gap: 4px; padding: 10px 12px; }
+.home-tile-face > svg { flex: 0 0 auto; color: #b9aebc; }
+.home-tile.on .home-tile-face > svg { color: var(--tile-fill); }
+.home-tile-name { min-width: 0; font-size: calc(13px * var(--font-scale)); font-weight: 650; line-height: 1.2; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: break-word; }
+.home-tile-state { min-width: 0; font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* The one-time hint in the place of the state line, only in a tile tall enough that it never covers the name (it stays
+   due until it was seen there or a value was dragged). */
+.home-tile > .hint-chip { display: none; position: absolute; left: 4px; right: 4px; bottom: 0; z-index: 3; }
+@container home-tile (min-height: 110px) { .home-tile > .hint-chip { display: inline-flex; } .home-tile-state.hint-due { display: none; } }
+.home-tile.read-only, .home-tile.missing { opacity: .55; }
+.home-tile.missing { border-style: dashed; }
+
+/* Every device in the "+N" sheet: one row each, the value sideways. */
+.home-direct-list { display: grid; gap: 8px; }
+.home-direct-list > .home-tile { min-height: 64px; container-type: normal; }
+.home-direct-list .home-tile-face { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; }
+.home-direct-list .home-tile-name { flex: 1; }
+.home-direct-list .home-tile-state { flex: 0 0 auto; }
