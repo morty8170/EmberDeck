@@ -275,6 +275,9 @@ describe("Discord in a call fits its card on a device (A3, E8)", () => {
     const smallest = hiding.find((r) => r.selector.startsWith('.discord-idle[data-fit="who"]'))?.selector ?? "";
     expect(smallest).toContain(".discord-idle-state");
     expect(smallest).toContain(".discord-idle-who small");
+    // Without a connection the line under the name ("Nicht verbunden") is the only sign of the outage left at that level:
+    // it stays (review W-2, outages stay visible). Only the connected card drops it.
+    for (const rule of hiding.filter((r) => r.selector.includes(".discord-idle-who small"))) expect(rule.selector).toContain("[data-ready]");
   });
 });
 
