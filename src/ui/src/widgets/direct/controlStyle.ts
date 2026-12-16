@@ -79,7 +79,8 @@ interface Measured extends CardSize { scale: number }
 export function useControlStyle(widgetKind: WidgetKind, ref: RefObject<HTMLElement | null>, minNormalSize: CardSize): ControlStyle {
   const role = hostRole();
   const profile = useProfile();
-  const layout = role === "panel" ? null : shownDeviceLayout(profile, ownForm(role));
+  // The assigned layout carries the form; only a device without one asks its own (no media query on every render).
+  const layout = role === "panel" ? null : profile.deviceLayouts?.[0] ?? shownDeviceLayout(profile, ownForm(role));
   const [measured, setMeasured] = useState<Measured | null>(null);
   // The text size of the device's layout and of the panel's settings: a change measures again (the card stays).
   const textKey = `${layout?.fontScale ?? ""}|${profile.settings.fontScale}`;

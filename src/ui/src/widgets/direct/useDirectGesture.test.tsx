@@ -91,6 +91,24 @@ describe("tap", () => {
     expect((tile() as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("acts once when the surface and its real button are nested (a lamp tile with its switch inside)", async () => {
+    function Lamp() {
+      const g = useDirectGesture({ onTap: spies.onTap, onLongPress: spies.onLongPress, label: "Lampe schalten",
+        drag: { axis: "y", value: 40, min: 0, max: 100, label: "Helligkeit", onChange: spies.onChange } });
+      return <div className="tile" {...g.surface} {...g.slider}><button {...g.button}>An/Aus</button></div>;
+    }
+    await render(<Lamp />);
+    const button = getByRole("button", "Lampe schalten");
+    await act(async () => { button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
+    await act(async () => { button.click(); });
+    expect(spies.onTap).toHaveBeenCalledTimes(2);
+    await act(async () => { button.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    expect(spies.onLongPress).toHaveBeenCalledTimes(1);
+    // A tap on the tile beside the switch still taps.
+    await tap();
+    expect(spies.onTap).toHaveBeenCalledTimes(3);
+  });
+
   it("lets the browser keep its own touch handling only for taps (no double-tap zoom delay)", async () => {
     await render(<Tile options={(s) => ({ onTap: s.onTap })} />);
     expect(tile().style.touchAction).toBe("manipulation");

@@ -123,11 +123,20 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
   const touch = useRef<Touch | null>(null);
   const timer = useRef(0);
   const swallowAt = useRef(0);
+  // Clicks and context menus already acted on: `surface` and `button` may sit on nested elements (a tile with its switch
+  // inside), and the event bubbles through both.
+  const handled = useRef(new WeakSet<Event>());
   const [dragValue, setDragValue] = useState<number | null>(null);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const handlers = useMemo(() => {
     const swallow = () => { swallowAt.current = performance.now(); };
+    /** True the first time this hook sees the event. */
+    const first = (event: { nativeEvent: Event }) => {
+      if (handled.current.has(event.nativeEvent)) return false;
+      handled.current.add(event.nativeEvent);
+      return true;
+    };
     const stopTimer = () => window.clearTimeout(timer.current);
     const longPress = () => { swallow(); latest.current.onLongPress?.(); };
     const endDrag = (t: Touch, commit: boolean) => {
@@ -213,12 +222,12 @@ export function useDirectGesture(options: DirectGestureOptions): DirectGesture {
         }
         swallowAt.current = 0;
       },
-      onClick: () => { const o = latest.current; if (!o.disabled) o.onTap?.(); },
+      onClick: (event: MouseEvent<HTMLElement>) => { const o = latest.current; if (!o.disabled && first(event)) o.onTap?.(); },
       onContextMenu: (event: MouseEvent<HTMLElement>) => {
         // Never the browser's own menu on a direct control (Android offers "save picture" on an avatar).
         event.preventDefault();
         const o = latest.current;
-        if (o.disabled || !o.onLongPress) return;
+        if (o.disabled || !o.onLongPress || !first(event)) return;
         const t = touch.current;
         if (t && t.mode === "done") return; // the hold already fired
         if (t) { stopTimer(); t.mode = "done"; }
