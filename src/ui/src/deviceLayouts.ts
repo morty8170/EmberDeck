@@ -152,16 +152,22 @@ function portraitPlace(widget: Widget, unit: GridUnit, form: Form, taken: readon
  * reading order), so no page is left half empty, and nothing is cut off or left out. A page that fits as it is comes
  * back unchanged; its upright places are stored only where portrait.ts would arrange a widget below its smallest size
  * there or leave one out. Never more than twelve pages (maxDeviceLayoutPages, what an own layout may hold: "Anpassen"
- * copies these pages): beyond that every widget takes its smallest size, and a PC page that still needs more pages than
- * are left is shown as it is (the grid's note names what does not fit). The pages given are not changed.
+ * copies these pages): beyond that a PC page that needs fewer pages with every widget at its smallest size is split that
+ * way (one that fits as it is stays as it is), and a PC page that still needs more pages than are left is shown as on the
+ * PC: nothing is lost and the copy stays a valid own layout, but its widgets keep their PC sizes there, also below their
+ * smallest size on the device, without a note (the grid names only widgets without a place). The pages given are not
+ * changed.
  */
 export function fitDevicePages(pages: readonly Page[], form: Form, step: 1 | 2 = 1): Page[] {
   const fitted = pages.map((page) => fitDevicePage(page, form, step, false));
   if (fitted.flat().length <= maxDeviceLayoutPages) return fitted.flat();
-  const compact = pages.map((page) => fitDevicePage(page, form, step, true));
   const out: Page[] = [];
   // Each PC page keeps at least one page; a page's own split only while the pages after it still have theirs.
-  compact.forEach((split, i) => out.push(...(out.length + split.length + (pages.length - i - 1) <= maxDeviceLayoutPages ? split : [pages[i]])));
+  fitted.forEach((own, i) => {
+    const compact = own.length > 1 ? fitDevicePage(pages[i], form, step, true) : own;
+    const split = compact.length < own.length ? compact : own;
+    out.push(...(out.length + split.length + (pages.length - i - 1) <= maxDeviceLayoutPages ? split : [pages[i]]));
+  });
   return out;
 }
 

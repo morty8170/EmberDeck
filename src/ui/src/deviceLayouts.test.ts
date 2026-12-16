@@ -182,6 +182,26 @@ describe("smallest sizes on a phone or tablet (A3, task 4.4)", () => {
     expect(() => validateProfile({ ...p, deviceLayouts: [own] })).not.toThrow();
   });
 
+  it("overTwelvePagesAPageThatFitsKeepsItsSizes", () => {
+    // Beyond twelve pages every PC page was laid out again at the smallest sizes, also one that fits a single page as it
+    // is: it saved nothing and only got narrower (review K-1). Only a page that needs fewer pages that way takes them.
+    const p = defaultProfile();
+    const dense = (n: number) => ({ ...pageOf([["sensors", 0, 0, 6, 3], ["news", 6, 0, 6, 3], ["audiodevices", 0, 3, 6, 3], ["agents", 6, 3, 6, 3]]),
+      id: `pg-${n}`, name: `Seite ${n}` });
+    const calm = { ...pageOf([["clock", 0, 0, 6, 6], ["media", 6, 0, 6, 6]]), id: "pg-calm", name: "Ruhig" };
+    p.layouts.standard = [calm, ...Array.from({ length: 7 }, (_, n) => {
+      const pg = dense(n);
+      return { ...pg, widgets: pg.widgets.map((w) => ({ ...w, id: `${w.id}-${n}` })) };
+    })];
+    expect(fitDevicePages([calm], "phone")).toHaveLength(1);
+    const pages = resolveDeviceLayout(p, newDeviceLayout("phone", "Handy"));
+    expect(pages.length).toBeLessThanOrEqual(12);
+    expect(pages.flatMap((pg) => pg.widgets.map((w) => w.id)).sort()).toEqual(p.layouts.standard.flatMap((pg) => pg.widgets.map((w) => w.id)).sort());
+    // Shown exactly as with few pages: its own places turned, portrait.ts's upright (nothing stored).
+    expect(pages[0]).toEqual(fitDevicePages([calm], "phone")[0]);
+    expect(pages[0].widgets.map(({ kind, x, y, w, h, portrait }) => [kind, x, y, w, h, portrait])).toEqual([["clock", 0, 0, 6, 6, undefined], ["media", 6, 0, 6, 6, undefined]]);
+  });
+
   it("fittingPageKeepsPortraitTsPositions", () => {
     // A page that fits a phone upright as portrait.ts arranges it keeps that arrangement: no stored upright places
     // (review minor 7) – they would freeze it against later changes of portrait.ts.
