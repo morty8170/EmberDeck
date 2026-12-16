@@ -12,9 +12,12 @@ main screen if you just want to try it.
 Yes. An iPhone, iPad or Android phone or tablet in the same home network can show the dashboard instead: choose
 **Phone & tablet** (**Handy & Tablet**) in the installer or the setup, or later under **Settings → Display & devices →
 Show EmberDeck on**. It is optional and off by default. The PC window then becomes the device centre, where you pair
-the device and see a live preview of what it shows. The Wi-Fi connection is not encrypted, the screen cannot be kept
-awake automatically over Wi-Fi, programs cannot be started from the phone over Wi-Fi, and it has not been tried on real
-phones and tablets yet. A new device may only look; **Control** (**Bedienen**) is granted per device. See
+the device and see a live preview of what it shows. On Android the optional EmberDeck app, which EmberDeck installs
+over a USB cable, shows it full screen and keeps the screen on. A new device may do everything you leave ticked (by
+default all of it, from music to shortcuts, PC actions and AI approvals); you untick what it should not do in the
+installer, the setup, the pairing dialog or later per device. The Wi-Fi connection is not encrypted (with rights that
+act on the PC, someone who can change your Wi-Fi traffic could trigger them), the browser cannot keep the screen awake
+over Wi-Fi, and it has not been tried on real phones and tablets beyond one iPhone yet. See
 [Phone and tablet display](phone-and-tablet.md). You can also run EmberDeck as a normal window on your main screen.
 
 **Which screens work best?**

@@ -165,6 +165,12 @@ deine einträgst.) Bildschirmübertragung („Go Live“) lässt sich über die 
 Lautstärkeregler nutzen die Sprachberechtigung, die EmberDeck ohnehin anfragt (keine neue Zustimmung), sind aber
 weitere schreibende Nutzung einer Anwendung, die Discord nicht freigegeben hat (siehe Hinweis oben).
 
+**Auf Handy oder Tablet** (freiwillige [Handy- und Tablet-Anzeige](phone-and-tablet.de.md#rechte-und-datenschutz)): Mit
+dem Datenbereich **Discord-Sprachkanal** zeigt die Discord-Karte den Sprachkanal, und mit dem Recht **Discord
+bedienen** schaltet sie Mikrofon und Ton des PCs, verlässt das Gespräch und tritt einem Sprachkanal bei, den du am PC
+als Favorit gemerkt hast (im Discord-Widget am PC lange auf einen Sprachkanal drücken). Jede Aktion zeigt eine
+Mitteilung am PC.
+
 ### Streams aufs Panel
 
 Discord gibt Streams nicht an andere Programme weiter, aber ein Stream lässt sich in ein eigenes Fenster lösen, und
@@ -303,6 +309,11 @@ Steam-Profil oder den Chat in Steam öffnen.
 stattdessen Favoriten. Der Status wird jede Minute aktualisiert, solange das Widget sichtbar ist. Derselbe Schlüssel
 zeigt in der Spielebibliothek auch Steam-Spiele, die du besitzt, aber nicht installiert hast.
 
+**Auf Handy oder Tablet** (freiwillige [Handy- und Tablet-Anzeige](phone-and-tablet.de.md#rechte-und-datenschutz)): Mit
+dem Datenbereich **Steam-Freunde** zeigt das Widget, wer online ist und was gespielt wird, mit den Favoriten; mit
+**Programme und Shortcuts starten** und dem Datenbereich **Spiele** öffnet sich Chat oder Profil eines Freunds am PC.
+Favoriten und Schlüssel änderst du nur am PC.
+
 ## Spotify
 
 **Was du bekommst:** Die Medienansicht funktioniert mit jedem Player über die Windows-Mediensteuerung. Mit der
@@ -319,10 +330,36 @@ Warteschlange.
 Spotify erlaubt das nur über eine selbst angelegte App:
 
 1. Im [Spotify-Entwicklerbereich](https://developer.spotify.com/dashboard) eine App mit **Web API** erstellen.
-2. Als **Redirect URI** genau `http://127.0.0.1:43819/callback` eintragen (EmberDeck zeigt die Adresse zum Kopieren).
-3. Die **Client-ID** der App unter **Einstellungen → Integrationen → Spotify** einfügen und **Mit Spotify verbinden**
+2. Als **Redirect URI** genau `http://127.0.0.1:43819/callback` eintragen (EmberDeck zeigt die Adresse zum Kopieren),
+   mit **Add** übernehmen und unten mit **Save** speichern; es muss die App sein, deren Client-ID du in EmberDeck
+   einträgst.
+3. Unter **User Management** derselben App dein eigenes Spotify-Konto eintragen (das, mit dem du hörst).
+4. Die **Client-ID** der App unter **Einstellungen → Integrationen → Spotify** einfügen und **Mit Spotify verbinden**
    wählen. Ein Client Secret ist nicht nötig. Spotify öffnet sich im Browser; dort zustimmen, danach verbindet sich
    EmberDeck.
+
+**Klappt das Verbinden nicht**, nennt EmberDeck unter **Einstellungen → Integrationen → Spotify** statt eines nackten
+Fehlers die wahrscheinliche Ursache, mit **Ursache:** und einer Checkliste: **Web API** angehakt, die
+Weiterleitungsadresse genau wie oben (mit Kopierknopf), die App, deren Client-ID mit den gezeigten Zeichen beginnt, dein
+Konto unter **User Management**, Premium für den Besitzer der App und dass neue Entwicklerkonten nur eine App haben
+dürfen. Diese Ursachen unterscheidet es:
+
+| Angezeigte Ursache | Was sie bedeutet |
+| --- | --- |
+| Client-ID nicht 32 Zeichen | Die Client-ID ist falsch kopiert; neu aus dem Entwicklerbereich kopieren. EmberDeck merkt das, bevor der Browser aufgeht. |
+| Unbekannte Weiterleitungs-URI („redirect_uri: Not matching configuration“) | Die Weiterleitungs-URI fehlt oder weicht ab in der Spotify-App mit dieser Client-ID: genau eintragen, **Add**, **Save**. |
+| Unbekannte Client-ID („INVALID_CLIENT: Invalid client“) | Spotify kennt diese Client-ID nicht; im Entwicklerbereich prüfen. |
+| Konto nicht freigegeben | Dein Spotify-Konto steht nicht unter **User Management** (höchstens 5 Personen). |
+| Besitzer ohne Premium | Spotify lehnt die App ab, weil das Konto, das sie angelegt hat, kein Premium hat. |
+| Anmeldung abgelehnt, nicht rechtzeitig abgeschlossen | Noch einmal verbinden und in Spotify **Zustimmen** wählen. |
+| Port belegt | Ein anderes Programm nutzt den Port `43819`, auf dem Spotify EmberDeck antwortet; das Programm beenden und noch einmal verbinden. |
+| Spotify bittet um eine Pause | Etwas warten, dann noch einmal versuchen. |
+
+**Spotify prüft die Weiterleitungs-URI erst nach der Anmeldung**, EmberDeck kann eine falsche also nicht vorher sehen.
+Bringt die Anmeldung nach 45 Sekunden keine Antwort, sagen die Einstellungen, was Spotifys eigene Fehlertexte bedeuten
+(„redirect_uri: Not matching configuration“ oder „INVALID_CLIENT: Invalid redirect URI“: die Weiterleitungs-URI;
+„INVALID_CLIENT: Invalid client“: die Client-ID). **Spotify-Einstellungen prüfen** führt die Prüfungen aus, die keine
+Anmeldung brauchen.
 
 **Sicherheit:** EmberDeck nutzt Spotifys Anmeldung für Apps ohne Secret (PKCE). Nur während der Anmeldung wartet es
 auf deinem PC unter `127.0.0.1:43819` auf die Antwort und nimmt nur die Antwort auf die eigene Anfrage an. Der
@@ -330,7 +367,8 @@ Zugang (Refresh-Token) liegt in der Windows-Anmeldeinformationsverwaltung. **Tre
 deinem Spotify-Konto kannst du der App den Zugriff zusätzlich entziehen.
 
 **Grenzen (von Spotify vorgegeben):** Apps im Entwicklungsmodus können höchstens 5 Personen nutzen, die du im
-Entwicklerbereich einträgst, und die Inhaberin oder der Inhaber der App braucht **Spotify Premium**. Abspielen,
+Entwicklerbereich einträgst (**User Management**), die Inhaberin oder der Inhaber der App braucht **Spotify Premium**,
+und neue Entwicklerkonten können nur eine App haben. Abspielen,
 Warteschlange und Gerätewechsel brauchen Premium auch für das hörende Konto. Die Suche zeigt höchstens 10 Treffer je
 Art. Seit Februar 2026 zeigt Spotify solchen Apps die Titel nur von Playlists, die dir gehören oder an denen du
 mitarbeitest; bei anderen Playlists (auch Spotifys eigenen redaktionellen) sagt EmberDeck das und bietet **Alles

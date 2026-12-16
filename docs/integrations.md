@@ -175,6 +175,12 @@ cannot be controlled through Discord's interface. The volume controls use the vo
 for (no new consent), but they are further writing use of an application Discord has not approved (see the note
 above).
 
+**On a phone or tablet** (optional [phone and tablet display](phone-and-tablet.md#rights-and-privacy)): with the data
+area **Discord voice channel** the Discord card shows the voice channel, and with the right **Control Discord**
+(**Discord bedienen**) it switches the PC's microphone and sound, leaves the call and joins a voice channel you saved
+as a favourite on the PC (press and hold a voice channel in the PC's Discord widget). Each action shows a notification
+on the PC.
+
 ### Streams on the panel
 
 Discord does not hand streams to other programs, but a stream can be popped out into its own window, and EmberDeck can
@@ -304,6 +310,14 @@ approvals of sessions you started outside EmberDeck are shown but answered in th
 multiple-choice questions only show that Claude is waiting. Answering questions on the panel follows Claude Code's
 documented hooks but has not been tried with a real Claude session yet (see [BUGS.md](../BUGS.md)). Codex sessions
 started outside EmberDeck cannot be answered on the panel (Codex offers no way to do that).
+
+**On a phone or tablet** (optional [phone and tablet display](phone-and-tablet.md#rights-and-privacy)): the data area
+**AI agents** shows the agents' state with their 5-hour and weekly limits. With the right **AI approvals**
+(**KI-Freigaben**) the agents card also offers **Decline** and **Allow** for open requests: **Allow** only for commands,
+web pages and searches the device shows completely and only while the PC is unlocked; file changes, other tools,
+questions and "allow for this session" stay on the PC. Every answer from a device shows a notification on the PC. Over
+Wi-Fi the commands and paths of the requests travel unencrypted; the USB cable with the EmberDeck app is the safest
+way.
 
 ## Games and FPS
 
@@ -468,6 +482,11 @@ who is playing what, avatars, favourites, and quick actions that open the friend
 so EmberDeck offers favourites instead. Status updates every minute while the widget is visible. The same key also
 shows owned but not installed games in the [game library](#games-and-fps).
 
+**On a phone or tablet** (optional [phone and tablet display](phone-and-tablet.md#rights-and-privacy)): with the data
+area **Steam friends** the widget shows who is online and what they play, with the favourites; with **Start programs
+and shortcuts** and the data area **Games** a friend's chat or profile opens on the PC. Favourites and the key are
+changed on the PC only.
+
 ## Spotify
 
 **What you get:** the media view keeps working with every player through Windows' media controls. With the optional
@@ -483,17 +502,43 @@ next three tracks of the queue.
 Spotify only allows this through an app you create yourself:
 
 1. In the [Spotify developer dashboard](https://developer.spotify.com/dashboard) create an app with **Web API**.
-2. Enter exactly this **Redirect URI**: `http://127.0.0.1:43819/callback` (EmberDeck shows it to copy).
-3. Paste the app's **Client ID** under **Settings → Integrations → Spotify** and choose **Connect with Spotify**. No
+2. Enter exactly this **Redirect URI**: `http://127.0.0.1:43819/callback` (EmberDeck shows it to copy). Accept it with
+   **Add** and save the app's settings with **Save** at the bottom; it must be the app whose client ID you enter in
+   EmberDeck.
+3. Under **User Management** in the same app, add your own Spotify account (the one you listen with).
+4. Paste the app's **Client ID** under **Settings → Integrations → Spotify** and choose **Connect with Spotify**. No
    client secret is needed. Spotify opens in the browser; agree there and EmberDeck connects.
+
+**When connecting fails**, EmberDeck names the likely cause under **Settings → Integrations → Spotify** instead of a
+bare error, with **Cause:** (**Ursache:**) and a checklist: **Web API** ticked, the redirect address exactly as above
+(with a copy button), the app whose client ID starts with the characters shown, your account under **User
+Management**, Premium for the app's owner, and that new developer accounts may have only one app. The causes it tells
+apart:
+
+| Cause shown | What it means |
+| --- | --- |
+| Client ID not 32 characters | The client ID was copied wrongly; copy it again from the developer dashboard. EmberDeck notices this before the browser opens. |
+| Unknown redirect URI (“redirect_uri: Not matching configuration”) | The redirect URI is missing or different in the Spotify app with this client ID: enter it exactly, **Add**, **Save**. |
+| Unknown client ID (“INVALID_CLIENT: Invalid client”) | Spotify does not know this client ID; check it in the developer dashboard. |
+| Account not allowed | Your Spotify account is not listed under **User Management** (at most 5 people). |
+| Owner without Premium | Spotify refuses the app because the account that created it has no Premium. |
+| Sign-in declined, not finished in time | Connect again and choose **Agree** in Spotify. |
+| Port in use | Another program uses port `43819`, where Spotify answers EmberDeck; close it and connect again. |
+| Spotify asks for a pause | Wait a little, then try again. |
+
+**Spotify checks the redirect URI only after you sign in**, so EmberDeck cannot see a wrong one in advance. When the
+sign-in has brought no answer after 45 seconds, the settings say what Spotify's own error texts mean
+(“redirect_uri: Not matching configuration” or “INVALID_CLIENT: Invalid redirect URI”: the redirect URI; “INVALID_CLIENT:
+Invalid client”: the client ID). **Check Spotify settings** (**Spotify-Einstellungen prüfen**) runs the checks that
+need no sign-in.
 
 **Security:** EmberDeck uses Spotify's sign-in for apps without a secret (PKCE). Only during sign-in it listens on
 `127.0.0.1:43819` on your own PC and accepts only the answer to its own request. The refresh token is stored in the
 Windows Credential Manager. **Disconnect and delete** removes it; you can also remove the app's access in your Spotify
 account.
 
-**Limits (set by Spotify):** apps in development mode can be used by at most 5 people whom you add in the dashboard,
-and the app owner needs **Spotify Premium**. Playing, the queue and switching devices need Premium for the listening
+**Limits (set by Spotify):** apps in development mode can be used by at most 5 people whom you add in the dashboard
+(**User Management**), the app owner needs **Spotify Premium**, and new developer accounts can have only one app. Playing, the queue and switching devices need Premium for the listening
 account too. Search shows at most 10 results per kind. Since February 2026 Spotify shows such apps the songs only of
 playlists you own or collaborate on; for other playlists (including Spotify's own editorial playlists) EmberDeck says
 so and offers **Play all** instead. Spotify changed its Web API for such apps in 2026 and may change it again. Spotify

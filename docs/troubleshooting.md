@@ -129,6 +129,13 @@ phone itself knows about the connection. The usual causes:
   Hyper-V external switch it finds no usable address.
 - **On an iPhone or iPad the page takes a few seconds longer to connect:** Safari's live connection sometimes hangs;
   the page then switches to a slower HTTP connection by itself.
+- **The EmberDeck app for Android does not install or connect:** the USB assistant and **Not working?** name the app's
+  code (`E-APP-…`, for example a phone that does not allow installing over USB, Google Play Protect or another
+  EmberDeck app) and the steps; see [The app's codes](phone-and-tablet.md#the-apps-codes). **Open in the browser
+  instead** (**Stattdessen im Browser öffnen**) always works.
+- **A widget or button on the phone says "Not shared with this device"** (**Für dieses Gerät nicht freigegeben**): the
+  right or data area is off for that device; the message names where on the PC to allow it (**Devices & layouts →
+  device → Rights** or **Data areas**).
 
 The full list with fixes, and what to do for the iPhone, is in [Troubleshooting](phone-and-tablet.md#troubleshooting)
 of the phone and tablet guide.
@@ -306,9 +313,21 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
   exchanges.
 - **Steam friends empty:** set **Profile → Privacy → Friends list** to *Public* in Steam and check the SteamID in
   **Settings → Integrations**.
-- **Spotify "port is in use":** another program uses `127.0.0.1:43819`. Close it and connect again. "Invalid redirect
-  URI": the redirect URI in the Spotify app must be exactly `http://127.0.0.1:43819/callback`. Playing, the queue and
-  device switching need Spotify Premium.
+- **Spotify does not connect:** **Settings → Integrations → Spotify** names the likely cause (**Cause:**, **Ursache:**)
+  and shows a checklist; **Check Spotify settings** (**Spotify-Einstellungen prüfen**) runs the checks that need no
+  sign-in. The usual causes, in the order to check them:
+  - **“redirect_uri: Not matching configuration”** or **“INVALID_CLIENT: Invalid redirect URI”** in the browser: the
+    redirect URI in the Spotify app must be exactly `http://127.0.0.1:43819/callback`, accepted with **Add** and saved
+    with **Save** – in the app whose client ID is entered in EmberDeck. Spotify checks it only after sign-in, so
+    EmberDeck cannot warn earlier.
+  - **“INVALID_CLIENT: Invalid client”**: the client ID is wrong; copy it again from the developer dashboard.
+  - **Your account is not allowed:** add it under **User Management** in the Spotify app (at most 5 people).
+  - **The app's owner has no Premium:** Spotify refuses apps in development mode whose owner has no Premium.
+  - **Port in use:** another program uses `127.0.0.1:43819`; close it and connect again.
+  - New developer accounts may have only one app: delete extra apps.
+
+  Playing, the queue and device switching need Spotify Premium for the listening account too. More in
+  [Spotify](integrations.md#spotify).
 - **Spotify asks for a break:** Spotify limits how often an app in development mode may read some parts of your
   library (liked songs, recently played, the heart). When the limit is used up, Spotify blocks those parts for a while,
   sometimes for hours; the library then says until when (**Spotify bittet um eine Pause: wieder möglich um … Uhr**) and
