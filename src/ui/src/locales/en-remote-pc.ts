@@ -357,6 +357,14 @@ export const enRemotePc: Record<string, string> = {
   "Per USB-Kabel (Android): am Handy http://localhost:{port} öffnen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.": "Over a USB cable (Android): open http://localhost:{port} on the phone and pair on the localhost page with the short code, not with the QR code.",
   "USB-Debugging nach Gebrauch abschalten.": "Turn USB debugging off after use.",
   "Manche Banking-Apps starten nicht, solange USB-Debugging an ist.": "Some banking apps do not start while USB debugging is on.",
+  // ---- „Bedienung“ of a device (devices/ControlModeChoice.tsx, lane L9a; its label „Bedienung“ is in en.ts) ----
+  "Automatisch (nach Gerät)": "Automatic (by device)",
+  "Auf diesem Tablet: Knöpfe wie am PC. Wird eine Karte dafür zu klein, wird sie direkt bedient.": "On this tablet: buttons as on the PC. A card that gets too small for them is controlled directly.",
+  "Auf diesem Handy: direkt auf Avatar, Cover oder Lampe tippen und ziehen. Sehr große Karten zeigen die Knöpfe.": "On this phone: tap and drag right on the avatar, cover or lamp. Very large cards show the buttons.",
+  "Direkt (für kleine Bildschirme)": "Direct (for small screens)",
+  "Der Inhalt selbst ist der Knopf. Was nicht in die Karte passt, öffnet sich in einem Blatt.": "The content itself is the button. Whatever does not fit the card opens in a sheet.",
+  "Knöpfe wie am PC": "Buttons as on the PC",
+  "Solange sie in die Karte passen; sonst wird die Karte direkt bedient.": "As long as they fit the card; otherwise the card is controlled directly.",
 };
 
 for (const [german, english] of Object.entries(enRemotePc)) if (!(german in en)) en[german] = english;

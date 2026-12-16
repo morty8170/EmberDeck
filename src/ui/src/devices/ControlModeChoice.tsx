@@ -2,7 +2,8 @@
 // Stored in the device's layout (DeviceLayout.controlMode, profile.deviceLayouts): the device gets it with its layout and
 // the live preview shows it at once, because both draw from that layout. What the three choices do on the device is
 // decided in widgets/direct/controlStyle.ts; this only offers them, with what "automatic" means for this device's form.
-// The PC's own screen (the panel) never uses it.
+// The PC's own screen (the panel) never uses it. Its English loads with the device centre (en-remote-pc.ts).
+import "../locales/en-remote-pc";
 import { controlModes } from "../deviceLayouts";
 import { ChoiceList } from "../dialogs/controls";
 import { t } from "../i18n";
