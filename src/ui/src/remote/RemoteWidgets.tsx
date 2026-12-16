@@ -19,6 +19,8 @@ import { bodyLevels, clearCutEntries, contentFits, controlCut, DOTS_ROOM, fitLis
 import { launchGranted, wayText, widgetShown, type WidgetShown } from "./grants";
 import "./grants.css";
 import { useLinkState } from "./useLink";
+import { useControlStyle } from "../widgets/direct/controlStyle";
+import { AgentOpen } from "../widgets/infoDirectParts";
 
 /** A placeholder's levels (grants.css): everything; symbol, name and reason; symbol and name; the name alone in two
  * lines, then in one (ended with "…"; the whole sentence is the button's name and tooltip). */
@@ -304,19 +306,26 @@ export function agentCounts(state: AgentState & Partial<AgentCounts>) {
   };
 }
 
+/** What the agent's status needs in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
+export const agentsNormalSize = { width: 240, height: 170 } as const;
+// With direct controls the status card is one button: counts and usage limits in a sheet (widgets/infoDirect.tsx).
 function AgentStatus({ widget }: { widget: Widget }) {
   useDemand("agents");
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("agents", root, agentsNormalSize) === "direct";
   const provider = widget.config.agent ?? "codex";
   const state = useSnapshot((s) => s[provider]) as AgentState & Partial<AgentCounts>;
   const counts = agentCounts(state);
-  return <div className="remote-agent" data-waiting={counts.waiting > 0 || undefined}>
+  const name = provider === "claude" ? "Claude Code" : "Codex";
+  return <div ref={root} className="remote-agent" data-waiting={counts.waiting > 0 || undefined}>
     <Bot size={30} strokeWidth={1.4} aria-hidden="true" />
-    <strong>{provider === "claude" ? "Claude Code" : "Codex"}</strong>
+    <strong>{name}</strong>
     <span>{t(state.status)}</span>
     <dl>
       <div><dt>{t("Sitzungen")}</dt><dd>{counts.sessions}</dd></div>
       <div><dt>{t("Aktiv")}</dt><dd>{counts.active}</dd></div>
       <div><dt>{t("Warten auf dich")}</dt><dd>{counts.waiting}</dd></div>
     </dl>
+    {direct && <AgentOpen provider={provider} name={name} status={t(state.status)} counts={counts} />}
   </div>;
 }
