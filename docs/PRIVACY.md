@@ -155,10 +155,11 @@ for connections from your own home network. It is described in [Phone and tablet
   the call for the PC only, leaving or joining a favourite voice channel) and **AI approvals** (allowing or declining
   requests of Claude Code and Codex). Without **Control** a device only looks (**View only**, **Nur ansehen**). Starts,
   PC actions, PC controls (the brightness slider and the timer's **One more minute** button bundled within 30 seconds),
-  Discord actions and answers to AI requests show a Windows notification naming the device; music, volume, the audio
-  device, the sleep timer and smart home act without one, as on the panel. Over Wi-Fi these commands travel unencrypted
-  like everything else there. The first start of the version that brought these rights gave every paired device all of
-  them once and said so. Never from a device: settings, the profile, credentials, updates, files, pairing and rights; no
+  Discord actions, answers to AI requests, switching a microphone on, and built-widget blocks that switch an audio
+  profile, the microphone, the sleep timer or smart home show a Windows notification naming the device; music, volume,
+  muting, the audio device, and the sleep timer and smart home from their own widgets act without one, as on the panel.
+  Over Wi-Fi these commands travel unencrypted like everything else there. The first start of the version that brought
+  these rights gave every paired device all of them once and said so. Never from a device: settings, the profile, credentials, updates, files, pairing and rights; no
   thermostats, locks, alarms or cameras.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
   do (its rights and data areas), so it can show them in its sheet and say where on the PC something refused is
