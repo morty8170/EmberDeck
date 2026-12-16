@@ -108,7 +108,7 @@ describe("USB assistant", () => {
   it("“Programme starten” switched off returns to the level before, never quietly to more rights", async () => {
     current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] }, { devices: [phone({ tier: "view" })] });
     await open();
-    const launch = () => getByRole("switch", "Programme starten", step("Fertig")) as HTMLInputElement;
+    const launch = () => getByRole("switch", "Programme und Shortcuts starten", step("Fertig")) as HTMLInputElement;
     await click(launch());
     expect(launch().checked).toBe(true);
     // On: the warning that the level acts over Wi-Fi too, unencrypted (R44).
@@ -201,7 +201,7 @@ describe("USB assistant", () => {
     await hostSends({ ...current, devices: [phone()] });
     expect(states()).toEqual(["done", "done", "done", "done", "done"]);
     expect(step("Fertig").textContent).toContain("„Testmodell“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.");
-    const launch = getByRole("switch", "Programme starten", step("Fertig")) as HTMLInputElement;
+    const launch = getByRole("switch", "Programme und Shortcuts starten", step("Fertig")) as HTMLInputElement;
     expect(launch.checked).toBe(false);
     expect(step("Fertig").textContent).not.toContain("Im WLAN ist die Verbindung unverschlüsselt.");
     await click(launch);

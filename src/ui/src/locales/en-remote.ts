@@ -57,7 +57,6 @@ export const enRemote: Record<string, string> = {
   "Gekoppelte Geräte": "Paired devices",
   "Nur ansehen": "View only",
   "Bedienen": "Control",
-  "Programme starten": "Launch programs",
   // Firewall rule, start behaviour, port and network adapter.
   "Firewall-Freigabe": "Firewall rule",
   "Unsichtbar im Infobereich starten": "Start hidden in the notification area",

@@ -240,7 +240,6 @@ export const enRemotePc: Record<string, string> = {
   "{n} min": "{n} min",
   "Pixelverschiebung": "Pixel shift",
   "Verschiebt den Inhalt jede Minute um wenige Pixel, gegen Einbrennen.": "Moves the content by a few pixels every minute, against burn-in.",
-  "Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.": "Starts only saved tiles that the PC starts without asking; not while the PC is locked. A notice appears on the PC.",
   "per USB": "over USB",
   "WLAN (unverschlüsselt)": "Wi-Fi (unencrypted)",
   "Was ausgeschaltet ist, verlässt den PC nicht. Das Gerät zeigt dort eine ruhige Fläche.": "What is switched off never leaves the PC. The device shows a calm surface there.",

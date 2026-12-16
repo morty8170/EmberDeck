@@ -25,6 +25,7 @@ import { notListeningReason } from "../devices/statusLine";
 import { LaunchWarning } from "../devices/UsbSection";
 import { locale, msg, t } from "../i18n";
 import { useOpenLink } from "../InfoWidgets";
+import { rightDetails, rightLabels } from "../remote/grants";
 import { Toggle } from "./controls";
 import { RemoteUsbAppStep } from "./RemoteUsbApp";
 import { TroubleshootButton } from "./TroubleshootButton";
@@ -259,7 +260,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     // Never stuck on "Öffnet …" when the call fails (the button to open again comes back).
     void run("remote.usb.open", { serial }).then(take).finally(() => setOpening(false));
   };
-  // "Programme starten" switched off again returns to the level the device had before (never quietly more rights): the
+  // "Programme und Shortcuts starten" switched off again returns to the level the device had before (never quietly more rights): the
   // last level below "launch" seen here, so a change made elsewhere (the device centre) counts too; once restored it is
   // forgotten. Unknown (switched on elsewhere before this was open): "Nur ansehen".
   const tierBefore = useRef(new Map<string, RemoteTierName>());
@@ -373,8 +374,8 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
           {/* The app needs no home-screen shortcut: that tip is for the page in the browser. */}
           <p className="muted">{isAppClient(done.lastClient) ? t("„{name}“ ist per USB verbunden.", { name: done.name })
             : t("„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.", { name: done.name })}</p>
-          <Toggle label={t("Programme starten")} checked={done.tier === "launch"}
-            detail={t("Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.")}
+          {/* The words of the rights model (grants.ts), as in the pairing dialog and the device centre. */}
+          <Toggle label={t(rightLabels.launch)} checked={done.tier === "launch"} detail={t(rightDetails.launch)}
             onChange={(on) => setLaunch(done, on)} />
           <LaunchWarning tier={done.tier} />
         </>}
