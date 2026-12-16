@@ -155,7 +155,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private long delay = RETRY_MS;
     private String lastNoted;
     private boolean resumed;
-    private long lastBack;
+    private final BackPress back = new BackPress();
+    private Runnable backTimeout;
     private ConnectivityManager.NetworkCallback networkCallback;
     private BroadcastReceiver usbReceiver;
     private boolean usbConnected;
@@ -259,6 +260,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     protected void onDestroy() {
         ui.removeCallbacks(tick);
         ui.removeCallbacks(blankRetry);
+        if (backTimeout != null) {
+            ui.removeCallbacks(backTimeout);
+        }
         if (networkCallback != null) {
             try {
                 getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback);
@@ -291,17 +295,35 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
     }
 
-    /** First press: a short hint; a second press within 2 seconds closes the app. */
+    /**
+     * The page first: an open sheet closes on back (BackPress.ASK_PAGE, the page's cancelable "emberdeck-back"). When the
+     * page does not take it, or does not answer within BackPress.ANSWER_MS: a short hint, and a second press within 2
+     * seconds closes the app.
+     */
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         long now = SystemClock.uptimeMillis();
-        if (now - lastBack < 2000) {
-            finish();
+        WebView page = web;
+        int question = page == null ? 0 : back.ask(now);
+        if (question == 0) {
+            onBack(back.unhandled(now));
             return;
         }
-        lastBack = now;
-        Toast.makeText(this, R.string.press_back_again, Toast.LENGTH_SHORT).show();
+        if (backTimeout != null) {
+            ui.removeCallbacks(backTimeout);
+        }
+        backTimeout = () -> onBack(back.answer(question, null, SystemClock.uptimeMillis()));
+        ui.postDelayed(backTimeout, BackPress.ANSWER_MS);
+        page.evaluateJavascript(BackPress.ASK_PAGE, result -> onBack(back.answer(question, result, SystemClock.uptimeMillis())));
+    }
+
+    private void onBack(BackPress.Step step) {
+        if (step == BackPress.Step.EXIT) {
+            finish();
+        } else if (step == BackPress.Step.HINT && !isFinishing()) {
+            Toast.makeText(this, R.string.press_back_again, Toast.LENGTH_SHORT).show();
+        }
     }
 
     /* ---------------- connection ---------------- */

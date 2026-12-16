@@ -270,6 +270,11 @@ export function demoFeatures() {
  *  answers every remote.* command from this; nothing reaches the host's own server, firewall or device list. Times are
  *  set by the shim relative to the start of the capture. */
 const defaultScopes = ["system", "media", "weather", "games", "homeAssistant", "agents"];
+/** Every data area (remote/scopes.ts), as "everything allowed" grants them. */
+const allScopes = [...defaultScopes, "calendar", "notes", "photos", "notifications", "discordVoice", "friends", "windows"];
+/** The rights of their own, all granted (the default for new devices and after the one-time raise of the update). */
+const everything = { haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+const nothingMore = { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false };
 export const demoRemote = () => ({
   usage: "panel", enabled: true, listening: false, address: "192.0.2.10", port: 47823, interfaceId: null as string | null,
   reason: null as string | null, firewall: "ok", category: "private", isolated: false, startHidden: true,
@@ -277,21 +282,31 @@ export const demoRemote = () => ({
   // What remote.pair.start shows (QR fragment: base64url of "demo-showcase-12", not a real secret).
   demoPairing: { url: "http://192.0.2.10:47823/#pair=ZGVtby1zaG93Y2FzZS0xMg", code: "K7QF-2M9D-X4TB-H8RW" },
   devices: [
-    { id: "demo-device-iphone", name: "Demo-iPhone", form: "phone", tier: "control", scopes: defaultScopes, haScripts: false, pcActions: false, layoutId: null as string | null,
-      viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 12, seenMinutesAgo: 0 },
-    { id: "demo-device-ipad", name: "Demo-iPad", form: "tablet", tier: "view", scopes: [...defaultScopes, "calendar"], haScripts: false, pcActions: false, layoutId: null as string | null,
-      viewport: { w: 1180, h: 820, dpr: 2 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 9, seenMinutesAgo: 0 },
-    // Paired over the USB cable (its own localhost page): connected and secure, "Programme starten" off.
-    { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "view", scopes: defaultScopes, haScripts: false, pcActions: false, layoutId: null as string | null,
-      viewport: { w: 412, h: 915, dpr: 2.625 }, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0 },
+    // Safari's Home Screen app (no client of its own) with everything allowed.
+    { id: "demo-device-iphone", name: "Demo-iPhone", form: "phone", tier: "launch", scopes: allScopes, ...everything, layoutId: null as string | null,
+      viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 12, seenMinutesAgo: 0, lastClient: null as string | null },
+    // Restricted to looking ("Nur ansehen"), with the calendar among its data areas.
+    { id: "demo-device-ipad", name: "Demo-iPad", form: "tablet", tier: "view", scopes: [...defaultScopes, "calendar"], ...nothingMore, layoutId: null as string | null,
+      viewport: { w: 1180, h: 820, dpr: 2 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 9, seenMinutesAgo: 0, lastClient: null as string | null },
+    // The EmberDeck app on the USB cable (its own localhost page): connected and secure, "Programme und Shortcuts
+    // starten" off.
+    { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "control", scopes: allScopes, ...everything, layoutId: null as string | null,
+      viewport: { w: 412, h: 915, dpr: 2.625 }, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0, lastClient: "app 1.0.0 · WebView 140" as string | null },
   ],
+  /** What remote.defaults answers: new devices may do everything (the installer's and the setup's preselection). */
+  deviceDefaults: { tier: "launch", scopes: allScopes, ...everything },
+  /** The device centre's card about the one-time raise of the update (null: no card; the capture shows it once). */
+  grantsRaised: null as number | null,
+  appAutoUpdate: true,
   interfaces: [{ id: "demo-adapter", name: "Wi-Fi", address: "192.0.2.10" }],
   addressChangedAt: null as string | null,
   // "Per USB (Android)" in a calm, finished state: the tool loaded and checked earlier, no download running, one phone
-  // on the cable with the forwarding active (an invented serial; the list shows the model name).
+  // on the cable with the forwarding active (an invented serial; the list shows the model name) and the current
+  // EmberDeck app on it.
   usb: {
     enabled: true, listening: false, reason: null as string | null, adb: "ok", source: "emberdeck" as string | null,
-    devices: [{ serial: "DEMO0PIXEL0001", state: "device", model: "Demo-Pixel" }] as { serial: string; state: string; model?: string | null }[],
+    devices: [{ serial: "DEMO0PIXEL0001", state: "device", model: "Demo-Pixel", app: { state: "current", installed: 1, shipped: 1, code: null } }] as
+      { serial: string; state: string; model?: string | null; reversed?: boolean; app?: { state: string; installed?: number | null; shipped: number; code?: string | null } | null }[],
     reverse: true, download: null as null | { state: string; done: number; total: number; error: string | null },
     opened: null as null | { serial: string; ok: boolean; state?: string; code?: string | null },
   },

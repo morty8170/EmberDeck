@@ -17,12 +17,13 @@
      cards. Neither ever lies on a card. The island's row stays while an island CAN appear (DeviceIsland.tsx draws an
      empty .device-island-slot when nothing plays), so cards never move when music starts or stops; without the island
      (Einstellungen: "Audio-Insel" off, a page with the media widget) only the connection state's row. The gap above is
-     larger than the burn-in shift, so the island never touches the edge. */
+     larger than the burn-in shift, so the island never touches the edge. The app's notice (AppUpdateNotice.tsx) adds its
+     measured row (--app-notice-h, set only while it is shown). */
   --device-bar-top: 6px;
   --device-island-w: 126px;
   --device-island-h: 36px;
   --device-status-h: 16px;
-  --device-bar: calc(var(--device-bar-top) + var(--device-status-h) + 6px);
+  --device-bar: calc(var(--device-bar-top) + var(--device-status-h) + 6px + var(--app-notice-h, 0px));
 }
 :root:has(.device-island, .device-island-slot) { --device-status-h: var(--device-island-h); }
 /* Nothing in the strip but the dot (no island that can appear, no "Unverschlüsselt" chip, no notice of the app, as in the

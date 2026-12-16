@@ -1,0 +1,91 @@
+/* The media card's direct controls on a phone or tablet (lane L9m, MediaDirect.tsx): the cover is play/pause, a swipe
+   over the card changes the title, the title opens the sheet. Loaded with MediaDirect only, never on the panel. A calm
+   card surface, no glass (DESIGN_SYSTEM.md). Nothing here scrolls; what does not fit goes to the sheet.
+
+   Row (flat and medium cards): cover | title and artist | previous, next.
+   Tall cards: the cover large on top, below it previous | title | next.
+   Narrow cards: the previous/next buttons step out of sight (the swipe and the sheet do the same; keyboard and screen
+   readers still reach them, and a focused one shows). */
+.app .media-player.media-direct {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "cover text skips";
+  align-items: center; align-content: center; column-gap: 12px; row-gap: 8px; height: 100%; min-height: 0;
+}
+.media-direct-cover {
+  grid-area: cover; position: relative; display: grid; place-items: center; overflow: hidden; padding: 0; border: 0;
+  width: max(44px, min(calc(100cqh - 64px), 30cqw, 128px)); aspect-ratio: 1; border-radius: 14px;
+  background: linear-gradient(145deg, #fff1ce1d, #452d392e); color: var(--accent); box-shadow: 0 10px 22px #100b182e; cursor: pointer;
+}
+.media-direct-cover img { width: 100%; height: 100%; object-fit: cover; transition: opacity .18s ease; }
+.media-direct-cover:not([data-playing]) img { opacity: .58; }
+.media-direct-cover:disabled { cursor: default; }
+/* The state at once: paused = a large play mark in the middle, playing = a small pause mark in the corner. */
+.media-direct-state { position: absolute; display: grid; place-items: center; border-radius: 50%; pointer-events: none; }
+.media-direct-cover:not([data-playing]) .media-direct-state { inset: 50% auto auto 50%; translate: -50% -50%; width: 40px; height: 40px;
+  background: #fff2df; color: #36222a; box-shadow: 0 4px 14px #0006; }
+.media-direct-cover[data-playing] .media-direct-state { right: 5px; bottom: 5px; width: 24px; height: 24px; background: #0009; color: #fff; }
+.media-direct-cover:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.media-direct-text { grid-area: text; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.media-direct-title {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-width: 0; min-height: 44px;
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.media-direct-title strong { font-size: calc(clamp(15px, 4.6cqw, 22px) * var(--font-scale)); line-height: 1.2; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.media-direct-title small { font-size: calc(clamp(12px, 3.4cqw, 15px) * var(--font-scale)); line-height: 1.3; color: #e7d9de;
+  max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.media-direct-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+
+.media-direct-skips { grid-area: skips; display: flex; align-items: center; gap: 4px; }
+.media-direct-skip { width: 44px; min-width: 44px; height: 44px; }
+
+/* Flat cards: one title line. */
+@container deck-widget (max-height: 120px) {
+  .media-direct-title strong { -webkit-line-clamp: 1; }
+}
+/* Narrow cards: the buttons step out of sight (still focusable; a focused one comes back over the card's right edge). */
+@container deck-widget (max-width: 299px) {
+  .app .media-player.media-direct { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "cover text"; position: relative; }
+  .media-direct-cover { width: max(44px, min(calc(100cqh - 64px), 38cqw, 128px)); }
+  .media-direct-skips { position: absolute; right: 0; top: 50%; translate: 0 -50%; }
+  .media-direct-skips:not(:focus-within) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .media-direct-skips:focus-within { padding: 2px; border-radius: 12px; background: var(--card, #241a20); }
+}
+/* Tall cards: the cover large on top, previous | title | next below it. */
+@container deck-widget (min-height: 230px) {
+  .app .media-player.media-direct { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "cover cover cover" "prev text next"; justify-items: center; }
+  .media-direct-cover { width: auto; height: 100%; max-height: min(100%, 86cqw); max-width: 100%; border-radius: clamp(14px, 3cqw, 22px); }
+  .media-direct-text { justify-self: stretch; align-items: center; text-align: center; }
+  .media-direct-title { align-items: center; text-align: center; }
+  .media-direct-skips { display: contents; }
+  .media-direct-skip:first-child { grid-area: prev; }
+  .media-direct-skip:last-child { grid-area: next; }
+}
+@container deck-widget (min-height: 230px) and (max-width: 299px) {
+  .app .media-player.media-direct { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cover" "text"; }
+  .media-direct-skips { display: flex; }
+}
+
+/* The sheet of the title. */
+.media-sheet-now { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.media-sheet-cover { flex: 0 0 auto; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 14px; overflow: hidden;
+  background: linear-gradient(145deg, #fff1ce1d, #452d392e); color: var(--accent); }
+.media-sheet-cover img { width: 100%; height: 100%; object-fit: cover; }
+.media-sheet-text { flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.media-sheet-text strong { font-size: calc(15px * var(--font-scale)); overflow-wrap: anywhere; }
+.media-sheet-text small { font-size: calc(12px * var(--font-scale)); color: var(--muted); overflow-wrap: anywhere; }
+.media-sheet-heart { flex: 0 0 auto; width: 44px; min-width: 44px; height: 44px; }
+.media-sheet .media-timeline { margin-top: 14px; }
+.media-sheet-buttons { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.media-sheet-buttons .icon-button { width: 48px; min-width: 48px; height: 48px; }
+.media-sheet-buttons button[aria-pressed="true"] { color: var(--accent); background: #ffffff12; }
+.media-sheet-play { width: 58px; min-width: 58px; height: 58px; border: 0; border-radius: 50%; display: grid; place-items: center;
+  background: #fff2df; color: #36222a; cursor: pointer; }
+.media-sheet-play:disabled { opacity: .5; cursor: default; }
+.media-sheet-spotify { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 16px; }
+.media-sheet-library { width: 44px; min-width: 44px; height: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .media-direct-cover img { transition: none; }
+}

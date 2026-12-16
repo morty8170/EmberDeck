@@ -9,6 +9,8 @@ import {
   componentText, reenableText, securityParts, showGuide, signatureText, smartAppControlText, smartScreenText, summaryText, visibleParts,
 } from "./security";
 import type { SecurityComponent, SecurityReport } from "./types";
+// Its styles come with this panel (a part that loads when first opened, SettingsDialog.tsx), not with the start.
+import "./styles/security.css";
 
 const summaryIcons: Record<string, LucideIcon> = { ok: ShieldCheck, attention: Info, blocked: ShieldAlert, checking: ShieldQuestion };
 

@@ -6,7 +6,7 @@ import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
 import { panelTarget, type LayoutTarget } from "./layoutTarget";
 import type { PreviewEdit } from "./remote/previewEdit";
-import { deviceFontScale, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
+import { deviceFontScale, deviceIslandOn, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
 import { viewportForm } from "./remote/device";
 import { DeviceModePage } from "./remote/DeviceViews";
 import { layoutOrientation } from "./remote/orientation";
@@ -130,6 +130,8 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   const [device] = useState(() => hostRole() !== "panel");
   const form = viewportForm(window.innerWidth, window.innerHeight);
   const deviceLayout = device ? shownDeviceLayout(profile, form) : null;
+  // "Audio-Insel": a device's layout may choose its own (deviceLayouts.ts), the panel follows the setting.
+  const islandOn = deviceIslandOn(deviceLayout, profile.settings.audioIsland);
   // Live host data: App reads only the few values it shows or decides on; the widgets read their own parts. Handlers
   // and effects that need more read the store at that moment instead of rendering App on every update.
   const gameRunning = useSnapshot((s) => !!s.game);
@@ -391,7 +393,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       data-motion={decor.motion}
       data-role={device ? "device" : undefined}
       // A device keeps a strip above the cards for its audio island (remote.css); without the island a narrower one.
-      data-island={device && profile.settings.audioIsland === false ? "off" : undefined}
+      data-island={device && !islandOn ? "off" : undefined}
       // No automatic on-screen keyboard when a text field is touched: typing happens on the real keyboard.
       // Touch on the panel must not leave the mouse cursor here: the host moves it back to where the
       // real mouse was (see TouchCursorGuard). A phone has no PC cursor to guard.
@@ -482,8 +484,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
           Start page that already shows a media widget (it would only cover that widget's own controls). A device has its
-          own, slimmer island in a strip kept free above the cards (remote/DeviceIsland.tsx). */}
-      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && !gridEditing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && (device ? <StableDeviceIsland /> : <StableMediaIsland />)}
+          own, slimmer island in a strip kept free above the cards (remote/DeviceIsland.tsx); while its layout is edited
+          only the island's empty row stays, so the cards do not move (ruling R26). */}
+      {islandOn && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && (device || !gridEditing) &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && (device ? <StableDeviceIsland slot={gridEditing} /> : <StableMediaIsland />)}
       {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
       <div className="theme-front" aria-hidden="true">
         {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}

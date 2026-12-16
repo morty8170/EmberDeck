@@ -183,6 +183,26 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     expect(document.body.textContent).toContain("Keine offenen Freigaben");
   });
 
+  it("is what the phone page's gate shows on the agents' card with the right, the status card without it", async () => {
+    // RemoteGate (RemoteWidgets.tsx) for the agents' widget: "KI-Freigaben" with at least "Bedienen" → the requests.
+    await onPhone(agents, ["agents"], { tier: "control", agentApprovals: true });
+    await settle();
+    expect(document.querySelector(".device-approval")).not.toBeNull();
+    expect(document.querySelector(".remote-agent")).toBeNull();
+    expect(calls("agents.requests")[0]).toEqual(["agents.requests", { widget: "w-agents" }, { quiet: true }]);
+    // Without the right, or with it but only "Nur ansehen": status and counts only, and no request is asked for.
+    for (const rights of [{ tier: "control", agentApprovals: false }, { tier: "view", agentApprovals: true }] as Partial<LinkState>[]) {
+      cleanup();
+      fakeDeck.actions.run.mockClear();
+      await onPhone(agents, ["agents"], rights);
+      await settle();
+      expect(approvalsGranted(fakeLink(["agents"], rights).get())).toBe(false);
+      expect(document.querySelector(".device-approval")).toBeNull();
+      expect(document.querySelector(".remote-agent")?.textContent).toContain("Warten auf dich");
+      expect(calls("agents.requests")).toHaveLength(0);
+    }
+  });
+
   it("declines at once", async () => {
     await card();
     await tap("Ablehnen");

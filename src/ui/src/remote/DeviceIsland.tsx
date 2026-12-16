@@ -27,7 +27,9 @@ const SWIPE_CLOSE = 24;
 /** Closes by itself after this long without a touch. */
 const IDLE_MS = 9000;
 
-export function DeviceIsland() {
+/** `slot`: only the island's empty row (its layout is being edited: the capsule would lie over the editor, while the
+ * strip keeps its height so the cards do not move). */
+export function DeviceIsland({ slot = false }: { slot?: boolean }) {
   const reduced = useProfile().settings.reducedMotion;
   const raw = useSnapshot((s) => s.media);
   const media = raw?.available ? raw : undefined;
@@ -63,10 +65,10 @@ export function DeviceIsland() {
       window.clearTimeout(idle.current);
     };
   }, [open]);
-  useEffect(() => { if (!media) setOpen(false); }, [media]);
+  useEffect(() => { if (!media || slot) setOpen(false); }, [media, slot]);
   // No media session: an empty slot, so the strip above the cards keeps the island's row (remote.css) and the cards
   // do not move when music starts or stops at the PC.
-  if (!media) return <span className="device-island-slot" aria-hidden="true" hidden />;
+  if (!media || slot) return <span className="device-island-slot" aria-hidden="true" hidden />;
   const can = media.controls;
   const cover = (size: number) => media.cover ? <img src={media.cover} alt="" draggable={false} /> : <Music2 size={size} aria-hidden="true" />;
   const onTouchStart = (e: TouchEvent) => { swipe.current = e.touches[0]?.clientY ?? null; };

@@ -69,7 +69,7 @@ export function installShim(demo: DemoBundle) {
     s.usb.listening = on && s.usb.enabled; s.usb.reverse = s.usb.listening && s.usb.reverse;
     s.devices = s.devices.filter((d: any) => !(s.hidden ?? []).includes(d.id))
       .map(({ pairedDaysAgo: _p, seenMinutesAgo: _s, ...d }: any) => ({ ...d, connected: on && d.connected && (!d.secure || s.usb.listening) }));
-    delete s.demoPairing; delete s.demoOpen; delete s.demoDiagnostics; delete s.hidden;
+    delete s.demoPairing; delete s.demoOpen; delete s.demoDiagnostics; delete s.hidden; delete s.deviceDefaults;
     if (!s.diagnostics) delete s.diagnostics;
     return s;
   };
@@ -226,9 +226,16 @@ export function installShim(demo: DemoBundle) {
       case "remote.pair.cancel": remote.pairing = null; return remoteChanged();
       case "remote.device.set": {
         const device = remote.devices.find((d: any) => d.id === args?.id);
-        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "layoutId"]) if (args[key] !== undefined) device[key] = args[key];
+        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "layoutId"]) if (args[key] !== undefined) device[key] = args[key];
+        // As the host: "Nur ansehen" turns every right of its own off.
+        if (device?.tier === "view") Object.assign(device, { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false });
         return remoteChanged();
       }
+      // The rights new devices get (demo: everything), and the closing of the card about the update's one-time raise.
+      case "remote.defaults":
+        if (args?.set) remote.deviceDefaults = structuredClone(args.set);
+        if (args?.noticeSeen === true) { remote.grantsRaised = null; remoteChanged(); }
+        return structuredClone(remote.deviceDefaults);
       case "remote.device.identify": return true;
       case "remote.device.remove": remote.devices = remote.devices.filter((d: any) => d.id !== args?.id); return remoteChanged();
       case "remote.device.removeAll": remote.devices = []; return remoteChanged();

@@ -83,6 +83,28 @@ describe("start budget", () => {
     expect(entryProblems(big)).toEqual([`remote JavaScript ${remoteBudget.js + 1} bytes, budget ${remoteBudget.js}`]);
   });
 
+  it("keeps rarely shown parts out of the start: the release notes and the styles of \"Problem melden\" (lane B15)", () => {
+    // The release notes (about 80 kB) load when what's new or "Hilfe & Info" needs them (onboarding/releaseNotes.ts);
+    // only type imports of whatsNew.ts are left in the interface's own files.
+    const root = __dirname;
+    const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === "test" ? [] : sources(path);
+      return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+    const staticImports = sources(root).filter((file) => /^import (?!type )[^;]*from "[./]+(?:onboarding\/)?whatsNew";/m.test(readFileSync(file, "utf8")));
+    expect(staticImports.map((file) => relative(root, file))).toEqual([]);
+    expect(readFileSync(join(root, "onboarding", "releaseNotes.ts"), "utf8")).toContain('notOnPhone("onboarding/whatsNew.ts", () => import("./whatsNew"))');
+    // The styles of "Problem melden", "Sicherheit & Kompatibilität" and the device preview come with their lazy parts, not
+    // with the global stylesheets or the setup's (App.tsx imports setup.css for the setup's layer).
+    const globals = readFileSync(join(root, "styles", "index.ts"), "utf8");
+    for (const [css, part] of [["report.css", "report/ProblemReportPanel.tsx"], ["security.css", "SecurityPanel.tsx"], ["preview.css", "preview/PreviewFrame.tsx"]]) {
+      expect(globals).not.toContain(`import "./${css}";`);
+      expect(readFileSync(join(root, part), "utf8")).toMatch(new RegExp(`^import "(\\.\\./|\\./)styles/${css.replace(".", "\\.")}";$`, "m"));
+    }
+    expect(readFileSync(join(root, "onboarding", "setup.css"), "utf8")).not.toMatch(/\.security-/);
+  });
+
   it("is checked by every build", () => {
     const config = readFileSync(join(__dirname, "..", "vite.config.ts"), "utf8");
     expect(config).toMatch(/import \{ startBudgetPlugin \} from "\.\/src\/bundleBudget\.ts";/);

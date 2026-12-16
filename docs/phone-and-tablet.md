@@ -265,7 +265,8 @@ menu).
     it out for good.
   - **Copy layout from …** (**Layout übernehmen von …**): copies the pages of another device layout into this one
     (with **Undo** right after it).
-- **More per device:** name, text size, orientation (automatic, portrait, landscape), **Automatic views** (on or off),
+- **More per device:** name, text size, orientation (automatic, portrait, landscape), **Audio island** (**Audio-Insel**:
+  **Same as the PC** (**Wie am PC**), **On** (**An**) or **Off** (**Aus**)), **Automatic views** (on or off),
   start page, **Dim at night** (**Nacht abdunkeln**, 22:00 to 7:00), **Screensaver** (**Bildschirmschoner**: off,
   clock or black) after a number of minutes, **Pixel shift** (**Pixelverschiebung**), **Rights** (**Rechte**),
   **Data areas** (**Datenbereiche**) and **Remove device** (**Gerät entfernen**). A row of buttons at the top of the
@@ -394,9 +395,11 @@ see [Rights after updating](#rights-after-updating-to-this-version).
   strip as a small black capsule; tap it for the title and, with **Control**, play, pause and skip. The strip keeps its
   row wherever the island can appear, also while nothing plays, so the cards never jump when music starts or stops. It
   folds away, with the dot in the top corner, only where no island can appear and nothing else is in it: with the audio
-  island switched off (**Settings → Appearance → Audio island**, which applies to the panel and every device) or on
-  pages and views that never show it (the Media, Standby, Development and Discord views, a Start page with the media
-  widget). For more room in the EmberDeck app on the cable, switch the audio island off.
+  island switched off or on pages and views that never show it (the Media, Standby, Development and Discord views, a
+  Start page with the media widget). Each device has its own choice in the device centre under **Display** →
+  **Audio island**: **Same as the PC** follows **Settings → Appearance → Audio island** on the PC, **On** and **Off**
+  apply to this device only, whatever the PC's setting is. The live preview shows the change at once. For more room in
+  the EmberDeck app on the cable, set the audio island of that device to **Off**.
 - Long-press the edge of the phone's screen (or use the button **This device**, **Dieses Gerät**, with a keyboard or a
   screen reader) to open the **device sheet**: choose page or view, see what the PC allows this device (rights and data
   areas, read only, with where to change them), get help with keeping the screen awake, or **Forget device** (**Gerät
