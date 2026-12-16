@@ -49,7 +49,6 @@ export const enRights: Record<string, string> = {
     "The pairing window on the PC ticks these rights first; you can still untick something there before allowing. You change paired devices under Devices & layouts → device → Rights.",
   // ---- Device centre: sections, data areas, launching over Wi-Fi ----
   "Abschnitte": "Sections",
-  "Noch ohne Wirkung: Mitteilungen bleiben in dieser Version am PC.": "No effect yet: notifications stay on the PC in this version.",
   "Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.": "Over Wi-Fi the connection is unencrypted. Only turn this on in your own home network.",
   // ---- PC actions on the device ----
   "„{action}“ am PC ausgelöst.": "“{action}” triggered on the PC.",

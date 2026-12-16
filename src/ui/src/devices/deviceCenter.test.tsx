@@ -360,8 +360,9 @@ describe("device center", () => {
     expect(section(shown, "Rechte")).toBeTruthy();
     const scopes = section(shown, "Datenbereiche");
     expect(getByRole("switch", "Discord-Sprachkanal", scopes)).toBeTruthy();
-    // The data area the host does not use yet says so.
-    expect(scopes.textContent).toContain("Noch ohne Wirkung: Mitteilungen bleiben in dieser Version am PC.");
+    // Every data area works on the device since lane L8c (notifications too): no "no effect yet" note any more.
+    expect(getByRole("switch", "Mitteilungen", scopes)).toBeTruthy();
+    expect(scopes.textContent).not.toContain("Noch ohne Wirkung");
     // A tap takes the focus to the section's heading (the centre renders outside the document here: the call counts).
     const focused = vi.spyOn(HTMLElement.prototype, "focus");
     await click(getByRole("button", "Datenbereiche", jump));

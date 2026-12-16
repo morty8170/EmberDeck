@@ -13,7 +13,7 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { deviceFontScale, maxDeviceLayouts, maxFontScale, minFontScale, resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
 import { ChoiceChips, Stepper, Toggle } from "../dialogs/controls";
-import { msg, t } from "../i18n";
+import { t } from "../i18n";
 import { deviceSizeLabel, type DeviceSize, type DeviceSizeId } from "../preview/deviceSizes";
 import { useRadioGroup } from "../radioGroup";
 import { defaultStandby } from "../remote/Standby";
@@ -27,10 +27,6 @@ import { rightOn, RightsList, rightsSummary, ScopesList } from "./RightsPart";
 import { connectionLabel } from "./UsbSection";
 import type { DeviceEditor } from "./useDeviceLayoutEditor";
 
-/** Data areas the host does not send anything for yet: the switch is kept (for later), its note says so. */
-const scopeNotes: Partial<Record<RemoteDeviceInfo["scopes"][number], string>> = {
-  notifications: msg("Noch ohne Wirkung: Mitteilungen bleiben in dieser Version am PC."),
-};
 const saverMinutes = [1, 5, 10, 15, 30, 60];
 
 /** `tour`: a data-tour name for the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts); `anchor`: the heading
@@ -243,7 +239,7 @@ export function DevicePanel({ device, status, take, edit, editor }: {
 
     <Section title={t("Datenbereiche")} anchor={anchors.scopes}>
       <p className="muted">{t("Was ausgeschaltet ist, verlässt den PC nicht. Das Gerät zeigt dort eine ruhige Fläche.")}</p>
-      <ScopesList scopes={device.scopes} notes={scopeNotes} onChange={(scopes) => void setDevice({ scopes })} />
+      <ScopesList scopes={device.scopes} onChange={(scopes) => void setDevice({ scopes })} />
     </Section>
 
     <button className="secondary-button device-remove" onClick={() => setRemoving(true)}><Trash2 size={18} aria-hidden="true" />{t("Gerät entfernen")}</button>

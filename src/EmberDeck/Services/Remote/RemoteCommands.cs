@@ -10,9 +10,11 @@ namespace EmberDeck.Services.Remote;
 /// ready frame); the host's texts stay as they are.</summary>
 public sealed class RemoteRefused(string message) : InvalidOperationException(message)
 {
-    /// <summary>Never from a phone or tablet, whatever its rights: settings, profile, credentials, AI agents and their
-    /// approvals, updates, files, windows, whole actions ("shortcut.run") – everything that is not on the allowlist and
-    /// the parts of an allowed command that stay on the PC (a network folder, a view of the PC's own interface …).</summary>
+    /// <summary>Never from a phone or tablet, whatever its rights: settings, profile, credentials, updates, files,
+    /// pairing and rights, whole actions ("shortcut.run") – everything that is not on the allowlist and the parts of an
+    /// allowed command that stay on the PC (a network folder, a view of the PC's own interface, moving a window …). AI
+    /// approvals, notifications and the window switcher reach a device only behind their own right or data area (Android
+    /// app plan, E10: RemoteCommands.Data.cs, RemoteCommands.PcControl.cs).</summary>
     public static RemoteRefused PcOnly() => new RemoteRefused("Nur am PC möglich.");
 
     /// <summary>On the allowlist, but not for this device: its tier ("Nur ansehen"), a data area it lacks, something
@@ -86,8 +88,10 @@ public sealed class RemoteHostHooks
 /// apps, Steam's own windows) and its data area (<see cref="RemoteScopes"/>).
 /// A start needs, besides the tier, a Windows session that is not locked, and starts only what the saved profile holds
 /// (a tile marked to ask first asks on the device: RemoteCommands.Launch.cs); since ruling R44 it works over Wi-Fi as
-/// over USB (the person chose it, with a warning on the PC: threat model T31). Anything else – settings, profile, credentials, agents, approvals, updates, files, windows, whole
-/// actions – is refused with "Nur am PC möglich.". Arguments are checked and built anew: what names
+/// over USB (the person chose it, with a warning on the PC: threat model T31). The rights of their own (PC-Steuerung,
+/// Discord bedienen, KI-Freigaben) add their entries through the parts (RegisterPcControl, RegisterLaunch, RegisterData).
+/// Anything else – settings, profile, credentials, updates, files, pairing and rights, whole actions – is refused with
+/// "Nur am PC möglich.". Arguments are checked and built anew: what names
 /// something of the dashboard (feeds, repositories, symbols, the weather place, Home Assistant entities, picture
 /// sources) comes from the saved profile and the device's dashboard (<see cref="RemoteDashboard"/>), Windows ids from
 /// the session's <see cref="RemoteHandles"/>; the device's own values for those are never passed on. Leases hold for
@@ -363,7 +367,8 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>The device's own "init": the saved profile and the state as this device may see them (its data areas,
     /// its handles, its picture path, of the device layouts only its own), the Home Assistant controls of its dashboard.
-    /// Agent approvals never go to a device; notifications are not part of phase 1.</summary>
+    /// The lists of approvals and notifications start empty here: a device reads them with "agents.requests" (with
+    /// "KI-Freigaben") and "notifications.list" (data area Mitteilungen) – RemoteCommands.Data.cs.</summary>
     private JsonNode Init(IRemoteCaller caller)
     {
         var imageBase = _hooks.ImageBase(caller);
