@@ -84,6 +84,21 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         return server;
     }
 
+    /// <summary>A server that confirms every pairing with everything allowed (the PC's dialog answered "Zulassen").</summary>
+    private async Task<RemoteServer> StartConfirming()
+    {
+        var server = new RemoteServer(_hub, Commands(), _devices, step => step(), RemoteStatic.Empty, new RemotePictures(new RemotePictures.Sources()),
+            _ => Task.FromResult<PairDecision?>(new PairDecision(RemoteDefaults.Everything, null)))
+        {
+            LanBindable = address => address.Equals(IPAddress.Loopback),
+            HttpStreamGrace = TimeSpan.FromSeconds(2),
+        };
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, false)));
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        return server;
+    }
+
     private static string LanHost(RemoteServer server) => "127.0.0.1:" + server.Binding!.Port;
     private static string UsbHost(RemoteServer server) => "localhost:" + server.LoopbackBinding!.Port;
 
@@ -392,6 +407,40 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         Assert.Equal(403, (await Proof(http, UsbHost(server), ProofBody(nonce), origin: "http://evil.example")).Status);
         // The Host check of every request applies.
         Refused((await Proof(http, "evil.example:" + server.LoopbackBinding!.Port, ProofBody(nonce))).Status);
+    }
+
+    [Fact]
+    public async Task The_paired_device_is_stored_before_the_page_hears_of_it_so_its_key_proves_at_once()
+    {
+        // Integration B6 (L1 round 4): the app's pairing page reads its freshly saved key back only with a cable proof.
+        // So the host has stored the device (and its key) before the "paired" frame goes out: a proof sent the moment
+        // the frame arrives answers with the MAC of the derived key.
+        var server = await StartConfirming();
+        var offer = server.Pairing.Start(DateTimeOffset.UtcNow, cable: true, cableName: "Demo-Pixel", cableVia: RemotePairVia.App);
+        var secret = RemoteCrypto.FromB64Url(offer.CableSecretB64!);
+        var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Origin", "http://" + UsbHost(server));
+        using (var timeout = new CancellationTokenSource(Patience)) await socket.ConnectAsync(new Uri($"ws://{UsbHost(server)}/ws"), timeout.Token);
+        var link = new Client(socket);
+        _disposables.Add(link);
+        var nonceS = (await link.Next())!["nonceS"]!.GetValue<string>();
+        var nonceC = Nonce();
+        await link.Send(Hello(AppClient.DeepClone()));
+        await link.Send(new JsonObject { ["t"] = "pair", ["nonceC"] = nonceC, ["name"] = "EmberDeck",
+            ["proof"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(secret, "pair", nonceS, nonceC, "EmberDeck")) });
+        Assert.Equal("pairWait", (await link.Next())!["t"]!.GetValue<string>());
+        var paired = (await link.Next())!;
+        Assert.Equal("paired", paired["t"]!.GetValue<string>());
+        var id = paired["device"]!.GetValue<string>();
+        var key = RemoteCrypto.Hmac(secret, "key", nonceS, nonceC);
+        var nonce = RemoteCrypto.B64Url(RemoteCrypto.Random(32));
+        var proof = await Proof(Http(), UsbHost(server), ProofBody(nonce, id));
+        Assert.Equal(200, proof.Status);
+        Assert.Equal(RemoteCrypto.B64Url(System.Security.Cryptography.HMACSHA256.HashData(key, Encoding.UTF8.GetBytes("emberdeck-cable-proof\n" + nonce))), proof.Body!["mac"]!.GetValue<string>());
+        // Paired as the app, with the rights the PC allowed.
+        var stored = _devices.Find(id)!;
+        Assert.Equal(RemoteTier.Launch, stored.Tier);
+        Assert.True(stored.PcControl);
     }
 
     [Fact]
