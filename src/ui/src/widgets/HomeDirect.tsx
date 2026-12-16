@@ -12,7 +12,7 @@
 // Rights as everywhere on a device: „Bedienen“ and the data area Smart Home (scenes and scripts also
 // „Home-Assistant-Skripte und Szenen“); without them a tap names the way instead of sending. The preview shows it but
 // never sends. Thermostats and other devices a phone may not switch (remote/haDomains.ts) stay read-only.
-import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Lightbulb, ToggleRight } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { controlState, domainIcons } from "../extraWidgets";
@@ -35,9 +35,10 @@ import "./homeDirect.css";
 
 /** The one-time hint of these tiles. */
 export const HOME_DRAG_HINT = "home-drag";
-/** A tile's smallest place on the card (CSS px) and the gap between tiles: what useFitCount counts with (homeDirect.css
+/** A tile's smallest place on the card (CSS px at --font-scale 1; the width grows with the text size, the height does
+ * not: a flat tile drops its symbol instead) and the gap between tiles: what useFitCount counts with (homeDirect.css
  * uses the same values). */
-export const HOME_TILE = { width: 84, height: 84 } as const;
+export const HOME_TILE = { width: 84, height: 48 } as const;
 export const HOME_GAP = 8;
 
 const scriptLike = (domain: string) => domain === "scene" || domain === "script";
@@ -159,8 +160,8 @@ function HomeTile({ control, onDetails, hint }: { control: HaControl; onDetails:
       aria-haspopup={model.details ? "dialog" : undefined} aria-description={stateText} />
     <div className="home-tile-face" aria-hidden="true">
       <Icon size={22} />
-      <span className="home-tile-name">{control.name}</span>
-      {!hint && <small className="home-tile-state">{stateText}</small>}
+      <span className="home-tile-name" title={control.name}>{control.name}</span>
+      <small className={`home-tile-state${hint ? " hint-due" : ""}`} title={stateText}>{stateText}</small>
     </div>
     {hint}
     {model.details && <button type="button" className="sr-only" onClick={onDetails}>{t("Details zu {name}", { name: control.name })}</button>}
@@ -181,7 +182,15 @@ export function HomeDirect({ controls, selected }: { controls: HaControl[]; sele
   const [all, setAll] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
   const link = useLinkState();
-  const { shown, hidden } = useFitCount(list, HOME_TILE, HOME_GAP, selected.length);
+  // The card's text size widens the tiles (their names grow); read again after every render, it changes rarely.
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const next = parseFloat(getComputedStyle(el).getPropertyValue("--font-scale")) || 1;
+    setScale((old) => (old === next ? old : next));
+  });
+  const { shown, hidden } = useFitCount(list, { width: HOME_TILE.width * scale, height: HOME_TILE.height }, HOME_GAP, selected.length);
   const byId = (id: string) => controls.find((c) => c.id === id);
   // The hint goes to the first tile on the card with a value to drag, while this device may use it.
   const hintTile = selected.slice(0, shown).find((id) => { const c = byId(id); return !!c && !!tileModel(c).drag && mayControlHome(link, c.domain); });

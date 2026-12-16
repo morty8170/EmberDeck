@@ -138,7 +138,7 @@ describe("Home-Schalter with the direct controls on a phone", () => {
 
   it("puts what does not fit behind +N; the sheet lists everything and its values go sideways", async () => {
     const many = Array.from({ length: 8 }, (_, i): HaControl => ({ ...lamp, id: `light.demo_${i}`, name: `Lampe ${i + 1}` }));
-    await home({ role: "remote", controls: many }); // 320 × 200: 3 × 2 places, the last one for "+N"
+    await home({ role: "remote", controls: many, height: 120 }); // 320 × 120: 3 × 2 places, the last one for "+N"
     expect(document.querySelectorAll(".home-direct-grid > .home-tile")).toHaveLength(5);
     await click(getByRole("button", "3 weitere anzeigen"));
     const sheet = getByRole("dialog", "Home-Schalter");
@@ -179,9 +179,11 @@ describe("Home-Schalter with the direct controls on a phone", () => {
     const tile = tileOf(chip);
     expect(tile.querySelector('[role="slider"]')?.getAttribute("aria-label")).toBe("Helligkeit Schreibtischlampe");
     expect(chip.closest(".home-tile-face")).toBeNull();
-    expect(tile.querySelector(".home-tile-state")).toBeNull();
+    // The state line makes room for it (homeDirect.css hides it where the chip shows).
+    expect(tile.querySelector(".home-tile-state")!.classList.contains("hint-due")).toBe(true);
     await dragY(tile, 80, 60);
     expect(queryByRole("button", hintText)).toBeNull();
+    expect(tile.querySelector(".home-tile-state")!.classList.contains("hint-due")).toBe(false);
     expect(tile.querySelector(".home-tile-state")?.textContent).toBe("80 %");
   });
 });
