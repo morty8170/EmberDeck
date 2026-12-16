@@ -9,6 +9,7 @@ export const enDirectL9h: Record<string, string> = {
   "{name} starten": "Start {name}",
   "{name} öffnen oder schließen": "Open or close {name}",
   "{name} abspielen oder pausieren": "Play or pause {name}",
+  "{name} (nur Anzeige)": "{name} (view only)",
   // The value dragged on a tile (its slider's name and spoken value).
   "Helligkeit {name}": "{name} brightness",
   "Stufe {name}": "{name} speed",

@@ -49,6 +49,19 @@ export const mayControlHome = (link: LinkState | null, domain: string) =>
   (link?.tier === "control" || link?.tier === "launch") && (link.scopes === null || link.scopes.includes("homeAssistant"))
   && (!scriptLike(domain) || link.haScripts === true);
 
+/** The check before every command of a device's Home tile and its details sheet: the preview never sends (and says
+ * nothing); without the rights the way to them shows (RefusalTextContext) instead of a command the host would refuse. */
+function useHomeGate() {
+  const { toast } = useDeckActions();
+  const refusal = useContext(RefusalTextContext);
+  const link = useLinkState();
+  return (method: "ha.toggle" | "ha.call", domain: string) => {
+    if (hostRole() !== "remote") return false;
+    if (!mayControlHome(link, domain)) { toast(refusal?.(method) ?? t("Für dieses Gerät nicht freigegeben.")); return false; }
+    return true;
+  };
+}
+
 interface TileDrag { action: HaFineAction; value: number; label: string }
 interface TileModel { on: boolean; readOnly: boolean; drag: TileDrag | null; details: boolean; tapLabel: string }
 
@@ -63,7 +76,9 @@ export function tileModel(c: HaControl): TileModel {
   else if (c.domain === "fan" && fine?.percentage !== undefined) drag = { action: "percentage", value: on ? fine.percentage ?? 100 : 0, label: t("Stufe {name}", { name }) };
   else if (c.domain === "cover" && fine?.cover?.position !== undefined) drag = { action: "position", value: fine.cover.position ?? (on ? 100 : 0), label: t("Position {name}", { name }) };
   else if (c.domain === "media_player" && fine?.media?.volume !== undefined) drag = { action: "volume", value: fine.media.volume ?? 0, label: t("Lautstärke {name}", { name }) };
-  const tapLabel = scriptLike(c.domain) ? t("{name} starten", { name }) : c.domain === "cover" ? t("{name} öffnen oder schließen", { name })
+  // A read-only device (a thermostat, one that is not reachable) promises no switching in its name.
+  const tapLabel = readOnly ? t("{name} (nur Anzeige)", { name }) : scriptLike(c.domain) ? t("{name} starten", { name })
+    : c.domain === "cover" ? t("{name} öffnen oder schließen", { name })
     : c.domain === "media_player" ? t("{name} abspielen oder pausieren", { name }) : t("{name} schalten", { name });
   return { on, readOnly, drag, details: !!fine && !scriptLike(c.domain), tapLabel };
 }
@@ -79,10 +94,10 @@ const flipped = (c: HaControl, on: boolean): HaControl =>
 function HomeTile({ control, onDetails, hint }: { control: HaControl; onDetails: () => void; hint?: ReactNode }) {
   const model = tileModel(control);
   const inSheet = useInSheet();
-  const { run, toast } = useDeckActions();
-  const refusal = useContext(RefusalTextContext);
+  const { run } = useDeckActions();
   const link = useLinkState();
   const allowed = mayControlHome(link, control.domain);
+  const gate = useHomeGate();
   const [held, setHeld] = useState<Held | null>(null);
   const basis = `${control.state}|${model.drag?.value ?? ""}`;
   // A held value is spent as soon as Home Assistant reports something new, at the latest after HOLD_MS.
@@ -102,12 +117,8 @@ function HomeTile({ control, onDetails, hint }: { control: HaControl; onDetails:
   }, 300), [control.id, action, run]);
   useEffect(() => () => sender.cancel(), [sender]);
 
-  /** May this tap or value go to the PC? The preview never sends; without the rights the way to them shows. */
-  const mayAct = (method: "ha.toggle" | "ha.call") => {
-    if (hostRole() !== "remote") return false;
-    if (!allowed) { toast(refusal?.(method) ?? t("Für dieses Gerät nicht freigegeben.")); return false; }
-    return true;
-  };
+  /** May this tap or value go to the PC? (useHomeGate) */
+  const mayAct = (method: "ha.toggle" | "ha.call") => gate(method, control.domain);
   const toggle = async () => {
     if (!mayAct("ha.toggle")) return;
     if (!scriptLike(control.domain)) setHeld({ on: !shownOn, basis });
@@ -182,6 +193,7 @@ export function HomeDirect({ controls, selected }: { controls: HaControl[]; sele
   const [all, setAll] = useState(false);
   const [details, setDetails] = useState<string | null>(null);
   const link = useLinkState();
+  const gate = useHomeGate();
   // The card's text size widens the tiles (their names grow), but a tile never needs more than the list's width: on a
   // narrow card (a 390 px iPhone at three columns, about 85 px inside) one tile takes the whole width, so at least one
   // device shows beside "+N" (homeDirect.css: min(100%, …)). Read again after every render; useFitCount follows resizes.
@@ -216,7 +228,8 @@ export function HomeDirect({ controls, selected }: { controls: HaControl[]; sele
       <div className="home-direct-list">{selected.map((id) => tile(id, false))}</div>
     </WidgetSheet>}
     {detail && <WidgetSheet title={detail.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={() => setDetails(null)}>
-      <HaFineBody control={detail} />
+      {/* The same check as the tiles before every command of the sheet (the preview never sends). */}
+      <HaFineBody control={detail} gate={(method) => gate(method, detail.domain)} />
     </WidgetSheet>}
   </>;
 }

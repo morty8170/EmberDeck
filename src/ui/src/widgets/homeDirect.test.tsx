@@ -13,7 +13,7 @@ import type { LinkState, RemoteLink } from "../remote/remoteLink";
 import { RemoteLinkContext } from "../remote/useLink";
 import { emptySnapshot } from "../snapshotStore";
 import { fakeDeck } from "../test/fakeDeck";
-import { allByRole, cleanup, click, getByRole, key, queryByRole, render } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, key, queryByRole, render, type } from "../test/dom";
 import { asRole } from "../test/roles";
 import type { HostRole } from "../transport";
 import type { DeviceLayout, Snapshot, Widget } from "../types";
@@ -136,6 +136,17 @@ describe("Home-Schalter with the direct controls on a phone", () => {
     expect(getByRole("dialog", "Schreibtischlampe")).not.toBeNull();
   });
 
+  it("checks the right in the details sheet too: without „Bedienen“ its switch and slider show the way and send nothing", async () => {
+    await home({ role: "remote", tier: "view" });
+    await click(getByRole("button", "Details zu Schreibtischlampe"));
+    const sheet = getByRole("dialog", "Schreibtischlampe");
+    await click(getByRole("button", "Ausschalten", sheet));
+    await type(sheet.querySelector<HTMLInputElement>('input[type="range"]')!, "80");
+    expect(calls("ha.toggle")).toEqual([]);
+    expect(calls("ha.call")).toEqual([]);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(way);
+  });
+
   it("puts what does not fit behind +N; the sheet lists everything and its values go sideways", async () => {
     const many = Array.from({ length: 8 }, (_, i): HaControl => ({ ...lamp, id: `light.demo_${i}`, name: `Lampe ${i + 1}` }));
     await home({ role: "remote", controls: many, height: 120 }); // 320 × 120: 3 × 2 places, the last one for "+N"
@@ -171,7 +182,9 @@ describe("Home-Schalter with the direct controls on a phone", () => {
     await click(getByRole("button", "Abendlicht starten"));
     expect(calls("ha.toggle")).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith(way);
-    const heating = getByRole("button", "Heizung schalten") as HTMLButtonElement;
+    // Read-only: its name promises no switching.
+    expect(queryByRole("button", "Heizung schalten")).toBeNull();
+    const heating = getByRole("button", "Heizung (nur Anzeige)") as HTMLButtonElement;
     expect(heating.disabled).toBe(true);
     expect(queryByRole("slider", /Heizung/)).toBeNull();
     cleanup();
@@ -197,9 +210,13 @@ describe("Home-Schalter with the direct controls on a phone", () => {
 });
 
 describe("Home-Schalter in the preview and on a tablet", () => {
-  it("shows the direct controls in the preview but never sends", async () => {
+  it("shows the direct controls in the preview but never sends – the details sheet neither", async () => {
     await home({ role: "preview" });
     await click(getByRole("button", "Schreibtischlampe schalten"));
+    await click(getByRole("button", "Details zu Schreibtischlampe"));
+    const sheet = getByRole("dialog", "Schreibtischlampe");
+    await click(getByRole("button", "Ausschalten", sheet));
+    await type(sheet.querySelector<HTMLInputElement>('input[type="range"]')!, "80");
     expect(fakeDeck.actions.run.mock.calls.filter(([m]) => m === "ha.toggle" || m === "ha.call")).toEqual([]);
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
