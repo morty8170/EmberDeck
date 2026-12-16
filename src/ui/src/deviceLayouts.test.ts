@@ -116,9 +116,9 @@ describe("smallest sizes on a phone or tablet (A3, task 4.4)", () => {
 
   it("autoLayoutFillsAPageBeforeStartingTheNext", () => {
     // The default phone layout in the device centre (integration review): clock, weather and volume on page 1 and the
-    // lower half empty, because the next widget in reading order (the hardware card, the whole width of a phone turned)
+    // lower half empty, because the next widget in reading order (a wide card such as the audio devices, the whole width of a phone turned)
     // no longer fitted. The widgets after it fill the page first; the large one waits for the next page.
-    const pc = pageOf([["clock", 0, 0, 3, 2], ["weather", 3, 0, 3, 2], ["sensors", 6, 0, 6, 2], ["volume", 0, 2, 2, 2], ["notes", 2, 2, 3, 2], ["timer", 5, 2, 2, 2]]);
+    const pc = pageOf([["clock", 0, 0, 3, 2], ["weather", 3, 0, 3, 2], ["audiodevices", 6, 0, 6, 2], ["volume", 0, 2, 2, 2], ["notes", 2, 2, 3, 2], ["timer", 5, 2, 2, 2]]);
     const pages = fitDevicePages([pc], "phone");
     const kinds = pages.map((pg) => pg.widgets.map((w) => w.kind).sort());
     expect(kinds[0]).toEqual(expect.arrayContaining(["clock", "weather", "volume"]));

@@ -65,11 +65,11 @@ export const phoneMinimums: Readonly<Record<Form, Readonly<Record<"landscape" | 
     landscape: { agents: { w: 6, h: 6 }, audiodevices: { w: 12, h: 4 }, batteries: { w: 2, h: 3 },
       checklist: { w: 3, h: 6 }, clock: { w: 3, h: 6 }, discord: { w: 4, h: 3 }, game: { w: 4, h: 6 },
       homecontrols: { w: 3, h: 3 }, media: { w: 3, h: 5 }, mixer: { w: 3, h: 3 }, network: { w: 3, h: 4 },
-      news: { w: 12, h: 2 }, notes: { w: 3, h: 3 }, sensors: { w: 12, h: 3 }, shortcuts: { w: 3, h: 3 },
+      news: { w: 12, h: 2 }, notes: { w: 3, h: 3 }, sensors: { w: 3, h: 4 }, shortcuts: { w: 3, h: 3 },
       volume: { w: 2, h: 3 }, weather: { w: 3, h: 6 } },
     portrait: { agents: { w: 4, h: 6 }, audiodevices: { w: 6, h: 4 }, checklist: { w: 3, h: 5 }, clock: { w: 2, h: 3 },
       discord: { w: 4, h: 3 }, game: { w: 3, h: 5 }, media: { w: 3, h: 4 }, mixer: { w: 3, h: 3 },
-      network: { w: 3, h: 3 }, news: { w: 6, h: 2 }, notes: { w: 3, h: 3 }, sensors: { w: 4, h: 2 },
+      network: { w: 3, h: 3 }, news: { w: 6, h: 2 }, notes: { w: 3, h: 3 }, sensors: { w: 5, h: 2 },
       shortcuts: { w: 3, h: 2 }, volume: { w: 2, h: 3 }, weather: { w: 3, h: 4 } },
   },
   tablet: {

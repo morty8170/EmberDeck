@@ -1,4 +1,5 @@
-// Direct controls of the read-only cards on a phone or tablet (lane L9i1, "Das Ding selbst ist der Knopf"): network, drives and batteries become tiles – every value a button that opens a sheet with its large history or its
+// Direct controls of the read-only cards on a phone or tablet (lane L9i1, "Das Ding selbst ist der Knopf"): network, drives and batteries become tiles –
+// every value a button that opens a sheet with its large history or its
 // details; what does not fit the card becomes "+N" and opens a sheet with everything (the only place that scrolls, E8).
 // Nothing is cut: a tile shows the value, the sheet the whole name and every detail. The weather card keeps its look and
 // opens the hours and the next days (WeatherSheet). Failures stay visible: a note line above the tiles and in the sheet.

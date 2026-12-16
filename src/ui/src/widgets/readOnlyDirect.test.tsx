@@ -1,4 +1,4 @@
-// The read-only cards with the direct controls (lane L9i1): hardware, weather, network, drives and batteries. On a phone
+// The read-only cards with the direct controls (lane L9i1): weather, network, drives and batteries. On a phone
 // (and a tablet card too small for the normal look) every value is a button that opens a sheet with its large history or
 // details, what does not fit the card becomes "+N" (a sheet with everything), nothing is cut. The PC's panel and a tablet
 // card with room keep the normal look. Invented data.
