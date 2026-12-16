@@ -27,6 +27,7 @@ import { DndTile, MicTile, OledWidget, RefusedPowerTile, usePcActionsHeld } from
 import { PlusChip, useFitCount } from "./direct/PlusChip";
 import { useDirectGesture } from "./direct/useDirectGesture";
 import { useDirectGuard } from "./pcDirect";
+import { UnderSheet, useUnderSheet } from "./pcDirectCover";
 import { useInSheet, WidgetSheet } from "./sheet/WidgetSheet";
 import "./pcControlDirect.css";
 
@@ -34,7 +35,8 @@ import "./pcControlDirect.css";
 const PLACE = { width: 64, height: 64 } as const;
 const GAP = 8;
 
-/** Tiles in a card: as many as fit, the last place "+N" for the rest; the sheet holds every tile. */
+/** Tiles in a card: as many as fit, the last place "+N" for the rest; the sheet holds every tile. While the sheet is
+ * open the card's tiles stay in place (no jump behind the sheet) but rest: the sheet's copies read (pcDirectCover.ts). */
 export function FittedTiles({ title, icon, items }: { title: string; icon?: ReactNode; items: ReactElement[] }) {
   const box = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -42,7 +44,7 @@ export function FittedTiles({ title, icon, items }: { title: string; icon?: Reac
   const { shown, hidden } = useFitCount(box, PLACE, GAP, items.length);
   return <div ref={box} className="direct-fit">
     <TileGrid count={shown + (hidden > 0 ? 1 : 0)} className="direct-grid">
-      {items.slice(0, shown)}
+      <UnderSheet.Provider value={open}>{items.slice(0, shown)}</UnderSheet.Provider>
       {hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />}
     </TileGrid>
     {open && <WidgetSheet title={title} icon={icon} returnFocus={more} onClose={() => setOpen(false)}>
@@ -71,22 +73,28 @@ export function DirectControls({ widget, onOpen }: { widget: Widget; onOpen?: ()
 }
 
 /** A tile whose content is a value (0–100): drag = the value, tap = `onOpen`. The surface is a role-less wrapper, the
- * slider and the button are siblings in it (README). `value` null: nothing to drag (not read, not adjustable). */
-function DirectLevelTile({ icon: Icon, title, state, value, label, sliderLabel, disabled = false, onOpen, onCommit }: {
+ * slider and the button are siblings in it (README). `value` null: nothing to drag (not read, not adjustable).
+ * `allowed` false (the device lacks the right, or the preview): the fill stays where it is and `onRefused` says why as
+ * soon as the value would move – once per drag or key press, not first at the release. */
+function DirectLevelTile({ icon: Icon, title, state, value, label, sliderLabel, disabled = false, allowed, onRefused, onOpen, onCommit }: {
   icon: ComponentType<{ size?: number; strokeWidth?: number }>; title: string; state: string; value: number | null; label: string; sliderLabel: string;
-  disabled?: boolean; onOpen: () => void; onCommit: (value: number) => void;
+  disabled?: boolean; allowed: boolean; onRefused: () => void; onOpen: () => void; onCommit: (value: number) => void;
 }) {
   const inSheet = useInSheet();
+  const refused = useRef(false);
   const g = useDirectGesture({ onTap: onOpen, label, disabled,
     drag: value === null ? undefined : { axis: inSheet ? "x" : "y", value, min: 0, max: 100, step: 5, label: sliderLabel,
-      valueText: (v) => t("{v} Prozent", { v }), onChange: () => undefined, onCommit } });
-  const shown = g.dragValue ?? value ?? 0;
-  return <div className={`deck-tile direct-level${g.dragging ? " dragging" : ""}`} data-axis={inSheet ? "x" : "y"} {...g.surface}
+      valueText: (v) => t("{v} Prozent", { v }),
+      onChange: () => { if (!allowed && !refused.current) { refused.current = true; onRefused(); } },
+      onCommit: (next) => { refused.current = false; if (allowed) onCommit(next); } } });
+  const moving = allowed ? g.dragValue : null;
+  const shown = moving ?? value ?? 0;
+  return <div className={`deck-tile direct-level${moving !== null ? " dragging" : ""}`} data-axis={inSheet ? "x" : "y"} {...g.surface}
     style={{ ...g.surface.style, "--level": `${shown}%` } as CSSProperties}>
-    {g.slider && <div className="direct-level-fill" {...g.slider} />}
+    {g.slider && <div className="direct-level-fill" {...g.slider} {...(allowed ? {} : { "aria-valuenow": value ?? 0 })} />}
     <button className="direct-level-open" {...g.button}>
       <span className="deck-tile-inner"><span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
-        <span className="deck-tile-text"><strong>{title}</strong><small>{g.dragValue !== null ? `${g.dragValue} %` : state}</small></span></span>
+        <span className="deck-tile-text"><strong>{title}</strong><small>{moving !== null ? `${moving} %` : state}</small></span></span>
     </button>
   </div>;
 }
@@ -94,11 +102,12 @@ function DirectLevelTile({ icon: Icon, title, state, value, label, sliderLabel, 
 /** The main monitor's brightness: drag on the tile; a tap opens every monitor (Brightness.tsx's sheet). */
 function DirectBrightnessTile() {
   const [open, setOpen] = useState(false);
-  const { monitors, levels, read, set, main, level, state } = useBrightnessTile(open);
+  const { monitors, levels, read, set, main, level, state } = useBrightnessTile(open, useUnderSheet());
   const guard = useDirectGuard();
   return <>
     <DirectLevelTile icon={Sun} title={t("Helligkeit")} state={state} value={typeof level === "number" ? level : null} disabled={!main}
       label={t("Helligkeit {state}, für jeden Monitor einstellen", { state })} sliderLabel={t("Helligkeit von {name}", { name: main?.label ?? "" })}
+      allowed={guard.may("pcControl")} onRefused={() => guard.refuse("display.brightness")}
       onOpen={() => setOpen(true)} onCommit={(value) => { if (main && guard("display.brightness", "pcControl")) set(main.id, value); }} />
     {open && monitors && <BrightnessSheet monitors={monitors} levels={levels} read={read} set={set} onClose={() => setOpen(false)} />}
   </>;
@@ -126,6 +135,7 @@ function DirectVolumeTile({ onOpen }: { onOpen?: () => void }) {
   return <>
     <DirectLevelTile icon={muted ? VolumeX : Volume2} title={t("Lautstärke")} state={state} value={output ? pct : null}
       label={t("Lautstärke {state}, Mixer öffnen", { state })} sliderLabel={t("Lautstärke")}
+      allowed={guard.may("control")} onRefused={() => guard.refuse("audio.set")}
       onOpen={() => (onOpen ? onOpen() : setSheet(true))}
       onCommit={(value) => {
         if (!output || !guard("audio.set", "control")) return;
@@ -150,13 +160,17 @@ export function DirectPlan({ chosen, solo = false }: { chosen?: string[]; solo?:
   const active = all.find((p) => p.id === (busy || state?.active));
   const name = active?.name ?? (state ? t("Unbekannt") : "…");
   const pick = (id: string) => { if (guard("power.setPlan", "pcControl")) void choose(id); };
+  // Only one plan to go to (the card's choice, or Windows has one): the tap opens the list instead of doing nothing.
+  const single = plans.length < 2;
   const next = () => {
+    if (single) { setOpen(true); return; }
     const at = plans.findIndex((p) => p.id === state?.active);
-    const target = plans[(at + 1) % Math.max(1, plans.length)];
+    const target = plans[(at + 1) % plans.length];
     if (target && target.id !== state?.active) pick(target.id);
   };
-  const g = useDirectGesture({ onTap: next, onLongPress: () => setOpen(true), label: t("Energieplan: {name}. Zum nächsten wechseln", { name }),
-    disabled: !plans.length || !!busy });
+  const g = useDirectGesture({ onTap: next, onLongPress: () => setOpen(true),
+    label: single ? t("Energieplan: {name}. Alle Energiepläne zeigen", { name }) : t("Energieplan: {name}. Zum nächsten wechseln", { name }),
+    disabled: !all.length || !!busy });
   const Icon = active ? planIcon(active) : Zap;
   return <>
     <div className={`deck-tile direct-plan${solo ? " solo" : ""}`} {...g.surface}>

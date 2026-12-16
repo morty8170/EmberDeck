@@ -1,5 +1,5 @@
 // PC actions as tiles: one action per widget, or the whole group. Actions that end the session ask first.
-import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Lock, LogOut, Moon, MonitorOff, Power, RotateCcw, Snowflake } from "lucide-react";
 import { useDeckActions } from "./DeckContext";
 import { ConfirmActions, Dialog } from "./dialogs";
@@ -54,7 +54,8 @@ export function TileGrid({ count, className = "", probe, children }: { count: nu
     const observer = new ResizeObserver(measure); observer.observe(el);
     return () => observer.disconnect();
   }, [count]);
-  return <div ref={(el) => { box.current = el; if (probe) probe.current = el; }} className={`tile-grid fitted ${className}`}
+  const attach = useCallback((el: HTMLDivElement | null) => { box.current = el; if (probe) probe.current = el; }, [probe]);
+  return <div ref={attach} className={`tile-grid fitted ${className}`}
     style={{ gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${fit.rows}, minmax(0, 1fr))` } as CSSProperties}>{children}</div>;
 }
 

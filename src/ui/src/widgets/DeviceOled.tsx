@@ -12,11 +12,13 @@ import { useWidgetArgs } from "../widgetContext";
 import { DeckTile } from "./Controls";
 import { useControlStyle } from "./direct/controlStyle";
 import { pcTileNormalSize, useDirectGuard } from "./pcDirect";
+import { useUnderSheet } from "./pcDirectCover";
 
 export function DeviceOled({ compact, direct: inCard = false }: { compact: boolean; direct?: boolean }) {
   const { run, toast } = useDeckActions();
   const args = useWidgetArgs();
-  const [list, again] = useDisplays(true);
+  // Under the "+N" sheet that shows this tile again it rests (pcDirectCover.ts).
+  const [list, again] = useDisplays(!useUnderSheet());
   const [busy, setBusy] = useState(false);
   const tile = useRef<HTMLButtonElement>(null);
   const own = useControlStyle("oled", compact ? unattached : tile, pcTileNormalSize) === "direct";

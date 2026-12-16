@@ -5,5 +5,6 @@ export const enDirectL9p: Record<string, string> = {
   "{v} Prozent": "{v} percent",
   // The power plan as one control: a tap goes to the next plan, the list button and a long press show all.
   "Energieplan: {name}. Zum nächsten wechseln": "Power plan: {name}. Switch to the next",
+  "Energieplan: {name}. Alle Energiepläne zeigen": "Power plan: {name}. Show all power plans",
   "Alle Energiepläne": "All power plans",
 };

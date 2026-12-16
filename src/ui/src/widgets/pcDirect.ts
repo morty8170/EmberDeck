@@ -29,21 +29,33 @@ export function controlsNormalSize(count: number): CardSize {
 /** The right a direct control of the PC controls needs on a device. */
 export type PcRight = "pcControl" | "pcActions" | "control";
 
+/** The check: call it before sending; `may(right)` asks without a word (true on the panel, false in the preview),
+ * `refuse(method)` says where to switch the right on (only on a phone or tablet). */
+export interface DirectGuard {
+  (method: string, right: PcRight): boolean;
+  may: (right: PcRight) => boolean;
+  refuse: (method: string) => void;
+}
+
 /** Before a direct control acts: true on a phone or tablet with the right (and on the panel); without it the device
- * says where to switch it on (RefusalTextContext, R43) and nothing is sent; the device centre's preview never sends. */
-export function useDirectGuard(): (method: string, right: PcRight) => boolean {
+ * says where to switch it on (RefusalTextContext, R43) and nothing is sent; the device centre's preview never sends.
+ * A device whose rights are not known yet (no link state: not connected or not ready) has none of them. */
+export function useDirectGuard(): DirectGuard {
   const link = useLinkState();
   const { toast } = useDeckActions();
   const refusal = useContext(RefusalTextContext);
-  return (method, right) => {
+  const may = (right: PcRight) => {
     const role = hostRole();
-    if (role === "panel") return true;
-    if (role === "preview") return false;
-    // As remote/grants.ts deviceGrants (not imported: the panel's start never loads it): a right of its own needs
-    // "Bedienen" or more.
+    if (role !== "remote") return role === "panel";
+    // As remote/grants.ts deviceGrants (not imported: the panel's start never loads it): "Bedienen" or more, and a
+    // right of its own on top.
     const control = link?.tier === "control" || link?.tier === "launch";
-    const allowed = right === "control" ? link?.tier !== "view" : control && link?.[right] === true;
-    if (!allowed) toast(refusal?.(method) ?? t("Für dieses Gerät nicht freigegeben."));
-    return allowed;
+    return right === "control" ? control : control && link?.[right] === true;
   };
+  const refuse = (method: string) => { if (hostRole() === "remote") toast(refusal?.(method) ?? t("Für dieses Gerät nicht freigegeben.")); };
+  return Object.assign((method: string, right: PcRight) => {
+    const allowed = may(right);
+    if (!allowed) refuse(method);
+    return allowed;
+  }, { may, refuse });
 }

@@ -32,16 +32,17 @@ const refusal = (method: string) => `Für dieses Gerät nicht freigegeben – ${
 let answers: Record<string, (args: Record<string, unknown>) => unknown>;
 
 /** `w` in a card of `width` × `height` px on the panel or a device with a layout of `form`. */
-async function show(w: Widget, { role = "remote", form = "phone", width = 320, height = 180, rights = {}, controlMode }:
-  { role?: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; rights?: Partial<LinkState>; controlMode?: DeviceLayout["controlMode"] } = {}) {
+async function show(w: Widget, { role = "remote", form = "phone", width = 320, height = 180, rights = {}, controlMode, extra = {}, noLink = false }:
+  { role?: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; rights?: Partial<LinkState>; controlMode?: DeviceLayout["controlMode"];
+    extra?: Partial<Snapshot>; noLink?: boolean } = {}) {
   asRole(role);
   const profile = defaultProfile();
   if (role !== "panel") profile.deviceLayouts = [{ ...newDeviceLayout(form, "Gerät"), ...(controlMode ? { controlMode } : {}) }];
-  fakeDeck.reset({ profile, snapshot: { ...emptySnapshot, powerPlan: plans } as Snapshot });
+  fakeDeck.reset({ profile, snapshot: { ...emptySnapshot, powerPlan: plans, ...extra } as Snapshot });
   fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => answers[method]?.((args ?? {}) as Record<string, unknown>));
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
-  await render(<RemoteLinkContext.Provider value={role === "panel" ? null : link(rights)}>
+  await render(<RemoteLinkContext.Provider value={role === "panel" || noLink ? null : link(rights)}>
     <RefusalTextContext.Provider value={role === "panel" ? null : refusal}>
       <div className="app"><div className="grid-stack-item-content"><WidgetFrame widget={w}><WidgetContent widget={w} /></WidgetFrame></div></div>
     </RefusalTextContext.Provider>
@@ -112,7 +113,34 @@ describe("the brightness with the direct controls on a phone", () => {
     const slider = getByRole("slider", "Helligkeit von Display 1");
     await act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
     expect(sets("display.brightness", "value")).toEqual([]);
-    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(refusal("display.brightness"));
+    expect(fakeDeck.actions.toast.mock.calls).toEqual([[refusal("display.brightness")]]);
+  });
+
+  it("says it as soon as the drag starts, and the fill does not move without the right", async () => {
+    await show(controls, { rights: { pcControl: false } });
+    const tile = document.querySelector<HTMLElement>(".direct-level")!;
+    vi.spyOn(tile, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, toJSON: () => ({}) } as DOMRect);
+    await touch(tile, "pointerdown", 50, 80);
+    await touch(tile, "pointermove", 50, 60);
+    await touch(tile, "pointermove", 50, 40);
+    // Before the finger is lifted: once, not per step.
+    expect(fakeDeck.actions.toast.mock.calls).toEqual([[refusal("display.brightness")]]);
+    expect(tile.style.getPropertyValue("--level")).toBe("40%");
+    await touch(tile, "pointerup", 50, 40);
+    expect(sets("display.brightness", "value")).toEqual([]);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the brightness once per round while the \"+N\" sheet shows the same tile", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await show(widget("controls", { controlTiles: ["brightness", "dnd", "powerplan", "oled", "mic", "lock"] }), { width: 160, height: 140 });
+    await click(getByRole("button", "3 weitere anzeigen"));
+    fakeDeck.actions.run.mockClear();
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    await settle();
+    // The tile under the sheet rests; the one in the sheet reads (no second DDC/CI request, no second monitor list).
+    expect(sent("display.brightness").filter((args) => !("value" in (args as object)))).toEqual([{ widget: "w-controls", id: "hA" }]);
+    expect(sent("display.list")).toHaveLength(2); // the sheet's brightness and OLED tiles, not the card's
   });
 
   it("never sends from the device centre's preview", async () => {
@@ -120,6 +148,55 @@ describe("the brightness with the direct controls on a phone", () => {
     const slider = getByRole("slider", "Helligkeit von Display 1");
     await act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
     expect(sets("display.brightness", "value")).toEqual([]);
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("the volume in the PC controls with the direct controls on a phone", () => {
+  const controls = widget("controls", { controlTiles: ["volume"] });
+  const audio = (mute: boolean) => ({ audio: { devices: [{ id: "spk", name: "Lautsprecher", flow: "Render", active: true, volume: 0.6, mute }] } } as unknown as Partial<Snapshot>);
+  const up = async () => {
+    const slider = getByRole("slider", "Lautstärke");
+    await act(async () => { slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+  };
+
+  it("is dragged on the tile and sets the default output (tier „Bedienen“)", async () => {
+    await show(controls, { extra: audio(false) });
+    expect(card().dataset.controlStyle).toBe("direct");
+    expect(getByRole("slider", "Lautstärke").getAttribute("aria-valuenow")).toBe("60");
+    const tile = document.querySelector<HTMLElement>(".direct-level")!;
+    vi.spyOn(tile, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, toJSON: () => ({}) } as DOMRect);
+    await touch(tile, "pointerdown", 50, 80);
+    await touch(tile, "pointermove", 50, 60);
+    await touch(tile, "pointermove", 50, 50);
+    await touch(tile, "pointerup", 50, 50);
+    expect(sent("audio.set")).toEqual([{ deviceId: "spk", volume: 0.9 }]);
+    // Until Windows answers, the tile keeps the new level.
+    expect(getByRole("slider", "Lautstärke").getAttribute("aria-valuenow")).toBe("90");
+  });
+
+  it("unmutes a muted output as Windows does", async () => {
+    await show(controls, { extra: audio(true) });
+    await up();
+    expect(sent("audio.set")).toEqual([{ deviceId: "spk", volume: 0.65, mute: false }]);
+  });
+
+  it("says where to allow it on a device that may only look, or whose rights are not known yet", async () => {
+    await show(controls, { extra: audio(false), rights: { tier: "view" } });
+    await up();
+    expect(sent("audio.set")).toEqual([]);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(refusal("audio.set"));
+    cleanup();
+    await show(controls, { extra: audio(false), noLink: true });
+    await up();
+    expect(sent("audio.set")).toEqual([]);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(refusal("audio.set"));
+  });
+
+  it("never sends from the device centre's preview", async () => {
+    await show(controls, { role: "preview", extra: audio(false) });
+    await up();
+    expect(sent("audio.set")).toEqual([]);
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 });
@@ -185,6 +262,13 @@ describe("the power plan with the direct controls", () => {
     expect(queryByRole("dialog")).toBeNull();
     await click(getByRole("button", "Alle Energiepläne"));
     expect(getByRole("dialog", "Energiesparplan")).toBeTruthy();
+  });
+
+  it("opens the list with a tap when the card has only one plan to choose (never a tap that does nothing)", async () => {
+    await show(widget("powerplan", { powerPlans: ["p1"] }), { width: 180, height: 150 });
+    await click(getByRole("button", "Energieplan: Ausbalanciert. Alle Energiepläne zeigen"));
+    expect(getByRole("dialog", "Energiesparplan")).toBeTruthy();
+    expect(sent("power.setPlan")).toEqual([]);
   });
 
   it("says where to allow it without “PC-Steuerung”", async () => {
