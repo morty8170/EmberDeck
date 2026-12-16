@@ -475,9 +475,12 @@ test('configured font scaling changes rendered widget text without changing the 
   const target=profile.settings.fontScale<=1.1?1.4:.8;
   try{
     await page.getByRole('button',{name:'Einstellungen',exact:true}).click();
-    // Small panels open the settings overview first.
-    const tile=page.locator('.settings-tile',{hasText:'Darstellung'});if(await tile.count())await tile.click();
-    await page.getByRole('radiogroup',{name:'Schriftgröße'}).getByRole('radio',{name:target>1?'140 %':'80 %'}).click();
+    // Small panels open the settings overview first. The settings window loads when it opens (lazyPart), so wait until
+    // it shows the overview or the font sizes before choosing; counting at once found no tile and waited forever.
+    const tile=page.locator('.settings-tile',{hasText:'Darstellung'});const fontSizes=page.getByRole('radiogroup',{name:'Schriftgröße'});
+    await expect(tile.or(fontSizes).first()).toBeVisible();
+    if(await tile.count())await tile.click();
+    await fontSizes.getByRole('radio',{name:target>1?'140 %':'80 %'}).click();
     await page.getByRole('button',{name:'Schließen',exact:true}).click();
     await expect.poll(()=>page.locator('.widget-heading:visible').first().evaluate(element=>parseFloat(getComputedStyle(element).fontSize))).toBeCloseTo(baseline/profile.settings.fontScale*target,1);
     await expect.poll(async()=>(await native<{profile:{settings:{fontScale:number}}}>('init')).profile.settings.fontScale).toBe(target);
