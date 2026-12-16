@@ -215,18 +215,28 @@ public sealed class RemoteConfigTests : IDisposable
     }
 
     [Fact]
-    public void A_value_written_later_is_removed_without_effect()
+    public void A_reinstall_over_a_folder_with_its_rights_state_takes_the_choice_for_new_devices()
     {
-        // remote.json already has its rights state ("grantsVersion"): the defaults (here the user's own, set in the app) stay.
+        // Ruling R28 (revised; review RB M2, CINST M1): a new install over a kept data folder of this version (remote.json
+        // already has "grantsVersion", the uninstall kept it). The installer's rights page was a deliberate, current answer
+        // – like the usage choice of the same run, it becomes the rights of NEW devices. The version and the other values
+        // stay, nothing is raised, and remote-grants.json carries the choice too (a downgrade cannot bring the old back).
         var own = RemoteDefaults.FromSetupTokens("control,pcActions")!;
         (RemoteConfig.Default with { Port = 50002 } with { DeviceDefaults = own, GrantsVersion = RemoteConfig.CurrentGrantsVersion }).Save(File_);
-        var before = File.ReadAllText(File_);
         using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.DeviceRightsValue, "view");
         var taken = 0;
-        Assert.False(TakeRights(ref taken));
+        Assert.True(TakeRights(ref taken));
         Assert.Null(Registry.CurrentUser.OpenSubKey(_key));
+        var config = RemoteConfig.Load(File_);
+        Assert.Equal(RemoteDefaults.FromSetupTokens("view"), config.DeviceDefaults);
+        Assert.Equal((RemoteConfig.CurrentGrantsVersion, 50002, false, (int?)null), (config.GrantsVersion, config.Port, config.DefaultsChosen, config.GrantsNotice));
+        var kept = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(_dir, RemoteConfig.GrantsFileName)))!;
+        Assert.Equal(RemoteDefaults.FromSetupTokens("view"), RemoteDefaults.FromJson(kept["deviceDefaults"]));
+        // Once: the next start finds no value and changes nothing.
+        var before = File.ReadAllText(File_);
+        var nextStart = 0;
+        Assert.False(TakeRights(ref nextStart));
         Assert.Equal(before, File.ReadAllText(File_));
-        Assert.Equal(own, RemoteConfig.Load(File_).DeviceDefaults);
     }
 
     [Fact]

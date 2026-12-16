@@ -13,6 +13,12 @@ import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
+import { useControlStyle } from "./widgets/direct/controlStyle";
+// On a phone or tablet with direct controls: whole rows, "+N" and the details in a sheet (widgets/infoDirect.tsx).
+import { MarketsDirect, NewsDirect } from "./widgets/infoDirectParts";
+
+/** What the panel's lists need in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
+export const newsNormalSize = { width: 300, height: 220 } as const, marketsNormalSize = { width: 280, height: 190 } as const;
 
 /* ===================================== News ===================================== */
 type NewsItem = { id: string; feedId: string; title: string; link?: string | null; summary?: string | null; image?: string | null; imagePending?: boolean; published: number };
@@ -58,6 +64,7 @@ export function NewsWidget({ widget }: { widget: Widget }) {
   const [read, setRead] = useStoredState<string[]>(`emberdeck-news-read-${widget.id}`, []);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
+  const direct = useControlStyle("news", root, newsNormalSize) === "direct";
   const images = c.newsImages ?? true;
   const refresh = c.newsRefresh ?? 30;
   const feedKey = JSON.stringify(feeds.map((f) => [f.id, f.url]));
@@ -93,6 +100,8 @@ export function NewsWidget({ widget }: { widget: Widget }) {
   if (!feeds.length) return <div ref={root} className="news-widget"><Empty icon={Newspaper} title={t("Noch keine Feeds")} detail={t("Die Adresse steht meist unter „RSS“ auf der Webseite.")}
     action={() => setSetup(true)} actionLabel={t("Feed hinzufügen")} actionIcon={Plus} />{setupDialog}</div>;
   if (!data) return <div ref={root} className="news-widget"><Empty icon={LoaderCircle} title={t("Nachrichten werden geladen …")} />{setupDialog}</div>;
+  if (direct && items.length) return <div ref={root} className="news-widget info-direct">
+    <NewsDirect items={items.slice(0, 60)} feedName={feedName} read={readSet} when={ago} onRead={markRead} onOpenLink={openItem} failed={failed} /></div>;
   if (ticker) return <div ref={root} className="news-widget ticker">
     <NewsTicker items={items.slice(0, 20)} name={feedName} onOpen={openItem} />
   </div>;
@@ -147,14 +156,14 @@ function NewsTicker({ items, name, onOpen }: { items: NewsItem[]; name: (id: str
 }
 
 /* ===================================== Markets ===================================== */
-type Quote = {
+export type Quote = {
   kind: "crypto" | "stock"; symbol: string; name?: string | null; ticker?: string | null; price?: number | null; currency?: string | null; changePercent?: number | null;
   chart?: number[]; updated?: number | null; source?: string; delayed?: boolean; marketOpen?: boolean | null; exchange?: string | null; error?: string;
 };
 export type QuoteResult = { quotes: Quote[]; errors: string[]; at: number; usage?: { used: number; limit: number } | null; stale?: number | null };
-const clockTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+export const clockTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 /** Time of a quote: the clock time today, otherwise the date (a closed exchange shows yesterday's close). */
-const quoteTime = (ms: number) => new Date(ms).toDateString() === new Date().toDateString() ? clockTime(ms) : new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+export const quoteTime = (ms: number) => new Date(ms).toDateString() === new Date().toDateString() ? clockTime(ms) : new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 // Price alert markers in browser storage: those older than a week are removed once per start.
 let markersCleaned = false;
 function cleanMarketMarkers() {
@@ -163,15 +172,15 @@ function cleanMarketMarkers() {
   try { for (const key of expiredMarketMarkers(Object.keys(localStorage), new Date())) localStorage.removeItem(key); } catch { /* storage unavailable */ }
 }
 
-const money = (value: number | null | undefined, currency?: string | null) => {
+export const money = (value: number | null | undefined, currency?: string | null) => {
   if (value == null) return "—";
   const digits = Math.abs(value) >= 1000 ? 0 : Math.abs(value) >= 1 ? 2 : Math.abs(value) >= 0.01 ? 4 : 6;
   try { return value.toLocaleString(locale(), { style: currency ? "currency" : "decimal", currency: currency ?? undefined, maximumFractionDigits: digits, minimumFractionDigits: Math.min(2, digits) }); }
   catch { return value.toLocaleString(locale(), { maximumFractionDigits: digits }) + (currency ? " " + currency : ""); }
 };
-const percent = (value: number | null | undefined) => value == null ? "—" : `${value > 0 ? "+" : ""}${value.toLocaleString(locale(), { maximumFractionDigits: 2, minimumFractionDigits: 2 })} %`;
+export const percent = (value: number | null | undefined) => value == null ? "—" : `${value > 0 ? "+" : ""}${value.toLocaleString(locale(), { maximumFractionDigits: 2, minimumFractionDigits: 2 })} %`;
 
-function Spark({ points, up }: { points: number[]; up: boolean }) {
+export function Spark({ points, up }: { points: number[]; up: boolean }) {
   const line = sparkline(points);
   if (!line) return <span className="market-spark empty" />;
   return <svg className={`market-spark ${up ? "up" : "down"}`} viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polyline points={line} /></svg>;
@@ -190,6 +199,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
   const [setup, setSetup] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
+  const direct = useControlStyle("markets", root, marketsNormalSize) === "direct";
   const key = JSON.stringify(symbols.map((s) => [s.kind, s.symbol])) + currency + range;
   useEffect(() => {
     if (!symbols.length) return;
@@ -224,6 +234,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
     ? <Empty icon={TriangleAlert} title={t("Kurse nicht abrufbar")} detail={t("Neuer Versuch in 5 Minuten.")} />
     : <Empty icon={LoaderCircle} title={t("Kurse werden geladen …")} />}{setupDialog}</div>;
   const rows = symbols.map((s) => ({ s, q: data.quotes.find((x) => x.kind === s.kind && x.symbol === s.symbol) }));
+  if (direct) return <div ref={root} className="markets-widget info-direct"><MarketsDirect rows={rows} result={data} failed={failed} /></div>;
   const sources = [...new Set(data.quotes.map((q) => q.source).filter(Boolean))];
   const newest = Math.max(0, ...data.quotes.map((q) => q.updated ?? 0));
   const closed = data.quotes.some((q) => q.kind === "stock" && q.marketOpen === false);

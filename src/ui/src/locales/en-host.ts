@@ -495,4 +495,6 @@ export const enHost: Record<string, string> = {
   "Eigene Widgets führen ihre Aktionen am PC selbst aus.": "Built widgets run their actions on the PC themselves.",
   // A device's answer to a question that is used, too old, of another session or for a changed entry.
   "Die Rückfrage gilt nicht mehr. Bitte noch einmal tippen.": "This question is no longer valid. Please tap again.",
+  // "Wieder beitreten" from a device while the PC's user has joined a call since (lane L9d).
+  "Der PC ist schon in einem Gespräch.": "The PC is already in a call.",
 };

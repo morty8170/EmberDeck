@@ -8,11 +8,23 @@ import type { Widget } from "./types";
 import { formatSelection, limits, moveItem, newId, parseNote, progressOf, toggleNoteCheck, type Checklist, type ChecklistItem, type Note, type NoteSpan } from "./featureConfig";
 import { useDebounced, useElementSize, useStoredState, useWidgetEdit } from "./featureHooks";
 import { t } from "./i18n";
+import { lazyPart } from "./lazyPart";
+import { hostRole } from "./transport";
+import { useControlStyle } from "./widgets/direct/controlStyle";
+
+/** What the normal views need in a card on a device (CSS px at text size 1, the cards' own "small" limits below); a
+ * smaller card, and a phone by default, shows the direct controls of lane L9t (widgets/NotesDirect.tsx). */
+export const notesNormalSize = { width: 300, height: 190 } as const;
+export const checklistNormalSize = { width: 290, height: 200 } as const;
+/** Loaded only on a device that uses them, never on the panel. */
+const NotesDirect = lazyPart(() => import("./widgets/NotesDirect").then((m) => m.NotesDirect), { frame: () => null });
+const ChecklistDirect = lazyPart(() => import("./widgets/NotesDirect").then((m) => m.ChecklistDirect), { frame: () => null });
 
 const Spans = ({ spans }: { spans: NoteSpan[] }) => <>{spans.map((s, i) => s.bold ? <strong key={i}>{s.text}</strong> : s.italic ? <em key={i}>{s.text}</em> : s.code ? <code key={i}>{s.text}</code> : <Fragment key={i}>{s.text}</Fragment>)}</>;
 
-/** Read view of a note: headings, lists and ticks; a tick toggles right here. */
-function NoteView({ text, onToggle }: { text: string; onToggle: (index: number) => void }) {
+/** Read view of a note: headings, lists and ticks; a tick toggles right here (without `onToggle` – a device's sheet,
+ * widgets/NotesDirect.tsx – it only shows its state). */
+export function NoteView({ text, onToggle }: { text: string; onToggle?: (index: number) => void }) {
   const lines = useMemo(() => parseNote(text), [text]);
   let check = -1;
   return <div className="note-view">
@@ -24,8 +36,8 @@ function NoteView({ text, onToggle }: { text: string; onToggle: (index: number) 
         case "number": return <p key={i} className="note-number" data-n={`${line.n}.`}><Spans spans={line.spans} /></p>;
         case "check": {
           const index = ++check;
-          return <button key={i} className={`note-check ${line.done ? "done" : ""}`} role="checkbox" aria-checked={line.done}
-            onClick={(e) => { e.stopPropagation(); onToggle(index); }}>
+          return <button key={i} className={`note-check ${line.done ? "done" : ""}`} role="checkbox" aria-checked={line.done} disabled={!onToggle}
+            onClick={(e) => { e.stopPropagation(); onToggle?.(index); }}>
             <span className="note-box" aria-hidden="true">{line.done && <Check size={14} strokeWidth={3} />}</span><span><Spans spans={line.spans} /></span>
           </button>;
         }
@@ -83,6 +95,7 @@ export function NotesWidget({ widget }: { widget: Widget }) {
   const [editing, setEditing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
+  const direct = useControlStyle("notes", root, notesNormalSize) === "direct";
   const small = size.width > 0 && (size.width < 300 || size.height < 190);
   const { schedule, flush } = useDebounced((next: Note[]) => edit((c) => { c.notes = next; }), 700);
   // Outside changes (undo, import, another copy of the profile) win while nothing is being typed.
@@ -99,6 +112,12 @@ export function NotesWidget({ widget }: { widget: Widget }) {
   const remove = (id: string) => { const rest = notes.filter((n) => n.id !== id); change(rest); flush(); setActive(rest[0]?.id ?? ""); setEditing(false); };
   const done = () => { flush(); setEditing(false); };
   const sizeClass = `note-size-${widget.config.noteSize ?? "m"}${widget.config.notePaper ? " note-paper" : ""}`;
+  // Only the PC's panel writes notes: a phone, a tablet and the preview never open the editor (it lies outside the
+  // device's read-only box, and nothing typed there could be saved).
+  const writes = hostRole() === "panel";
+  const open = () => { if (writes) setEditing(true); };
+  // The same root element in both views (one <div>), so the size above keeps following it.
+  if (direct && note) return <div ref={root} className="notes-direct"><NotesDirect notes={notes} active={note} sizeClass={sizeClass} /></div>;
   return <div ref={root} className={`notes-widget ${sizeClass} ${small ? "small" : ""}`}>
     {!note ? <button className="notes-empty" onClick={add}><StickyNote size={30} strokeWidth={1.4} /><strong>{t("Erste Notiz schreiben")}</strong><span>{t("Tippen zum Schreiben")}</span></button> : <>
       {!small && <div className="notes-tabs" role="tablist" aria-label={t("Notizen")}>
@@ -107,14 +126,14 @@ export function NotesWidget({ widget }: { widget: Widget }) {
       </div>}
       {/* The text is no button (its ticks are controls of their own): a tap on it still opens the editor, keyboard and
           screen reader use the pencil. */}
-      <div className="note-read" onClick={() => setEditing(true)}>
+      <div className="note-read" onClick={open}>
         {small && <strong className="note-small-title">{note.title}</strong>}
         {note.text.trim() ? <NoteView text={note.text} onToggle={(i) => updateNote({ ...note, text: toggleNoteCheck(note.text, i), updated: Date.now() })} />
           : <p className="muted note-placeholder"><Pencil size={15} /> {t("Tippen zum Schreiben")}</p>}
       </div>
-      <button className="icon-button small note-edit" aria-label={t("{title} bearbeiten", { title: note.title || t("Notiz") })} onClick={() => setEditing(true)}><Pencil size={17} /></button>
+      <button className="icon-button small note-edit" aria-label={t("{title} bearbeiten", { title: note.title || t("Notiz") })} onClick={open}><Pencil size={17} /></button>
       {/* Writing happens in a large editor over the whole screen, not squeezed into the card. */}
-      {editing && <Dialog wide className="note-dialog" title={note.title || t("Notiz")} subtitle={t("Speichert von selbst")} icon={<StickyNote size={22} />} onClose={done}>
+      {editing && writes && <Dialog wide className="note-dialog" title={note.title || t("Notiz")} subtitle={t("Speichert von selbst")} icon={<StickyNote size={22} />} onClose={done}>
         {notes.length > 1 && <div className="notes-tabs note-dialog-tabs" role="tablist" aria-label={t("Notizen")}>
           {notes.map((n) => <button key={n.id} role="tab" aria-selected={n.id === note.id} className={n.id === note.id ? "active" : ""} onClick={() => { flush(); setActive(n.id); }}>{n.title || t("Ohne Überschrift")}</button>)}
         </div>}
@@ -182,6 +201,7 @@ export function ChecklistWidget({ widget }: { widget: Widget }) {
   const [sheet, setSheet] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
+  const direct = useControlStyle("checklist", root, checklistNormalSize) === "direct";
   const small = size.width > 0 && (size.width < 290 || size.height < 200);
   const { schedule, flush } = useDebounced((next: Checklist[]) => edit((c) => { c.lists = next; }), 500);
   const savedKey = JSON.stringify(saved);
@@ -196,6 +216,8 @@ export function ChecklistWidget({ widget }: { widget: Widget }) {
   };
   const showDone = widget.config.showDone ?? true;
   const showProgress = widget.config.showProgress ?? true;
+  // The same root element in every view (one <div>), so the size above keeps following it.
+  if (direct && list) return <div ref={root} className="checklist-direct"><ChecklistDirect list={list} showDone={showDone} /></div>;
   if (!list) return <div ref={root} className="checklist-widget"><button className="notes-empty" onClick={addList}><ListChecks size={30} strokeWidth={1.4} /><strong>{t("Erste Liste anlegen")}</strong><span>{t("Aufgaben sammeln und abhaken")}</span></button></div>;
   const { done, total } = progressOf(list.items);
   const visible = list.items.map((item, index) => ({ item, index })).filter(({ item }) => showDone || !item.done || editing);

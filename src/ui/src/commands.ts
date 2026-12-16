@@ -103,7 +103,7 @@ export interface DeviceAskRow { label: string; value: string; exact: boolean; sm
 export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
-export type HaFineAction = "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
+export type HaFineAction = "off" | "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
 /** Whose lease a lease command ("demand.set", "audio.spectrum", "network.ping", "ha.watch") is: missing = the panel's;
  * "preview" = the device center's preview frame, forwarded by the panel (preview/previewHost.ts, Holders in the host). */
 type LeaseHolder = { holder?: "preview" };
@@ -311,6 +311,8 @@ export type Commands = {
     /** A phone or tablet with "Discord bedienen" (lane L8b, remote/DiscordControls.tsx): the PC's saved favourites, each
      * with a handle as `id` for "join". The panel reads its favourites from the profile. */
     | { args: { action: "favorites" }; result: { channels: DiscordFavorite[] } }
+    /** "userMute" from a phone or tablet too (lane L9d, widgets/DiscordCallDirect.tsx): `id` the person's handle, only a
+     * person of the PC's call, never the PC's own user. */
     | { args: { action: "inputVolume" | "outputVolume"; value: number } | { action: "userVolume"; id: string; value: number } | { action: "userMute"; id: string; mute: boolean }; result: unknown };
   "discord.configure": { args: { clientId: string; clientSecret: string } | { remove: true }; result: DiscordAppStatus };
   "games.configure": { args: { apiKey: string } | { remove: true }; result: GamesStatus };

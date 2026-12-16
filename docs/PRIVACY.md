@@ -145,20 +145,21 @@ for connections from your own home network. It is described in [Phone and tablet
   name of your network connection (Wi-Fi name) and the names of battery devices (often Bluetooth names) are never sent;
   the batteries card on a device names them by their kind (mouse, keyboard, headset, controller …).
 - **What a device may do:** by default everything you leave ticked in the installer, the setup or the pairing dialog
-  (all of it unless you untick something), set and changed only on the PC (**Devices & layouts → device → Rights**,
-  and **Settings → Phone & tablet → Default rights for new devices**). The rights: **Control** (**Bedienen**: music
+  (all of it unless you untick something), set and changed only on the PC (**Devices & layouts → device → Rights**, and
+  **Settings → Phone & tablet → Default rights for new devices**). The rights: **Control** (**Bedienen**: music
   including Spotify, volume and mute, the audio device, the sleep timer, and lights, switches, input switches, fans,
   covers and media players in Home Assistant), **Home Assistant scripts and scenes**, **Start programs and shortcuts**
   (every kind of saved shortcut tile, built widgets, games, music apps, Steam), **PC actions** (lock, displays off,
   sleep, hibernate, sign out, restart, shut down), **PC controls** (monitor brightness, do not disturb, power plan, OLED
-  protection, kitchen timer, bringing windows to the front), **Control Discord** (microphone, sound, leaving or joining
-  a favourite voice channel) and **AI approvals** (allowing or declining requests of Claude Code and Codex). Without
-  **Control** a device only looks (**View only**, **Nur ansehen**). Starts, PC actions, PC controls (the brightness
-  slider and the timer's **One more minute** button bundled within 30 seconds), Discord actions and answers to AI
-  requests show a Windows notification naming the device; music, volume, the audio device, the sleep timer and smart
-  home act without one, as on the panel. Over Wi-Fi these commands travel unencrypted like everything else there. The first start of the
-  version that brought these rights gave every paired device all of them once and said so. Never from a device:
-  settings, the profile, credentials, updates, files, pairing and rights; no thermostats, locks, alarms or cameras.
+  protection, kitchen timer, bringing windows to the front), **Control Discord** (microphone, sound, muting a person in
+  the call for the PC only, leaving or joining a favourite voice channel) and **AI approvals** (allowing or declining
+  requests of Claude Code and Codex). Without **Control** a device only looks (**View only**, **Nur ansehen**). Starts,
+  PC actions, PC controls (the brightness slider and the timer's **One more minute** button bundled within 30 seconds),
+  Discord actions and answers to AI requests show a Windows notification naming the device; music, volume, the audio
+  device, the sleep timer and smart home act without one, as on the panel. Over Wi-Fi these commands travel unencrypted
+  like everything else there. The first start of the version that brought these rights gave every paired device all of
+  them once and said so. Never from a device: settings, the profile, credentials, updates, files, pairing and rights; no
+  thermostats, locks, alarms or cameras.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
   do (its rights and data areas), so it can show them in its sheet and say where on the PC something refused is
   allowed. Nothing about other devices. Over Wi-Fi the name can be read like everything

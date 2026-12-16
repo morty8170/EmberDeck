@@ -168,8 +168,11 @@ weitere schreibende Nutzung einer Anwendung, die Discord nicht freigegeben hat (
 **Auf Handy oder Tablet** (freiwillige [Handy- und Tablet-Anzeige](phone-and-tablet.de.md#rechte-und-datenschutz)): Mit
 dem Datenbereich **Discord-Sprachkanal** zeigt die Discord-Karte den Sprachkanal, und mit dem Recht **Discord
 bedienen** schaltet sie Mikrofon und Ton des PCs, verlässt das Gespräch und tritt einem Sprachkanal bei, den du am PC
-als Favorit gemerkt hast (im Discord-Widget am PC lange auf einen Sprachkanal drücken). Jede Aktion zeigt eine
-Mitteilung am PC.
+als Favorit gemerkt hast (im Discord-Widget am PC lange auf einen Sprachkanal drücken). Auf dem Handy tippst du auf
+die Leute selbst: auf dich, um das Mikrofon des PCs stummzuschalten, auf eine andere Person, um sie für dich am PC
+stummzuschalten (Discords lokale Stummschaltung; die anderen hören sie weiter), und nach dem Verlassen tritt **Wieder
+beitreten** binnen 60 Sekunden demselben Gespräch wieder bei ([direkte Bedienung](phone-and-tablet.de.md#direkte-bedienung)).
+Jede Aktion zeigt eine Mitteilung am PC.
 
 ### Streams aufs Panel
 

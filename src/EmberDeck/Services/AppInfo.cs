@@ -124,9 +124,11 @@ public static class AppInfo
     /// What phones and tablets may do, as chosen in the installer (HKCU\Software\EmberDeck "DeviceRights"), taken over once into
     /// remote.json ("deviceDefaults") and removed from the registry. Runs before the remote controller loads remote.json
     /// (MainWindow.Remote.cs InitRemote), so a fresh installation also carries the grants marker and the one-time raise of
-    /// existing devices (F2) finds nothing to do. Only a remote.json without "grantsVersion" (a fresh data folder) takes it; later the
-    /// value is removed without effect and logged. Copies with their own data folder leave the value alone. Returns whether
-    /// a choice was written.
+    /// existing devices (F2) finds nothing to do. A new install over a kept data folder (paired devices, or a remote.json
+    /// that already has "grantsVersion") takes it as the rights of NEW devices, like the usage choice of the same run
+    /// (ruling R28, revised): devices already paired keep their rights and the raise logic is unchanged. Setup writes the
+    /// value only on a new install, so it is always a current answer. Copies with their own data folder leave the value
+    /// alone. Returns whether a choice was written.
     /// </summary>
     public static bool TakeInstallerDeviceRights() =>
         TakeInstallerDeviceRights(AppPaths.Isolated, Registry.CurrentUser, SettingsKey, RemoteConfig.DefaultPath, Path.Combine(AppPaths.Root, RemoteDeviceStore.FileName), ref _rightsTaken);
@@ -139,18 +141,14 @@ public static class AppInfo
         if (RemoteDefaults.FromSetupTokens(text) is not { } defaults) return false;
         try
         {
-            // Only the first start of a fresh data folder takes it (remote.json has no "grantsVersion" yet): a value written
-            // later (by anything) is removed without effect, so the defaults never change silently.
-            if (AtomicFile.TryReadJson(configPath, "remote-config") is { } existing && existing.ContainsKey("grantsVersion"))
+            // A reinstall over a kept data folder: one of this version (remote.json already has its rights state, the
+            // uninstall kept it) or with paired devices. The choice becomes the defaults for new devices; paired devices keep
+            // their rights. A raise still due lifts them once on this start and keeps this choice ("defaultsChosen",
+            // RemoteController.Defaults.cs); a raise done already stays done.
+            if (File.Exists(devicesPath) || (AtomicFile.TryReadJson(configPath, "remote-config") is { } existing && existing.ContainsKey("grantsVersion")))
             {
-                Log.Info("remote", "installer rights ignored: remote.json already has its rights state");
-                return false;
-            }
-            if (File.Exists(devicesPath))
-            {
-                // A reinstall over a kept data folder with paired devices: the one-time raise still lifts them on this start,
-                // and keeps this choice as the defaults ("defaultsChosen", RemoteController.Defaults.cs).
                 RemoteController.TakeInstallerDefaults(defaults, configPath);
+                Log.Info("remote", "installer rights taken as defaults for new devices (kept data folder)");
                 return true;
             }
             // A fresh installation has no devices to raise: the choice and the grants marker in one write.

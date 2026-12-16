@@ -47,10 +47,12 @@ const css = readFileSync(join(__dirname, "remote.css"), "utf8");
 const rules = cssRules(css, "remote.css");
 const decl = (selector: string, prop: string, context: string[] = []) =>
   rules.find((r) => r.selector === selector && r.context.join("|") === context.join("|"))?.declarations.find((d) => d.prop === prop)?.value ?? "";
-/** A length in px from a custom property of :root, resolving var() and calc() sums of the others. */
-function px(name: string, scope = ":root"): number {
-  const raw = decl(scope, name) || decl(":root", name);
-  const resolved = raw.replace(/var\((--[\w-]+)\)/g, (_, v: string) => `${px(v, scope)}px`);
+/** A length in px from a custom property of :root, resolving var() (with its fallback for a property no rule sets, or
+ * `set` for one set at run time) and calc() sums of the others. */
+function px(name: string, scope = ":root", set: Record<string, string> = {}): number {
+  const raw = set[name] ?? (decl(scope, name) || decl(":root", name));
+  const resolved = raw.replace(/var\((--[\w-]+)(?:,\s*([^()]+))?\)/g, (_, v: string, fallback?: string) =>
+    `${set[v] ?? (decl(scope, v) || decl(":root", v)) ? px(v, scope, set) : parseFloat(fallback ?? "NaN")}px`);
   return resolved.replace(/^calc\((.*)\)$/, "$1").split("+").reduce((sum, part) => sum + parseFloat(part), 0);
 }
 
@@ -141,6 +143,21 @@ describe("the strip above the cards", () => {
     expect(status).toBeGreaterThanOrEqual(13 + 2);
   });
 
+  it("grows by exactly the app notice's row while it is shown, with and without the island's row (additive, L3)", () => {
+    const notice = cssRules(readFileSync(join(__dirname, "appNotice.css"), "utf8"), "appNotice.css");
+    // One formula: the notice's measured height (AppUpdateNotice.tsx sets --app-notice-h only while it is shown) adds to
+    // the strip; appNotice.css has no second formula per case and no default height that would count without the notice.
+    expect(decl(":root", "--device-bar")).toContain("var(--app-notice-h, 0px)");
+    expect(notice.some((r) => r.declarations.some((d) => d.prop === "--device-bar" || d.prop === "--app-notice-h"))).toBe(false);
+    const shown = ":root:has(.device-island,.device-island-slot)";
+    for (const scope of [":root", shown]) {
+      expect(px("--device-bar", scope)).toBeGreaterThan(0);
+      expect(px("--device-bar", scope, { "--app-notice-h": "50px" }) - px("--device-bar", scope)).toBe(50);
+    }
+    // The strip never folds to the dot while the notice is there.
+    expect(rules.some((r) => r.selector === ":root:not(:has(.device-island,.device-island-slot,.remote-chip,.remote-app-notice))")).toBe(true);
+  });
+
   it("stripCollapsesToTheDotWhenNothingElseIsInIt", () => {
     // The Android app on the cable: no island, no chip, no notice of the app (L3) – the strip only wasted height.
     const only = ":root:not(:has(.device-island,.device-island-slot,.remote-chip,.remote-app-notice))";
@@ -178,6 +195,25 @@ describe("the strip above the cards", () => {
     setDeck(undefined, (p) => { p.settings.audioIsland = false; });
     await phonePage();
     expect(document.querySelector(".app")?.getAttribute("data-island")).toBe("off");
+  });
+});
+
+describe("the Android app's back on the phone page", () => {
+  it("closes the device sheet: the page answers the app's back while it runs (remote/appBack.ts)", async () => {
+    setDeck(undefined);
+    await phonePage();
+    const open = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Dieses Gerät")!;
+    await act(async () => { open.click(); });
+    expect(document.querySelector(".remote-sheet")).not.toBeNull();
+    const back = new Event("emberdeck-back", { cancelable: true });
+    await act(async () => { window.dispatchEvent(back); });
+    expect(back.defaultPrevented).toBe(true);
+    expect(document.querySelector(".remote-sheet")).toBeNull();
+    // Gone with the page.
+    cleanup();
+    const after = new Event("emberdeck-back", { cancelable: true });
+    window.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
   });
 });
 

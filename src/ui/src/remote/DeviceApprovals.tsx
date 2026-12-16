@@ -18,9 +18,13 @@ import { useDemand } from "../featureHooks";
 import { approvalArmMs, approvalClickAllowed } from "../approvalGuard";
 import { revealHidden, secondTapMs } from "../externalApproval";
 import { t } from "../i18n";
+import { registerOverlay } from "../overlayStack";
 import { hostRole } from "../transport";
+import { APP_BACK_EVENT } from "./appBack";
 import type { AgentState, Widget } from "../types";
-import type { AgentCounts } from "./deviceData";
+import { useControlStyle } from "../widgets/direct/controlStyle";
+import { AgentOpen } from "../widgets/infoDirectParts";
+import { agentCounts, type AgentCounts } from "./deviceData";
 import { useDeviceRequests, type ApprovalChoice, type ApprovalKind, type DeviceRequest } from "./deviceInbox";
 import type { LinkState } from "./remoteLink";
 import { useLinkState } from "./useLink";
@@ -29,6 +33,10 @@ import "./approvals.css";
 /** "KI-Freigaben" with at least "Bedienen" (the host checks both again). */
 export const approvalsGranted = (state: LinkState | null) =>
   state?.agentApprovals === true && (state.tier === "control" || state.tier === "launch");
+
+/** What an agent's card (status or approvals) needs before the direct controls take over (CSS px at --font-scale 1;
+ * widgets/direct/README.md). */
+export const agentsNormalSize = { width: 240, height: 170 } as const;
 
 /** The headline of a request, in the PC dialog's words. */
 function action(request: DeviceRequest): string {
@@ -50,10 +58,18 @@ const atThePc = new Set<ApprovalKind>(["write", "edit", "notebook", "files", "to
 const longer = (text: string | null | undefined, max: number) => !!text && (/[\r\n\t\v\f]/.test(text) || /\s{3,}/.test(text) || text.length > max);
 
 /** The whole text of a request in a sheet above the page (it may scroll; the card never does). The focus stays inside
- * it (Tab and Shift+Tab go round, focus that leaves comes back) and returns to `returnTo` when it closes. */
+ * it (Tab and Shift+Tab go round, focus that leaves comes back) and returns to `returnTo` when it closes. A modal layer
+ * of the overlay stack (a dialog below never takes its Escape); the Android app's back closes it (appBack.ts), so the
+ * app never quits while a request is being read. */
 function WholeText({ request, onClose, returnTo }: { request: DeviceRequest; onClose: () => void; returnTo: RefObject<HTMLButtonElement | null> }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const unregister = box.current ? registerOverlay(box.current) : () => undefined;
+    const appBack = (event: Event) => { if (event.defaultPrevented) return; event.preventDefault(); onClose(); };
+    window.addEventListener(APP_BACK_EVENT, appBack);
+    return () => { window.removeEventListener(APP_BACK_EVENT, appBack); unregister(); };
+  }, [onClose]);
   useEffect(() => {
     const back = returnTo.current;
     close.current?.focus();
@@ -205,11 +221,18 @@ export function DeviceApprovals({ widget }: { widget: Widget }) {
   const count = requests?.length ?? 0;
   const at = Math.min(index, Math.max(0, count - 1));
   const current = requests?.[at];
-  return <div className="device-approvals" data-waiting={count > 0 || undefined}>
+  // With direct controls (a phone, a small tablet card) the agent's counts and limits open with a tap
+  // (widgets/infoDirect.tsx): on the head line while a request is shown, so its buttons stay free; else on the whole card.
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("agents", root, agentsNormalSize) === "direct";
+  const name = provider === "claude" ? "Claude Code" : "Codex";
+  const details = direct && state ? <AgentOpen provider={provider} name={name} status={state.status ? t(state.status) : ""} counts={agentCounts(state)} /> : null;
+  return <div ref={root} className="device-approvals" data-waiting={count > 0 || undefined}>
     <div className="device-approvals-head">
       <Bot size={22} strokeWidth={1.5} aria-hidden="true" />
-      <strong>{provider === "claude" ? "Claude Code" : "Codex"}</strong>
+      <strong>{name}</strong>
       <span>{current?.project ?? (state?.status ? t(state.status) : "")}</span>
+      {current && details}
     </div>
     {!device ? <p className="device-approvals-empty">{t("Freigaben beantwortest du auf dem Gerät.")}</p>
       : !granted ? <p className="device-approvals-empty">{t("Für dieses Gerät nicht freigegeben.")}</p>
@@ -223,5 +246,6 @@ export function DeviceApprovals({ widget }: { widget: Widget }) {
           <button type="button" className="icon-button small" aria-label={t("Nächste Anfrage")} disabled={at >= count - 1} onClick={() => setIndex(at + 1)}><ChevronRight size={18} /></button>
         </div>}
       </>}
+    {!current && details}
   </div>;
 }

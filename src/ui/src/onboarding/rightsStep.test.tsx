@@ -68,7 +68,12 @@ describe("Was darf das Gerät?", () => {
       "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben", "Alle Datenbereiche"]);
     expect(rows.map((r) => r.checked)).toEqual([true, true, true, false, true, true, false, true]);
     expect(rows.every((r) => !r.disabled)).toBe(true);
-    expect(text()).toContain("Geräte & Layouts → Gerät → Rechte");
+    // Review RC M-2: the step sets the defaults for new devices, so it names where those are changed later – not the
+    // rights of one paired device.
+    expect(text()).toContain("Du kannst das später ändern (Einstellungen → Handy & Tablet → „Standardrechte für neue Geräte“). Schon gekoppelte Geräte behalten ihre Rechte.");
+    expect(text()).not.toContain("Geräte & Layouts");
+    // Review RB M4: the pairing dialog's Wi-Fi sentence, since everything may be preselected here.
+    expect(text()).toContain("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.");
   });
 
   it("rightsStepSavesDefaults: 'Weiter' saves what was changed and goes on to the connection", async () => {
@@ -119,6 +124,22 @@ describe("Was darf das Gerät?", () => {
     expect(saves().map((s) => [s.set!.tier, s.set!.scopes])).toEqual([["control", [...defaultAreas]]]);
   });
 
+  it("'Alle Datenbereiche' on and off again brings back exactly the areas the PC had, also those it added", async () => {
+    // Review RC M-2: the PC's defaults hold an area beyond the usual ones (Kalender); switching all areas on and off
+    // again must not drop it.
+    defaults = stored({ scopes: [...defaultAreas, "calendar"] });
+    setDeck();
+    await render(setup());
+    expect(toggle("Alle Datenbereiche").checked).toBe(false);
+    await click(toggle("Alle Datenbereiche"));
+    expect(toggle("Alle Datenbereiche").checked).toBe(true);
+    await click(toggle("Alle Datenbereiche"));
+    expect(toggle("Alle Datenbereiche").checked).toBe(false);
+    await click(toggle("PC-Aktionen"));
+    await click(next());
+    expect(saves()).toEqual([{ set: stored({ scopes: [...defaultAreas, "calendar"], pcActions: true }) }]);
+  });
+
   it("a refused save keeps the setup on the step", async () => {
     setDeck();
     await render(setup());
@@ -133,7 +154,7 @@ describe("Was darf das Gerät?", () => {
     setDeck();
     await render(setup());
     await settle();
-    expect(text()).toContain("Die Rechte konnten nicht gelesen werden");
+    expect(text()).toContain("Die Rechte konnten nicht gelesen werden. Das Setup geht ohne Änderung weiter; später stellst du sie unter Einstellungen → Handy & Tablet → „Standardrechte für neue Geräte“ ein.");
     expect([...document.querySelectorAll<HTMLInputElement>('.rights-step input[role="switch"]')].every((r) => r.disabled)).toBe(true);
     await click(next());
     expect(saves()).toEqual([]);

@@ -7,6 +7,13 @@ import { enAgents } from "./en-agents";
 import { enApp } from "./en-app";
 import { enData } from "./en-data";
 import { enDirect } from "./en-direct";
+import { enDirectL9i2 } from "./en-direct-l9i2";
+import { enDirectL9m } from "./en-direct-l9m";
+import { enDirectL9t } from "./en-direct-l9t";
+import { enDirectL9x } from "./en-direct-l9x";
+import { enDirectL9p } from "./en-direct-l9p";
+import { enDirectL9l } from "./en-direct-l9l";
+import { enDirectL9i1 } from "./en-direct-l9i1";
 import { enEdit } from "./en-edit";
 import { enLaunch } from "./en-launch";
 import { enPcControl } from "./en-pccontrol";
@@ -2082,6 +2089,13 @@ export const en: Record<string, string> = {
   ...enData,
   // Direct controls on phones and tablets (lane L9a): „Bedienung“, the widget sheet, one-time hints.
   ...enDirect,
+  ...enDirectL9i2,
+  ...enDirectL9m,
+  ...enDirectL9t,
+  ...enDirectL9x,
+  ...enDirectL9p,
+  ...enDirectL9l,
+  ...enDirectL9i1,
   // Spotify settings: buttons and toasts that show before the failure help (SpotifyHelp.tsx, en-spotify.ts) is loaded.
   "Weiterleitungs-URI kopieren": "Copy redirect URI",
   "Spotify-Einstellungen prüfen": "Check Spotify settings",

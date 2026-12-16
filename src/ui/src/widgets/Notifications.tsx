@@ -1,16 +1,25 @@
 // Notifications: open approval requests first, otherwise the latest messages. On a phone, a tablet and in the preview the
 // list comes from the host's "notifications.list" (data area "Mitteilungen", remote/deviceInbox.ts); answering requests
 // there belongs to the agents' card ("KI-Freigaben").
+import { useRef, type Ref } from "react";
 import { Bell, ChevronRight, LoaderCircle } from "lucide-react";
 import { useInbox } from "../DeckContext";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyPart";
 import { useDeviceNotifications, type DeviceNotification } from "../remote/deviceInbox";
 import { hostRole } from "../transport";
 import { Empty } from "./Basics";
+import { useControlStyle } from "./direct/controlStyle";
 
 type Shown = Pick<DeviceNotification, "id" | "source" | "title" | "message" | "priority">;
 
-function Preview({ items }: { items: readonly Shown[] }) {
+/** What the device's three newest notifications need in a card (CSS px at text size 1, widgets/direct/README.md). A
+ * first value, to be measured with the phone fit bench. */
+export const notificationsNormalSize = { width: 260, height: 210 } as const;
+/** The direct controls on a phone or tablet (listDirect.tsx, lane L9l): loaded only where a card uses them. */
+const NotificationsDirect = lazyPart(() => import("./listDirect").then((m) => m.NotificationsDirect));
+
+function Preview({ items, ref }: { items: readonly Shown[]; ref?: Ref<HTMLDivElement> }) {
   if (!items.length)
     return (
       <Empty
@@ -20,7 +29,7 @@ function Preview({ items }: { items: readonly Shown[] }) {
       />
     );
   return (
-    <div className="notification-preview">
+    <div ref={ref} className="notification-preview">
       {items.slice(0, 3).map((item) => (
         <div key={item.id}>
           <span
@@ -41,9 +50,13 @@ function Preview({ items }: { items: readonly Shown[] }) {
 export function NotificationsWidget({ onOpen }: { onOpen?: () => void }) {
   const { notifications, requests } = useInbox();
   const deviceList = useDeviceNotifications();
+  // On a phone or tablet whose card is too small: every notification a button with its full text, "+N" (lane L9l).
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("notifications", root, notificationsNormalSize) === "direct";
   if (hostRole() !== "panel") {
     if (!deviceList) return <Empty icon={LoaderCircle} title={t("Mitteilungen werden geladen …")} />;
-    return <Preview items={deviceList} />;
+    if (direct && deviceList.length) return <div ref={root} className="direct-list-card"><NotificationsDirect items={deviceList} /></div>;
+    return <Preview items={deviceList} ref={root} />;
   }
   const waiting = requests.filter(request => !request.stale);
   if (waiting.length) return (

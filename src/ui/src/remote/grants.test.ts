@@ -78,6 +78,21 @@ describe("the way to a refused command", () => {
     expect(wayText(state(), rightWay(state(), "launch"))).toBe("Enable it on the PC under Devices & layouts → “Testgerät” → Rights → Start programs and shortcuts.");
   });
 
+  it("names both switches when a widget lacks its data area and its right (review M-5)", () => {
+    const windows = kind("windows");
+    const lacks = state({ tier: "control", scopes: ["system"], pcControl: false });
+    const way = widgetWay(windows, lacks);
+    expect(way).toEqual({ section: "scopes", items: ["Fenster"], then: { section: "rights", items: ["PC-Steuerung"] } });
+    expect(wayText(lacks, way)).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Fenster und Rechte → PC-Steuerung freigeben.");
+    // "Nur ansehen": the right step names "Bedienen" as well.
+    expect(widgetWay(windows, state({ tier: "view", scopes: ["system"] })).then).toEqual({ section: "rights", items: ["Bedienen", "PC-Steuerung"] });
+    // Only one of them missing: only that one.
+    expect(widgetWay(windows, state({ scopes: ["system"], pcControl: true }))).toEqual({ section: "scopes", items: ["Fenster"] });
+    expect(widgetWay(windows, state({ scopes: ["windows"], pcControl: false }))).toEqual({ section: "rights", items: ["PC-Steuerung"] });
+    setLanguage("en");
+    expect(wayText(lacks, way)).toBe("Enable it on the PC under Devices & layouts → “Testgerät” → Data areas → Windows and Rights → PC controls.");
+  });
+
   it("shows a widget of “PC-Steuerung” live with the right, and the way to it without (lanes L8a, R15)", () => {
     finished(remotePcControl.timer, ["timer.start"], () => {
       const timer = kind("timer");

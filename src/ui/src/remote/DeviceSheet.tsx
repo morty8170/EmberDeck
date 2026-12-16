@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { TriangleAlert, X } from "lucide-react";
 import type { DeviceNav } from "../App";
 import { t } from "../i18n";
+import { registerOverlay } from "../overlayStack";
 import { modeLabels } from "../types";
 import { browserSupported, type Platform } from "./device";
 import { changeText, grantLabels, scopeLabels, tierLabels } from "./grants";
@@ -54,7 +55,12 @@ export function DeviceSheet({ nav, onClose, onForget, platform, wake }: {
 }) {
   const sheet = useRef<HTMLElement>(null);
   const [asking, setAsking] = useState(false);
-  useEffect(() => { sheet.current?.focus({ preventScroll: true }); }, []);
+  // A modal layer of the overlay stack: a dialog opened from it lies above it, and the Android app's back closes the top
+  // one (appBack.ts).
+  useEffect(() => {
+    sheet.current?.focus({ preventScroll: true });
+    return sheet.current ? registerOverlay(sheet.current) : undefined;
+  }, []);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") { event.stopPropagation(); onClose(); return; }
     if (event.key !== "Tab" || !sheet.current) return;

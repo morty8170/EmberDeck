@@ -16,7 +16,8 @@ import type { Profile, Usage } from "../types";
 import { applyPreset, capabilitiesFrom, capabilityKeys, presetById } from "./presets";
 import { firstRunProfile } from "./state";
 import { chaptersFor } from "./tourChapters";
-import { releases, type Release } from "./whatsNew";
+import { useReleaseNotes } from "./releaseNotes";
+import type { Release } from "./whatsNew";
 import { UpdatesSection } from "./Updates";
 import { language, locale, t } from "../i18n";
 import { summaryText } from "../security";
@@ -54,7 +55,6 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, us
   ].filter((x): x is string => !!x) : [];
   // Resets and the removal ask in a window (ConfirmDialog) instead of a second tap that ran out silently.
   const [asking, setAsking] = useState<"design" | "layout" | "all" | "uninstall" | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const [feedback, setFeedback] = useState(false);
   const chapters = chaptersFor(profile, snapshot, { usage });
   const done = new Set(profile.settings.onboarding?.tour?.done ?? []);
@@ -102,7 +102,6 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, us
       summaryText(snapshot.security)[0] + (snapshot.security ? "." : ""), "security"],
     [t("Netzwerk"), network.connected === false ? "warn" : "ok", network.connected === false ? t("Keine Verbindung. Lokale Funktionen laufen weiter.") : network.name ? t("Verbunden ({name}).", { name: network.name }) : t("Verbunden.")],
   ];
-  const latest = releases.find((r) => r.version === version) ?? releases[0];
   return <>
     <h3>{t("Erste Schritte")}</h3>
     <div className="help-actions">
@@ -126,12 +125,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, us
       <button className="secondary-button" onClick={() => setFeedback(true)}><MessageSquarePlus size={18} />{t("Fehler melden oder Funktion wünschen")}</button>
     </div>
     {feedback && <FeedbackDialog onClose={() => setFeedback(false)} />}
-    <div className="section-divider" />
-    <h3>{t("Neu in Version")}{" "}{latest.version}</h3>
-    <ul className="whats-new">{latest.items.map((item) => <li key={item}>{item}</li>)}</ul>
-    <ReleaseSections release={latest} />
-    {releases.length > 1 && <button className="link-button" onClick={() => setShowAll(!showAll)}>{showAll ? t("Ältere Versionen ausblenden") : t("Ältere Versionen zeigen")}</button>}
-    {showAll && releases.filter((r) => r !== latest).map((r) => <div key={r.version}><h4>{t("Version")}{" "}{r.version}</h4><ul className="whats-new">{r.items.map((i) => <li key={i}>{i}</li>)}</ul><ReleaseSections release={r} /></div>)}
+    <WhatsNew version={version} />
     <div className="section-divider" />
     <UpdatesSection />
     <div className="section-divider" />
@@ -196,6 +190,24 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, us
           + " " + t("Bewusst erhalten bleiben der Treiber PawnIO für die CPU-Temperatur, falls er installiert wurde (entfernen unter Einstellungen → Apps), und die FPS-Freigabe in der Windows-Gruppe „Leistungsprotokollbenutzer“, falls du sie eingerichtet hast (entfernen in der Computerverwaltung → Lokale Benutzer und Gruppen).")}
         onConfirm={() => void uninstall()} />}
     </>}
+  </>;
+}
+
+/** What's new in this version, older versions on request. The release notes load with the first open of the help
+ * (releaseNotes.ts: not part of the start); until they are there (a few milliseconds) the section is left out. */
+function WhatsNew({ version }: { version: string }) {
+  const notes = useReleaseNotes();
+  const [showAll, setShowAll] = useState(false);
+  if (!notes) return null;
+  const { releases } = notes;
+  const latest = releases.find((r) => r.version === version) ?? releases[0];
+  return <>
+    <div className="section-divider" />
+    <h3>{t("Neu in Version")}{" "}{latest.version}</h3>
+    <ul className="whats-new">{latest.items.map((item) => <li key={item}>{item}</li>)}</ul>
+    <ReleaseSections release={latest} />
+    {releases.length > 1 && <button className="link-button" onClick={() => setShowAll(!showAll)}>{showAll ? t("Ältere Versionen ausblenden") : t("Ältere Versionen zeigen")}</button>}
+    {showAll && releases.filter((r) => r !== latest).map((r) => <div key={r.version}><h4>{t("Version")}{" "}{r.version}</h4><ul className="whats-new">{r.items.map((i) => <li key={i}>{i}</li>)}</ul><ReleaseSections release={r} /></div>)}
   </>;
 }
 

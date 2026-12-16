@@ -1,0 +1,68 @@
+/* Direct controls of the reading widgets on a phone or tablet (infoDirect.tsx, lane L9i2). Only cards that show their
+   direct variant load this file; nothing here applies to the PC's panel. Calm surfaces, no glass (DESIGN_SYSTEM.md). */
+
+/* The list's room: the widget's body below its head, never scrolling (E8) – whole rows only, "+N" for the rest. */
+.info-direct { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.direct-rows { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column;
+  gap: calc(4px * var(--font-scale)); overflow: hidden; }
+.direct-rows > li { flex: 0 0 auto; height: calc(52px * var(--font-scale)); min-width: 0; display: flex; align-items: center; gap: 6px; }
+.direct-rows.in-sheet { overflow: visible; }
+.direct-row { flex: 1 1 auto; min-width: 0; height: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px;
+  padding: 4px 8px; border: 0; border-radius: 12px; background: #ffffff08; color: inherit; font: inherit; text-align: left; }
+button.direct-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.direct-row-icon { flex: 0 0 auto; width: calc(36px * var(--font-scale)); height: calc(36px * var(--font-scale)); display: grid; place-items: center; }
+.direct-row-icon .game-cover { width: 100%; height: 100%; border-radius: 9px; box-shadow: none; }
+.direct-row-icon .game-initials { font-size: calc(12px * var(--font-scale)); }
+.direct-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.direct-row-text strong, .direct-row-text small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.25; }
+.direct-row-text strong { font-size: calc(14px * var(--font-scale)); font-weight: 600; }
+.direct-row-text small { font-size: calc(12px * var(--font-scale)); color: var(--muted); }
+.direct-row-text small .news-dot { display: inline-block; margin-right: 5px; vertical-align: middle; }
+.direct-row:not([data-unread]) .direct-row-text strong { font-weight: 500; }
+.direct-row-side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums;
+  font-size: calc(13px * var(--font-scale)); white-space: nowrap; }
+.direct-row-side small { font-size: calc(12px * var(--font-scale)); }
+
+/* Outages and notes stay visible (never look current): one line under the rows, the whole text in each sheet. */
+.direct-status { flex: 0 0 auto; min-width: 0; margin: 4px 0 0; display: flex; align-items: center; gap: 5px; line-height: 1.3;
+  font-size: calc(12px * var(--font-scale)); color: var(--muted); }
+.direct-status[data-warn] { color: #f0b45c; }
+.direct-status svg { flex: 0 0 auto; }
+.direct-status span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.direct-status-full { margin: 0 0 10px; padding: 8px 10px 8px 26px; border-radius: 12px; background: #ffffff08; color: var(--muted);
+  font-size: calc(13px * var(--font-scale)); line-height: 1.45; overflow-wrap: anywhere; }
+.direct-status-full[data-warn] { color: #f0b45c; }
+.info-detail + .direct-status-full { margin: 4px 0 0; }
+
+/* The card's own button: invisible over the card, its name says what opens. */
+.info-open { position: absolute; inset: 0; z-index: 3; margin: 0; padding: 0; border: 0; border-radius: inherit; background: transparent; color: inherit; cursor: pointer; }
+.info-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.grid-stack-item-content[data-control-style="direct"][data-control-kind="clock"] .widget-body,
+.grid-stack-item-content[data-control-style="direct"] .remote-agent,
+.grid-stack-item-content[data-control-style="direct"] .limits-agent,
+.grid-stack-item-content[data-control-style="direct"] .device-approvals,
+.grid-stack-item-content[data-control-style="direct"] .device-approvals-head { position: relative; }
+/* The picture frame: the picture's button (tap = large, swipe = next/previous) lies under the frame's arrows, which stay
+   visible on a device (on touch they would show only on hover) and narrow, so the middle of the picture opens it. */
+.info-open.photo-open { z-index: 1; }
+.grid-stack-item-content[data-control-style="direct"] .photo-nav { z-index: 2; opacity: .85; width: 44px; }
+/* The approvals card while a request is shown: only its head line opens the details, a finger's height. */
+.device-approvals-head:has(> .info-open) { min-height: 44px; }
+
+/* The details sheet. */
+.info-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-bottom: 6px; }
+.info-detail-big { font-size: calc(34px * var(--font-scale)); font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.info-detail-text { margin: 0; font-size: calc(15px * var(--font-scale)); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
+.info-detail-picture { width: 100%; max-height: 50vh; object-fit: cover; border-radius: 14px; }
+.photo-detail { display: block; max-height: 70vh; object-fit: contain; background: #0006; }
+.info-detail-action { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
+.info-detail-facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; }
+.info-detail-facts div { display: flex; flex-direction: column-reverse; }
+.info-detail-facts dt { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+.info-detail-facts dd { margin: 0; font-size: calc(20px * var(--font-scale)); font-weight: 600; overflow-wrap: anywhere; }
+.info-detail-facts div[data-waiting] dd { color: var(--accent); }
+.info-detail-heading { margin: 6px 0 0; font-size: calc(14px * var(--font-scale)); font-weight: 600; color: var(--muted); }
+.info-detail-limits { width: 100%; display: grid; gap: 14px; }
+.info-detail-chart { width: 100%; }
+.info-detail-chart .market-spark { width: 100%; height: calc(90px * var(--font-scale)); }
+.info-detail-facts-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: calc(13px * var(--font-scale)); line-height: 1.5; }

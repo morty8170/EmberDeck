@@ -6,6 +6,8 @@ export const enRights: Record<string, string> = {
   "„{name}“": "“{name}”",
   "dieses Gerät": "this device",
   "Rechte bzw. Datenbereiche": "Rights or Data areas",
+  // Two switches that are both off: "Datenbereiche → Fenster und Rechte → PC-Steuerung".
+  "{first} und {second}": "{first} and {second}",
   "Am PC unter Geräte & Layouts → {device} → {section} freigeben.": "Enable it on the PC under Devices & layouts → {device} → {section}.",
   "Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → {device} → {section} freigeben.":
     "Not shared with this device – enable it on the PC under Devices & layouts → {device} → {section}.",

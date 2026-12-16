@@ -18,7 +18,7 @@ vi.mock("./remote/remoteApi", async (original) => ({
 import { fakeDeck } from "./test/fakeDeck";
 import { cleanup, click, getByRole, queryByRole, render, settle } from "./test/dom";
 import { emptySnapshot } from "./snapshotStore";
-import { SettingsDialog } from "./dialogs";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { NO_DEVICE_HINT_MS, RECONNECT_GRACE_MS } from "./dialogs/RemoteUsb";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteUsbStatus } from "./commands";
 import type { Monitor } from "./types";

@@ -337,7 +337,10 @@ export function WidgetGrid({
         // On a phone or tablet a resize stops at the size the widget fits there (deviceLayouts.ts phoneMinSize), or at
         // its own size when it is smaller already (an own layout from before): GridStack never grows a card by itself.
         const own = device && editing ? deviceMinSize(widget.kind, unit, portrait, { w: place.w * scale, h: place.h }, form) : minSize(widget.kind, unit);
-        const min = { minW: Math.min(cols, Math.ceil(own.w / scale)), minH: Math.min(rows, own.h) };
+        // Never above the card's place as drawn, on every page: a card stored below its minimum (a device's profile is the
+        // host's projection, never repaired there) would be grown by GridStack into a neighbour in a full row, and with no
+        // room left (maxRow) GridStack's _fixCollisions and moveNode recurse until the stack runs out (CWEB finding F1).
+        const min = { minW: Math.min(cols, place.w, Math.ceil(own.w / scale)), minH: Math.min(rows, place.h, own.h) };
         minCells.current.set(widget.id, min);
         const label = labelOf(widget);
         return (

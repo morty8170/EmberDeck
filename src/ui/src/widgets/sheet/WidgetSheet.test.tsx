@@ -175,6 +175,22 @@ describe("WidgetSheet", () => {
     window.dispatchEvent(again);
     expect(again.defaultPrevented).toBe(false);
   });
+
+  it("is true for the Android app's own script while a sheet is open, false without (contract with BackPress.java)", async () => {
+    // The very script the app evaluates on a back press (android/src/.../BackPress.java ASK_PAGE); "true" = handled.
+    const java = readFileSync(join(__dirname, "../../../../../android/src/io/github/morty8170/emberdeck/BackPress.java"), "utf8");
+    const script = /ASK_PAGE = "([^"]+)";/.exec(java)?.[1] ?? "";
+    expect(script).toContain(`'${SHEET_BACK_EVENT}'`);
+    const ask = () => new Function(`return ${script};`)() as boolean;
+    asRole("remote");
+    await openSheet();
+    vi.spyOn(history, "back").mockImplementation(() => undefined);
+    let answer = false;
+    await act(async () => { answer = ask(); });
+    expect(answer).toBe(true);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(ask()).toBe(false);
+  });
 });
 
 describe("back with a dialog over the sheet", () => {

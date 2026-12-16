@@ -6,8 +6,11 @@
 //   useFitCount(containerRef, itemSize, gap, count): { shown, hidden, capacity }
 //     Measures the CONTENT box of the container (clientWidth/clientHeight minus its padding) and says how many entries
 //     of `itemSize` (CSS px, with `gap` px between them, across and down) fit. When not all fit, the last place belongs
-//     to "+N": shown = places − 1, hidden = count − shown. Not laid out yet (0 × 0): everything, so the first frame is
-//     never empty. Follows the container's size (ResizeObserver, window resize); the element may appear later.
+//     to "+N": shown = places − 1, hidden = count − shown. A container narrower than one entry still has one column (the
+//     entry shrinks to the width – let it, e.g. grid `minmax(min(100%, <width>), 1fr)`); with only one place the entry
+//     shows and "+N" shares that place (shown + 1 > capacity: put the chip beside the entry). Not laid out yet (0 × 0):
+//     everything, so the first frame is never empty. Follows the container's size (ResizeObserver, window resize); the
+//     element may appear later.
 //   <PlusChip count onOpen ref? />   the "+N" button: at least 44 px, named „{n} weitere anzeigen“, its own control (a
 //     plain button: inside a swipe or drag tile the tile still swipes from it, see README)
 //
@@ -25,11 +28,15 @@ export interface FitCount { shown: number; hidden: number; capacity: number }
 
 export function fitCount(content: CardSize, itemSize: CardSize, gap: number, count: number): FitCount {
   if (!(content.width > 0) || !(content.height > 0)) return { shown: count, hidden: 0, capacity: 0 };
-  const cols = Math.max(0, Math.floor((content.width + gap) / (itemSize.width + gap)));
+  // A container narrower than one entry still has one column: the entry shrinks to its width (an iPhone card at 3
+  // columns has about 85 px); only the height decides whether a row fits.
+  const cols = Math.max(1, Math.floor((content.width + gap) / (itemSize.width + gap)));
   const rows = Math.max(0, Math.floor((content.height + gap) / (itemSize.height + gap)));
   const capacity = cols * rows;
   if (count <= capacity) return { shown: count, hidden: 0, capacity };
-  const shown = Math.max(0, capacity - 1);
+  // The last place belongs to "+N" – unless that would leave no entry: with one place the entry shows and the chip
+  // shares that place (shown + 1 > capacity; the widget puts the chip beside the entry).
+  const shown = capacity === 1 ? 1 : Math.max(0, capacity - 1);
   return { shown, hidden: count - shown, capacity };
 }
 

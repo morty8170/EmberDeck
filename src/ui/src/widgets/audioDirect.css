@@ -1,0 +1,90 @@
+/* Direct controls of the audio widgets on a phone or tablet (AudioDirect.tsx, lane L9x). Calm content surfaces (no
+   glass, DESIGN_SYSTEM.md); the fill is the value, like the iPhone's control centre. Loaded only with the direct
+   controls, so the panel's styles never change. Every touch target is at least 44 px. */
+
+/* ---------- A channel: a tile on the card (fill from below), a row in the sheet (fill from the left) ---------- */
+.mix-tiles { list-style: none; margin: 0; padding: 0; height: 100%; min-height: 0; overflow: hidden; display: grid; gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 64px), 1fr)); grid-auto-rows: minmax(96px, 1fr); align-items: stretch; }
+.mix-tiles > li { min-width: 0; min-height: 0; display: flex; }
+.mix-tiles > .mix-tiles-more { align-items: center; justify-content: center; }
+/* One place only: the last tile and "+N" share it (PlusChip.tsx). */
+.mix-tiles > .mix-tiles-last { gap: 6px; align-items: stretch; }
+.mix-tiles-last > .plus-chip { flex: none; align-self: center; }
+.mixer-board.mixer-direct { gap: 0; }
+
+.mix-tile { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: flex-end; gap: 4px; padding: 6px 4px 8px; border-radius: 16px; background: color-mix(in srgb, var(--line) 45%, transparent); overflow: hidden; box-sizing: border-box; }
+.mix-tile-level { position: absolute; inset: 0; border-radius: inherit; outline-offset: -3px; }
+.mix-tile-fill { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fill, 0%); background: color-mix(in srgb, var(--accent) 34%, transparent); }
+.mix-tile:not([data-dragging]) .mix-tile-fill { transition: height .12s ease-out, width .12s ease-out; }
+.mix-tile[data-muted] .mix-tile-fill { background: color-mix(in srgb, var(--line) 65%, transparent); }
+.mix-tile[data-readonly] .mix-tile-fill { opacity: .55; }
+.mix-tile-value { position: absolute; top: 6px; left: 0; right: 0; text-align: center; pointer-events: none;
+  font-size: calc(12px * var(--font-scale)); font-weight: 650; font-variant-numeric: tabular-nums; }
+.mix-tile-mute { position: relative; display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0;
+  border-radius: 50%; background: color-mix(in srgb, var(--surface) 65%, transparent); flex: none; }
+.mix-tile-mute[aria-pressed="true"] { background: color-mix(in srgb, var(--surface) 90%, transparent); color: var(--muted); }
+.mix-tile-initial { font-size: calc(17px * var(--font-scale)); font-weight: 700; line-height: 1; }
+.mix-tile-badge { position: absolute; right: -2px; bottom: -2px; padding: 2px; border-radius: 50%; background: var(--surface); color: var(--muted); }
+.mix-tile-name { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  font-size: calc(12px * var(--font-scale)); line-height: 1.2; color: var(--muted); }
+
+/* In the sheet: one row per channel, the fill from the left, the symbol at the start, the value at the end. */
+.mix-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mix-rows > li { display: flex; }
+.mix-tile[data-axis="x"] { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 60px; padding: 8px 14px 8px 8px; }
+.mix-tile[data-axis="x"] .mix-tile-fill { top: 0; right: auto; height: auto; width: var(--fill, 0%); }
+.mix-tile[data-axis="x"] .mix-tile-name { flex: 1 1 auto; font-size: calc(15px * var(--font-scale)); }
+.mix-tile[data-axis="x"] .mix-tile-value { position: relative; top: auto; left: auto; right: auto; flex: none; font-size: calc(14px * var(--font-scale)); }
+
+/* ---------- The volume widget: the whole tile is the bar ---------- */
+.volume-direct-card { container: tile / size; }
+.volume-direct { position: relative; width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
+  padding: 8px; box-sizing: border-box; overflow: hidden; }
+.volume-direct-level { position: absolute; inset: 0; border-radius: inherit; outline-offset: -3px; }
+.volume-direct-fill { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fill, 0%); background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.volume-direct:not([data-dragging]) .volume-direct-fill { transition: height .12s ease-out; }
+.volume-direct[data-muted] .volume-direct-fill { background: color-mix(in srgb, var(--line) 65%, transparent); }
+.volume-direct[data-readonly] .volume-direct-fill { opacity: .55; }
+.volume-direct-mute { position: relative; display: grid; place-items: center; width: 44px; height: 44px; min-width: 44px; padding: 0; flex: none;
+  border-radius: 50%; background: color-mix(in srgb, var(--surface) 65%, transparent); color: var(--accent); }
+.volume-direct-mute[aria-pressed="true"] { color: var(--muted); }
+.volume-direct-open { position: relative; flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-end;
+  justify-content: flex-end; padding: 0 4px; background: transparent; text-align: right; }
+.volume-direct-open strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14px * var(--font-scale)); }
+.volume-direct-open small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted);
+  font-size: calc(13px * var(--font-scale)); font-variant-numeric: tabular-nums; }
+.volume-direct-open small svg { margin-right: 3px; vertical-align: -1px; }
+.volume-direct-hint { position: absolute; left: 8px; right: 8px; top: 6px; display: flex; justify-content: center; }
+/* Very small tiles: the symbol and the value only (the name stays the button's accessible name). */
+@container tile (max-width: 119.98px) { .volume-direct-open strong { display: none; } }
+
+/* ---------- The microphone switch ---------- */
+.mic-direct { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; box-sizing: border-box; }
+.mic-direct-icon { display: grid; place-items: center; color: var(--accent); }
+.mic-direct-icon svg { width: clamp(24px, min(40cqh, 40cqw), 56px); height: clamp(24px, min(40cqh, 40cqw), 56px); }
+.mic-direct.on .mic-direct-icon { color: currentColor; }
+.mic-direct-state { font-size: calc(13px * var(--font-scale)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.mic-direct[data-readonly] { opacity: .72; }
+
+/* ---------- Audio devices ---------- */
+.audio-devices-widget.audio-direct { overflow: hidden; }
+.audio-direct-list { height: 100%; min-height: 0; overflow: hidden; display: grid; gap: 8px; align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); grid-auto-rows: 52px; }
+.audio-direct-list > .audio-direct-group { display: contents; }
+.audio-direct-list > .plus-chip { justify-self: start; align-self: center; }
+/* One place only: the device and "+N" share the row (PlusChip.tsx). */
+.audio-direct-list.shared { display: flex; align-items: center; gap: 6px; }
+.audio-direct-list.shared .audio-direct-device { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
+.audio-direct-list.shared > .plus-chip { flex: none; }
+.audio-direct-device { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 6px 18px 6px 10px;
+  border-radius: 14px; background: color-mix(in srgb, var(--line) 45%, transparent); text-align: left; box-sizing: border-box; }
+.audio-direct-device.active { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.audio-direct-device > svg { flex: none; color: var(--accent); }
+.audio-direct-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  line-clamp: 2; font-size: calc(13px * var(--font-scale)); line-height: 1.2; }
+.audio-direct-device > .status-dot { position: absolute; top: 8px; right: 8px; }
+.audio-direct-sheet h3 { margin: 12px 0 8px; font-size: calc(13px * var(--font-scale)); color: var(--muted); }
+.audio-direct-sheet h3:first-of-type { margin-top: 0; }
+.audio-direct-sheet .audio-direct-group { display: flex; flex-direction: column; gap: 8px; }
+.audio-direct-sheet .audio-direct-device { min-height: 52px; }

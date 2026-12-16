@@ -4,7 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DialogBoundary } from "./ErrorBoundary";
-import { lazyPart, partsLoading, quietLoadMs, type PartState } from "./lazyPart";
+import { lazyModule, lazyPart, partsLoading, quietLoadMs, type PartState } from "./lazyPart";
 
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: unknown) => void;
@@ -133,5 +133,52 @@ describe("parts that load when first needed", () => {
     expect(container.textContent).not.toContain("konnte nicht geladen werden");
     expect(reported).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe("modules that load when first needed (data such as the release notes)", () => {
+  it("loads once on the first ask, is there at once afterwards, and tests wait for it like for a part", async () => {
+    const file = deferred<{ notes: string[] }>();
+    const load = vi.fn(() => file.promise);
+    const notes = lazyModule(load);
+    expect(notes.now()).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    const first = notes();
+    expect(partsLoading()).not.toBeNull();
+    file.resolve({ notes: ["Neu"] });
+    await arrive();
+    expect(await first).toEqual({ notes: ["Neu"] });
+    expect(notes.now()).toEqual({ notes: ["Neu"] });
+    expect(await notes()).toBe(notes.now());
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(partsLoading()).toBeNull();
+  });
+
+  it("reports a missing file like a part, never blocks the waiting tests, and tries again on the next ask", async () => {
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    const missing = new TypeError("Failed to fetch dynamically imported module: ./whatsNew-AbCdEfGh.js");
+    const load = vi.fn<() => Promise<{ notes: string[] }>>().mockRejectedValueOnce(missing).mockResolvedValueOnce({ notes: [] });
+    const notes = lazyModule(load);
+    await expect(notes()).rejects.toBe(missing);
+    await arrive();
+    expect(reported).toHaveBeenCalledWith(missing);
+    expect(notes.now()).toBeNull();
+    expect(await notes()).toEqual({ notes: [] });
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads ahead of time on preload, without an unhandled failure", async () => {
+    vi.stubGlobal("reportError", vi.fn());
+    const load = vi.fn<() => Promise<{ notes: string[] }>>().mockRejectedValueOnce(new Error("missing")).mockResolvedValueOnce({ notes: ["Neu"] });
+    const notes = lazyModule(load);
+    notes.preload();
+    await arrive();
+    expect(notes.now()).toBeNull();
+    notes.preload();
+    await arrive();
+    expect(notes.now()).toEqual({ notes: ["Neu"] });
+    notes.preload();
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

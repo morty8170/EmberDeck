@@ -23,6 +23,15 @@ describe("fitCount (pure)", () => {
     expect(fitCount({ width: 0, height: 0 }, { width: 60, height: 60 }, 8, 5)).toEqual({ shown: 5, hidden: 0, capacity: 0 });
     expect(fitCount({ width: 280, height: 80 }, { width: 60, height: 60 }, 8, 0)).toEqual({ shown: 0, hidden: 0, capacity: 4 });
   });
+
+  it("places one column of shrunk entries in a container narrower than one entry (an iPhone card at 3 columns)", () => {
+    // About 90 px of content, entries 120 × 44 with 4 px gaps: one column (the entry shrinks to the width), one row – the
+    // one entry shows and "+N" shares its place (the widget puts the chip beside it).
+    expect(fitCount({ width: 90, height: 60 }, { width: 120, height: 44 }, 4, 8)).toEqual({ shown: 1, hidden: 7, capacity: 1 });
+    // Four rows: three entries and the last place for "+N".
+    expect(fitCount({ width: 90, height: 200 }, { width: 120, height: 44 }, 4, 8)).toEqual({ shown: 3, hidden: 5, capacity: 4 });
+    expect(fitCount({ width: 90, height: 60 }, { width: 120, height: 44 }, 4, 1)).toEqual({ shown: 1, hidden: 0, capacity: 1 });
+  });
 });
 
 /** ResizeObserver under control. */

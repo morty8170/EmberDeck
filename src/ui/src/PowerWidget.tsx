@@ -1,5 +1,5 @@
 // PC actions as tiles: one action per widget, or the whole group. Actions that end the session ask first.
-import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Lock, LogOut, Moon, MonitorOff, Power, RotateCcw, Snowflake } from "lucide-react";
 import { useDeckActions } from "./DeckContext";
 import { ConfirmActions, Dialog } from "./dialogs";
@@ -9,6 +9,9 @@ import { fitTiles } from "./tiles";
 import type { PowerAction } from "./power";
 import { localize, msg, t } from "./i18n";
 import { hostRole } from "./transport";
+import { lazyPart } from "./lazyPart";
+import { useControlStyle } from "./widgets/direct/controlStyle";
+import { powerGroupNormalSize } from "./widgets/pcDirect";
 
 // Every action that locks, sleeps, ends or restarts the session asks first, wherever it is started (tile, PC controls,
 // menu bar, widget builder). Only "screens off" runs at once: any input brings the screens back.
@@ -39,7 +42,9 @@ const shortTitles: Partial<Record<PowerAction, string[]>> = {
 };
 
 /** A tile grid that arranges any number of tiles to fill its card (no half tile, no empty column). */
-export function TileGrid({ count, className = "", children }: { count: number; className?: string; children: ReactNode }) {
+export function TileGrid({ count, className = "", probe, children }: { count: number; className?: string; children: ReactNode;
+  /** Also points at the grid (e.g. for useControlStyle, which finds the card from it). */
+  probe?: RefObject<HTMLDivElement | null> }) {
   const box = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(() => fitTiles(count, 0, 0));
   useLayoutEffect(() => {
@@ -49,7 +54,8 @@ export function TileGrid({ count, className = "", children }: { count: number; c
     const observer = new ResizeObserver(measure); observer.observe(el);
     return () => observer.disconnect();
   }, [count]);
-  return <div ref={box} className={`tile-grid fitted ${className}`}
+  const attach = useCallback((el: HTMLDivElement | null) => { box.current = el; if (probe) probe.current = el; }, [probe]);
+  return <div ref={attach} className={`tile-grid fitted ${className}`}
     style={{ gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${fit.rows}, minmax(0, 1fr))` } as CSSProperties}>{children}</div>;
 }
 
@@ -84,8 +90,16 @@ export function usePowerTiles() {
 export function PowerWidget({ widget }: { widget: Widget }) {
   const { tile, dialog } = usePowerTiles();
   const single = widget.config.powerAction;
+  // The group on a phone or tablet card too small for six named tiles: what fits, the rest behind "+N" (each still asks
+  // first). A single tile and the panel stay as they are.
+  const probe = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("power", probe, powerGroupNormalSize) === "direct" && !single;
   return <>
-    {single ? tile(single, true) : <TileGrid count={groupActions.length} className="power-grid">{groupActions.map((a) => tile(a))}</TileGrid>}
+    {single ? tile(single, true)
+      : direct ? <div ref={probe} className="direct-tiles"><FittedTiles title={t("PC-Aktionen")} items={groupActions.map((a) => tile(a))} /></div>
+        : <TileGrid count={groupActions.length} className="power-grid" probe={probe}>{groupActions.map((a) => tile(a))}</TileGrid>}
     {dialog}
   </>;
 }
+/** Tiles that fit a card with the rest behind "+N" (PcControlDirect.tsx, loaded only on a device). */
+const FittedTiles = lazyPart(() => import("./widgets/PcControlDirect").then((m) => m.FittedTiles), { frame: () => null });

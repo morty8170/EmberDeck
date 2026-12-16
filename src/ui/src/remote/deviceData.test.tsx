@@ -11,6 +11,7 @@ import { cleanup, render, settle } from "../test/dom";
 import { setTransport, webviewTransport } from "../transport";
 import type { Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
+import { SHEET_BACK_EVENT } from "../widgets/sheet/WidgetSheet";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
 import type { DeviceRequest } from "./deviceInbox";
@@ -183,6 +184,26 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     expect(document.body.textContent).toContain("Keine offenen Freigaben");
   });
 
+  it("is what the phone page's gate shows on the agents' card with the right, the status card without it", async () => {
+    // RemoteGate (RemoteWidgets.tsx) for the agents' widget: "KI-Freigaben" with at least "Bedienen" → the requests.
+    await onPhone(agents, ["agents"], { tier: "control", agentApprovals: true });
+    await settle();
+    expect(document.querySelector(".device-approval")).not.toBeNull();
+    expect(document.querySelector(".remote-agent")).toBeNull();
+    expect(calls("agents.requests")[0]).toEqual(["agents.requests", { widget: "w-agents" }, { quiet: true }]);
+    // Without the right, or with it but only "Nur ansehen": status and counts only, and no request is asked for.
+    for (const rights of [{ tier: "control", agentApprovals: false }, { tier: "view", agentApprovals: true }] as Partial<LinkState>[]) {
+      cleanup();
+      fakeDeck.actions.run.mockClear();
+      await onPhone(agents, ["agents"], rights);
+      await settle();
+      expect(approvalsGranted(fakeLink(["agents"], rights).get())).toBe(false);
+      expect(document.querySelector(".device-approval")).toBeNull();
+      expect(document.querySelector(".remote-agent")?.textContent).toContain("Warten auf dich");
+      expect(calls("agents.requests")).toHaveLength(0);
+    }
+  });
+
   it("declines at once", async () => {
     await card();
     await tap("Ablehnen");
@@ -320,6 +341,24 @@ describe("AI approvals on a device (right “KI-Freigaben”)", () => {
     expect(button("Zulassen")).toBeDefined();
     await tap("Ganzen Text zeigen");
     expect(document.querySelector("[role=dialog]")).not.toBeNull();
+  });
+
+  it("closes the whole text on the Android app's back and says so – the app never quits mid-approval (review INT2 I1)", async () => {
+    open = [request({ detail: "npm test\nnpm run build" })];
+    await card();
+    await tap("Ganzen Text zeigen");
+    expect(document.querySelector("[role=dialog]")).not.toBeNull();
+    const back = new Event(SHEET_BACK_EVENT, { cancelable: true });
+    await act(async () => { window.dispatchEvent(back); });
+    // Handled (the app shows no "press again" hint and does not close), the sheet is gone, the request stays undecided.
+    expect(back.defaultPrevented).toBe(true);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(document.querySelector(".device-approval")).not.toBeNull();
+    expect(calls("agents.decide")).toHaveLength(0);
+    // Nothing open any more: the next back is the app's own.
+    const again = new Event(SHEET_BACK_EVENT, { cancelable: true });
+    window.dispatchEvent(again);
+    expect(again.defaultPrevented).toBe(false);
   });
 
   it("measures the card: a text the card cuts needs the whole view first", async () => {

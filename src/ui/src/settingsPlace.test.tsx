@@ -10,7 +10,7 @@ vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), .
 import { fakeDeck } from "./test/fakeDeck";
 import { cleanup, click, getByRole, render } from "./test/dom";
 import { emptySnapshot } from "./snapshotStore";
-import { SettingsDialog } from "./dialogs";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { rememberedSettingsPlace, scrollerOf, settingsStart } from "./dialogs/settingsPlace";
 
 const viewport = (width: number, height: number) =>

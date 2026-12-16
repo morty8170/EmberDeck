@@ -4,7 +4,7 @@
 // them, come in through `controls` (in place of the read-only lines). Without a link to Discord it says so. It fits its
 // card like everything on the phone page (fitLevel.ts): a smaller card drops the long hint, then the state in the middle,
 // then the lines at the bottom and the line under the name – the name and the device's buttons always stay.
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
 import { HeadphoneOff, Headphones, Mic, MicOff } from "lucide-react";
 import { DiscordLogo } from "../DeckIcons";
 import { t } from "../i18n";
@@ -15,7 +15,9 @@ import { useFitLevel } from "./fitLevel";
  * device's buttons, which never go). */
 const idleLevels = ["full", "short", "state", "who"] as const;
 
-export function DiscordIdle({ discord, controls }: { discord: DiscordState | undefined; controls?: ReactNode }) {
+/** `anchor`: an element of the card for the caller's measurement (DiscordCall's useControlStyle; the name line, always
+ * there). */
+export function DiscordIdle({ discord, controls, anchor }: { discord: DiscordState | undefined; controls?: ReactNode; anchor?: Ref<HTMLDivElement> }) {
   const box = useRef<HTMLDivElement>(null);
   const ready = !!discord?.ready;
   const user = ready ? discord?.user : undefined;
@@ -26,7 +28,7 @@ export function DiscordIdle({ discord, controls }: { discord: DiscordState | und
     : discord?.message ? t(discord.message) : t("Die Verbindung richtest du am PC ein.");
   useFitLevel(box, idleLevels, `${name}|${title}|${hint}|${audio?.mute}|${audio?.deaf}|${!!controls}`);
   return <div ref={box} className="remote-discord discord-idle" data-ready={ready || undefined}>
-    <div className="discord-idle-who">
+    <div ref={anchor} className="discord-idle-who">
       <span className="discord-idle-avatar">{user?.avatarData ? <img src={user.avatarData} alt="" draggable={false} /> : <DiscordLogo size={20} />}</span>
       <span><strong title={name}>{name}</strong><small>{ready ? t("Mit Discord verbunden") : t("Nicht verbunden")}</small></span>
     </div>

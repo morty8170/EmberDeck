@@ -19,6 +19,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -165,7 +167,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private long delay = RETRY_MS;
     private String lastNoted;
     private boolean resumed;
-    private long lastBack;
+    private final BackPress back = new BackPress();
+    private Runnable backTimeout;
     private ConnectivityManager.NetworkCallback networkCallback;
     private BroadcastReceiver usbReceiver;
     private boolean usbConnected;
@@ -278,6 +281,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         ui.removeCallbacks(tick);
         ui.removeCallbacks(blankRetry);
         ui.removeCallbacks(releaseAwake);
+        if (backTimeout != null) {
+            ui.removeCallbacks(backTimeout);
+        }
         if (networkCallback != null) {
             try {
                 getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback);
@@ -310,17 +316,53 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
     }
 
-    /** First press: a short hint; a second press within 2 seconds closes the app. */
+    /** A touch on the screen: the person uses the page, so it may answer back presses again (BackPress.interacted). */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            back.interacted();
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    /** A key other than back (a keyboard on a tablet): the same as a touch. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
+            back.interacted();
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * The page first: what is open on top closes on back (BackPress.ASK_PAGE, the page's cancelable "emberdeck-back").
+     * When the page does not take it, or does not answer within BackPress.ANSWER_MS: a short hint, and a second press
+     * within 2 seconds closes the app; a page that keeps taking back without a touch in between is passed by (BackPress).
+     */
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         long now = SystemClock.uptimeMillis();
-        if (now - lastBack < 2000) {
-            finish();
+        WebView page = web;
+        int question = page == null ? 0 : back.ask(now);
+        if (question == 0) {
+            onBack(back.unhandled(now));
             return;
         }
-        lastBack = now;
-        Toast.makeText(this, R.string.press_back_again, Toast.LENGTH_SHORT).show();
+        if (backTimeout != null) {
+            ui.removeCallbacks(backTimeout);
+        }
+        backTimeout = () -> onBack(back.answer(question, null, SystemClock.uptimeMillis()));
+        ui.postDelayed(backTimeout, BackPress.ANSWER_MS);
+        page.evaluateJavascript(BackPress.ASK_PAGE, result -> onBack(back.answer(question, result, SystemClock.uptimeMillis())));
+    }
+
+    private void onBack(BackPress.Step step) {
+        if (step == BackPress.Step.EXIT) {
+            finish();
+        } else if (step == BackPress.Step.HINT && !isFinishing()) {
+            Toast.makeText(this, R.string.press_back_again, Toast.LENGTH_SHORT).show();
+        }
     }
 
     /* ---------------- connection ---------------- */

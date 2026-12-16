@@ -13,14 +13,15 @@ behaviour; a patch version (0.x.y) only fixes things.
   the USB cable (adb) and opens it already paired: when the USB assistant reaches its step **EmberDeck app**
   (*EmberDeck-App*) with a phone that has no app, it installs the app by itself, once per phone (the phone may ask
   first; **Install app**, *App installieren*, tries again), and **Open and pair** (*Öffnen und koppeln*) starts it; the
-  browser stays available as **Open in the browser instead** (*Stattdessen im Browser öffnen*). The app is one device for the cable and the
-  Wi-Fi: on the cable it uses the cable, without it the PC's Wi-Fi address, with the same pairing. In the app the screen
-  stays on (over Wi-Fi too), the device's orientation is held by the app instead of a note to turn the phone, and
-  **Dim at night** lowers the real brightness. When the PC cannot be reached, the app shows its own screen with the code
-  `E-APP-UNREACHABLE` instead of a browser error page and tries again every 5 seconds. Needs Android 10 and Android
-  System WebView 122 or later. **Tested in the Android emulator only:** not yet on a real phone, and not yet with
-  Google Play Protect or makers' installation blocks (Samsung **Auto Blocker**, Xiaomi **Install via USB**). iPhone and
-  iPad keep the Home Screen web app; everything else in this release is built to work the same there.
+  browser stays available as **Open in the browser instead** (*Stattdessen im Browser öffnen*). The app is one device
+  for the cable and the Wi-Fi: on the cable it uses the cable, without it the PC's Wi-Fi address, with the same pairing.
+  In the app the screen stays on while it shows the dashboard (over Wi-Fi too), the device's orientation is held by the
+  app instead of a note to turn the phone, and **Dim at night** lowers the real brightness. When the PC cannot be
+  reached, the app shows its own screen with the code `E-APP-UNREACHABLE` instead of a browser error page and tries
+  again every 5 seconds. Needs Android 10 and Android System WebView 122 or later. **Tested in the Android emulator
+  only:** not yet on a real phone, and not yet with Google Play Protect or makers' installation blocks (Samsung **Auto
+  Blocker**, Xiaomi **Install via USB**). iPhone and iPad keep the Home Screen web app; everything else in this release
+  is built to work the same there.
 - **Update the app automatically** (*App automatisch aktualisieren*, on by default): when a phone is on the cable and
   its app is older than the one that comes with EmberDeck, EmberDeck installs the new version; a failed update of a
   version is tried once per phone, **Install app** tries again. The app is installed and updated **only over the USB
@@ -28,20 +29,23 @@ behaviour; a patch version (0.x.y) only fixes things.
   the cable brings the update. The automatic update never installs a missing app; only the USB assistant's step does
   (see above). EmberDeck checks the app file against a checksum built into EmberDeck before every installation.
 - **The app in the diagnosis:** **Not working?** (*Es klappt nicht?*) has **The EmberDeck app (Android)** (*Die
-  EmberDeck-App (Android)*) with the app's codes (`E-APP-…`, for example a phone that does not allow installing over USB,
-  Google Play Protect or another EmberDeck app with a different signature) and the steps for each, and on the cable
+  EmberDeck-App (Android)*) with the app's codes (`E-APP-…`, for example a phone that does not allow installing over
+  USB, Google Play Protect or another EmberDeck app with a different signature) and the steps for each, and on the cable
   three checks: **EmberDeck app on the phone** (*EmberDeck-App auf dem Handy*), **Last app installation** (*Letzte
   App-Installation*) and **App start** (*Start der App*). **Report a problem** (*Problem melden*) lists the app's state,
   the app and WebView versions and the codes – never serial numbers, models or names. The device bar and the device line
   show **App** for a device that uses it.
 - **Rights in the installer:** a new installation with **Phone & tablet** or **Both** shows the page **What may a phone
   or tablet do?** (*Was darf ein Handy oder Tablet?*) with every right and **All data areas** (*Alle Datenbereiche*),
-  everything checked; untick what a device should not do. Silent installations take
-  `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` (`view` for nothing); updates never
-  ask or change it.
-- **Rights in the setup:** the phone and tablet part of the setup has the step **What may the device do?** (*Was darf das
-  Gerät?*) after **Which device?** (*Welches Gerät?*); it sets the rights every newly paired device gets and starts
-  from the installer's choice.
+  everything checked; untick what a device should not do. The page says that the Wi-Fi connection is unencrypted, that
+  the choice covers devices paired over Wi-Fi or the USB cable, and where to change it later (**Settings → Phone &
+  tablet → Default rights for new devices**). Silent installations take
+  `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` (`view` for nothing); updates
+  never ask or change it. A reinstall over kept EmberDeck data takes the choice as the default for new devices; devices
+  that are already paired keep their rights.
+- **Rights in the setup:** the phone and tablet part of the setup has the step **What may the device do?** (*Was darf
+  das Gerät?*) after **Which device?** (*Welches Gerät?*); it sets the rights every newly paired device gets, starts
+  from the installer's choice and, like the installer's page, says that the Wi-Fi connection is unencrypted.
 - **Default rights for new devices** (*Standardrechte für neue Geräte*) under **Settings → Phone & tablet**: the rights
   the pairing window on the PC ticks first.
 - **New rights and data areas:** **PC controls** (*PC-Steuerung*), **Control Discord** (*Discord bedienen*, for the
@@ -53,8 +57,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   **Do not disturb**, the power plan and OLED protection, runs the kitchen timer and brings PC windows to the front
   (window titles only with the data area **Windows**). Every change shows a Windows notification **PC control from a
   device** (*PC-Steuerung vom Gerät*) naming the device (the brightness slider and the timer's **One more minute**,
-  *Eine Minute mehr*, once per device and target within 30 seconds), and nothing changes while Windows is locked. Moving windows between monitors stays on the
-  PC.
+  *Eine Minute mehr*, once per device and target within 30 seconds), and nothing changes while Windows is locked.
+  Moving windows between monitors stays on the PC.
 - **Brightness tile** (*Helligkeit*) for the **PC controls** widget: one slider per monitor (DDC/CI); a monitor that
   does not support DDC/CI says so.
 - **Every shortcut from a phone:** with **Start programs and shortcuts** (*Programme und Shortcuts starten*, formerly
@@ -62,12 +66,20 @@ behaviour; a patch version (0.x.y) only fixes things.
   folder, key combinations, scripts, action chains, Windows settings and imported entries – and the blocks of built
   widgets. Tiles marked **Confirm before running** (*Vor dem Ausführen bestätigen*) and imported ones ask on the device
   first, with the same details the PC's question shows. Network folders stay on the PC. Every start shows a notification
-  on the PC first; nothing starts while Windows is locked.
+  **Started from a device** (*Vom Gerät gestartet*) on the PC first, also the smart home, audio profile, microphone and
+  sleep timer blocks of built widgets (the microphone block says whether it mutes the microphone or switches it on;
+  music keys act without one, like the music widget); nothing starts while Windows is locked.
 - **Music on an idle phone card:** an idle media card on a device offers **Keep listening** (*Weiterhören*) and the PC's
   music apps (with **Start programs and shortcuts**).
-- **Discord buttons on a phone** (optional Discord integration): with **Control Discord**, the Discord card on a device
+- **Discord on a phone** (optional Discord integration): with **Control Discord**, the Discord card on a device
   switches the PC's microphone and sound, leaves the call and joins one of the voice channels you saved as favourites on
-  the PC (press and hold a voice channel in the PC's Discord widget). Each action shows a notification on the PC.
+  the PC (press and hold a voice channel in the PC's Discord widget). With the direct controls, tap another person to
+  mute them for you on the PC (Discord's local mute: the others still hear them; tap again to hear them) and tap
+  yourself to mute the PC's microphone; the head line has the sound switch and a small red button to leave, and the
+  notice after leaving offers **Rejoin** (*Wieder beitreten*) for 60 seconds. Outside a call the favourites are chips to
+  join. Tablets and roomy cards keep the buttons **Mute mic** (*Mikro stumm*), **Deafen** (*Ton aus*) and **Leave
+  call** (*Gespräch verlassen*). Each action shows the notification **Discord from a device** (*Discord vom Gerät*) on
+  the PC.
 - **Notifications, Steam friends, usage limits and AI approvals on a phone:** with the data area **Notifications**
   (*Mitteilungen*) the notifications widget works on a device (title, text and source, read-only; texts with a path, an
   address or a token and every picture stay on the PC). **Steam friends** (optional, own Steam Web API key) shows who is
@@ -75,15 +87,55 @@ behaviour; a patch version (0.x.y) only fixes things.
   PC. **AI agents** now includes the 5-hour and weekly limits of Codex and Claude Code. With **AI approvals** (optional
   Codex or Claude Code integration) the agents card shows the open requests with the PC's summary and offers **Decline**
   (*Ablehnen*) and **Allow** (*Zulassen*): **Allow** only for commands, web pages and searches the device shows
-  completely, armed after a moment, asked a second time for Claude sessions started outside EmberDeck, and only while the
-  PC is unlocked; file changes, other tools, questions and "allow for this session" stay on the PC. Every answer from a
-  device shows a notification on the PC.
+  completely, armed after a moment, asked a second time for Claude sessions started outside EmberDeck, and only while
+  the PC is unlocked; file changes, other tools, questions and "allow for this session" stay on the PC. Every answer
+  from a device shows a notification on the PC.
 - **Phone and tablet: every widget fits its card.** On a phone or tablet nothing is cut off and nothing scrolls inside a
   card any more: lists show whole entries page by page behind **+N** (shortcut tiles turn pages with dots), a flat card
   leaves out its title row, and what still does not fit becomes a little more compact. Cards on a device have a smallest
   size: the automatic layout moves what does not fit to the next page (a phone may get more pages than the PC), and the
   device centre's editor stops resizing there (**… does not fit any smaller on this device.**, *Kleiner passt „…“ auf
   diesem Gerät nicht.*).
+- **Direct controls on phones and tablets** ("the thing itself is the button", part of the optional phone and tablet
+  display): on a phone a card is controlled on its content – tap your own avatar to mute the PC's microphone, tap the
+  cover to play or pause, drag on a lamp to dim it, turn the timer's ring. What does not fit a card becomes **+N** and
+  opens a sheet with everything, the only part of a device's page that scrolls (from the bottom, as a side panel on a
+  tablet held across); it closes with its close button, a tap beside it, Escape or the back button. Every gesture keeps
+  a real button or slider for keyboards and screen readers and needs the same right as the button it stands for
+  (without it, a tap says where to allow it; the device centre's preview never sends anything), and a one-time hint in
+  the card explains it. The PC's panel is unchanged. Checked with automated tests and simulated touch, not yet with a
+  finger on real phones and tablets. What each widget does: [Direct controls](docs/phone-and-tablet.md#direct-controls).
+- **Controls** (*Bedienung*) per device, in the device centre under **Display** (*Anzeige*): **Automatic (by device)**
+  (*Automatisch (nach Gerät)*, the default: phones use the direct controls, tablets the buttons as on the PC), **Direct
+  (for small screens)** (*Direkt (für kleine Bildschirme)*) or **Buttons as on the PC** (*Knöpfe wie am PC*). A card
+  too small for its buttons is always controlled directly, and on **Automatic** a very large phone card shows the
+  buttons. The setting is stored with the device's layout, and the live preview shows it at once.
+- **The widgets' direct controls:** Discord (see above); **Media** (tap the cover to play or pause, swipe across the
+  card for the next or previous track, tap the title for a sheet with the timeline, shuffle and repeat where the player
+  offers them and, with the optional Spotify connection, the heart, the queue and the library); **Volume** and **Audio
+  mixer** (drag on a tile to set the volume, tap an app's symbol to mute it); **Mute mic** (the whole tile is the
+  switch); **Audio device** (tap a device to make it the default, **+N** lists every output and microphone); **Home
+  switches** (tap to switch, drag up or down to dim a light, move a cover or set a fan's speed or a player's volume,
+  hold for details; thermostats stay read-only; optional Home Assistant); **PC controls** (drag on brightness or volume,
+  tap **Do not disturb** or OLED protection, tap the power plan for the next one and hold it for **All power plans**,
+  *Alle Energiepläne*; PC actions still ask first); **Timer** and the music sleep timer (turn the ring to set the
+  minutes, tap the middle to start or pause); **Notes** (tap to read a note in full); **Checklist** (the entries that
+  fit, the rest behind **+N**); **Hardware**, **Drives**, **Batteries**, **Network** and **Weather** (tap a value or an
+  entry for its history or details); **News**, **Markets**, **GitHub** and **Games** (tap an entry for its details; a
+  game starts with **Start programs and shortcuts**); **Clock & date**, **AI Center**, **Usage limits** and the game
+  being played (tap for details); **Picture frame** (tap for the picture large, swipe for the next one); **Windows**
+  (tap a window to bring it to the front on the PC); **Notifications**, **Steam friends** and **Calendar** (tap an entry
+  for its full text or details). Checklists and notes stay read-only on a device: ticking off works on the PC (**Ticking
+  off only works on the PC.**, *Abhaken geht nur am PC.*).
+- **Audio island per device:** each phone or tablet shows or hides the audio island on its own, in the device centre
+  under **Display** → **Audio island** (*Audio-Insel*): **Same as the PC** (*Wie am PC*, the default, follows **Settings
+  → Appearance → Audio island**), **On** (*An*) or **Off** (*Aus*). With **Off** the strip above the cards folds away
+  where nothing else is in it, which gives the cards more room.
+- **Back button in the EmberDeck app:** it closes whatever is open on top of the page first – a sheet, a dialog such as
+  the explanation of a widget that is not shared, the device sheet, the full text of an AI request or the opened audio
+  island – and only when nothing is open does it show **Press back again to exit** (*Zum Beenden noch einmal drücken*).
+  A page can never keep you in the app: after three presses that only closed something, without a touch in between,
+  back offers to close the app. In a browser, back closes an open sheet first.
 
 ### Changed
 
@@ -93,7 +145,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   tablets may now do everything**, *Handys und Tablets dürfen jetzt alles*). Restrict a device under **Devices & layouts
   → device → Rights** (*Rechte*), and the default for new devices under **Settings → Phone & tablet → Default rights
   for new devices**. It happens once: restrictions you make afterwards stay through restarts and further updates. On a
-  new installation the installer's choice is the default instead. **Please note:** the Wi-Fi connection is unencrypted;
+  new installation the installer's choice is the default instead, and a reinstall over kept data takes it as the
+  default for new devices while paired devices keep their rights. **Please note:** the Wi-Fi connection is unencrypted;
   with these rights, someone who can read **and** change your Wi-Fi traffic can trigger shortcuts, scripts, PC actions
   and AI approvals through it. Use it only in your own home network, restrict what a device does not need, or use the
   USB cable with the EmberDeck app.
@@ -104,8 +157,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   before **Allow** (*Zulassen*); **Cancel** (*Abbrechen*) stays the default button. The device's **Rights** have **Allow
   everything** (*Alles erlauben*) and **View only** (*Nur ansehen*) on top.
 - **No widget stays "PC only" on a device:** every dashboard widget works on a phone or tablet behind its right or data
-  area; without it, the card says where on the PC to allow it. Only what belongs to managing EmberDeck stays on the PC:
-  settings, profile, credentials, updates, files, pairing and rights.
+  area; without it, the card says where on the PC to allow it (a widget that needs a data area and a right names both).
+  Only what belongs to managing EmberDeck stays on the PC: settings, profile, credentials, updates, files, pairing and
+  rights.
 - **Customise layout follows how EmberDeck is used:** with a second screen, **Settings → Customise layout** opens the
   panel's layout editor as before. With **Phone & tablet** alone it is called **Customise phone layout**
   (*Handy-Layout anpassen*) and opens the device's editor in the device centre (an automatic layout is copied into pages
@@ -113,8 +167,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   …*) and asks **What do you want to customise?** (*Was möchtest du anpassen?*): the PC screen or a device. Without a
   paired device it says to pair one first.
 - **Settings follow how EmberDeck is used:** with **Phone & tablet** alone, the panel-only options under **Settings →
-  Display & devices** (dashboard monitor, full screen, hidden taskbar, mouse cursor, monitor brightness) are hidden with a
-  note. Nothing is switched off or deleted; they are back with **Second screen** or **Both**.
+  Display & devices** (dashboard monitor, full screen, hidden taskbar, mouse cursor, monitor brightness) are hidden with
+  a note. Nothing is switched off or deleted; they are back with **Second screen** or **Both**.
 - **The kitchen timer runs in EmberDeck itself:** the panel and every device show the same timer, it keeps running when
   the page reloads, and it still rings on the PC. A phone or tablet showing it shows the alarm as well (a tone only
   where the browser allows it, for example after touching the timer on an iPhone).
@@ -133,6 +187,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   with **+N** for the rest.
 - **Placeholders cut off on phones:** a card that shows a placeholder instead of the widget (for example a right that is
   off) shows as much of it as fits, and a tap shows the whole text. A wide but flat media card keeps its title.
+- **Phone and tablet page crashed with a card below its smallest size:** the page showed **The interface ran into an
+  error** when a card stored smaller than its widget's smallest size sat next to another card in a full row (seen on an
+  iPad turned sideways, with the **AI Center** card beside the Discord card). The grid now never makes such a card
+  larger by itself.
 - **Spotify connection failed without a reason** (optional Spotify integration): EmberDeck now names the likely cause –
   an unknown redirect address, an unknown client ID, an account that is not listed under **User Management**, an app
   owner without Premium, a port in use or no answer – and shows a checklist with the exact redirect address (with a copy
@@ -148,8 +206,13 @@ behaviour; a patch version (0.x.y) only fixes things.
   cable the app gives the page its key only after EmberDeck proved, with this device's key, that it really is the PC on
   the other end, and it proves this again for every access to the key. After the cable was out or something else
   answered on it, the app clears its cache and the cable page's storage and restarts itself once before it uses the
-  cable again. The key lives only in the app's own storage, never in the page's storage; nothing of the app is backed up or moved
-  to another phone. The app loads nothing but the PC's own page; Safe Browsing lookups and WebView metrics are off.
+  cable again. Without a pairing key the app uses the cable only for EmberDeck's own **Open and pair** from the PC
+  (otherwise the PC's Wi-Fi address and the short code, or its set-up screen), so an unpaired phone never trusts a
+  program on the cable's port either. The key lives only in the app's own storage, never in the page's storage; nothing
+  of the app is backed up or moved to another phone. The app loads nothing but the PC's own page, refuses every service
+  worker, and Safe Browsing lookups and WebView metrics are off. Its own screens let the display go off: **PC not
+  reachable** (*PC nicht erreichbar*) keeps it on for 3 minutes, then the phone's screen timeout applies (a tap wakes it
+  and the app connects again); the set-up screen and **Android System WebView is too old** never keep it on.
 - **The PC signs its greeting:** the phone page now trusts the PC's ready frame only with a code made with the device's
   key, and a bare "removed" or "wrong key" from the connection no longer deletes the pairing on the device unless the PC
   proved itself in that connection. A phone that meets an older EmberDeck reloads that PC's own page instead of trying

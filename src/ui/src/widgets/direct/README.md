@@ -124,7 +124,10 @@ tablets with the buttons; the measured card is the safety net in every mode.
 
 4. **"+N" and the sheet.** What does not fit the card becomes a "+N" button (44 px) that opens `WidgetSheet` with
    everything; the same gestures apply inside. Count with `useFitCount` (it measures the list's content box and keeps
-   the last place for the chip) and show `<PlusChip>`:
+   the last place for the chip) and show `<PlusChip>`. A list narrower than one entry still gets one column (let the
+   entry shrink: grid `minmax(min(100%, <width>), 1fr)`, text with ellipsis, still 44 px high); with only one place the
+   entry shows and the chip shares that place (`shown + 1 > capacity`: put the chip beside the entry, see
+   `../listDirect.tsx`):
 
    ```tsx
    const { shown, hidden } = useFitCount(listRef, { width: 52, height: 52 }, 8, people.length);
@@ -181,9 +184,11 @@ tablets with the buttons; the measured card is the safety net in every mode.
 - Tests: `../discordDirect.test.tsx` (panel unchanged, phone direct, refusal shows the way, hint in the head line
   only, hint once, preview never sends, tablet normal, safety net).
 
-After lane L4 the device's Discord card draws its head and people in `DiscordCall`/`DeviceVoiceRoom`
-(`remote/RemoteWidgets.tsx`) instead of `VoiceGrid`. Wiring them is integrator request 6 of the L9a report; the exact
-lines, so this does not depend on the report:
+After lane L4 the device's Discord card draws its head and people in `DiscordCall` (`remote/RemoteWidgets.tsx`)
+instead of `VoiceGrid`. Lane L9d wired it (integrator request 6 of the L9a report, and the device's buttons of lane L8b):
+`DiscordCall` decides with `useControlStyle`; the normal level keeps `DeviceVoiceRoom` read-only with
+`remote/DiscordControls.tsx` in the `controls` row, the direct level loads `../DiscordCallDirect.tsx` lazily (see below).
+The lines of the original request, for reference:
 
 ```tsx
 import { useControlStyle } from "../widgets/direct/controlStyle";
@@ -217,10 +222,14 @@ const muted = direct && m.user.id === self ? deaf || shownSelfMute(flip, pushed)
 {direct && m.user.id === self && <SelfMuteButton name={name} muted={pushed} />}
 ```
 
-The Discord part of lane L9 builds the rest on it: tap another person (local mute), "+N" with `useFitCount`,
-`PlusChip` and the sheet (list yourself there with `<SelfMuteButton name muted />` too – the flip store keeps both
-places in step), the red leave button, the sound switch, favourites as chips; whether the `controls` row stays with
-`direct` is that lane's decision.
+The Discord part of lane L9 (L9d, `../DiscordCallDirect.tsx`) builds the rest on it: a tap on another person mutes that
+person for you (Discord's local mute on the PC, host `discord.action { action: "userMute", id, mute }` with the right
+„Discord bedienen“, only for someone in the PC's call), "+N" (`PlusChip`, avatars of at least 44 px) opens the sheet with
+everyone and the same taps (you there too, the flip stores keep card and sheet in step), the head line holds 🎧 and the
+small red leave button top right (the toast offers „Wieder beitreten“; the host lets that session join the call it left
+within a minute), a second one-time hint for the other people follows the own one, and outside a call the round
+microphone and sound switches with the PC's favourites as chips (a tap joins, "+N" shows all). The direct level has no
+`controls` row: its controls are in the head and the people. Tests: `../discordCallDirect.test.tsx`.
 
 ## For the widget lanes
 

@@ -5,6 +5,7 @@
 #   3. runs src/ui/showcase/capture.showcase.ts: the bridge shim shows demo data instead of this PC's data, answers
 #      every action with an outside effect locally and aborts if private text from the host would be captured
 #   4. closes that host, deletes its data folder, encodes clips and optimises images (ffmpeg, no metadata)
+#   The setup's pages (installer-rights) come from the setup's own preview mode instead (Capture-Installer.ps1).
 # Tools: scripts/release/Install-ReleaseTools.ps1 (ffmpeg).
 #   -Only overview,gaming   capture a subset (scene name prefixes; single clips too, e.g. clip-views)
 #   -SkipBuild              reuse the last build
@@ -18,31 +19,40 @@ Push-Location -LiteralPath $root
 $hostProcess = $null
 $data = Join-Path $env:TEMP ('EmberDeck-showcase-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $raw = Join-Path $root 'artifacts/showcase'
+# The setup's pictures (Capture-Installer.ps1) need no host; "-Only installer-rights" alone starts none.
+$onlyList = @(if ($Only) { $Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
+$installerScenes = @('installer-rights' | Where-Object { $scene = $_; -not $Only -or ($onlyList | Where-Object { $scene.StartsWith($_) }) })
+$hostWanted = -not $Only -or ($onlyList | Where-Object { $_ -notlike 'installer*' })
 try {
-    if (-not $SkipBuild) {
-        npm run build --prefix src/ui
-        if ($LASTEXITCODE) { throw 'UI build failed' }
-        dotnet build src/EmberDeck/EmberDeck.csproj --nologo -v:q
-        if ($LASTEXITCODE) { throw 'Host build failed' }
+    if ($installerScenes) {
+        & (Join-Path $PSScriptRoot 'Capture-Installer.ps1') -Raw $raw -Language $Language -Scenes $installerScenes -SkipBuild:$SkipBuild
     }
-    $hostPath = Join-Path $root 'src/EmberDeck/bin/Debug/net10.0-windows10.0.19041.0/EmberDeck.exe'
-    if (-not (Test-Path $hostPath)) { throw "Debug host missing: $hostPath" }
-    if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "Port $Port is in use." }
-    New-Item -ItemType Directory -Force $data | Out-Null
-    $hostProcess = Start-Process -FilePath $hostPath -ArgumentList "--inspect-ui=$Port", "--data-dir=$data", '--no-agents' -WindowStyle Hidden -PassThru
-    $ready = $false
-    for ($i = 0; $i -lt 60; $i++) {
-        try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/json/version" -TimeoutSec 1 -UseBasicParsing; $ready = $true; break }
-        catch { Start-Sleep -Milliseconds 250 }
+    if ($hostWanted) {
+        if (-not $SkipBuild) {
+            npm run build --prefix src/ui
+            if ($LASTEXITCODE) { throw 'UI build failed' }
+            dotnet build src/EmberDeck/EmberDeck.csproj --nologo -v:q
+            if ($LASTEXITCODE) { throw 'Host build failed' }
+        }
+        $hostPath = Join-Path $root 'src/EmberDeck/bin/Debug/net10.0-windows10.0.19041.0/EmberDeck.exe'
+        if (-not (Test-Path $hostPath)) { throw "Debug host missing: $hostPath" }
+        if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "Port $Port is in use." }
+        New-Item -ItemType Directory -Force $data | Out-Null
+        $hostProcess = Start-Process -FilePath $hostPath -ArgumentList "--inspect-ui=$Port", "--data-dir=$data", '--no-agents' -WindowStyle Hidden -PassThru
+        $ready = $false
+        for ($i = 0; $i -lt 60; $i++) {
+            try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/json/version" -TimeoutSec 1 -UseBasicParsing; $ready = $true; break }
+            catch { Start-Sleep -Milliseconds 250 }
+        }
+        if (-not $ready) { throw 'Showcase host did not open its DevTools port.' }
+        $env:EMBERDECK_SHOWCASE_PORT = "$Port"
+        $env:EMBERDECK_SHOWCASE_OUT = $raw
+        $env:EMBERDECK_SHOWCASE_LANG = $Language
+        if ($Only) { $env:EMBERDECK_SHOWCASE_ONLY = $Only } else { Remove-Item Env:EMBERDECK_SHOWCASE_ONLY -ErrorAction SilentlyContinue }
+        Push-Location src/ui
+        try { npx playwright test -c playwright.showcase.config.ts capture.showcase.ts; $failed = $LASTEXITCODE } finally { Pop-Location }
+        if ($failed) { throw 'Showcase capture failed (nothing was published to docs/media).' }
     }
-    if (-not $ready) { throw 'Showcase host did not open its DevTools port.' }
-    $env:EMBERDECK_SHOWCASE_PORT = "$Port"
-    $env:EMBERDECK_SHOWCASE_OUT = $raw
-    $env:EMBERDECK_SHOWCASE_LANG = $Language
-    if ($Only) { $env:EMBERDECK_SHOWCASE_ONLY = $Only } else { Remove-Item Env:EMBERDECK_SHOWCASE_ONLY -ErrorAction SilentlyContinue }
-    Push-Location src/ui
-    try { npx playwright test -c playwright.showcase.config.ts capture.showcase.ts; $failed = $LASTEXITCODE } finally { Pop-Location }
-    if ($failed) { throw 'Showcase capture failed (nothing was published to docs/media).' }
 } finally {
     if ($hostProcess -and -not $hostProcess.HasExited) {
         $null = $hostProcess.CloseMainWindow()

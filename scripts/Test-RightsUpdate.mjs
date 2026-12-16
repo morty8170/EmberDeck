@@ -1,0 +1,247 @@
+// Update check 0.30.0 → this version for the rights of phones and tablets (Android app plan, one-time raise F2,
+// RemoteController.Defaults.cs): real hosts only, each in a fresh temporary data folder (--data-dir), never the normal
+// one, never the installed EmberDeck.
+//
+// 1. The 0.30.0 Debug host writes the data files itself, three cases:
+//    (a) a paired "Nur ansehen" device: Debug-only --remote-loopback-test (127.0.0.1 only, no LAN, no adb), the phone
+//        page in Microsoft Edge (Pixel 7) pairs by itself with the one-time secret, the host confirms "Nur ansehen";
+//        then 0.30 switches its USB mode off (remote.usb) so the candidate's start below runs no adb;
+//    (b) usage "Zweiter Bildschirm" ("panel") without devices: remote.configure (lane port) + remote.usage panel;
+//    (c) no remote.json: a plain first start (a remote.json 0.30 may have written is removed and reported).
+// 2. The candidate host starts on each folder (without the loopback switch: in Debug it rewrites remote.json on every
+//    start, which would hide what an update does): everything allowed afterwards, the notice (grantsNotice, the
+//    device centre's card, the one Windows notification) only for (a).
+// 3. A second start of the candidate changes nothing: remote.json, remote-grants.json and remote-devices.bin keep their
+//    bytes and times, no second notification.
+//
+// Usage (after `npm ci --ignore-scripts --prefix src/ui` and a Debug build of both trees):
+//   node scripts/Test-RightsUpdate.mjs [--old <0.30 EmberDeck.exe>] [--new <candidate EmberDeck.exe>]
+//        [--cdp 9435] [--phone 49435] [--keep] [--json <result file>]
+// Exit code 0 only when every check passed.
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(path.join(root, "src", "ui", "package.json"));
+const { chromium, devices } = require("@playwright/test");
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => { const at = args.indexOf(name); return at >= 0 && args[at + 1] ? args[at + 1] : fallback; };
+const debugExe = (tree) => path.join(tree, "src", "EmberDeck", "bin", "Debug", "net10.0-windows10.0.19041.0", "EmberDeck.exe");
+const oldExe = path.resolve(option("--old", debugExe(path.join(root, "..", "EmberDeck-030"))));
+const newExe = path.resolve(option("--new", debugExe(root)));
+const cdpPort = Number(option("--cdp", "9435"));
+const phonePort = Number(option("--phone", "49435"));
+const keep = args.includes("--keep");
+const jsonOut = option("--json", "");
+
+const results = [];
+function check(name, ok, detail = "") {
+  const line = `${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` (${detail})` : ""}`;
+  results.push(line);
+  console.log(line);
+}
+
+// Never anything installed: both hosts must be builds in a source tree.
+for (const exe of [oldExe, newExe]) {
+  if (!fs.existsSync(exe)) throw new Error(`Host fehlt: ${exe}`);
+  const programFiles = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs")]
+    .filter(Boolean).map((p) => path.resolve(p).toLowerCase());
+  if (programFiles.some((p) => exe.toLowerCase().startsWith(p + path.sep))) throw new Error(`Refusing an installed EmberDeck: ${exe}`);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const portFree = (port) => new Promise((resolve) => {
+  const server = net.createServer().once("error", () => resolve(false)).once("listening", () => server.close(() => resolve(true)));
+  server.listen(port, "127.0.0.1");
+});
+async function poll(what, fn, timeout = 30_000, every = 300) {
+  const until = Date.now() + timeout;
+  let last;
+  while (Date.now() < until) {
+    try { last = await fn(); if (last) return last; } catch (e) { last = e; }
+    await sleep(every);
+  }
+  throw new Error(`Timed out: ${what}${last instanceof Error ? ` (${last.message})` : ""}`);
+}
+
+/** A host of ours on a temporary data folder, driven over DevTools like scripts/Test-UI.ps1 does. */
+async function startHost(exe, dataDir, extra = []) {
+  if (!(await portFree(cdpPort))) throw new Error(`DevTools port ${cdpPort} is in use`);
+  const child = spawn(exe, [`--inspect-ui=${cdpPort}`, `--data-dir=${dataDir}`, "--no-agents", ...extra], { stdio: "ignore", windowsHide: true });
+  const browser = await poll("DevTools of the host", () => chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`), 60_000, 500);
+  const panel = await poll("panel page", () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith("https://emberdeck.local/")), 30_000);
+  const native = (method, payload = {}) => panel.evaluate(({ method, payload }) => new Promise((resolve, reject) => {
+    const bridge = window.chrome.webview;
+    const id = crypto.randomUUID();
+    const timer = setTimeout(() => reject(new Error("Native request timed out")), 30_000);
+    const listener = (e) => { if (e.data.id !== id) return; clearTimeout(timer); bridge.removeEventListener("message", listener); if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data.result); };
+    bridge.addEventListener("message", listener);
+    bridge.postMessage({ id, method, args: payload });
+  }), { method, payload });
+  const info = await poll("init", () => native("init"), 30_000);
+  if (!info?.app?.isolated) {
+    await stopHost({ child, browser });
+    throw new Error("Refusing to run against a data folder that is not isolated");
+  }
+  await poll("profile", async () => Boolean((await native("init")).profile), 30_000);
+  return { child, browser, native, version: info.version };
+}
+
+async function stopHost(host) {
+  try { await host.browser.close(); } catch { /* already gone */ }
+  // Only this run's own host (and its WebView2 children).
+  spawnSync("taskkill", ["/PID", String(host.child.pid), "/T", "/F"], { stdio: "ignore" });
+  await poll("host exit", () => host.child.exitCode !== null || host.child.signalCode !== null, 20_000).catch(() => undefined);
+  await poll("DevTools port free", () => portFree(cdpPort), 20_000).catch(() => undefined);
+  await sleep(500);
+}
+
+const file = (dir, name) => path.join(dir, name);
+const readJson = (p) => (fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : null);
+function fingerprint(dir) {
+  const out = {};
+  for (const name of ["remote.json", "remote-grants.json", "remote-devices.bin"]) {
+    const p = file(dir, name);
+    out[name] = fs.existsSync(p) ? { sha256: createHash("sha256").update(fs.readFileSync(p)).digest("hex"), mtime: fs.statSync(p).mtimeMs } : null;
+  }
+  return out;
+}
+function logLines(dir, pattern) {
+  const lines = [];
+  const walk = (d) => {
+    for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, entry.name);
+      if (entry.isDirectory()) walk(p);
+      else if (/\.log$/i.test(entry.name)) lines.push(...fs.readFileSync(p, "utf8").split(/\r?\n/).filter((l) => pattern.test(l)));
+    }
+  };
+  walk(dir);
+  return lines;
+}
+const allScopes = 13;
+const isEverything = (r) => r && r.tier === "launch" && Array.isArray(r.scopes) && r.scopes.length === allScopes
+  && r.haScripts === true && r.pcActions === true && r.pcControl === true && r.discordControl === true && r.agentApprovals === true;
+const rightsText = (r) => r ? `${r.tier}, ${r.scopes?.length} Bereiche, ha ${r.haScripts}, pcA ${r.pcActions}, pcC ${r.pcControl}, dc ${r.discordControl}, ki ${r.agentApprovals}` : "keine";
+
+// ---------------------------------------------------------------------------------------------------------------------
+const cases = [
+  { id: "a", title: "gekoppeltes Nur-ansehen-Gerät", devices: 1 },
+  { id: "b", title: "Nutzung Zweiter Bildschirm ohne Geräte", devices: 0 },
+  { id: "c", title: "ohne remote.json", devices: 0 },
+];
+const summary = { old: oldExe, new: newExe, cases: {} };
+const folders = [];
+let exitCode = 0;
+try {
+  for (const c of cases) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `emberdeck-rights-update-${c.id}-`));
+    folders.push(dir);
+    const record = { dir: keep ? dir : "(entfernt)" };
+    summary.cases[c.id] = record;
+    console.log(`\n== (${c.id}) ${c.title}`);
+
+    // 1. 0.30.0 writes its own data files.
+    if (c.id === "a") {
+      const old = await startHost(oldExe, dir, [`--remote-loopback-test=${phonePort}`]);
+      record.oldVersion = old.version;
+      await poll("0.30 loopback listener", async () => (await old.native("remote.status")).usb?.listening, 30_000);
+      const offer = (await old.native("remote.pair.start")).pairing;
+      const edge = await chromium.launch({ channel: "msedge", headless: true });
+      try {
+        const context = await edge.newContext({ ...devices["Pixel 7"] });
+        const page = await context.newPage();
+        await page.goto(offer.url);
+        const paired = await poll("pairing in 0.30", async () => (await old.native("remote.status")).devices.find(Boolean), 30_000);
+        check("(a) 0.30: Gerät gekoppelt mit Nur ansehen", paired.tier === "view", `tier ${paired.tier}`);
+      } finally { await edge.close(); }
+      await old.native("remote.usb", { enabled: false });
+      await stopHost(old);
+    } else if (c.id === "b") {
+      const old = await startHost(oldExe, dir);
+      record.oldVersion = old.version;
+      await old.native("remote.configure", { port: phonePort });
+      await old.native("remote.usage", { usage: "panel" });
+      await stopHost(old);
+    } else {
+      const old = await startHost(oldExe, dir);
+      record.oldVersion = old.version;
+      await stopHost(old);
+      if (fs.existsSync(file(dir, "remote.json"))) { record.removedOldRemoteJson = true; fs.rmSync(file(dir, "remote.json")); }
+    }
+    const oldConfig = readJson(file(dir, "remote.json"));
+    record.oldRemoteJson = oldConfig;
+    check(`(${c.id}) 0.30 ist die Vorversion`, /^0\.30\.0/.test(record.oldVersion ?? ""), record.oldVersion);
+    check(`(${c.id}) 0.30-Dateien ohne Rechte-Stand`, !fs.existsSync(file(dir, "remote-grants.json")) && !(oldConfig && "grantsVersion" in oldConfig));
+    if (c.id === "a") check("(a) 0.30: Geräteliste vorhanden", fs.existsSync(file(dir, "remote-devices.bin")));
+    if (c.id === "b") check("(b) 0.30: remote.json mit Nutzung panel", oldConfig?.usage === "panel", JSON.stringify(oldConfig));
+    if (c.id === "c") check("(c) kein remote.json vor dem Update", !fs.existsSync(file(dir, "remote.json")), record.removedOldRemoteJson ? "0.30 hatte eins geschrieben, entfernt" : "0.30 schrieb keins");
+
+    // 2. First start of the candidate.
+    const first = await startHost(newExe, dir);
+    record.newVersion = first.version;
+    const status1 = await poll("remote.status", () => first.native("remote.status"), 30_000);
+    await sleep(2500); // Start() raises any pending rest and tells once
+    const status1b = await first.native("remote.status");
+    const defaults1 = await first.native("remote.defaults", {});
+    await stopHost(first);
+    const config1 = readJson(file(dir, "remote.json"));
+    const grants1 = readJson(file(dir, "remote-grants.json"));
+    const print1 = fingerprint(dir);
+    const notices1 = logLines(dir, /rights raised notice:/);
+    const raised1 = logLines(dir, /rights raised: \d+/);
+    record.first = { status: { devices: status1b.devices, grantsRaised: status1b.grantsRaised ?? null, usage: status1b.usage }, defaults: defaults1, remoteJson: config1, grantsJson: grants1, notices: notices1.length, raised: raised1.map((l) => l.replace(/^.*(rights raised: \d+).*$/, "$1")) };
+
+    check(`(${c.id}) Kandidat startet`, Boolean(status1), first.version);
+    check(`(${c.id}) Standardrechte neuer Geräte: alles`, isEverything(defaults1), rightsText(defaults1));
+    check(`(${c.id}) remote.json grantsVersion 2, ohne defaultsChosen`, config1?.grantsVersion === 2 && !config1?.defaultsChosen, `grantsVersion ${config1?.grantsVersion}`);
+    check(`(${c.id}) remote-grants.json mit Version 2 und allem`, grants1?.grantsVersion === 2 && isEverything(grants1?.deviceDefaults), rightsText(grants1?.deviceDefaults));
+    check(`(${c.id}) Geräteanzahl unverändert`, status1b.devices.length === c.devices, `${status1b.devices.length}`);
+    const deviceOk = status1b.devices.every((d) => isEverything({ tier: d.tier, scopes: d.scopes, haScripts: d.haScripts, pcActions: d.pcActions, pcControl: d.pcControl, discordControl: d.discordControl, agentApprovals: d.agentApprovals }));
+    if (c.devices) check(`(${c.id}) gekoppeltes Gerät darf alles`, deviceOk, status1b.devices.map((d) => rightsText({ ...d })).join("; "));
+    if (c.id === "a") {
+      check("(a) Hinweis: grantsNotice 1 und Karte in der Geräte-Zentrale", config1?.grantsNotice === 1 && status1b.grantsRaised === 1, `grantsNotice ${config1?.grantsNotice}, grantsRaised ${status1b.grantsRaised}`);
+      check("(a) eine Windows-Mitteilung", notices1.length === 1, `${notices1.length}`);
+    } else {
+      check(`(${c.id}) kein Hinweis (keine Karte, keine Mitteilung)`, (config1?.grantsNotice ?? null) === null && (status1b.grantsRaised ?? null) === null && notices1.length === 0,
+        `grantsNotice ${config1?.grantsNotice}, grantsRaised ${status1b.grantsRaised}, Mitteilungen ${notices1.length}`);
+    }
+    if (c.id === "b") check("(b) Nutzung bleibt Zweiter Bildschirm", config1?.usage === "panel" && status1b.usage === "panel", `${config1?.usage}/${status1b.usage}`);
+    check(`(${c.id}) Anhebung genau einmal protokolliert`, raised1.length === 1, raised1.length ? record.first.raised.join(", ") : "keine");
+
+    // 3. Second start: nothing changes.
+    await sleep(1100); // a write on the second start would show in the time as well
+    const second = await startHost(newExe, dir);
+    await poll("remote.status", () => second.native("remote.status"), 30_000);
+    await sleep(2500);
+    const status2 = await second.native("remote.status");
+    const defaults2 = await second.native("remote.defaults", {});
+    await stopHost(second);
+    const print2 = fingerprint(dir);
+    const notices2 = logLines(dir, /rights raised notice:/);
+    const raised2 = logLines(dir, /rights raised: \d+/);
+    record.second = { status: { devices: status2.devices, grantsRaised: status2.grantsRaised ?? null }, defaults: defaults2, notices: notices2.length, raised: raised2.length, fingerprints: { before: print1, after: print2 } };
+    const changed = Object.keys(print1).filter((k) => JSON.stringify(print1[k]) !== JSON.stringify(print2[k]));
+    check(`(${c.id}) zweiter Start: Dateien unverändert`, changed.length === 0, changed.length ? `geändert: ${changed.join(", ")}` : "remote.json, remote-grants.json, remote-devices.bin");
+    check(`(${c.id}) zweiter Start: Rechte und Hinweis wie vorher`, JSON.stringify(defaults2) === JSON.stringify(defaults1)
+      && JSON.stringify(status2.devices.map((d) => [d.id, d.tier, d.scopes, d.haScripts, d.pcActions, d.pcControl, d.discordControl, d.agentApprovals])) === JSON.stringify(status1b.devices.map((d) => [d.id, d.tier, d.scopes, d.haScripts, d.pcActions, d.pcControl, d.discordControl, d.agentApprovals]))
+      && (status2.grantsRaised ?? null) === (status1b.grantsRaised ?? null), `grantsRaised ${status2.grantsRaised ?? null}`);
+    check(`(${c.id}) zweiter Start: keine zweite Mitteilung, keine zweite Anhebung`, notices2.length === notices1.length && raised2.length === raised1.length, `Mitteilungen ${notices2.length}, Anhebungen ${raised2.length}`);
+  }
+} catch (e) {
+  check("Ablauf", false, e instanceof Error ? e.message : String(e));
+} finally {
+  if (!keep) for (const dir of folders) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* reported below */ } }
+  const failed = results.filter((l) => l.startsWith("FAIL")).length;
+  console.log(`\n${results.length - failed} bestanden, ${failed} fehlgeschlagen`);
+  summary.results = results;
+  if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(summary, null, 2));
+  exitCode = failed ? 1 : 0;
+}
+process.exit(exitCode);

@@ -50,7 +50,17 @@
   10. Pairing again while the phone still holds its key: a cable request of the pairing page fails while the cable stays
       (the pass-through cuts that one connection; no gap); the page keeps the cable - it can still store its key and load
       from the cable - and then gets that key.
-  Screenshots (-Shots <folder>): setup, dashboard, reconnect, cable-proof (and wifi). Test values (temporary data folder,
+  -UseHostCommands: EmberDeck's own way, as the USB assistant does it. The Debug host then runs WITHOUT
+  --remote-loopback-test (that mode has no adb side at all): its temporary data folder gets a remote.json with the USB
+  mode on (usage "both", grantsVersion 2), the host finds the SDK's adb through ANDROID_SDK_ROOT (the same adb as the
+  bench, so no second adb server version), sets its own "adb reverse" for the emulator (an emulator counts like the
+  cable), installs the app with remote.app.install (the APK beside HostExe in android\EmberDeck.apk, with the SHA-256
+  the build embedded: dotnet build -p:AndroidApkSha256=… -p:AndroidAppVersionCode=… -p:AndroidAppVersionName=…) and
+  opens it with remote.app.open; the host's pairing window ("Gerät koppeln?") is confirmed through UI Automation
+  ("Zulassen"). Cable out/back is the USB mode off/on (remote.usb). Steps 8-10 need the bench's own adb reverse rule
+  and run only without -UseHostCommands. Its LAN listener needs a firewall rule for the Debug program, which the bench
+  never adds, so -UseHostCommands -Wifi is not possible here (exit 2); the Wi-Fi way runs with -Wifi alone.
+  Screenshots (-Shots <folder>): setup, dashboard, dashboard-landscape, reconnect, cable-proof (and wifi). Test values (temporary data folder,
   test device key, throwaway probe key) are made fresh per run and removed; pairing codes are never printed. Only
   processes this script started are ended.
 #>
@@ -104,6 +114,15 @@ if (-not $sdkRoot -or -not (Test-Path -LiteralPath $emulatorExe) -or -not (Test-
 $adbExe = Join-Path $sdkRoot 'platform-tools\adb.exe'
 if (-not $HostExe) { $HostExe = Join-Path $AndroidRepo 'src\EmberDeck\bin\Debug\net10.0-windows10.0.19041.0\EmberDeck.exe' }
 if (-not (Test-Path -LiteralPath $HostExe)) { throw "Debug-Host fehlt: $HostExe (dotnet build src/EmberDeck/EmberDeck.csproj, nach npm run build --prefix src/ui)" }
+if ($UseHostCommands -and $Wifi) {
+    Write-Host 'SKIPPED: -UseHostCommands -Wifi – der WLAN-Weg des Hosts braucht eine Firewall-Regel für das Debug-Programm, die der Prüfstand nie anlegt. Den WLAN-Weg prüft -Wifi allein.' -ForegroundColor Yellow
+    exit 2
+}
+# -UseHostCommands: the host installs the APK it ships itself (the build embedded its SHA-256; Build.ps1 does the same).
+$shippedApk = Join-Path (Split-Path -Parent $HostExe) 'android\EmberDeck.apk'
+if ($UseHostCommands -and -not (Test-Path -LiteralPath $shippedApk)) {
+    throw "-UseHostCommands: $shippedApk fehlt (Build-Apk.ps1 -Debug, dann dotnet build mit -p:AndroidApkSha256=<SHA-256> -p:AndroidAppVersionCode=<versionCode> -p:AndroidAppVersionName=<versionName> und die APK dorthin kopieren)"
+}
 $run = Join-Path $AndroidRepo ('artifacts\android-app-test\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force $run | Out-Null
 if (-not $Shots) { $Shots = $run }
@@ -138,7 +157,25 @@ function Start-Helper([string[]]$arguments) {
     $p = Start-Process -FilePath $nodeExe -ArgumentList (@("`"$helper`"") + $arguments) -WindowStyle Hidden -PassThru -RedirectStandardOutput "$name.out.txt" -RedirectStandardError "$name.err.txt"
     $helpers.Add($p)
     Start-Sleep -Milliseconds 800
+    # A helper that could not listen (its port taken) would leave the cable pointing at something else: never go on.
+    if ($p.HasExited) { throw "Helfer $($arguments[0]) beendete sich sofort: $((Get-Content -LiteralPath "$name.err.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -match 'Error' } | Select-Object -First 1))" }
     return $p
+}
+
+# The helpers' ports lie in Windows' dynamic range (49152-65535), where adb's own connections take ports at random (a
+# squatter once found 127.0.0.1:49462 held by the adb server): the wanted port when it is free, else one Windows picks.
+function Free-Port([int]$wanted) {
+    foreach ($candidate in @($wanted, 0)) {
+        try {
+            $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $candidate)
+            $listener.Start()
+            $port = $listener.LocalEndpoint.Port
+            $listener.Stop()
+            if ($port -ne $wanted) { Say "Port $wanted belegt, Helfer nimmt $port" }
+            return $port
+        } catch { }
+    }
+    throw "Kein freier Port für einen Helfer (gewünscht $wanted)"
 }
 
 function Host-Call([string]$method, [string]$argsJson = '{}') {
@@ -176,6 +213,8 @@ $stateExpression = @'
 })()
 '@
 
+# The page state once $condition holds; $null when it never did within $seconds (a check of "[bool]$state" must never
+# pass on a page that only answered). The last state read is said for the record.
 function Wait-Page([scriptblock]$condition, [int]$seconds, [string]$match) {
     $until = (Get-Date).AddSeconds($seconds)
     $last = $null
@@ -183,7 +222,8 @@ function Wait-Page([scriptblock]$condition, [int]$seconds, [string]$match) {
         try { $last = Page $stateExpression $match; if (& $condition $last) { return $last } } catch { $last = $null }
         Start-Sleep -Seconds 2
     }
-    return $last
+    if ($last) { Say "Seite nach $seconds s nicht wie erwartet: origin $($last.origin), Dashboard $($last.dashboard), Kopplung $($last.pair), Verbindung $($last.link), Schlüssel $($last.keyForPage), via $($last.info.via)" }
+    return $null
 }
 
 function Screen-Text {
@@ -210,6 +250,62 @@ function Shot([string]$name) {
 }
 
 function Devices { @((Host-Call 'remote.status').devices) }
+
+# -UseHostCommands: the emulator as the host's USB mode lists it (null while it is not there).
+function Usb-Device { @((Host-Call 'remote.status').usb.devices) | Where-Object { $_.serial -eq $serial } | Select-Object -First 1 }
+
+function Wait-UsbDevice([scriptblock]$condition, [int]$seconds) {
+    $until = (Get-Date).AddSeconds($seconds)
+    $last = $null
+    while ((Get-Date) -lt $until) {
+        try { $last = Usb-Device; if ($last -and (& $condition $last)) { return $last } } catch { $last = $null }
+        Start-Sleep -Seconds 2
+    }
+    # Like Wait-Page: $null when the condition never held, the last state for the record.
+    if ($last) { Say "USB-Gerät nach $seconds s nicht wie erwartet: $($last.state), Regel $($last.reversed), App $($last.app.state)" }
+    return $null
+}
+
+# -UseHostCommands: confirms the host's own pairing window ("Gerät koppeln?" / "Pair this device?", RemotePairPrompt) with
+# "Zulassen" / "Allow" through UI Automation, in a process of its own (the window may be up while remote.app.open is still
+# waiting). Only windows of this script's Debug host; writes "clicked" or "timeout" into the result file.
+$clickerScript = @'
+param([int]$HostPid, [int]$Seconds, [string]$Result)
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$ae = [System.Windows.Automation.AutomationElement]
+$byPid = New-Object System.Windows.Automation.PropertyCondition($ae::ProcessIdProperty, $HostPid)
+$button = New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+$isWindow = New-Object System.Windows.Automation.PropertyCondition($ae::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)
+$until = (Get-Date).AddSeconds($Seconds)
+while ((Get-Date) -lt $until) {
+    # UI Automation lists an owned window (the prompt has the deck window as its owner) below its owner, not below the
+    # desktop: the host's top-level windows and the windows directly inside them (not the whole tree: the deck window holds
+    # the WebView's page).
+    $windows = foreach ($top in $ae::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $byPid)) { $top; $top.FindAll([System.Windows.Automation.TreeScope]::Children, $isWindow) }
+    foreach ($window in $windows) {
+        if ($window.Current.Name -notmatch 'koppeln\?$|^Pair this device\?$') { continue }
+        foreach ($b in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $button)) {
+            if ($b.Current.Name -in 'Zulassen', 'Allow') {
+                $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                [IO.File]::WriteAllText($Result, 'clicked')
+                exit 0
+            }
+        }
+    }
+    Start-Sleep -Milliseconds 500
+}
+[IO.File]::WriteAllText($Result, 'timeout')
+exit 1
+'@
+function Start-PairConfirm {
+    $file = Join-Path $run 'confirm-pairing.ps1'
+    [IO.File]::WriteAllText($file, $clickerScript, (New-Object Text.UTF8Encoding($true)))
+    $result = Join-Path $run 'confirm-pairing.txt'
+    $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $p = Start-Process -FilePath $shell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"", '-HostPid', "$($hostProcess.Id)", '-Seconds', '90', '-Result', "`"$result`"") -WindowStyle Hidden -PassThru
+    $helpers.Add($p)
+    return [pscustomobject]@{ process = $p; result = $result }
+}
 
 # The app's own trace since the last "logcat -c" (debug APK, tag EmberDeckApp).
 function App-Trace { Hide-Secret (Adb @('logcat', '-d', '-s', 'EmberDeckApp:D') -Quiet) }
@@ -244,6 +340,7 @@ function Planted-Key { [bool]((Adb @('shell', 'run-as', $AndroidPackage, 'cat', 
 
 function Start-Squatter([string]$mode, [int]$port, [string]$first) {
     if ($ReadOnlySquatter) { $first = 'load-only' }
+    $port = Free-Port $port
     $log = Join-Path $run "squatter-$mode-$port.jsonl"
     $process = Start-Helper @('squatter', '--listen', "$port", '--log', "`"$log`"", '--mode', $mode, '--first', $first)
     return [pscustomobject]@{ process = $process; log = $log; port = $port; mode = $mode; first = $first }
@@ -588,6 +685,7 @@ try {
     Say "Android $((Adb @('shell', 'getprop', 'ro.build.version.release')).Trim()) auf $serial"
 
     # ---------- 2. app ----------
+    if ($UseHostCommands) { $Apk = $shippedApk }
     if (-not $Apk) {
         $Apk = Join-Path $run 'EmberDeck-debug.apk'
         & (Join-Path $PSScriptRoot 'Build-Apk.ps1') -Debug -Out $Apk -Sdk $Sdk
@@ -605,7 +703,15 @@ try {
     }
 
     # ---------- 4. Debug host and the cable ----------
-    $hostArgs = @("--inspect-ui=$HostPort", "`"--data-dir=$dataDir`"", '--no-agents', "--remote-loopback-test=$RemotePort")
+    $hostArgs = @("--inspect-ui=$HostPort", "`"--data-dir=$dataDir`"", '--no-agents')
+    if ($UseHostCommands) {
+        # The real USB mode (no loopback test): its remote.json, written before the first start. The LAN listener stays
+        # off by itself (no firewall rule for the Debug program); ANDROID_SDK_ROOT (set above) leads its adb lookup to the
+        # SDK's adb, the one whose server already runs.
+        New-Item -ItemType Directory -Force $dataDir | Out-Null
+        $remoteJson = ConvertTo-Json -Compress @{ usage = 'both'; enabled = $true; port = $RemotePort; startHidden = $false; usbEnabled = $true; grantsVersion = 2; appAutoUpdate = $true }
+        [IO.File]::WriteAllText((Join-Path $dataDir 'remote.json'), $remoteJson, (New-Object Text.UTF8Encoding($false)))
+    } else { $hostArgs += "--remote-loopback-test=$RemotePort" }
     $hostProcess = Start-Process -FilePath $HostExe -ArgumentList $hostArgs -PassThru
     Say "Debug-Host gestartet (PID $($hostProcess.Id), eigener Datenordner)"
     $until = (Get-Date).AddSeconds(90)
@@ -615,13 +721,25 @@ try {
         if (-not $init) { if ((Get-Date) -gt $until) { throw 'Debug-Host antwortet nicht über --inspect-ui' }; Start-Sleep -Seconds 2 }
     }
     if (-not $init.app.isolated) { throw 'Abbruch: der Host läuft nicht mit eigenem Datenordner.' }
-    $proofStatus = Get-HostProofStatus
-    $proxyArgs = @('proof-proxy', '--listen', "$ProofPort", '--target', "$RemotePort", '--log', "`"$proofLog`"")
-    if ($FakeProof) { $proxyArgs += @('--fake', '1', '--key-file', "`"$keyFile`"") }
-    Start-Helper $proxyArgs | Out-Null
-    Say "Host auf einen fremden Kabel-Nachweis: HTTP $proofStatus. $(if ($FakeProof) { '-FakeProof: der Durchreicher beantwortet den Kabel-Nachweis mit dem Testschlüssel dieses Laufs' } else { 'Der Kabel-Nachweis kommt vom Host selbst' })"
-    $cable = @('reverse', "tcp:$RemotePort", "tcp:$ProofPort")
-    Adb $cable | Out-Null
+    if ($UseHostCommands) {
+        # The host's own rule is the cable (AdbBridge); the bench sets none.
+        $cable = @('reverse', "tcp:$RemotePort", "tcp:$RemotePort")
+        $usb = Wait-UsbDevice { param($d) $d.state -eq 'device' -and $d.reversed -and $d.app -and $d.app.state } 60
+        $status = Host-Call 'remote.status'
+        Check 'USB-Modus des Hosts: Emulator am Kabel, eigene adb-reverse-Regel, App-Zustand gelesen' ([bool]($usb -and $usb.reversed -and $usb.app.state)) "adb $($status.usb.adb) ($($status.usb.source)), Gerät $(if ($usb) { "$($usb.state), Regel $($usb.reversed), App $($usb.app.state), mitgeliefert $($usb.app.shipped)" } else { 'nicht gelistet' })"
+        $proofStatus = Get-HostProofStatus
+        Say "Host auf einen fremden Kabel-Nachweis: HTTP $proofStatus. Der Kabel-Nachweis kommt vom Host selbst (Regel des Hosts, kein Durchreicher)"
+    } else {
+        $proofStatus = Get-HostProofStatus
+        $ProofPort = Free-Port $ProofPort
+        $proxyArgs = @('proof-proxy', '--listen', "$ProofPort", '--target', "$RemotePort", '--log', "`"$proofLog`"")
+        if ($FakeProof) { $proxyArgs += @('--fake', '1', '--key-file', "`"$keyFile`"") }
+        Start-Helper $proxyArgs | Out-Null
+        Say "Host auf einen fremden Kabel-Nachweis: HTTP $proofStatus. $(if ($FakeProof) { '-FakeProof: der Durchreicher beantwortet den Kabel-Nachweis mit dem Testschlüssel dieses Laufs' } else { 'Der Kabel-Nachweis kommt vom Host selbst' })"
+        $cable = @('reverse', "tcp:$RemotePort", "tcp:$ProofPort")
+        Adb $cable | Out-Null
+    }
+    if ($Wifi) { $WifiPort = Free-Port $WifiPort }
     $proxyLan = "http://${WifiHost}:$WifiPort/"
     if ($Wifi) {
         Start-Helper @('proxy', '--listen', "$WifiPort", '--target', "$RemotePort") | Out-Null
@@ -629,16 +747,23 @@ try {
     }
 
     # ---------- 5. open through the entrance and pair ----------
-    $pairing = Host-Call 'remote.pair.start'
-    $pairUrl = [string]$pairing.pairing.url
-    if ($pairUrl -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine Kopplungsadresse' }
     if ($UseHostCommands) {
-        # The host's own way (L2): install and open through EmberDeck itself.
+        # The host's own way (L2), as the USB assistant does it: "App installieren", then "Öffnen und koppeln" (the host
+        # opens its own pairing window with the cable secret and starts .OpenFromPc itself).
         $install = Host-Call 'remote.app.install' (ConvertTo-Json -Compress @{ serial = $serial })
         Check 'remote.app.install' ([bool]$install.ok) "$($install.code)"
+        $usb = Wait-UsbDevice { param($d) $d.app -and $d.app.state -eq 'current' } 30
+        Check 'App-Zustand nach der Installation: aktuell, Version aus dumpsys' ([bool]($usb -and $usb.app.state -eq 'current' -and $usb.app.installed -eq $usb.app.shipped)) $(if ($usb) { "Zustand $($usb.app.state), installiert $($usb.app.installed) ($($usb.app.installedName)), mitgeliefert $($usb.app.shipped) ($($usb.app.shippedName))" } else { 'nicht gelistet' })
+        $confirm = Start-PairConfirm
         $open = Host-Call 'remote.app.open' (ConvertTo-Json -Compress @{ serial = $serial })
         Check 'remote.app.open' ([bool]$open.ok) "$($open.code)"
+        if (-not $confirm.process.WaitForExit(95000)) { Stop-Process -Id $confirm.process.Id -Force }
+        $clicked = if (Test-Path -LiteralPath $confirm.result) { [IO.File]::ReadAllText($confirm.result) } else { 'kein Ergebnis' }
+        Check 'Kopplungsfenster des Hosts („Gerät koppeln?“) erschien und wurde mit „Zulassen“ bestätigt' ($clicked -eq 'clicked') $clicked
     } else {
+        $pairing = Host-Call 'remote.pair.start'
+        $pairUrl = [string]$pairing.pairing.url
+        if ($pairUrl -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine Kopplungsadresse' }
         # As EmberDeck starts it (string extras url and lan), and as the first intent of a new task (the set-up screen's
         # task is removed first): Recents replays exactly this intent later (step 8).
         foreach ($task in [regex]::Matches((Adb @('shell', 'am', 'stack', 'list') -Quiet), "taskId=(\d+): $([regex]::Escape($AndroidPackage))/")) {
@@ -653,6 +778,27 @@ try {
     $paired = @()
     while ((Get-Date) -lt $until) { $paired = @(Devices); if ($paired.Count -ge 1 -and ($paired | Where-Object connected)) { break }; Start-Sleep -Seconds 2 }
     Check 'Gekoppelt und verbunden (ein Gerät)' ($paired.Count -eq 1 -and [bool]($paired | Where-Object connected)) "$($paired.Count) Gerät(e)"
+    # The widgets of the device's layout with the rights of the pairing, before the data areas are cut: only kinds and
+    # placeholder states are read (never a value; no picture is taken now). A placeholder "pc-only" must not exist any more
+    # (every kind can be shared with the right), at least one widget runs live.
+    $widgetExpression = @'
+(() => {
+  const cards = [...document.querySelectorAll("[data-widget-kind]")];
+  const placeholders = {};
+  for (const card of cards) { const p = card.querySelector(".remote-placeholder"); const k = p ? (p.getAttribute("data-kind") || "?") : "live"; placeholders[k] = (placeholders[k] || 0) + 1; }
+  return { total: cards.length, kinds: [...new Set(cards.map((c) => c.getAttribute("data-widget-kind")))].sort(), placeholders };
+})()
+'@
+    $widgets = $null
+    $until = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $until) {
+        try { $widgets = Page $widgetExpression '127.0.0.1' } catch { $widgets = $null }
+        if ($widgets -and $widgets.total -gt 0) { break }
+        Start-Sleep -Seconds 2
+    }
+    $live = if ($widgets) { [int]$widgets.placeholders.live } else { 0 }
+    $pcOnly = if ($widgets) { [int]$widgets.placeholders.'pc-only' } else { 0 }
+    Check 'Widgets des Gerätelayouts: mindestens eines live, keines „pc-only“' ([bool]($widgets -and $live -ge 1 -and $pcOnly -eq 0)) $(if ($widgets) { "$($widgets.total) Widgets ($(@($widgets.kinds) -join ', ')); Zustände: $((@($widgets.placeholders.PSObject.Properties | ForEach-Object { "$($_.Name) $($_.Value)" })) -join ', ')" } else { 'keine Widgets' })
     # The Debug host shows this PC's live data (media, hardware). The test device gets no data areas, so no picture or
     # log of this run holds any: the dashboard shows the clock and its "not shared" placeholders.
     if ($paired.Count -ge 1) { Host-Call 'remote.device.set' (ConvertTo-Json -Compress @{ id = $paired[0].id; scopes = @() }) | Out-Null }
@@ -678,6 +824,9 @@ try {
         Start-Sleep -Seconds 3
         $rotation = [regex]::Match((Adb @('shell', 'dumpsys', 'window', 'displays') -Quiet), 'mCurrentRotation=(ROTATION_\d+)').Groups[1].Value
         Check 'Querformat über setOrientation' ($rotation -in 'ROTATION_90', 'ROTATION_270') $rotation
+        # The page lays itself out for the new size before the picture.
+        Start-Sleep -Seconds 2
+        Shot 'dashboard-landscape'
         Page 'window.EmberDeckApp.setOrientation("auto"); true' '127.0.0.1' | Out-Null
         Start-Sleep -Seconds 3
     } catch { Check 'Querformat über setOrientation' $false $_.Exception.Message }
@@ -708,121 +857,161 @@ try {
     Check 'Zweimal Zurück, aus den Letzten Apps (Kopplungsstart als erste Absicht): ignoriert, Dashboard nach eigenem Kabel-Nachweis' ($closed -and $trace -match 'launch replay ignored \(entrance\)' -and $trace -notmatch 'launch accepted' -and [bool]$state) "geschlossen $closed, Dashboard mit Schlüssel $([bool]$state)"
 
     # ---------- 7. cable out and back ----------
-    Adb @('reverse', '--remove-all') | Out-Null
-    Say 'Kabel getrennt (adb reverse --remove-all)'
+    if ($UseHostCommands) {
+        # The host's own cable: the USB mode off removes its rule (and nothing of anybody else's), on sets it again.
+        Host-Call 'remote.usb' (ConvertTo-Json -Compress @{ enabled = $false }) | Out-Null
+        Say 'Kabel getrennt (USB-Modus des Hosts aus)'
+        $rules = Adb @('reverse', '--list') -Quiet
+        Check 'USB-Modus aus: die Regel des Hosts ist weg' ($rules -notmatch "tcp:$RemotePort") ''
+    } else {
+        Adb @('reverse', '--remove-all') | Out-Null
+        Say 'Kabel getrennt (adb reverse --remove-all)'
+    }
     if ($Wifi) {
         $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 40 $WifiHost
         Check 'Kabel weg: WLAN-Weg' ([bool]($state -and $state.info -and $state.info.via -eq 'wifi')) $(if ($state) { "origin $($state.origin), via $($state.info.via)" } else { 'keine Seite' })
+        # The Wi-Fi page reads the key from the app as well (integration B7; L1 request 1): it reaches the dashboard.
+        $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" -and $s.dashboard -and $s.keyForPage } 40 $WifiHost
+        Check 'Kabel weg: WLAN-Seite zeigt das Dashboard mit dem Schlüssel aus der App' ([bool]$state) $(if ($state) { "link $($state.link), $($state.elements) Elemente" } else { 'kein Dashboard' })
         Shot 'wifi'
     } else {
         Check 'Kabel weg: Wiederverbinden-Bildschirm mit E-APP-UNREACHABLE' (Wait-ScreenText @('E-APP-UNREACHABLE') 40)
         Shot 'reconnect'
     }
-    Adb $cable | Out-Null
-    Say 'Kabel wieder verbunden'
+    if ($UseHostCommands) {
+        Host-Call 'remote.usb' (ConvertTo-Json -Compress @{ enabled = $true }) | Out-Null
+        # A fresh start of the USB mode may lose one adb call to its 15-second limit; the next round comes 3 s later.
+        $usb = Wait-UsbDevice { param($d) $d.state -eq 'device' -and $d.reversed } 60
+        Check 'USB-Modus wieder an: der Host setzt seine Regel erneut' ([bool]$usb)
+        Say 'Kabel wieder verbunden (USB-Modus des Hosts an)'
+    } else {
+        Adb $cable | Out-Null
+        Say 'Kabel wieder verbunden'
+    }
     $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' } 60 '127.0.0.1'
     Check 'Kabel zurück: Dashboard über 127.0.0.1 nach dem Kabel-Nachweis' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin), link $($state.link), via $($state.info.via)" } else { 'keine Seite' })
     Check 'Kabel zurück: die Seite bekommt den Schlüssel' ([bool]($state -and $state.keyForPage))
     $after = @(Devices)
     Check 'Dasselbe Gerät (keine zweite Kopplung)' ($after.Count -eq 1 -and $after[0].id -eq $paired[0].id) "$($after.Count) Gerät(e)"
 
-    # ---------- 8. a program takes the cable's port over ----------
-    Check-QuickTakeover
-    Check-BusySquatter '429' ($SquatPort + 1) 'load'
-    Check-BusySquatter 'stall' ($SquatPort + 2) 'save'
-    Check-ResetSquatter
-    Check-GapRestart
-    $squatLog = Join-Path $run 'squatter.jsonl'
-    $squatter = Start-Helper @('squatter', '--listen', "$SquatPort", '--log', "`"$squatLog`"")
-    Adb @('reverse', "tcp:$RemotePort", "tcp:$SquatPort") | Out-Null
-    Say 'Kabel-Port zeigt jetzt auf einen fremden Dienst'
-    if ($Wifi) {
-        $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 45 $WifiHost
-        Check 'Fremder Dienst am Kabel-Port: App nimmt das WLAN' ([bool]($state -and $state.info.via -eq 'wifi')) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
-    } else {
-        Check 'Fremder Dienst am Kabel-Port: E-APP-CABLE-PROOF statt Seite' (Wait-ScreenText @('E-APP-CABLE-PROOF') 45)
-        Shot 'cable-proof'
-    }
-    $squatRequests = @(if (Test-Path -LiteralPath $squatLog) { Get-Content -LiteralPath $squatLog | ForEach-Object { $_ | ConvertFrom-Json } })
-    Check 'Fremder Dienst bekam keinen Seitenabruf (nur Prüfungen)' (-not @($squatRequests | Where-Object method -eq 'GET').Count -and @($squatRequests | Where-Object path -eq '/api/app/proof').Count -ge 1) "$(@($squatRequests).Count) Anfragen: $((@($squatRequests | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
-    # Android replays the task's first intent from Recents (after the restarts of step 7/8 the restart's own start, before
-    # them the pairing launch): no launch values count, the proof is never skipped.
-    $noValues = { param($t) ($t -match 'launch replay ignored \(entrance\)|start without launch values') -and $t -notmatch 'launch accepted' }
-    Adb @('logcat', '-c') -Quiet | Out-Null
-    Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
-    Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
-    Start-Sleep -Seconds 2
-    $closed = -not (App-InFront)
-    Open-FromRecents
-    Check 'Zweimal Zurück, aus den Letzten Apps: Startwerte nicht erneut' ($closed -and (App-InFront) -and (& $noValues (App-Trace))) "geschlossen $closed, wieder vorn $(App-InFront)"
-    Check-Squatter 'Zweimal Zurück, aus den Letzten Apps: Kabel-Nachweis verlangt' $squatLog
-    Adb @('logcat', '-c') -Quiet | Out-Null
-    Adb @('shell', 'input', 'keyevent', 'KEYCODE_HOME') -Quiet | Out-Null
-    Start-Sleep -Seconds 2
-    Adb @('shell', 'am', 'kill', $AndroidPackage) -Quiet | Out-Null
-    Start-Sleep -Seconds 2
-    $killed = -not (Adb @('shell', 'pidof', $AndroidPackage) -Quiet).Trim()
-    Open-FromRecents
-    Check 'Prozess beendet (am kill), aus den Letzten Apps: Startwerte nicht erneut' ($killed -and (App-InFront) -and (& $noValues (App-Trace))) "Prozess beendet $killed, wieder vorn $(App-InFront)"
-    Check-Squatter 'Prozess beendet, aus den Letzten Apps: Kabel-Nachweis verlangt' $squatLog
-    Adb @('logcat', '-c') -Quiet | Out-Null
-    # The very same launch again (same extras as step 5), once as Recents marks it and once plainly.
-    $replay = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$pairUrl'")
-    if ($Wifi) { $replay += @('--es', 'lan', "'$proxyLan'") }
-    Adb ($replay + '--activity-launched-from-history') | Out-Null
-    Start-Sleep -Seconds 2
-    $history = (App-Trace) -match 'launch replay ignored \(entrance\)'
-    Adb $replay | Out-Null
-    Start-Sleep -Seconds 2
-    $again = (App-Trace) -match 'launch accepted, pairing false'
-    Check 'Alte Kopplungsadresse erneut: mit Verlauf-Flag ignoriert, ohne nur einmal gültig' ($history -and $again) "Verlauf-Flag ignoriert $history, Code verbraucht $again"
-    Check-Squatter 'Alte Kopplungsadresse erneut: Kabel-Nachweis verlangt' $squatLog
-    if (-not $squatter.HasExited) { Stop-Process -Id $squatter.Id -Force }
-    Adb $cable | Out-Null
-    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' } 60 '127.0.0.1'
-    Check 'Echter PC wieder am Kabel: Dashboard' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
+    # Steps 8-10 move the cable's port themselves (adb reverse), which the host's own USB mode would set back.
+    if ($UseHostCommands) { Say 'Schritte 8-10 (Übernahme des Kabel-Ports, fremde App, erneute Kopplung) nur ohne -UseHostCommands' }
+    else {
+        # ---------- 8. a program takes the cable's port over ----------
+        Check-QuickTakeover
+        Check-BusySquatter '429' ($SquatPort + 1) 'load'
+        Check-BusySquatter 'stall' ($SquatPort + 2) 'save'
+        Check-ResetSquatter
+        Check-GapRestart
+        $squatLog = Join-Path $run 'squatter.jsonl'
+        $SquatPort = Free-Port $SquatPort
+        $squatter = Start-Helper @('squatter', '--listen', "$SquatPort", '--log', "`"$squatLog`"")
+        Adb @('reverse', "tcp:$RemotePort", "tcp:$SquatPort") | Out-Null
+        Say 'Kabel-Port zeigt jetzt auf einen fremden Dienst'
+        if ($Wifi) {
+            $state = Wait-Page { param($s) $s -and $s.origin -eq "http://${WifiHost}:$WifiPort" } 45 $WifiHost
+            Check 'Fremder Dienst am Kabel-Port: App nimmt das WLAN' ([bool]($state -and $state.info.via -eq 'wifi')) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
+        } else {
+            Check 'Fremder Dienst am Kabel-Port: E-APP-CABLE-PROOF statt Seite' (Wait-ScreenText @('E-APP-CABLE-PROOF') 45)
+            Shot 'cable-proof'
+        }
+        $squatRequests = @(if (Test-Path -LiteralPath $squatLog) { Get-Content -LiteralPath $squatLog | ForEach-Object { $_ | ConvertFrom-Json } })
+        Check 'Fremder Dienst bekam keinen Seitenabruf (nur Prüfungen)' (-not @($squatRequests | Where-Object method -eq 'GET').Count -and @($squatRequests | Where-Object path -eq '/api/app/proof').Count -ge 1) "$(@($squatRequests).Count) Anfragen: $((@($squatRequests | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
+        # Android replays the task's first intent from Recents (after the restarts of step 7/8 the restart's own start, before
+        # them the pairing launch): no launch values count, the proof is never skipped.
+        $noValues = { param($t) ($t -match 'launch replay ignored \(entrance\)|start without launch values') -and $t -notmatch 'launch accepted' }
+        Adb @('logcat', '-c') -Quiet | Out-Null
+        Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
+        Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
+        Start-Sleep -Seconds 2
+        $closed = -not (App-InFront)
+        Open-FromRecents
+        Check 'Zweimal Zurück, aus den Letzten Apps: Startwerte nicht erneut' ($closed -and (App-InFront) -and (& $noValues (App-Trace))) "geschlossen $closed, wieder vorn $(App-InFront)"
+        Check-Squatter 'Zweimal Zurück, aus den Letzten Apps: Kabel-Nachweis verlangt' $squatLog
+        Adb @('logcat', '-c') -Quiet | Out-Null
+        Adb @('shell', 'input', 'keyevent', 'KEYCODE_HOME') -Quiet | Out-Null
+        Start-Sleep -Seconds 2
+        Adb @('shell', 'am', 'kill', $AndroidPackage) -Quiet | Out-Null
+        Start-Sleep -Seconds 2
+        $killed = -not (Adb @('shell', 'pidof', $AndroidPackage) -Quiet).Trim()
+        Open-FromRecents
+        Check 'Prozess beendet (am kill), aus den Letzten Apps: Startwerte nicht erneut' ($killed -and (App-InFront) -and (& $noValues (App-Trace))) "Prozess beendet $killed, wieder vorn $(App-InFront)"
+        Check-Squatter 'Prozess beendet, aus den Letzten Apps: Kabel-Nachweis verlangt' $squatLog
+        Adb @('logcat', '-c') -Quiet | Out-Null
+        # The very same launch again (same extras as step 5), once as Recents marks it and once plainly.
+        $replay = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$pairUrl'")
+        if ($Wifi) { $replay += @('--es', 'lan', "'$proxyLan'") }
+        Adb ($replay + '--activity-launched-from-history') | Out-Null
+        Start-Sleep -Seconds 2
+        $history = (App-Trace) -match 'launch replay ignored \(entrance\)'
+        Adb $replay | Out-Null
+        Start-Sleep -Seconds 2
+        $again = (App-Trace) -match 'launch accepted, pairing false'
+        Check 'Alte Kopplungsadresse erneut: mit Verlauf-Flag ignoriert, ohne nur einmal gültig' ($history -and $again) "Verlauf-Flag ignoriert $history, Code verbraucht $again"
+        Check-Squatter 'Alte Kopplungsadresse erneut: Kabel-Nachweis verlangt' $squatLog
+        if (-not $squatter.HasExited) { Stop-Process -Id $squatter.Id -Force }
+        Adb $cable | Out-Null
+        $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' } 60 '127.0.0.1'
+        Check 'Echter PC wieder am Kabel: Dashboard' ([bool]($state -and $state.dashboard -and $state.info.via -eq 'cable')) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
 
-    # ---------- 9. another app tries the entrance ----------
-    $probeApk = Build-Probe
-    Adb @('install', '-r', $probeApk) | Out-Null
-    Adb @('logcat', '-c') -Quiet | Out-Null
-    Adb @('shell', 'am', 'start', '-W', '-n', "$probePackage/.Probe") | Out-Null
-    Start-Sleep -Seconds 4
-    $probeLog = Adb @('logcat', '-d', '-s', 'EmberDeckProbe:I') -Quiet
-    Check 'Fremde App: Eingang .OpenFromPc verweigert (android.permission.DUMP)' ($probeLog -match 'entrance=refused') (($probeLog -split "`n" | Where-Object { $_ -match 'entrance=' } | Select-Object -Last 1) -replace '^.*EmberDeckProbe:\s*', '')
-    $prefs = Adb @('shell', 'run-as', $AndroidPackage, 'cat', 'shared_prefs/emberdeck.xml') -Quiet
-    $portKept = $prefs -match "name=`"profile\.port`" value=`"$RemotePort`""
-    $foreign = $prefs -match ':8080/|:9999'
-    $prefs = $null
-    Check 'Fremde App: gespeicherte PC-Adressen unverändert' ($portKept -and -not $foreign) $(if ($foreign) { 'fremde Adresse übernommen' } elseif (-not $portKept) { 'Port fehlt' } else { '' })
-    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -eq "http://127.0.0.1:$RemotePort" } 45 '127.0.0.1'
-    Check 'Fremde App: App zeigt weiter EmberDeck über das Kabel' ([bool]($state -and $state.dashboard)) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
-    Adb @('uninstall', $probePackage) -Quiet | Out-Null
-    if ($state -and $state.info -and $state.info.codes) { Say "App-Codes: $((@($state.info.codes) | ForEach-Object { $_.code }) -join ', ')" }
+        # ---------- 9. another app tries the entrance ----------
+        $probeApk = Build-Probe
+        Adb @('install', '-r', $probeApk) | Out-Null
+        Adb @('logcat', '-c') -Quiet | Out-Null
+        Adb @('shell', 'am', 'start', '-W', '-n', "$probePackage/.Probe") | Out-Null
+        Start-Sleep -Seconds 4
+        $probeLog = Adb @('logcat', '-d', '-s', 'EmberDeckProbe:I') -Quiet
+        Check 'Fremde App: Eingang .OpenFromPc verweigert (android.permission.DUMP)' ($probeLog -match 'entrance=refused') (($probeLog -split "`n" | Where-Object { $_ -match 'entrance=' } | Select-Object -Last 1) -replace '^.*EmberDeckProbe:\s*', '')
+        $prefs = Adb @('shell', 'run-as', $AndroidPackage, 'cat', 'shared_prefs/emberdeck.xml') -Quiet
+        $portKept = $prefs -match "name=`"profile\.port`" value=`"$RemotePort`""
+        $foreign = $prefs -match ':8080/|:9999'
+        $prefs = $null
+        Check 'Fremde App: gespeicherte PC-Adressen unverändert' ($portKept -and -not $foreign) $(if ($foreign) { 'fremde Adresse übernommen' } elseif (-not $portKept) { 'Port fehlt' } else { '' })
+        $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -eq "http://127.0.0.1:$RemotePort" } 45 '127.0.0.1'
+        Check 'Fremde App: App zeigt weiter EmberDeck über das Kabel' ([bool]($state -and $state.dashboard)) $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
+        Adb @('uninstall', $probePackage) -Quiet | Out-Null
+        if ($state -and $state.info -and $state.info.codes) { Say "App-Codes: $((@($state.info.codes) | ForEach-Object { $_.code }) -join ', ')" }
 
-    # ---------- 10. pairing again while the phone holds a key: a failed cable request does not strand the page ----------
-    $repair = Host-Call 'remote.pair.start'
-    $repairUrl = [string]$repair.pairing.url
-    if ($repairUrl -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine zweite Kopplungsadresse' }
-    Adb @('logcat', '-c') -Quiet | Out-Null
-    $intent = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$repairUrl'")
-    if ($Wifi) { $intent += @('--es', 'lan', "'$proxyLan'") }
-    Adb $intent | Out-Null
-    # The PC's resend (integration B5): the same launch once more right after - the pairing must go on all the same.
-    Adb $intent | Out-Null
-    # The pairing launch's page reads only a key it stored itself: on the cable, without the phone's older key.
-    $state = Wait-Page { param($s) $s -and $s.origin -like 'http://127.0.0.1:*' -and ($s.dashboard -or $s.pair) -and $s.keyForPage -eq $false } 45 '127.0.0.1'
-    $pairPage = [bool]($state -and (App-Trace) -match 'trust=1')
-    Check 'Neue Kopplung bei gespeichertem Schlüssel: Kopplungsseite am Kabel' $pairPage $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
-    $repeated = [bool]((App-Trace) -match 'launch repeated: the pairing (still waits|page stays)')
-    Check 'Kopplungsstart zweimal (Wiederholung des PCs, B5): die Kopplung läuft weiter' ($pairPage -and $repeated) "Wiederholung erkannt $repeated"
-    # A picture of the pairing page fails while the cable stays: the pass-through cuts that one connection (an IO error
-    # in the WebView, not a gap - a real gap would end in a process restart, and a restart never continues a pairing).
-    try {
-        $glitch = Page 'new Promise((resolve) => { const i = new Image(); i.onload = () => resolve("loaded"); i.onerror = () => resolve("failed"); i.src = "/emberdeck-reset-" + Date.now() + ".png"; })' '127.0.0.1'
-    } catch { $glitch = $_.Exception.Message }
-    Say "Kabel-Abruf der Kopplungsseite abgebrochen: $glitch"
-    $repairExpression = @'
+        # ---------- 10. pairing again while the phone holds a key: a failed cable request does not strand the page ----------
+        $repair = Host-Call 'remote.pair.start'
+        $repairUrl = [string]$repair.pairing.url
+        if ($repairUrl -notmatch '^http://localhost:\d+/#pair=[A-Za-z0-9_-]+$') { throw 'remote.pair.start lieferte keine zweite Kopplungsadresse' }
+        Adb @('logcat', '-c') -Quiet | Out-Null
+        $intent = @('shell', 'am', 'start', '-W', '-n', "$AndroidPackage/.OpenFromPc", '-a', "$AndroidPackage.OPEN", '--es', 'url', "'$repairUrl'")
+        if ($Wifi) { $intent += @('--es', 'lan', "'$proxyLan'") }
+        Adb $intent | Out-Null
+        # The PC's resend (integration B5): the same launch once more right after - the pairing must go on all the same.
+        Adb $intent | Out-Null
+        # The pairing launch's page reads only a key it stored itself: on the cable, never the phone's older key. With the
+        # loopback host confirming at once, the page may have paired and stored its new key before the first look, so the
+        # key is compared by its SHA-256 (no key leaves the page) instead of waiting for "no key at all".
+        $oldHash = if (Test-Path -LiteralPath $keyFile) { -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($keyFile))) | ForEach-Object { $_.ToString('x2') }) } else { '' }
+        $keyHashExpression = @'
+(async () => {
+  const answer = window.EmberDeckApp.loadKey();
+  const k = /"key"/.test(answer) ? answer : "";
+  const hash = k ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k)))].map((b) => b.toString(16).padStart(2, "0")).join("") : "";
+  return { origin: location.origin, page: !!document.querySelector(".remote-hold") || !!document.querySelector(".remote-pair"), hash };
+})()
+'@
+        $state = $null
+        $until = (Get-Date).AddSeconds(45)
+        while ((Get-Date) -lt $until) {
+            try { $s = Page $keyHashExpression '127.0.0.1' } catch { $s = $null }
+            if ($s -and $s.origin -like 'http://127.0.0.1:*' -and $s.page -and $oldHash -and $s.hash -ne $oldHash) { $state = $s; break }
+            Start-Sleep -Seconds 2
+        }
+        $pairPage = [bool]($state -and (App-Trace) -match 'trust=1')
+        Check 'Neue Kopplung bei gespeichertem Schlüssel: Kopplungsseite am Kabel, nie mit dem älteren Schlüssel' $pairPage $(if ($state) { "origin $($state.origin), eigener Schlüssel $([bool]$state.hash)" } elseif (-not $oldHash) { 'älterer Schlüssel unbekannt' } else { 'keine Seite ohne den älteren Schlüssel' })
+        $repeated = [bool]((App-Trace) -match 'launch repeated: the pairing (still waits|page stays)')
+        Check 'Kopplungsstart zweimal (Wiederholung des PCs, B5): die Kopplung läuft weiter' ($pairPage -and $repeated) "Wiederholung erkannt $repeated"
+        # A picture of the pairing page fails while the cable stays: the pass-through cuts that one connection (an IO error
+        # in the WebView, not a gap - a real gap would end in a process restart, and a restart never continues a pairing).
+        try {
+            $glitch = Page 'new Promise((resolve) => { const i = new Image(); i.onload = () => resolve("loaded"); i.onerror = () => resolve("failed"); i.src = "/emberdeck-reset-" + Date.now() + ".png"; })' '127.0.0.1'
+        } catch { $glitch = $_.Exception.Message }
+        Say "Kabel-Abruf der Kopplungsseite abgebrochen: $glitch"
+        $repairExpression = @'
 (async () => {
   // The page saves its key in the app itself, or again at its next sign-in when the app refused it meanwhile
   // (remoteLink.ts, integration B7); nothing is taken from the page's own storage any more.
@@ -832,15 +1021,16 @@ try {
   return { saved, status, key: /"key"/.test(window.EmberDeckApp.loadKey()) };
 })()
 '@
-    $repaired = $null
-    $until = (Get-Date).AddSeconds(20)
-    while ((Get-Date) -lt $until) {
-        try { $repaired = Page $repairExpression '127.0.0.1' } catch { $repaired = $null }
-        if ($repaired -and $repaired.saved -and "$($repaired.status)" -ne '503') { break }
-        Start-Sleep -Seconds 2
+        $repaired = $null
+        $until = (Get-Date).AddSeconds(20)
+        while ((Get-Date) -lt $until) {
+            try { $repaired = Page $repairExpression '127.0.0.1' } catch { $repaired = $null }
+            if ($repaired -and $repaired.saved -and "$($repaired.status)" -ne '503') { break }
+            Start-Sleep -Seconds 2
+        }
+        $failedSeen = [bool]((App-Trace) -match 'cable request failed')
+        Check 'Kopplungsseite nach einem fehlgeschlagenen Kabel-Abruf: speichert ihren Schlüssel, lädt vom Kabel, bekommt den Schlüssel' ([bool]($pairPage -and $glitch -eq 'failed' -and $failedSeen -and $repaired -and $repaired.saved -and "$($repaired.status)" -eq '200' -and $repaired.key)) $(if ($repaired) { "Bild beim Ausfall $glitch, saveKey $($repaired.saved), fetch $($repaired.status), Schlüssel $($repaired.key), Ausfall in der Spur $failedSeen" } else { "Bild beim Ausfall $glitch, keine Seite" })
     }
-    $failedSeen = [bool]((App-Trace) -match 'cable request failed')
-    Check 'Kopplungsseite nach einem fehlgeschlagenen Kabel-Abruf: speichert ihren Schlüssel, lädt vom Kabel, bekommt den Schlüssel' ([bool]($pairPage -and $glitch -eq 'failed' -and $failedSeen -and $repaired -and $repaired.saved -and "$($repaired.status)" -eq '200' -and $repaired.key)) $(if ($repaired) { "Bild beim Ausfall $glitch, saveKey $($repaired.saved), fetch $($repaired.status), Schlüssel $($repaired.key), Ausfall in der Spur $failedSeen" } else { "Bild beim Ausfall $glitch, keine Seite" })
 } catch {
     Check 'Ablauf' $false $_.Exception.Message
 } finally {

@@ -269,6 +269,9 @@ export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: Sho
  * with the direct controls, tablets with the buttons as on the PC), "direct" always uses them, "buttons" keeps the
  * buttons as long as they fit the card. The card size stays the safety net in every mode. */
 export type ControlMode = "auto" | "direct" | "buttons";
+/** "Audio-Insel" of a phone or tablet layout (deviceLayouts.ts deviceIslandOn): "auto" follows the PC's setting
+ * (settings.audioIsland), "on" and "off" are the device's own. */
+export type IslandMode = "auto" | "on" | "off";
 /** Layout of one phone or tablet layout slot (see deviceLayouts.ts). "auto" shows the start dashboard without the
  * hidden widgets; "custom" shows its own pages. Devices are assigned to a slot on the PC (remote-devices.bin). */
 export interface DeviceLayout {
@@ -293,6 +296,8 @@ export interface DeviceLayout {
   standby?: { dimNight: boolean; saver: "off" | "clock" | "black"; saverMinutes: number; shift: boolean };
   /** "Bedienung" (missing = "auto"). Sent to the device with its layout; no secret. */
   controlMode?: ControlMode;
+  /** "Audio-Insel" on this device (missing = "auto"). Sent to the device with its layout; no secret. */
+  island?: IslandMode;
 }
 export interface Profile {
   version: 1;

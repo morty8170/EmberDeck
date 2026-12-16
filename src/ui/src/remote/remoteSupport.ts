@@ -142,8 +142,9 @@ export const remotePcControl: Partial<Record<WidgetKind, LiveKind>> = {
 };
 
 /** With the device's own right "Discord bedienen" (E10; the tier "Bedienen" at least): microphone, sound, joining one of
- * the PC's saved favourites and leaving the call (remote/DiscordControls.tsx; a fixed list on the host). Replaces the
- * base entry for such a device, so it repeats the base command. */
+ * the PC's saved favourites (or the call just left), leaving the call and muting a person of the call for the PC only
+ * (remote/DiscordControls.tsx, widgets/DiscordCallDirect.tsx; a fixed list on the host). Replaces the base entry for such
+ * a device, so it repeats the base command. */
 export const remoteDiscordControl: Partial<Record<WidgetKind, LiveKind>> = {
   discord: live(["discordVoice"], ["demand.set", "discord.action"], []),
 };
