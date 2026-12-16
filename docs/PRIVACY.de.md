@@ -22,8 +22,9 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | Datei / Ordner | Inhalt | Schutz |
 | --- | --- | --- |
 | `profile.json`, `backups\`, `profiles\` | Layouts, Darstellung, Shortcuts (Pfade, Argumente), Widget-Einstellungen, Sicherungen | Benutzerprofil (NTFS-Rechte des Kontos) |
-| `remote.json` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: wie du EmberDeck nutzt (zweiter Bildschirm, Handy und Tablet, beides), ob der Server an ist, sein Port, der gewählte Netzwerkadapter (seine Windows-Kennung, nur wenn du einen gewählt hast), ob es unsichtbar startet, ob die USB-Verbindung erlaubt ist und welches `adb` EmberDeck nutzt: der von dir gewählte Ordner oder der seines eigenen Downloads (`tools\platform-tools`), mit den SHA-256-Prüfsummen von `adb.exe` und seinen zwei DLLs. Nie Teil von `profile.json`, Exporten, Sicherungen oder Berichten | Benutzerprofil |
-| `remote-devices.bin` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: die gekoppelten Geräte mit Name, Art (Handy oder Tablet), Schlüssel, Rechten, Datenbereichen, dem Schalter für Home-Assistant-Skripte, Layout-Zuordnung, der zuletzt gemeldeten Bildschirmgröße und wann sie gekoppelt und zuletzt gesehen wurden | Windows DPAPI (nur dieses Konto auf diesem PC) |
+| `remote.json` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: wie du EmberDeck nutzt (zweiter Bildschirm, Handy und Tablet, beides), ob der Server an ist, sein Port, der gewählte Netzwerkadapter (seine Windows-Kennung, nur wenn du einen gewählt hast), ob es unsichtbar startet, ob die USB-Verbindung erlaubt ist und welches `adb` EmberDeck nutzt: der von dir gewählte Ordner oder der seines eigenen Downloads (`tools\platform-tools`), mit den SHA-256-Prüfsummen von `adb.exe` und seinen zwei DLLs; die Standardrechte für neue Geräte, ob die EmberDeck-App automatisch aktualisiert wird, sowie Marke und Kartenzähler der einmaligen Anhebung der Rechte. Nie Teil von `profile.json`, Exporten, Sicherungen oder Berichten | Benutzerprofil |
+| `remote-grants.json` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: die Standardrechte für neue Geräte und welchen Stand der Rechte der Datenordner kennt (damit die einmalige Anhebung nie zweimal läuft, auch nach dem Zurückgehen auf eine ältere Version). Kein Geheimnis. Nie Teil von `profile.json`, Exporten, Sicherungen oder Berichten | Benutzerprofil |
+| `remote-devices.bin` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: die gekoppelten Geräte mit Name, Art (Handy oder Tablet), Schlüssel, Rechten und Datenbereichen, Layout-Zuordnung, der zuletzt gemeldeten Bildschirmgröße, der letzten Client-Zeile des Geräts (zum Beispiel „app 1.0.0 · WebView 124“, nur zur Anzeige) und wann sie gekoppelt und zuletzt gesehen wurden | Windows DPAPI (nur dieses Konto auf diesem PC) |
 | `tools\` | Nur nachdem du **USB-Verbindung erlauben** eingeschaltet hast und kein `adb` gefunden wurde: Googles Android SDK Platform-Tools für den USB-Modus (`tools\platform-tools`: `adb.exe`, seine zwei DLLs und Googles Hinweisdatei), geprüft und festgehalten wie [unten](#handy-und-tablet-freiwilliger-lokaler-server) beschrieben. Wird beim Deinstallieren entfernt | Benutzerprofil |
 | `tray-hint.txt` | Nur das Wort „shown“: Die einmalige Windows-Mitteilung, dass EmberDeck im Infobereich weiterläuft (Fenster geschlossen, während Handys und Tablets bedient werden), wurde gezeigt | Benutzerprofil |
 | `home-assistant.json` | Adresse, gewählte Entitäten, Zustandsregeln und, falls du eines bestätigt hast, der SHA-256-Fingerabdruck des Zertifikats deines Home Assistant mit dessen Adresse | Benutzerprofil |
@@ -132,11 +133,19 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Inhalt, den das Handy zeigt, kann mitlesen, wer deinen WLAN-Verkehr lesen kann.
 - **Was ans Gerät geht:** Ein Gerät bekommt nur, was es zeigt, als feste Liste erlaubter Daten (eine Allowlist, keine
   Kopie von EmberDecks Zustand), zugeschnitten auf die **Datenbereiche**, die du für dieses Gerät erlaubst (System,
-  Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal).
-  Einstellungen, Zugangsdaten, Tokens, Freigaben der KI-Agenten, Dateipfade und das Profil selbst werden nie gesendet;
-  KI-Agenten erscheinen nur mit ihrem Zustand und der Zahl ihrer Sitzungen. Bilder wie Album-Cover und Spielgrafiken
-  kommen über Adressen, die nur diese Sitzung nutzen kann. **Kalender, Notizen, Fotos, Mitteilungen und der
-  Discord-Sprachkanal sind je Gerät standardmäßig aus.** Videos und Web-Wallpaper werden nicht gesendet.
+  Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal,
+  Steam-Freunde, Fenster). Einstellungen, Zugangsdaten, Tokens, Dateipfade und das Profil selbst werden nie gesendet.
+  KI-Agenten erscheinen mit ihrem Zustand, der Zahl ihrer Sitzungen und ihrem 5-Stunden- und Wochenlimit (nie Tarif,
+  Guthaben oder Konto); die offenen Anfragen eines Agenten (Befehl, Datei oder Adresse, Grund, Projektordner) gehen nur
+  an ein Gerät mit dem Recht **KI-Freigaben**. **Mitteilungen** sendet Titel, Text und Quelle der Mitteilungen von
+  EmberDeck nur zusammen mit dem eigenen Datenbereich der Quelle; Meldungen von Windows und von EmberDeck selbst, Texte
+  mit einem Pfad, einer Adresse oder einem Token und alle Bilder bleiben am PC. **Steam-Freunde** sendet, wer online ist
+  und was gespielt wird, mit den Favoriten; **Fenster** sendet die Titel offener Fenster für einen Fensterwechsler auf
+  dem Dashboard des Geräts. Monitore, Fenster und Anfragen werden nur über Platzhalter benannt, die nur diese Sitzung
+  nutzen kann. Bilder wie Album-Cover und Spielgrafiken kommen über Adressen, die nur diese Sitzung nutzen kann.
+  **Standardmäßig bekommt ein neues Gerät jeden Datenbereich** (in Installer, Einrichtung und Kopplungsdialog lässt
+  sich **Alle Datenbereiche** abwählen; dann bekommt es System, Medien, Wetter, Spiele, Smart Home und KI-Agenten).
+  Videos und Web-Wallpaper werden nicht gesendet.
 - **Datenbereich System:** Gesendet werden Modellnamen von Prozessor, Grafikkarte, Arbeitsspeicher und Laufwerken, der
   belegte Arbeitsspeicher, Laufwerksbuchstaben und die Art der Netzwerkverbindung (WLAN oder Kabel). Sensor-Kennungen
   behalten ihren Aufbau aus festen Wörtern und kleinen Zahlen (zum Beispiel `/gpu-nvidia/0/load/0`), damit die
@@ -144,37 +153,55 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   darin wird durch einen zufälligen Platzhalter ersetzt. Namen, die du deinen Laufwerken gegeben hast, der Name deiner
   Netzwerkverbindung (WLAN-Name) und die Namen von Akku-Geräten (oft Bluetooth-Namen) werden nie gesendet; die
   Akku-Karte am Gerät nennt sie nach ihrer Art (Maus, Tastatur, Headset, Controller …).
-- **Was ein Gerät darf:** Ein neues Gerät darf nur ansehen (**Nur ansehen**). Mit **Bedienen**, je Gerät freigegeben,
-  kann es Musik (auch Spotify und die Wahl des Players), Lautstärke und Stummschalten, das Audiogerät und den
-  Sleep-Timer steuern und in Home Assistant Lichter, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und
-  Mediaplayer bedienen (Skripte und Szenen nur mit dem zusätzlichen Schalter **Home-Assistant-Skripte**). Mit
-  **Programme starten**, über WLAN oder das USB-Kabel, kann es außerdem gespeicherte Verknüpfungskacheln und Spiele
-  starten, eine Musik-App starten oder fortsetzen und das Steam-Fenster öffnen. Mit **PC-Aktionen** (eigener Schalter)
-  kann es den PC sperren, die Bildschirme ausschalten, Energiesparen, Ruhezustand, Abmelden, Neu starten und
-  Herunterfahren. Beides ist standardmäßig aus und wird nur am PC eingestellt; über WLAN gehen diese Befehle wie alles
-  dort unverschlüsselt. Nie Einstellungen, Zugangsdaten, Freigaben, Updates, Dateien, Fenster, Energiesparplan,
-  Helligkeit, OLED-Schutz, Nicht stören, Thermostate, Schlösser, Alarmanlagen oder Kameras. Discord zeigt ein Gerät nur
-  an; Stummschalten und die anderen Knöpfe gehen nur am PC.
+- **Was ein Gerät darf:** standardmäßig alles, was du in Installer, Einrichtung oder Kopplungsdialog angehakt lässt
+  (alles, solange du nichts abwählst), eingestellt und geändert nur am PC (**Geräte & Layouts → Gerät → Rechte** und
+  **Einstellungen → Handy & Tablet → Standardrechte für neue Geräte**). Die Rechte: **Bedienen** (Musik samt Spotify,
+  Lautstärke und Stummschalten, Audiogerät, Sleep-Timer sowie Lichter, Schalter, Eingabe-Schalter, Ventilatoren,
+  Abdeckungen und Mediaplayer in Home Assistant), **Home-Assistant-Skripte und Szenen**, **Programme und Shortcuts
+  starten** (jede Art gespeicherter Shortcut-Kachel, eigene Widgets, Spiele, Musik-Apps, Steam), **PC-Aktionen**
+  (Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten, Herunterfahren), **PC-Steuerung**
+  (Monitorhelligkeit, Nicht stören, Energiesparplan, OLED-Schutz, Küchentimer, Fenster nach vorne holen), **Discord
+  bedienen** (Mikrofon, Ton, Kanal verlassen oder einem Lieblingskanal beitreten) und **KI-Freigaben** (Anfragen von
+  Claude Code und Codex annehmen oder ablehnen). Ohne **Bedienen** sieht ein Gerät nur zu (**Nur ansehen**). Jede
+  Aktion am PC zeigt eine Windows-Mitteilung mit dem Gerätenamen; über WLAN gehen diese Befehle wie alles dort
+  unverschlüsselt. Der erste Start der Version, die diese Rechte brachte, hat jedem gekoppelten Gerät einmalig alle
+  gegeben und das gesagt. Nie vom Gerät: Einstellungen, das Profil, Zugangsdaten, Updates, Dateien, Kopplung und
+  Rechte; keine Thermostate, Schlösser, Alarmanlagen oder Kameras.
 - **Die eigenen Rechte des Geräts:** Beim Verbinden erfährt ein Gerät seinen am PC gespeicherten Namen und was es darf
-  (Stufe, Datenbereiche, **Home-Assistant-Skripte**, **PC-Aktionen**), damit es sie im Geräte-Blatt zeigen und sagen
-  kann, wo am PC etwas Abgelehntes freigegeben wird. Nichts über andere Geräte. Im WLAN ist der Name wie alles dort
+  (seine Rechte und Datenbereiche), damit es sie im Geräte-Blatt zeigen und sagen kann, wo am PC etwas Abgelehntes
+  freigegeben wird. Nichts über andere Geräte. Im WLAN ist der Name wie alles dort
   mitlesbar; ein Gerätename ohne deinen echten Namen ist deshalb sinnvoll.
 - **Was wo liegt:** die Servereinstellungen in `remote.json` und die gekoppelten Geräte in `remote-devices.bin` (Windows
   DPAPI, siehe Tabelle oben); beides nur in deinem Datenordner. Layouts je Gerät (ausgeblendete Widgets, Anordnung,
   eigene Seiten, Textgröße und Standby-Einstellungen; keine Geheimnisse) gehören zu `profile.json` und können in einem
-  Profil-Export stehen. Das Handy selbst behält den Schlüssel seiner eigenen Kopplung im Browserspeicher dieser Seite,
-  um sich neu zu verbinden (wer das Handy benutzt, kann die Kopplung nutzen, bis du das Gerät am PC entfernst); die
-  Einstellungen deines PCs liegen dort nicht. Nichts davon geht ins Internet.
+  Profil-Export stehen. Das Handy selbst behält den Schlüssel seiner eigenen Kopplung im Browserspeicher dieser Seite
+  oder im eigenen Speicher der EmberDeck-App, um sich neu zu verbinden (wer das Handy benutzt, kann die Kopplung nutzen,
+  bis du das Gerät am PC entfernst); die Einstellungen deines PCs liegen dort nicht. Der Installer legt seine
+  Rechte-Wahl in deiner Windows-Registry ab (`HKCU\Software\EmberDeck`, Wert `DeviceRights`, eine Wortliste), bis
+  EmberDecks erster Start sie übernimmt und entfernt. Nichts davon geht ins Internet.
+- **Die EmberDeck-App (Android, freiwillig):** Die App sammelt nichts und spricht nur mit deinem PC: Sie lädt nichts als
+  EmberDecks eigene Seite (am Kabel `localhost`, im WLAN eine private Adresse deines PCs). Von Android verlangt sie nur
+  das Netzwerk und seinen Zustand. Die Safe-Browsing-Abfragen der WebView (die die Adresse des PCs an Google schicken
+  würden) und ihre Nutzungsdaten sind abgeschaltet. Auf dem Handy bewahrt sie Port und WLAN-Adresse des PCs, den
+  Kopplungsschlüssel des Geräts und ein paar Zustandsmarken (eine Kabel-Lücke, die Zeit ihres letzten Neustarts) in
+  ihrem eigenen App-Speicher auf, nie in einer Cloud-Sicherung und nie auf ein anderes
+  Handy übertragen; bis zu fünf eigene Fehlercodes mit Uhrzeit hält sie nur im Arbeitsspeicher. Beim Anmelden nennt
+  sie dem PC ihre eigene Version und die Hauptversion des Android System WebView (angezeigt in der Gerätezentrale und
+  in **Problem melden**, nie für Rechte genutzt). EmberDeck installiert und aktualisiert sie nur per USB-Kabel mit
+  `adb`; die App-Datei liegt EmberDeck bei und wird vor jeder Installation gegen eine in EmberDeck eingebaute Prüfsumme
+  geprüft. Seriennummern und Modelle der Geräte bleiben am PC.
 - **Problembericht:** Sein Abschnitt **Handy & Tablet** enthält nur feste Wörter und Zahlen, zum Beispiel Nutzungsart,
   an oder aus, die Art der Bindung (keine, Heimnetz, Loopback), Zustand und Grund, Firewall-Regel, Netzwerkkategorie, ob
   die Adresse gewechselt hat, den Zustand von USB und `adb`, woher `adb` stammt (gewählter Ordner, EmberDecks Download,
   Android SDK, eine Installation oder `PATH`, nie der Ordner selbst), ob die Weiterleitung aktiv ist, USB-Geräte je
-  Zustand, Geräte je Recht, verbundene Geräte (sicher und unsicher) und automatische und angepasste Layouts; nie
-  Adressen, Ports, Adapter- oder Gerätenamen, Seriennummern, Kopplungscodes oder Layoutnamen.
+  Zustand, Geräte je Recht, verbundene Geräte (sicher und unsicher) und automatische und angepasste Layouts, dazu für
+  die EmberDeck-App ihren Zustand am Kabel, die Versionen von App und WebView und ihre Codes; nie Adressen, Ports,
+  Adapter- oder Gerätenamen, Seriennummern, Modelle, Kopplungscodes oder Layoutnamen.
 - **Router:** Leite den Port nie im Router weiter. EmberDeck öffnet selbst nie Ports am Router (kein UPnP).
 - **Per USB (Android):** Mit eingeschaltetem **USB-Verbindung erlauben** nutzt EmberDeck `adb` (Googles Werkzeug), um
   `localhost` des Handys über das Kabel an diesen PC weiterzuleiten, und öffnet dort die Kopplungsseite mit einem
-  Einmal-Code. Dafür lauscht EmberDeck ein zweites Mal, an `127.0.0.1` und demselben Port, egal wie Windows das
+  Einmal-Code oder installiert, aktualisiert und öffnet die EmberDeck-App (beim Öffnen bekommt die App Port und private
+  WLAN-Adresse des PCs und einen Einmal-Kopplungscode). Dafür lauscht EmberDeck ein zweites Mal, an `127.0.0.1` und demselben Port, egal wie Windows das
   Netzwerk führt (dafür ist keine Firewall-Regel nötig), und startet den `adb`-Server an `127.0.0.1:5037`, wenn keiner
   läuft. Endet der USB-Modus, wird die Weiterleitung entfernt, der Listener stoppt und ein von EmberDeck gestarteter
   `adb`-Server wird beendet (der eines anderen Werkzeugs läuft weiter). Wird kein `adb` gefunden, lädt das Einschalten
@@ -185,7 +212,8 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   unfertiger Schreibvorgang) und der ganze Ordner der geladenen Android-Werkzeuge (`tools`) werden immer entfernt;
   Layouts nur, wenn du auch die Daten löschen lässt. Auch die Firewall-Regel wird entfernt; bei einer Installation
   **Nur für mich** fragt Windows vorher nach der Erlaubnis, und lehnst du ab, sagt eine Meldung, dass die Regel bleibt
-  und wo du sie entfernst.
+  und wo du sie entfernst. Die EmberDeck-App bleibt auf dem Handy; du entfernst sie dort wie jede App (ihre Kopplung
+  geht mit).
 
 ## Update-Prüfung
 
