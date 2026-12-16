@@ -70,7 +70,11 @@ public sealed partial class RemoteServer
     }
 
     /// <summary>A challenge given over HTTP, with what the device's hello said.</summary>
-    private sealed record PendingSignIn(RemoteAuth Auth, Viewport? Viewport, string Form, long Started);
+    private sealed record PendingSignIn(RemoteAuth Auth, Viewport? Viewport, string Form, long Started)
+    {
+        /// <summary>What the hello said about the app (<see cref="ReadClient"/>), or null.</summary>
+        public string? Client { get; init; }
+    }
 
     /* ---------------- shared with the WebSocket ---------------- */
 
@@ -84,10 +88,73 @@ public sealed partial class RemoteServer
         return (viewport, form);
     }
 
+    /// <summary>The version code of the EmberDeck app this EmberDeck ships, asked at each sign-in: only with an APK whose
+    /// checksum matches (AndroidApp.Shipped) and "App automatisch aktualisieren" on (RemoteController.AppShippedForDevices),
+    /// else null. The ready frame names it (<c>appShipped</c>), so the app on a phone over Wi-Fi can say that plugging in the
+    /// cable brings its update. Information only, never used for a decision.</summary>
+    public Func<int?>? AppShipped { get; init; }
+
+    /// <summary>The longest line kept of what a device's hello says about the app.</summary>
+    internal const int ClientLimit = 40;
+
+    /// <summary>What the hello of the EmberDeck app says about itself (<c>client: { app, version, webview }</c>, lane L3, ruling
+    /// R13: the bridge level, the app's version name, the WebView's version) as one short line for display and diagnosis:
+    /// "app &lt;version&gt; · WebView &lt;major&gt;" – the version cut to letters, digits, . and - (at most 16), the WebView
+    /// to its leading digits (at most 4), the line to <see cref="ClientLimit"/> characters of
+    /// <c>[A-Za-z0-9 .·-]</c>. Null for a browser (no client) and for anything that is not that shape. Never used for a
+    /// decision: the device's rights come from its stored record alone.</summary>
+    internal static string? ReadClient(JsonObject hello)
+    {
+        if (hello["client"] is not JsonObject client) return null;
+        if (client["app"] is not JsonValue app || app.GetValueKind() != System.Text.Json.JsonValueKind.Number || !app.TryGetValue<int>(out var level) || level is < 1 or > 9999) return null;
+        var version = new string((Text(client["version"]) ?? "").Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-').Take(16).ToArray());
+        var webview = new string((Text(client["webview"]) ?? "").TakeWhile(char.IsAsciiDigit).Take(4).ToArray());
+        if (version.Length == 0 || webview.Length == 0) return null;
+        var line = new string(("app " + version + " · WebView " + webview).Where(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '.' or '·' or '-').Take(ClientLimit).ToArray());
+        return line.Trim();
+    }
+
+    /// <summary>What each device's last hello said about the app, in memory (shared with the controller, which shows it).</summary>
+    public RemoteClients Clients { get; init; } = new();
+
+    /// <summary>Keeps what the device's hello said about the app in <see cref="Clients"/> too (the record got it from the
+    /// sign-in's own atomic store write, RemoteAuth.Authenticate with the client: integration B2, so it survives a
+    /// restart; a rights change made on the PC meanwhile is never written back over, review I2). The session's copy of
+    /// the record carries the line.</summary>
+    private RemoteDevice RememberClient(RemoteDevice device, string? client)
+    {
+        Clients.Set(device.Id, client);
+        return device.LastClient == client ? device : device with { LastClient = client };
+    }
+
+    /// <summary>The version code for the ready frame (<see cref="AppShipped"/>), asked before a lock is taken (it reads the
+    /// controller's settings); null when it cannot be asked.</summary>
+    private int? AppShippedNow()
+    {
+        try { return AppShipped?.Invoke(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info(Area, "app shipped: " + ex.GetType().Name); return null; }
+    }
+
     /// <summary>The ready frame of protocol v1 for a signed-in session. Besides tier and data areas it names the device's
     /// own grants and its stored name, so the device can say where on the PC a refused widget or command is enabled
-    /// ("Geräte &amp; Layouts → &lt;name&gt; → Rechte", R43) and shows its rights read-only in its sheet.</summary>
-    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session) => new()
+    /// ("Geräte &amp; Layouts → &lt;name&gt; → Rechte", R43) and shows its rights read-only in its sheet; and, when this
+    /// EmberDeck ships the app, its version code (<c>appShipped</c>, <see cref="AppShipped"/>, read by the caller before it
+    /// takes the session lock: <see cref="AppShippedNow"/>).</summary>
+    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, int? appShipped, string? mac)
+    {
+        var ready = ReadyFields(device, session);
+        if (appShipped is { } shipped) ready["appShipped"] = shipped;
+        // The sign-in's answer with the device's key (RemoteAuth.ReadyMac): the device trusts the frame only with it.
+        ready["mac"] = mac;
+        return ready;
+    }
+
+    /// <summary>The MAC of a close frame on the HTTP stream: base64url of Hmac(Ks, "close", code) with the session key
+    /// (the page: protocol.ts closeMac).</summary>
+    internal static string CloseMac(byte[] sessionKey, int code) =>
+        RemoteCrypto.B64Url(RemoteCrypto.Hmac(sessionKey, "close", code.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+    private static JsonObject ReadyFields(RemoteDevice device, RemoteSession session) => new()
     {
         ["t"] = "ready",
         ["tier"] = RemoteStatusView.TierText(device.Tier),
@@ -95,6 +162,9 @@ public sealed partial class RemoteServer
         ["name"] = device.Name,
         ["haScripts"] = device.HaScripts,
         ["pcActions"] = device.PcActions,
+        ["pcControl"] = device.PcControl,
+        ["discordControl"] = device.DiscordControl,
+        ["agentApprovals"] = device.AgentApprovals,
         ["cap"] = session.ImageCap,
         ["secure"] = session.Secure,
         ["layout"] = device.LayoutId,
@@ -112,6 +182,13 @@ public sealed partial class RemoteServer
         {
             response.Headers.Allow = "POST";
             Status(response, StatusCodes.Status405MethodNotAllowed);
+            return;
+        }
+        // The app's cable proof (RemoteServer.AppProof.cs) exists only on the USB mode's loopback listener: a native call,
+        // without the page's Origin.
+        if (path == AppProofPath && binding.Loopback)
+        {
+            await AppProofAsync(context, binding).ConfigureAwait(false);
             return;
         }
         if (path is not ("/api/session" or "/api/auth" or "/api/stream" or "/api/cmd")) { Status(response, StatusCodes.Status404NotFound); return; }
@@ -331,7 +408,7 @@ public sealed partial class RemoteServer
         {
             PurgeLocked(running.Http);
             placed = running.Http.Pending.Count < MaxPendingSignIns;
-            if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Stopwatch.GetTimestamp());
+            if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Stopwatch.GetTimestamp()) { Client = ReadClient(hello!) };
         }
         if (!placed)
         {
@@ -365,7 +442,7 @@ public sealed partial class RemoteServer
         if (pending == null) { await RefuseAsync(response, StatusCodes.Status401Unauthorized, RemoteCloseCodes.SignInTimeout).ConfigureAwait(false); return; }
 
         AuthResult result;
-        try { result = pending.Auth.Authenticate(frame, _devices, DateTimeOffset.UtcNow, pending.Viewport); }
+        try { result = pending.Auth.Authenticate(frame, _devices, DateTimeOffset.UtcNow, pending.Viewport, pending.Client); }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or CryptographicException)
         {
             // The device list cannot be read or written right now: no revoke code, the device tries again.
@@ -379,12 +456,13 @@ public sealed partial class RemoteServer
             await RefuseAsync(response, StatusCodes.Status403Forbidden, RemoteCloseCodes.Revoked).ConfigureAwait(false);
             return;
         }
-        if (result != AuthResult.Ok || pending.Auth.Device is not { } device)
+        if (result != AuthResult.Ok || pending.Auth.Device is not { } signedIn)
         {
             NoteRefusal(RemoteRefusalCodes.Auth, RemoteRouteClasses.Api, binding.Loopback);
             await RefuseAsync(response, StatusCodes.Status401Unauthorized, RemoteCloseCodes.AuthFailed).ConfigureAwait(false);
             return;
         }
+        var device = RememberClient(signedIn, pending.Client);
 
         HttpSession? admitted = null;
         var stopping = false;
@@ -425,7 +503,7 @@ public sealed partial class RemoteServer
         }
         var name = device.Name;
         Post(() => SessionOpened?.Invoke(name), "opened");
-        var ready = ReadyFrame(device, admitted.Session);
+        var ready = ReadyFrame(device, admitted.Session, AppShippedNow(), pending.Auth.ReadyMac);
         ready["session"] = admitted.Token;
         await JsonAsync(response, StatusCodes.Status200OK, ready).ConfigureAwait(false);
     }
@@ -738,7 +816,9 @@ public sealed partial class RemoteServer
         }
 
         /// <summary>The session's close: the close frame with the code as the stream's last frame, if one is attached,
-        /// within <see cref="CloseSend"/>. Never throws.</summary>
+        /// within <see cref="CloseSend"/>. Signed with the session key (<see cref="CloseMac"/>), so the device lets its key
+        /// go only for a close of this session's PC – a frame put into the stream by anything else does not prove it
+        /// (integration review M-1). Never throws.</summary>
         public async Task CloseAsync(int code)
         {
             Attachment? stream;
@@ -750,7 +830,13 @@ public sealed partial class RemoteServer
             }
             if (stream == null) return;
             using var timeout = new CancellationTokenSource(CloseSend);
-            var frame = DataFrame(new JsonObject { ["t"] = "close", ["code"] = code }.ToJsonString());
+            var close = new JsonObject { ["t"] = "close", ["code"] = code };
+            if (Auth.SessionKey is { } ks)
+            {
+                try { close["mac"] = CloseMac(ks, code); }
+                finally { CryptographicOperations.ZeroMemory(ks); }
+            }
+            var frame = DataFrame(close.ToJsonString());
             if (await stream.WriteAsync(frame, timeout.Token, last: true).ConfigureAwait(false) != WriteResult.Written) stream.End();
         }
 

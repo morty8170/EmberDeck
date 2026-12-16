@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import vector from "./protocol-vector-v1.json";
-import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, hmacParts, pairProof, sessionKey } from "./protocol";
+import { authMac, b64u, closeMac, commandMac, compareCode, deviceKey, fromB64u, hmacParts, pairProof, readyMac, sameMac, sessionKey } from "./protocol";
 
 const S = fromB64u(vector.secretS);
 
@@ -30,6 +30,8 @@ describe("protocol vector v1", () => {
   it("mac matches protocol vector v1", () => {
     const K = fromB64u(vector.deviceKey);
     expect(authMac(K, vector.nonceS, vector.nonceC)).toBe(vector.authMac);
+    // The host's ready frame answers the sign-in with Hmac(K, "ready", nonceS, nonceC) (integration B13).
+    expect(readyMac(K, vector.nonceS, vector.nonceC)).toBe(vector.readyMac);
     const Ks = sessionKey(K, vector.nonceS, vector.nonceC);
     expect(b64u(Ks)).toBe(vector.sessionKey);
     expect(commandMac(Ks, vector.seq, vector.method, vector.args)).toBe(vector.commandMac);
@@ -42,5 +44,23 @@ describe("protocol vector v1", () => {
       expect(text).not.toMatch(/[+/=]/);
       expect(Array.from(fromB64u(text))).toEqual(Array.from(bytes));
     }
+  });
+
+  it("signs the HTTP stream's close with the session key and the code (review M-1)", () => {
+    const Ks = sessionKey(fromB64u(vector.deviceKey), vector.nonceS, vector.nonceC);
+    expect(closeMac(Ks, 4403)).toBe(b64u(hmacParts(Ks, "close", "4403")));
+    expect(closeMac(Ks, 4403)).not.toBe(closeMac(Ks, 4401));
+  });
+
+  it("compares MACs whole, never as anything but two texts of one length (review M-2)", () => {
+    const mac = readyMac(fromB64u(vector.deviceKey), vector.nonceS, vector.nonceC);
+    expect(sameMac(mac, vector.readyMac)).toBe(true);
+    // One character off at the start, in the middle or at the end; another length; not a text; nothing expected.
+    for (const at of [0, 21, 42]) expect(sameMac(mac.slice(0, at) + (mac[at] === "A" ? "B" : "A") + mac.slice(at + 1), mac)).toBe(false);
+    expect(sameMac(mac + "A", mac)).toBe(false);
+    expect(sameMac(mac.slice(1), mac)).toBe(false);
+    for (const given of [undefined, null, 5, [mac], { mac }]) expect(sameMac(given, mac)).toBe(false);
+    expect(sameMac(mac, null)).toBe(false);
+    expect(sameMac("", "")).toBe(true);
   });
 });

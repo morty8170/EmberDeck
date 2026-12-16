@@ -6,12 +6,16 @@ import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
 import { panelTarget, type LayoutTarget } from "./layoutTarget";
 import type { PreviewEdit } from "./remote/previewEdit";
-import { deviceFontScale, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
+import { deviceFontScale, deviceIslandOn, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
 import { viewportForm } from "./remote/device";
 import { DeviceModePage } from "./remote/DeviceViews";
 import { layoutOrientation } from "./remote/orientation";
 import { LazyDeviceCenter, LazyPairDialog } from "./devices/lazy";
 import { useDeviceCenter } from "./devices/useDeviceCenter";
+import { openPairing } from "./devices/openDeviceCenter";
+import type { RemoteStatus } from "./commands";
+import { EditTargetDialog } from "./shell/EditTargetDialog";
+import { editTarget, type EditTarget } from "./shell/editTarget";
 import { hostRole } from "./transport";
 import { WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
@@ -126,6 +130,8 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   const [device] = useState(() => hostRole() !== "panel");
   const form = viewportForm(window.innerWidth, window.innerHeight);
   const deviceLayout = device ? shownDeviceLayout(profile, form) : null;
+  // "Audio-Insel": a device's layout may choose its own (deviceLayouts.ts), the panel follows the setting.
+  const islandOn = deviceIslandOn(deviceLayout, profile.settings.audioIsland);
   // Live host data: App reads only the few values it shows or decides on; the widgets read their own parts. Handlers
   // and effects that need more read the store at that moment instead of rendering App on every update.
   const gameRunning = useSnapshot((s) => !!s.game);
@@ -267,14 +273,35 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   }, [showMode]);
   const openSettings = useCallback((tab: string) => { setSettingsTab(tab); setPanel("settings"); }, []);
   const closeSettings = () => { setPanel(null); setSettingsTab(""); };
+  // "Layout anpassen" in the settings follows the usage (shell/editTarget.ts): the panel's editor as before, the editor of
+  // a device in the device centre's preview, or the question which of them. The device list is read when it is asked for.
+  const [editAsk, setEditAsk] = useState<Extract<EditTarget, { kind: "choose" | "pair-first" }> | null>(null);
+  const editPanelLayout = () => { setEditAsk(null); setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); };
+  const editDeviceLayout = (id: string) => { setEditAsk(null); closeSettings(); center.open(id, true); };
+  const editLayout = async () => {
+    const usage = center.usage;
+    if (usage !== "devices" && usage !== "both") { editPanelLayout(); return; }
+    const status = await run("remote.status", {});
+    if (!Array.isArray((status as RemoteStatus | undefined)?.devices)) {
+      // Unreadable (the host says why): "Beides" keeps the panel's editor reachable, "Handy & Tablet" shows the centre.
+      if (usage === "both") editPanelLayout(); else { closeSettings(); center.open(); }
+      return;
+    }
+    const devices = status!.devices.map((d) => ({ id: d.id, name: d.name, form: d.form }));
+    const target = editTarget(usage, devices);
+    if (target.kind === "panel") editPanelLayout();
+    else if (target.kind === "device") editDeviceLayout(target.id);
+    else { closeSettings(); setEditAsk(target); }
+  };
   /* ---------- first run, tour, what's new, updates ---------- */
   // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts). Its chapters follow the
   // usage: with "devices" the window is the device centre, so the tour explains that instead of the panel's grid.
   const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); },
     usage: center.usage });
   const rerun = useSetupRerun(profile, closeSettings);
-  // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts).
-  const calm = !device && !setupOpen && !tour.tourRun && tour.hint === null && !editing;
+  // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts),
+  // nor while what's new waits for its release notes (tour.newsPending, a few ms).
+  const calm = !device && !setupOpen && !tour.tourRun && tour.hint === null && !tour.newsPending && !editing;
   const updates = useUpdateOffer(profile.settings, calm, gameRunning);
   // Once after the update: the Claude limits no longer refresh by themselves (shell/ClaudeLimitsNotice.tsx). It comes
   // before the community invitation, which then waits for another session.
@@ -367,7 +394,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       data-motion={decor.motion}
       data-role={device ? "device" : undefined}
       // A device keeps a strip above the cards for its audio island (remote.css); without the island a narrower one.
-      data-island={device && profile.settings.audioIsland === false ? "off" : undefined}
+      data-island={device && !islandOn ? "off" : undefined}
       // No automatic on-screen keyboard when a text field is touched: typing happens on the real keyboard.
       // Touch on the panel must not leave the mouse cursor here: the host moves it back to where the
       // real mouse was (see TouchCursorGuard). A phone has no PC cursor to guard.
@@ -403,7 +430,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
           {/* With the usage "devices" the window is the device centre, whatever view the automatic change chose; the
               layout editor still edits the Start pages here (they are what the devices show automatically). A device
               shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
-          {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} /></WidgetBoundary>
+          {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} edit={center.edit} onEditStarted={center.editStarted} /></WidgetBoundary>
           : mode !== "standard" && !gridEditing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
           <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
@@ -458,8 +485,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
           Start page that already shows a media widget (it would only cover that widget's own controls). A device has its
-          own, slimmer island in a strip kept free above the cards (remote/DeviceIsland.tsx). */}
-      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && !gridEditing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && (device ? <StableDeviceIsland /> : <StableMediaIsland />)}
+          own, slimmer island in a strip kept free above the cards (remote/DeviceIsland.tsx); while its layout is edited
+          only the island's empty row stays, so the cards do not move (ruling R26). */}
+      {islandOn && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && (device || !gridEditing) &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && (device ? <StableDeviceIsland slot={gridEditing} /> : <StableMediaIsland />)}
       {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
       <div className="theme-front" aria-hidden="true">
         {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}
@@ -473,9 +501,11 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
         settingsTab={settingsTab} onSettingsTab={setSettingsTab} onStartTour={tour.startTour} usage={center.usage}
         onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
         onRerunSetup={() => { Setup.preload(); void rerun.start(); }}
-        onEditLayout={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}
+        onEditLayout={() => void editLayout()}
         onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
-        centerPrefer={center.prefer} centerOpenCount={center.openCount} />
+        centerPrefer={center.prefer} centerOpenCount={center.openCount} centerEdit={center.edit} onCenterEditStarted={center.editStarted} />
+      {editAsk && <EditTargetDialog target={editAsk} onClose={() => setEditAsk(null)} onPanel={editPanelLayout}
+        onDevice={editDeviceLayout} onPair={() => { setEditAsk(null); openPairing(); }} />}
       {/* Pairing a phone or tablet, from the device centre, the settings or the notification area. */}
       {center.pairing && !setupOpen && <LazyPairDialog onClose={center.closePairing} onSetUp={(id) => { center.closePairing(); center.open(id); }} />}
       <StreamReturnButton />

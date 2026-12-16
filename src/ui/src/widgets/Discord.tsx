@@ -11,7 +11,10 @@ import { DiscordVolumes } from "../DiscordVolume";
 import type { DiscordVoiceMember } from "../types";
 import type { DiscordVoiceAction } from "../commands";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyPart";
 import { hostRole } from "../transport";
+import { useControlStyle } from "./direct/controlStyle";
+import { shownSelfMute, useSelfMuteFlip } from "./discordSelfMute";
 
 export type RecentChannel = { id: string; name: string; guildId: string; guildName: string };
 const recentKey = "emberdeck-discord-recent";
@@ -54,12 +57,24 @@ function ChannelRow({ name, subtitle, icon, active, favorite, busy, onJoin, onFa
   </div>;
 }
 const memberName = (m: DiscordVoiceMember) => m.nick || m.user.global_name || m.user.username;
-/** Everyone in the voice channel as avatars; a green ring marks who is speaking right now (Discord events). */
+/** What the device's normal Discord controls need in a card (CSS px at --font-scale 1): the head line, the row of
+ * buttons (remote/DiscordControls.tsx) and one row of people. A first value; lane L9's Discord part measures it with
+ * the phone fit bench. */
+export const discordNormalSize = { width: 300, height: 170 } as const;
+/** The own avatar as the microphone switch with the direct controls (DiscordDirect.tsx): loaded only on a device that
+ * uses them, never on the panel (its start stays as it was). Until it is there the avatar shows as before. */
+const SelfMuteButton = lazyPart(() => import("./DiscordDirect").then((m) => m.SelfMuteButton), { frame: () => null });
+/** Everyone in the voice channel as avatars; a green ring marks who is speaking right now (Discord events). On a phone
+ * or tablet with the direct controls the own avatar is the microphone switch (lane L9a reference); the panel is
+ * unchanged. */
 export function VoiceGrid({ members, speaking, self, fit = false }: { members: DiscordVoiceMember[]; speaking: string[]; self?: string; fit?: boolean }) {
   // Stable order (you first, then by name) so tiles do not jump while people talk.
   const sorted = [...members].sort((a, b) => a.user.id === self ? -1 : b.user.id === self ? 1 : memberName(a).localeCompare(memberName(b), "de"));
   // In a card the avatars are sized so everybody fits into the room box (it has a fixed height there).
   const list = useRef<HTMLUListElement>(null);
+  const direct = useControlStyle("discord", list, discordNormalSize) === "direct";
+  // The own microphone just switched with the direct controls (never set on the panel).
+  const flip = useSelfMuteFlip();
   const [layout, setLayout] = useState<VoiceLayout | null>(null);
   useEffect(() => {
     const room = list.current?.parentElement;
@@ -81,12 +96,14 @@ export function VoiceGrid({ members, speaking, self, fit = false }: { members: D
     {sorted.map(m => {
       const name = memberName(m), talking = speaking.includes(m.user.id);
       const deaf = !!(m.voice_state?.deaf || m.voice_state?.self_deaf);
-      const muted = deaf || !!(m.mute || m.voice_state?.mute || m.voice_state?.self_mute || m.voice_state?.suppress);
+      const pushed = deaf || !!(m.mute || m.voice_state?.mute || m.voice_state?.self_mute || m.voice_state?.suppress);
+      const muted = direct && m.user.id === self ? deaf || shownSelfMute(flip, pushed) : pushed;
       return <li key={m.user.id} className={`voice-member${talking ? " speaking" : ""}${muted ? " muted" : ""}`}
         aria-label={`${name}${m.user.id === self ? t(" (du)") : ""}${talking ? t(", spricht") : ""}${deaf ? t(", Ton aus") : muted ? t(", stumm") : ""}`}>
         <span className="voice-avatar">
           {m.user.avatarData ? <img src={m.user.avatarData} alt="" draggable={false}/> : <span>{initials(name)}</span>}
           {muted && <span className="voice-badge" aria-hidden="true">{deaf ? <HeadphoneOff size={13}/> : <MicOff size={13}/>}</span>}
+          {direct && m.user.id === self && <SelfMuteButton name={name} muted={pushed} />}
         </span>
         <span className="voice-name" aria-hidden="true">{name}</span>
       </li>;

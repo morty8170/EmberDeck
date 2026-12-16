@@ -3,13 +3,13 @@
 // "Gerät koppeln" and the notification area send window events (openDeviceCenter.ts); App listens to them always,
 // whatever the usage, so each of them works from anywhere. App renders only when the usage changes, not for every
 // status the host sends (the device centre reads that itself).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RemoteStatus, RemoteUsageName } from "../commands";
 import { useDeckActions } from "../DeckContext";
 import { onRemoteStatus } from "../remote/remoteApi";
 import { useWindowEvent } from "../shell/useWindowEvents";
 import { preloadDeviceCenter } from "./lazy";
-import { openDeviceCenterEvent, openPairingEvent } from "./openDeviceCenter";
+import { openDeviceCenterEvent, openDeviceEditorEvent, openPairingEvent } from "./openDeviceCenter";
 
 const usageOf = (value: unknown): RemoteUsageName | null => {
   const usage = (value as RemoteStatus | null | undefined)?.usage;
@@ -35,12 +35,19 @@ export interface DeviceCenterState {
   /** The pairing dialog is open. */
   pairing: boolean;
   closePairing(): void;
-  /** Opens the device centre where it belongs (main view or dialog), with a device chosen when given. */
-  open(deviceId?: string): void;
+  /** Opens the device centre where it belongs (main view or dialog), with a device chosen when given, and with `editing`
+   * (needs the device) starts editing its layout in the preview. */
+  open(deviceId?: string, editing?: boolean): void;
   /** The device the centre should choose (after pairing), and a counter that changes with every open (focus). */
   prefer: string | null;
   openCount: number;
+  /** Editing of a device's layout asked for ("Layout anpassen"), until the centre has started it. */
+  edit: EditRequest | null;
+  editStarted(): void;
 }
+
+/** A device whose layout the centre should start editing; `seq` tells a new request from the one before. */
+export interface EditRequest { deviceId: string; seq: number }
 
 /**
  * `showMain` closes what covers the main view (dialogs, the layout editor); `openDialog` opens the device centre's
@@ -69,13 +76,19 @@ export function useDeviceCenter({ active, showMain, openDialog }: { active: bool
   const main = active && usage === "devices";
   // The centre is the main view ("devices") or one tap away ("both"): its file loads now, not when it is first shown.
   useEffect(() => { if (active && (usage === "devices" || usage === "both")) preloadDeviceCenter(); }, [active, usage]);
-  const open = (deviceId?: string) => {
+  // "Layout anpassen": the device whose layout is edited as soon as the centre has it (DeviceCenter takes the request and
+  // reports it started). Every other way to open the centre drops an old request.
+  const [edit, setEdit] = useState<EditRequest | null>(null);
+  const editSeq = useRef(0);
+  const open = (deviceId?: string, editing = false) => {
     if (!active) return;
     setPrefer(deviceId ?? null);
     setOpenCount((n) => n + 1);
+    setEdit(editing && deviceId ? { deviceId, seq: ++editSeq.current } : null);
     if (main) showMain(); else openDialog();
   };
   useWindowEvent(openDeviceCenterEvent, () => open());
+  useWindowEvent<{ deviceId?: string } | undefined>(openDeviceEditorEvent, (detail) => { if (detail?.deviceId) open(detail.deviceId, true); });
   useWindowEvent(openPairingEvent, () => { if (active) setPairing(true); });
-  return { usage, main, pairing, closePairing: () => setPairing(false), open, prefer, openCount };
+  return { usage, main, pairing, closePairing: () => setPairing(false), open, prefer, openCount, edit, editStarted: () => setEdit(null) };
 }

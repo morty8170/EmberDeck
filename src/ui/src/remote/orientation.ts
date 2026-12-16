@@ -2,9 +2,10 @@
 // chose one – follows the screen; the panel's own setting (settings.orientation) never applies to a device.
 // A page cannot turn the screen itself (iOS Safari has no orientation lock), so a fixed orientation the device is not
 // held in is said with a hint (RotateHint.tsx) instead of squeezing the other raster into the screen.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { resolveOrientation } from "../portrait";
 import type { DeviceLayout, Orientation } from "../types";
+import { appBridge } from "./appBridge";
 
 export type Shape = "landscape" | "portrait";
 
@@ -19,6 +20,18 @@ export const screenShape = (width: number, height: number): Shape => resolveOrie
 export function turnTo(orientation: Orientation | undefined, shape: Shape): Shape | null {
   if (orientation !== "landscape" && orientation !== "portrait") return null;
   return shape === orientation ? null : orientation;
+}
+
+/** In the Android app the layout's orientation is held by the app itself (the screen turns, "auto" follows the sensor
+ * again). True: the app takes care of it, so the page needs no "turn your device" hint. False in a browser. */
+export function useAppOrientation(orientation: Orientation): boolean {
+  const bridge = useMemo(() => appBridge(), []);
+  useEffect(() => {
+    if (!bridge) return;
+    bridge.setOrientation(orientation);
+    return () => bridge.setOrientation("auto");
+  }, [bridge, orientation]);
+  return !!bridge;
 }
 
 const read = (): Shape => screenShape(window.innerWidth, window.innerHeight);

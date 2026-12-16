@@ -13,11 +13,19 @@ import { batteryBand, bytes, usedPercent, type BatteryDevice, type Drive, type P
 import { useDemand, useElementSize } from "./featureHooks";
 import { language, t } from "./i18n";
 import { num } from "./numberFormat";
+import { useWidgetArgs } from "./widgetContext";
+import { useControlStyle } from "./widgets/direct/controlStyle";
+import { powerPlanNormalSize } from "./widgets/pcDirect";
+import { lazyPart } from "./lazyPart";
+
+/** The power plan as one direct control on a phone or tablet (loaded only there). */
+const DirectPlan = lazyPart(() => import("./widgets/PcControlDirect").then((m) => m.DirectPlan), { frame: () => null });
+import { BatteriesDirect, infoNormalSize, StorageDirect } from "./widgets/readOnlyDirectParts";
 
 /* ===================================== Drives ===================================== */
-const mediaLabel = (media: string) => ({ nvme: "NVMe", ssd: "SSD", hdd: "HDD", usb: "USB", network: t("Netzwerk") } as Record<string, string>)[media] ?? t("Laufwerk");
+export const mediaLabel = (media: string) => ({ nvme: "NVMe", ssd: "SSD", hdd: "HDD", usb: "USB", network: t("Netzwerk") } as Record<string, string>)[media] ?? t("Laufwerk");
 export const rate = (value: number | null | undefined) => value == null ? "—" : value >= 1e9 ? `${num(value / 1e9, 1)} GB/s` : value >= 1e6 ? `${num(value / 1e6, value >= 1e8 ? 0 : 1)} MB/s` : `${Math.round(value / 1e3)} KB/s`;
-const healthLabel = (health?: string | null) => health === "healthy" ? t("Gesund") : health === "warning" ? t("Warnung") : health === "unhealthy" ? t("Fehlerhaft") : null;
+export const healthLabel = (health?: string | null) => health === "healthy" ? t("Gesund") : health === "warning" ? t("Warnung") : health === "unhealthy" ? t("Fehlerhaft") : null;
 export const defaultStorageDetails: StorageDetail[] = ["type", "speed", "temp"];
 
 function DriveRow({ drive, warn, details }: { drive: Drive; warn: number; details: StorageDetail[] }) {
@@ -50,6 +58,8 @@ export function StorageWidget({ widget }: { widget: Widget }) {
   useDemand("storage");
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
+  // On a phone (or a tablet card too small for the rows) every drive is a tile with its details on a tap (lane L9i1).
+  const direct = useControlStyle("storage", root, infoNormalSize.storage) === "direct";
   const state = snapshot.storage;
   const warn = widget.config.storageWarn ?? 90;
   const details = widget.config.storageDetails ?? defaultStorageDetails;
@@ -57,6 +67,9 @@ export function StorageWidget({ widget }: { widget: Widget }) {
   const drives = (state?.drives ?? []).filter((d) => d.ready && d.total > 0 && (!chosen?.length || chosen.includes(d.letter)));
   if (!state) return <div ref={root} className="storage-widget"><Empty icon={LoaderCircle} title={t("Laufwerke werden gelesen …")} /></div>;
   if (!drives.length) return <div ref={root} className="storage-widget"><Empty icon={HardDrive} title={t("Keine Laufwerke")} detail={chosen?.length ? t("Die gewählten Laufwerke sind nicht angeschlossen.") : state.error ? t(state.error) : undefined} /></div>;
+  if (direct) return <div ref={root} className="info-direct-root"><StorageDirect drives={drives} warn={warn}
+    notes={[state.error ? t(state.error) : "", (details.includes("temp") || details.includes("health")) && drives.every((d) => d.temperature == null && d.life == null)
+      ? t("Temperatur und Lebensdauer liest EmberDeck derzeit nur, wenn es als Administrator gestartet ist.") : ""].filter(Boolean)} /></div>;
   // Wide, flat cards: one column per drive (letter, bar, free space).
   if (size.width >= 420 && size.height > 0 && size.height < 110) {
     return <div ref={root} className="storage-widget strip">
@@ -103,16 +116,16 @@ export function StorageWidget({ widget }: { widget: Widget }) {
 }
 
 /* ===================================== Batteries ===================================== */
-const typeIcons: Record<string, ComponentType<{ size?: number; strokeWidth?: number }>> = {
+export const typeIcons: Record<string, ComponentType<{ size?: number; strokeWidth?: number }>> = {
   mouse: Mouse, keyboard: Keyboard, headset: Headphones, controller: Gamepad2, speaker: Speaker, phone: Smartphone, pc: Laptop, other: Bluetooth,
 };
-const typeLabel = (type: string) => ({ mouse: t("Maus"), keyboard: t("Tastatur"), headset: t("Headset"), controller: t("Controller"), speaker: t("Lautsprecher"), phone: t("Telefon"), pc: t("Dieser PC") } as Record<string, string>)[type] ?? t("Gerät");
+export const typeLabel = (type: string) => ({ mouse: t("Maus"), keyboard: t("Tastatur"), headset: t("Headset"), controller: t("Controller"), speaker: t("Lautsprecher"), phone: t("Telefon"), pc: t("Dieser PC") } as Record<string, string>)[type] ?? t("Gerät");
 /** A battery device's name; a phone or tablet gets none (ruling R46: often a Bluetooth name a person gave it) and shows
  * the kind in its own language instead. */
-const batteryName = (device: { name: string; type?: string }) => device.name ? t(device.name) : typeLabel(device.type ?? "other");
+export const batteryName = (device: { name: string; type?: string }) => device.name ? t(device.name) : typeLabel(device.type ?? "other");
 /** Readable names of the battery sources a widget may report as failed. */
-const providerLabel = (p: string) => ({ "Windows.Gaming.Input": t("Controller"), "Logitech HID++": "Logitech", Windows: t("Dieser PC") } as Record<string, string>)[p] ?? p;
-const connectionLabel = (c: string) => ({ bluetooth: "Bluetooth", receiver: t("Funkempfänger"), usb: t("Kabel"), wireless: t("Kabellos"), system: t("Eingebaut") } as Record<string, string>)[c] ?? c;
+export const providerLabel = (p: string) => ({ "Windows.Gaming.Input": t("Controller"), "Logitech HID++": "Logitech", Windows: t("Dieser PC") } as Record<string, string>)[p] ?? p;
+export const connectionLabel = (c: string) => ({ bluetooth: "Bluetooth", receiver: t("Funkempfänger"), usb: t("Kabel"), wireless: t("Kabellos"), system: t("Eingebaut") } as Record<string, string>)[c] ?? c;
 function BatteryIcon({ level, charging }: { level: number | null; charging: boolean | null }) {
   if (charging) return <BatteryCharging size={18} />;
   if (level == null) return <Battery size={18} />;
@@ -138,6 +151,8 @@ export function BatteriesWidget({ widget }: { widget: Widget }) {
   useDemand("batteries");
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
+  // On a phone (or a tablet card too small for the rows) every device is a tile with its details on a tap (lane L9i1).
+  const direct = useControlStyle("batteries", root, infoNormalSize.batteries) === "direct";
   const [help, setHelp] = useState(false);
   const state = snapshot.batteries;
   const warn = widget.config.batteryWarn ?? 20;
@@ -161,6 +176,7 @@ export function BatteriesWidget({ widget }: { widget: Widget }) {
     <button className="text-button battery-help-link" onClick={() => setHelp(true)}><CircleHelp size={15} />{t("Welche Geräte gehen?")}</button>
     {helpDialog}
   </div>;
+  if (direct) return <div ref={root} className="info-direct-root"><BatteriesDirect devices={devices} warn={warn} state={state} /></div>;
   // Very small cards: the device that needs charging first, and how many more there are. Flat but wide cards show
   // every device as a chip instead (below).
   const flat = size.height < 110;
@@ -190,7 +206,7 @@ export function BatteriesWidget({ widget }: { widget: Widget }) {
 }
 
 /* ===================================== Power plans ===================================== */
-const planIcon = (plan: PowerPlan): ComponentType<{ size?: number; strokeWidth?: number }> => {
+export const planIcon = (plan: PowerPlan): ComponentType<{ size?: number; strokeWidth?: number }> => {
   const id = plan.id.toLowerCase();
   if (id === "381b4222-f694-41f0-9685-ff5bb260df2e") return Scale;
   if (id === "a1841308-3541-4fab-bc81-f71556f20b4a") return Leaf;
@@ -198,21 +214,24 @@ const planIcon = (plan: PowerPlan): ComponentType<{ size?: number; strokeWidth?:
   if (id === "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c") return Gauge;
   return Settings2;
 };
-function usePowerPlans() {
+/** The power plans of the state and the switch between them. A phone or tablet (right "PC-Steuerung", data area System)
+ * names its widget and the plan's handle; the answer comes with handles as well. */
+export function usePowerPlans() {
   const { run, patchSnapshot } = useDeckActions();
+  const args = useWidgetArgs();
   useDemand("power");
   const [busy, setBusy] = useState("");
   const state = useSnapshot((s) => s.powerPlan);
   const choose = async (id: string) => {
     setBusy(id);
     try {
-      const next = await run("power.setPlan", { id });
+      const next = await run("power.setPlan", args({ id }, ["id"]));
       if (next) patchSnapshot({ powerPlan: next });
     } finally { setBusy(""); }
   };
   return { state, busy, choose };
 }
-function PlanList({ plans, active, busy, onChoose }: { plans: PowerPlan[]; active: string | null; busy: string; onChoose: (id: string) => void }) {
+export function PlanList({ plans, active, busy, onChoose }: { plans: PowerPlan[]; active: string | null; busy: string; onChoose: (id: string) => void }) {
   return <div className="plan-list" role="radiogroup" aria-label={t("Energiesparplan")}>
     {plans.map((plan) => {
       const Icon = planIcon(plan);
@@ -229,8 +248,12 @@ export function PowerPlanWidget({ widget }: { widget: Widget }) {
   const size = useElementSize(root);
   const [sheet, setSheet] = useState(false);
   const chosen = widget.config.powerPlans;
+  // On a phone or tablet whose card is too small for the list: a tap goes to the next plan, a long press lists them
+  // (PcControlDirect.tsx, loaded only there). The panel always shows the list.
+  const direct = useControlStyle("powerplan", root, powerPlanNormalSize) === "direct";
   if (!state) return <div ref={root} className="powerplan-widget"><Empty icon={LoaderCircle} title={t("Energiepläne werden gelesen …")} /></div>;
   if (state.error || !state.plans.length) return <div ref={root} className="powerplan-widget"><Empty icon={Zap} title={t("Keine Energiepläne")} detail={state.error ? t(state.error) : undefined} /></div>;
+  if (direct) return <div ref={root} className="powerplan-widget direct"><DirectPlan chosen={chosen} solo /></div>;
   const plans = state.plans.filter((p) => !chosen?.length || chosen.includes(p.id) || p.id === state.active);
   const active = state.plans.find((p) => p.id === state.active);
   const small = size.width > 0 && (size.width < 260 || (size.height < 140 && plans.length > 2));

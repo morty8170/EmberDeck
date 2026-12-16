@@ -16,6 +16,8 @@ import { onRim, safeAreaInsets } from "../shell/useSwipes";
 import { RefusalTextContext, WidgetGateContext } from "../widgetContext";
 import "../styles/index";
 import "./remote.css";
+import { listenAppBack } from "./appBack";
+import { appBridge } from "./appBridge";
 import { ConnectionState } from "./ConnectionState";
 import { currentDevice, viewportForm, type DeviceInfo } from "./device";
 import { DeviceSheet } from "./DeviceSheet";
@@ -26,7 +28,8 @@ import { PairScreen } from "./PairScreen";
 import { cablePage } from "./pairing";
 import type { PreviewEditing } from "./previewEdit";
 import type { RemoteLink } from "./remoteLink";
-import { layoutOrientation, turnTo, useScreenShape } from "./orientation";
+import { AppUpdateNotice } from "./AppUpdateNotice";
+import { layoutOrientation, turnTo, useAppOrientation, useScreenShape } from "./orientation";
 import { RemoteGate } from "./RemoteWidgets";
 import { RotateHint } from "./RotateHint";
 import { cleanStandby, Standby, type StandbySettings } from "./Standby";
@@ -45,6 +48,9 @@ export function RemoteApp({ link, pairSecret, device = currentDevice(), editing 
   const [qr, setQr] = useState(pairSecret);
   // A command refused for this device names the way to the switch on the PC, with the rights it has right now (R43).
   const refusal = useCallback((method: string) => refusedText(link.get(), commandWay(method, link.get())), [link]);
+  // The Android app's back closes what is open on top, from the pairing screen on (appBack.ts). Not in the preview.
+  const phone = state.role === "remote";
+  useEffect(() => (phone ? listenAppBack() : undefined), [phone]);
   return <RemoteLinkContext.Provider value={link}>
     <RefusalTextContext.Provider value={refusal}>
       {state.role === "remote" && !state.paired
@@ -58,14 +64,16 @@ const notEditing = () => null;
 
 const HOLD_MS = 600;
 /** A long press on the rim of the screen (inside the safe area) opens the device sheet; the tap that ends it does not
- * reach the widget underneath. Normal taps and swipes are untouched. */
-function useRimHold(onHold: () => void) {
+ * reach the widget underneath. Normal taps and swipes are untouched, and so is a direct control with a long press of
+ * its own (data-direct-hold, widgets/direct/useDirectGesture.ts): holding it at the rim is its long press. */
+export function useRimHold(onHold: () => void) {
   const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null);
   const cancel = () => { if (hold.current) window.clearTimeout(hold.current.timer); hold.current = hold.current?.fired ? hold.current : null; };
   return {
     onPointerDownCapture: (event: PointerEvent) => {
       if (hold.current) window.clearTimeout(hold.current.timer);
       hold.current = null;
+      if (event.target instanceof Element && event.target.closest("[data-direct-hold]")) return;
       if (!onRim(event.clientX, event.clientY, window.innerWidth, window.innerHeight, safeAreaInsets())) return;
       const state = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
       state.timer = window.setTimeout(() => { state.fired = true; onHold(); }, HOLD_MS);
@@ -110,8 +118,8 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   // The start went through: the PC hears "ready" once (its diagnosis, check phone-boot).
   const linkOpen = state?.state === "open";
   useEffect(() => { if (phone && ready && linkOpen) link.reportReady?.(); }, [phone, ready, linkOpen, link]);
-  // Over USB (a secure localhost link) the screen stays on by itself.
-  const wake = useWakeLock(phone && state?.secure === true);
+  // Over USB (a secure localhost link) the screen stays on by itself; in the Android app also over Wi-Fi (appBridge).
+  const wake = useWakeLock(phone && (state?.secure === true || appBridge() !== null));
   const [sheet, setSheet] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const openSheet = useCallback(() => {
@@ -130,7 +138,9 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   // A layout with a fixed orientation on a device held the other way: the hint instead of the squeezed raster (also in
   // the preview, which shows what the device shows). Gone as soon as the device is turned.
   const shape = useScreenShape();
-  const turn = ready ? turnTo(layoutOrientation(layout), shape) : null;
+  // In the Android app the app turns the screen itself; in a browser (iPhone, iPad) the hint stays.
+  const appTurns = useAppOrientation(phone ? layoutOrientation(layout) : "auto");
+  const turn = ready && !appTurns ? turnTo(layoutOrientation(layout), shape) : null;
   return <WidgetGateContext.Provider value={RemoteGate}>
     {/* No screen saver in the preview: the device center shows it live. */}
     <Standby settings={standby} enabled={phone}>
@@ -141,6 +151,7 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
       {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} />}
+      {phone && <AppUpdateNotice shipped={state?.appShipped} />}
     </Standby>
     {phone && <IdentifyOverlay />}
   </WidgetGateContext.Provider>;

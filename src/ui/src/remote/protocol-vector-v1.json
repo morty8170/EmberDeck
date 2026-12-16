@@ -12,6 +12,7 @@
     "pairProof":  "rj2jynazQbHsvPG2CtZEXUjBJZrwTx7Smwo1teQKjZA",
     "deviceKey":  "feFetBRH0qc2VmU1g-GCseXdgrNwC1Ez0vMXv--Zbfk",
     "authMac":  "DSUKmhUfebOdeGGODAKgFT5MJrDHFwscTMJQmDBYEh4",
+    "readyMac":  "foLoEyNbdslUg5p3lNT8_-xWdqSYxbSzTIL90ZeJ0i8",
     "sessionKey":  "8xHZdTX_TwQ0CGjzLQkeV7Lvyy3aeKT_kDkXxUdY488",
     "seq":  1,
     "method":  "media.control",

@@ -1,4 +1,5 @@
-// The automatic views on a phone or tablet: every card goes through the widget gate (OLED protection a calm placeholder,
+// The automatic views on a phone or tablet: every card goes through the widget gate (OLED protection without the right
+// "PC-Steuerung" a calm placeholder with the way to it,
 // Discord read-only, the agents as status and counts, the calendar only with Home Assistant and Calendar), and no button
 // on them sends a command a device may not use. The DeckContext hooks read a fake; invented data.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,7 +46,8 @@ describe("automatic views on a device", () => {
   it("sends every card through the gate", async () => {
     await show("gaming");
     expect(document.querySelectorAll(".device-view-card")).toHaveLength(deviceViewCards.gaming.length);
-    expect(document.querySelector('[data-widget-kind="oled"] .remote-placeholder')?.getAttribute("data-kind")).toBe("pc-only");
+    // OLED protection needs the right "PC-Steuerung" (lane L8a), which this device does not hold: the way to it.
+    expect(document.querySelector('[data-widget-kind="oled"] .remote-placeholder')?.getAttribute("data-kind")).toBe("not-shared");
     cleanup();
     await show("discord");
     expect(document.querySelector('[data-widget-kind="discord"] .remote-discord')?.textContent).toContain("Testkanal");

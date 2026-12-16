@@ -5,7 +5,7 @@
 import type { RemoteTierName } from "../commands";
 import type { HostTransport, TransportState } from "../transportTypes";
 import { sendBootLog } from "./bootLog";
-import { clearCredentials, loadCredentials, saveCredentials } from "./credentials";
+import { clearCredentials, loadCredentialsState, saveCredentials, type Credentials } from "./credentials";
 import { phoneReportFrame } from "./diagnostics";
 import { CloseCode } from "./protocol";
 import { createDeviceTransport, type FetchLike } from "./httpTransport";
@@ -42,6 +42,13 @@ export interface LinkState {
   /** Its own grants as the PC said in `ready`: Home Assistant scripts and "PC-Aktionen" (R42); null: not known. */
   haScripts: boolean | null;
   pcActions: boolean | null;
+  /** The rights of its own of E10 as the PC says them in `ready` (and the preview's `{t:"scopes"}` frame): "PC-Steuerung",
+   * "Discord bedienen", "KI-Freigaben"; null: not known. */
+  pcControl: boolean | null;
+  discordControl: boolean | null;
+  agentApprovals: boolean | null;
+  /** The versionCode of the Android app's APK in the PC's EmberDeck, as its `ready` says (null or missing: not said). */
+  appShipped?: number | null;
   /** The last time the link was there (ms since 1970), also from an earlier visit. */
   lastConnected: number | null;
   /** The link was open at least once since the page loaded. */
@@ -92,13 +99,17 @@ function writeSeen(time: number) { try { globalThis.localStorage?.setItem(seenKe
 const tiers: readonly RemoteTierName[] = ["view", "control", "launch"];
 /** What the PC says about this device's rights (the ready frame, or the preview's `{t:"scopes"}` frame), checked field by
  * field: anything that is not of the right type counts as not known. */
-export function rightsOf(info: { tier?: unknown; scopes?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown }) {
+export function rightsOf(info: { tier?: unknown; scopes?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown; pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown }) {
+  const flag = (value: unknown) => (typeof value === "boolean" ? value : null);
   return {
     scopes: parseScopes(info.scopes),
     tier: tiers.find((tier) => tier === info.tier) ?? null,
     name: typeof info.name === "string" && info.name.trim() ? info.name : null,
-    haScripts: typeof info.haScripts === "boolean" ? info.haScripts : null,
-    pcActions: typeof info.pcActions === "boolean" ? info.pcActions : null,
+    haScripts: flag(info.haScripts),
+    pcActions: flag(info.pcActions),
+    pcControl: flag(info.pcControl),
+    discordControl: flag(info.discordControl),
+    agentApprovals: flag(info.agentApprovals),
   };
 }
 
@@ -126,21 +137,31 @@ export interface SocketLinkOptions {
   now?: () => number;
 }
 
+/** How often a page asks the app again for a key it holds but cannot hand over yet (review RA M-4). */
+const keyRetryMs = 5000;
+
 /** A phone or tablet: the socket to the PC (HTTP when Safari's socket hangs, createDeviceTransport), with the key kept
  * on this device (credentials.ts). */
 export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const now = options.now ?? Date.now;
-  const credentials = loadCredentials();
+  const loaded = loadCredentialsState();
+  const credentials = loaded.credentials;
+  // The app holds a key for this page but cannot hand it over yet (review RA M-4): "connecting", never the pairing screen.
+  let keyPending = !credentials && loaded.pending;
+  const known = !!credentials || keyPending;
   const s = store({
-    role: "remote", state: credentials ? "connecting" : "unpaired", paired: !!credentials, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null,
-    lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, awaySince: credentials ? now() : null, identify: null,
+    role: "remote", state: known ? "connecting" : "unpaired", paired: known, pairing: false, compare: null, problem: null,
+    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null,
+    lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, awaySince: known ? now() : null, identify: null,
   });
   const seen = () => { const time = now(); writeSeen(time); return time; };
   // The transport checks a link that says it is open ("connecting" from "open", socketTransport's probe): a check that
   // fails is no failed attempt of a PC that is away (it fails after every lock screen); the attempts after it count.
   let checking = false;
   let readySent = false;
+  // A new key the app did not take yet (it refuses a key access while the cable is not proven, appBridge.ts): kept for
+  // this page load only and saved again at the next sign-in – never in the page's own storage (integration B7).
+  let unsaved: Credentials | null = null;
   const transport = createDeviceTransport(options.url, credentials, {
     form: options.form,
     WebSocketImpl: options.WebSocketImpl,
@@ -148,20 +169,29 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     backoff: options.backoff ?? ((n) => remoteBackoff(n)),
     pageVersion: options.pageVersion,
     onPairWait: (compare) => s.set({ compare }),
-    onPaired: (c) => { saveCredentials(c); s.set({ paired: true, pairing: false, compare: null, problem: null, pairReason: null }); },
-    onUnpaired: (code) => {
+    onPaired: (c) => { unsaved = saveCredentials(c) ? null : c; s.set({ paired: true, pairing: false, compare: null, problem: null, pairReason: null }); },
+    onUnpaired: (code, forget) => {
       const { paired: removed, compare } = s.get();
-      clearCredentials();
+      unsaved = null;
+      // The key goes only when the PC proved itself with it before it said so (or the key is unusable): a bare close code
+      // can come from anything that answers (a program on the cable's port, the network), and must not cost the pairing.
+      // Kept, it is tried again on the next load; a new pairing replaces it (integration I1, B13).
+      if (forget) clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused", pairReason: removed ? null : pairReasonOf(code, !!compare) });
     },
     onReady: (info) => {
-      s.set({ ...rightsOf(info), secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now() });
+      if (unsaved && saveCredentials(unsaved)) unsaved = null;
+      const shipped = info.appShipped;
+      s.set({ ...rightsOf(info), appShipped: typeof shipped === "number" && Number.isInteger(shipped) && shipped > 0 ? shipped : null,
+        secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now() });
       // Signed in: the failed starts kept on this device go to the PC now (bootLog.ts).
       sendBootLog((frame) => transport.control(frame), now());
     },
     onControl: (frame) => { if (frame.t === "identify") s.set({ identify: { name: typeof frame.name === "string" ? frame.name : "", at: now() } }); },
   });
   transport.onState((state) => {
+    // Without a key yet the transport idles as "unpaired": the page still waits for the app's key (RA M-4).
+    if (keyPending && state === "unpaired") return;
     const before = s.get().state;
     if (before === "open" && state === "connecting") checking = true;
     const failed = before === "connecting" && state === "closed" && !checking;
@@ -174,15 +204,28 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       ...(before === "open" && state !== "open" ? { lastConnected: seen() } : {}),
     });
   });
+  // The app's key is asked for again (cheap while the app still doubts this page; it loads the page afresh once the cable
+  // proves again) until it comes or the app says there is none.
+  const askForKey = () => {
+    if (!keyPending) return;
+    const next = loadCredentialsState();
+    if (next.credentials) { keyPending = false; transport.setCredentials(next.credentials); }
+    else if (next.pending) setTimeout(askForKey, keyRetryMs);
+    else { keyPending = false; s.set({ state: "unpaired", paired: false, awaySince: null }); }
+  };
+  if (keyPending) setTimeout(askForKey, keyRetryMs);
   return {
     transport,
     get: s.get,
     subscribe: s.subscribe,
     pair(secret, name) {
+      keyPending = false;
       s.set({ pairing: true, compare: null, problem: null });
       transport.setCredentials({ pairSecret: secret, name });
     },
     forget() {
+      keyPending = false;
+      unsaved = null;
       clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: null, pairReason: null });
       transport.setCredentials(null);
@@ -204,11 +247,12 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
   const open = transport.ready();
   const s = store({
     role: "preview", state: open ? "open" : "closed", paired: true, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null,
+    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null,
     lastConnected: null, everOpen: open, attemptsFailed: 0, awaySince: null, identify: null,
   });
   transport.onMessage((data) => {
-    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; tier?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown } | null;
+    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; tier?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown;
+      pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown } | null;
     if (!frame || typeof frame !== "object") return;
     // The paired device's rights as the device has them (a "Nur ansehen" preview shows volumes read-only, launch tiles and
     // PC actions follow their right). Never a secure link: a preview is no USB session, and since ruling R44 the tier

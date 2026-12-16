@@ -10,7 +10,7 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), 
 import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, queryByRole, render, settle, type } from "../test/dom";
 import { act } from "react";
-import { SettingsDialog } from "../dialogs";
+import { SettingsDialog } from "../dialogs/SettingsDialog";
 import { HelpPanel } from "../onboarding/HelpPanel";
 import { defaultProfile } from "../profile";
 import { emptySnapshot } from "../snapshotStore";

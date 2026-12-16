@@ -13,7 +13,7 @@ import { clearRefused, markRefused, WidgetFrame, WidgetGateContext } from "../wi
 import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { emptySnapshot } from "../snapshotStore";
 import { setLanguage } from "../i18n";
-import { pcOnlyReasons } from "./grants";
+import { pcOnlyReason } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { remoteKinds, rightFor } from "./remoteSupport";
 import { RemoteGate } from "./RemoteWidgets";
@@ -38,31 +38,36 @@ afterEach(() => cleanup());
 
 describe("widgets on a device", () => {
   it("pc-only widget shows calm placeholder with its reason", async () => {
+    // OLED protection needs the right "PC-Steuerung" (lane L8a): without it the widget is named and not shared, and
+    // nothing of the widget itself is there (the words of the way come from grants.ts, lane L5a).
     await onPhone(widget("oled"), ["system", "media"]);
-    // It names the widget that is missing here, says briefly why, and its accessible name says all of it.
     expect(placeholder()?.querySelector("strong")?.textContent).toBe("OLED-Schutz");
-    expect(placeholder()?.querySelector("span")?.textContent).toBe("Auf dem PC verfügbar");
-    expect(way()).toBe("Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
-    expect(placeholder()?.getAttribute("aria-label")).toBe("OLED-Schutz – Auf dem PC verfügbar. Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
-    expect(placeholder()?.dataset.kind).toBe("pc-only");
-    // Nothing of the widget itself: the only button is the placeholder (it shows its whole text).
-    expect([...document.querySelectorAll("button")]).toEqual([placeholder()]);
+    expect(placeholder()?.querySelector("span")?.textContent).toBe("Für dieses Gerät nicht freigegeben");
+    expect(placeholder()?.dataset.kind).toBe("not-shared");
+    // Nothing of the widget itself: the only button may be the placeholder (it shows its whole text, lane L4).
+    expect([...document.querySelectorAll("button")].filter((b) => b !== placeholder())).toEqual([]);
     cleanup();
+    // Built widgets are live with "Programme und Shortcuts starten" (lane L8b): without it the way to it, not "only on the PC".
     await onPhone(widget("custom", {}), null);
-    expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarEigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.");
+    expect(placeholder()?.textContent).toBe("Eigenes WidgetFür dieses Gerät nicht freigegebenAm PC unter Geräte & Layouts → dieses Gerät → Rechte → Programme und Shortcuts starten freigeben.");
     cleanup();
-    // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed.
-    await onPhone(widget("notifications"), ["system", "notifications"]);
-    expect(way()).toBe("Mitteilungen bleiben in dieser Version am PC, weil sie Persönliches enthalten können.");
+    // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed. Since the Android app
+    // plan (lane L8c) they are live with their data area, and without it the way names that area.
+    await onPhone(widget("notifications"), ["system"], { name: "Testgerät" });
+    expect(placeholder()?.dataset.kind).toBe("not-shared");
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Mitteilungen freigeben.");
   });
 
-  it("every PC-only kind says why it stays on the PC", () => {
+  it("no widget kind stays on the PC: each one a right does not make live names the way to it (E10)", () => {
+    // Since the rights model every dashboard widget works on a device behind its own switch or data area: no kind is
+    // "pc-only" without a right; what still stays on the PC (a part, an unknown kind) says it briefly.
+    expect(remoteKinds().length).toBeGreaterThan(20);
     const pcOnly = remoteKinds().filter(([name, entry]) => entry.support === "pc-only" && !rightFor(widget(name as WidgetKind))).map(([name]) => name);
-    expect(pcOnly.length).toBeGreaterThan(5);
-    expect(pcOnly.filter((kind) => !pcOnlyReasons[kind as WidgetKind])).toEqual([]);
+    expect(pcOnly).toEqual([]);
+    expect(pcOnlyReason).toBe("Dieser Teil bleibt am PC.");
     // A kind a right makes live names the way instead.
-    expect(Object.keys(pcOnlyReasons)).not.toContain("power");
-    expect(Object.keys(pcOnlyReasons)).not.toContain("shortcuts");
+    expect(rightFor(widget("power"))).toBe("pcActions");
+    expect(rightFor(widget("shortcuts"))).toBe("launch");
   });
 
   it("scope off shows not-shared placeholder with the way to the switch on the PC (R43)", async () => {
@@ -96,7 +101,7 @@ describe("widgets on a device", () => {
     expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Bedienen, PC-Aktionen freigeben.");
     cleanup();
     await onPhone(widget("shortcuts"), ["system"], { name: "Testgerät", tier: "control" });
-    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme starten freigeben.");
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme und Shortcuts starten freigeben.");
     expect(document.querySelectorAll(".shortcut-button")).toHaveLength(0);
   });
 
@@ -110,9 +115,10 @@ describe("widgets on a device", () => {
   });
 
   it("placeholderAccessibleNameIsWholeSentence", async () => {
-    // The user's finding: "Helligkeit, OLED-Schutz und „Nicht stören“ gehören zum PC." ended mid-sentence on the card.
+    // The user's finding: the reason ended mid-sentence on the card. Since the rights model (lane L8a) "PC-Steuerung"
+    // waits for its right, so the whole sentence is the way to it.
     await onPhone(widget("controls"), ["system"]);
-    const whole = "PC-Steuerung – Auf dem PC verfügbar. Helligkeit, OLED-Schutz und „Nicht stören“ gehören zum PC.";
+    const whole = "PC-Steuerung – Für dieses Gerät nicht freigegeben. Am PC unter Geräte & Layouts → dieses Gerät → Rechte → Bedienen, PC-Steuerung freigeben.";
     expect(placeholder()?.tagName).toBe("BUTTON");
     expect(placeholder()?.getAttribute("aria-label")).toBe(whole);
     expect(placeholder()?.title).toBe(whole);
@@ -165,8 +171,8 @@ describe("widgets on a device", () => {
       // A tap shows the whole text in a small sheet.
       await click(placeholder()!);
       const sheet = getByRole("dialog", "PC-Steuerung");
-      expect(sheet.textContent).toContain("Auf dem PC verfügbar");
-      expect(sheet.textContent).toContain("Helligkeit, OLED-Schutz und „Nicht stören“ gehören zum PC.");
+      expect(sheet.textContent).toContain("Für dieses Gerät nicht freigegeben");
+      expect(sheet.textContent).toContain("Rechte → Bedienen, PC-Steuerung freigeben.");
       await click(getByRole("button", "Schließen", sheet));
       expect(queryByRole("dialog")).toBeNull();
     });

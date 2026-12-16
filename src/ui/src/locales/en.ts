@@ -4,6 +4,19 @@
 // that load with those parts and add themselves here when imported (en-remote-pc.ts, en-usb.ts, en-setup-device.ts,
 // en-troubleshoot.ts; bundleBudget.ts); the module that shows such a text imports its catalog (src/i18n.test.ts).
 import { enAgents } from "./en-agents";
+import { enApp } from "./en-app";
+import { enData } from "./en-data";
+import { enDirect } from "./en-direct";
+import { enDirectL9i2 } from "./en-direct-l9i2";
+import { enDirectL9m } from "./en-direct-l9m";
+import { enDirectL9t } from "./en-direct-l9t";
+import { enDirectL9x } from "./en-direct-l9x";
+import { enDirectL9p } from "./en-direct-l9p";
+import { enDirectL9l } from "./en-direct-l9l";
+import { enDirectL9i1 } from "./en-direct-l9i1";
+import { enEdit } from "./en-edit";
+import { enLaunch } from "./en-launch";
+import { enPcControl } from "./en-pccontrol";
 import { enFeatures } from "./en-features";
 import { enRemote } from "./en-remote";
 import { enReport } from "./en-report";
@@ -122,7 +135,6 @@ export const en: Record<string, string> = {
   "{v} tiefer": "{v} lower",
   "{v} Stunden": "{v} hours",
   "{value} Minuten": "{value} minutes",
-  "{value} Minuten sind um.": "{value} minutes are up.",
   "% Verlust": "% loss",
   "= Datenwert)": "= data value)",
   "1 %-Low": "1 % low",
@@ -2070,6 +2082,27 @@ export const en: Record<string, string> = {
   ...enRemote,
   // A phone's rights: the way to a refused right, PC actions, launching over Wi-Fi (R42–R44).
   ...enRights,
+  // The Android app (lane L3) and every widget on the phone (lanes L8a–c): own files per lane.
+  ...enApp,
+  ...enPcControl,
+  ...enLaunch,
+  ...enData,
+  // Direct controls on phones and tablets (lane L9a): „Bedienung“, the widget sheet, one-time hints.
+  ...enDirect,
+  ...enDirectL9i2,
+  ...enDirectL9m,
+  ...enDirectL9t,
+  ...enDirectL9x,
+  ...enDirectL9p,
+  ...enDirectL9l,
+  ...enDirectL9i1,
+  // Spotify settings: buttons and toasts that show before the failure help (SpotifyHelp.tsx, en-spotify.ts) is loaded.
+  "Weiterleitungs-URI kopieren": "Copy redirect URI",
+  "Spotify-Einstellungen prüfen": "Check Spotify settings",
+  "Weiterleitungs-URI kopiert.": "Redirect URI copied.",
+  "Kopieren ging nicht. Die Adresse steht in der Liste und lässt sich markieren.": "Copying did not work. The address is in the list and can be selected.",
+  // "Layout anpassen" by the usage and the settings that follow it.
+  ...enEdit,
   // The phone fit: everything on a phone's card fits it, the rest behind "+N" or one tap away (A3, lane L4).
   ...enPhonefit,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).

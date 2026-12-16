@@ -1,26 +1,43 @@
 // The dialogs opened from the menu bar, a widget or an edge swipe: one at a time, chosen by `panel`. Each dialog reads
 // its own live data; this component only knows which one is open and what App has to do when a dialog asks for more
 // (another view, the layout editor, a page, an approval, quitting).
-import { useEffect } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { Activity, LayoutDashboard, Minimize2, Pencil, X, Zap } from "lucide-react";
 import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } from "../AgentDialogs";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { LazyDeviceCenterDialog } from "../devices/lazy";
-import { Dialog, SettingsDialog, WidgetLibrary } from "../dialogs";
+import type { EditRequest } from "../devices/useDeviceCenter";
+import { Dialog, WidgetLibrary } from "../dialogs";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyPart";
 import { mixerSelection } from "../mixer";
+import { notOnPhone } from "../notOnPhone";
 import { MediaAppIcon } from "../NowPlaying";
-import { HelpPanel } from "../onboarding/HelpPanel";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { modeLabels, modes, type Mode, type Page, type Usage } from "../types";
 import { MediaWidget, ShortcutsWidget } from "../widgets";
 import { HardwareDialog } from "./HardwareDialog";
 import { modeIcons, type Panel } from "./panels";
 
+// The settings window and the sections only it shows load the first time it opens (lazyPart.tsx), not with the start:
+// most starts never open it, and a phone or tablet never does (notOnPhone.ts; bundleBudget.ts notOnPhoneParts). It
+// draws its own frame once loaded; a slow load or a missing file shows in a frame of the same name that can be closed.
+const SettingsClose = createContext<() => void>(() => undefined);
+function SettingsFrame({ children }: { children: ReactNode }) {
+  const close = useContext(SettingsClose);
+  return <Dialog wide title={t("Dein EmberDeck")} onClose={close}>{children}</Dialog>;
+}
+const SettingsDialog = lazyPart(notOnPhone("dialogs/SettingsDialog.tsx", () => import("../dialogs/SettingsDialog").then((m) => m.SettingsDialog)), {
+  frame: (content, state) => (state === "waiting" ? null : <SettingsFrame>{content}</SettingsFrame>),
+});
+// "Hilfe & Info", the window's last section: loads with the window (preloaded as it opens), in its place.
+const HelpPanel = lazyPart(notOnPhone("onboarding/HelpPanel.tsx", () => import("../onboarding/HelpPanel").then((m) => m.HelpPanel)));
+
 export function PanelDialogs({
   panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onRerunSetup,
   onEditLayout, onQuit, audioFrom, onAudioClosed, onRequest, centerPrefer = null, centerOpenCount = 0, usage = null,
+  centerEdit = null, onCenterEditStarted,
 }: {
   panel: Panel;
   onPanel: (panel: Panel) => void;
@@ -49,12 +66,16 @@ export function PanelDialogs({
   /** The device centre's dialog: the device to choose (after pairing) and a counter of "Geräte & Layouts öffnen". */
   centerPrefer?: string | null;
   centerOpenCount?: number;
+  /** "Layout anpassen" led here: the device whose layout the centre starts editing, and the report that it did. */
+  centerEdit?: EditRequest | null;
+  onCenterEditStarted?: () => void;
 }) {
   const { run } = useDeckActions();
   const profile = useProfile();
   const close = () => onPanel(null);
   // "Problem melden" remembers which dialog was opened (its id).
   useEffect(() => { if (panel) addBreadcrumb("dialog", "open", panel); }, [panel]);
+  useEffect(() => { if (panel === "settings") HelpPanel.preload(); }, [panel]);
   return <>
     {panel === "views" && <Dialog icon={<LayoutDashboard size={24}/>} title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={close}>
       <div className="view-choices">{modes.map((value) => {
@@ -66,18 +87,19 @@ export function PanelDialogs({
     {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded /></Dialog>}
     {panel === "hardware" && <HardwareDialog onClose={close} />}
     {panel === "media" && <Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={close}><MediaWidget expanded/></Dialog>}
-    {panel === "settings" && (
+    {panel === "settings" && <SettingsClose.Provider value={() => { close(); onSettingsTab(""); }}>
       <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { close(); onSettingsTab(""); }}
         help={<HelpPanel onOpenTab={(tab) => onSettingsTab(tab)} onStartTour={onStartTour} onNewsTour={onNewsTour} onRerunSetup={onRerunSetup} usage={usage} />}
         actions={
           <div className="settings-actions">
-            <button onClick={onEditLayout}><Pencil/>{t("Layout anpassen")}</button>
+            {/* The name follows the usage (editTarget.ts): the panel's editor, a device's editor, or the question which. */}
+            <button className={usage === "devices" || usage === "both" ? "wrap-label" : undefined} onClick={onEditLayout}><Pencil/>{usage === "devices" ? t("Handy-Layout anpassen") : usage === "both" ? t("Layout anpassen …") : t("Layout anpassen")}</button>
             <button onClick={() => onPanel("hardware")}><Activity/>{t("Sensorstatus")}</button>
             <button onClick={() => void run("window.minimize")}><Minimize2/>{t("Minimieren")}</button>
             <button onClick={onQuit}><X/>{t("EmberDeck beenden")}</button>
           </div>
         } />
-    )}
+    </SettingsClose.Provider>}
     {panel === "library" && <WidgetLibrary mode={mode} pageId={page.id} onClose={close} onPage={(index) => onPage(index)} />}
     {(panel === "agents" || panel === "claude") && <AgentCenter initialProvider={panel === "claude" ? "claude" : "codex"} onClose={close} />}
     {panel === "audio" && <AudioDialog onClose={() => { close(); onAudioClosed(); }}
@@ -85,6 +107,6 @@ export function PanelDialogs({
     {panel === "discord" && <DiscordDialog onClose={close} />}
     {panel === "discord-stream" && <DiscordDialog stream onClose={close} />}
     {panel === "notifications" && <NotificationCenterDialog onClose={close} onRequest={onRequest} />}
-    {panel === "devices" && <LazyDeviceCenterDialog onClose={close} prefer={centerPrefer} openCount={centerOpenCount} />}
+    {panel === "devices" && <LazyDeviceCenterDialog onClose={close} prefer={centerPrefer} openCount={centerOpenCount} edit={centerEdit} onEditStarted={onCenterEditStarted} />}
   </>;
 }

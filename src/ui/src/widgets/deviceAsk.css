@@ -1,0 +1,13 @@
+/* The question before a marked start on a phone or tablet (DeviceAsk.tsx). Its buttons are the PC actions' (themes.css
+   .power-confirm: two columns, 60 px high – above Apple's 44 px touch target in Safari on iPhone and iPad); the note
+   stays calm and readable. The rows are the PC's (LaunchConfirmation): label small above its value; paths, arguments and
+   addresses in a fixed-width font, broken anywhere so nothing is cut, characters outside plain ASCII and [U+XXXX]
+   markers highlighted like on the PC; text from the profile small. */
+.device-ask .device-ask-note { margin: 0 0 10px; color: var(--muted); font-size: calc(15px * var(--font-scale, 1)); line-height: 1.4; }
+.device-ask .device-ask-rows { margin: 0 0 12px; display: grid; gap: 8px; }
+.device-ask .device-ask-row { display: grid; gap: 2px; min-width: 0; }
+.device-ask .device-ask-row dt { color: var(--muted); font-size: calc(12px * var(--font-scale, 1)); }
+.device-ask .device-ask-row dd { margin: 0; font-size: calc(15px * var(--font-scale, 1)); line-height: 1.35; overflow-wrap: anywhere; word-break: break-all; }
+.device-ask .device-ask-row dd[data-exact] { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
+.device-ask .device-ask-row[data-small] dd { font-size: calc(13px * var(--font-scale, 1)); color: var(--muted); }
+.device-ask .device-ask-row mark { background: #ffd34d /* keep-color */; color: #111 /* keep-color */; font-weight: 700; border-radius: 3px; padding: 0 2px; }

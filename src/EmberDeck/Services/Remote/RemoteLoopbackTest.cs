@@ -30,8 +30,9 @@ public static class RemoteLoopbackTest
     /// <summary>remote.json of the test copy: devices beside the panel, switched on, the USB mode's listener on the port.</summary>
     public static RemoteConfig Config(int port) => new(RemoteUsage.Both, true, port, null, false, true);
 
-    /// <summary>The answer of the test: "Nur ansehen" with the first offered layout (none: a new automatic one).</summary>
-    public static PairDecision Confirm(IReadOnlyList<RemotePairPrompt.LayoutOption> layouts) => new(RemoteTier.View, layouts.FirstOrDefault()?.Id);
+    /// <summary>The answer of the test: "Nur ansehen" with the usual data areas (what remote.spec.ts expects, whatever the
+    /// device defaults say) and the first offered layout (none: a new automatic one).</summary>
+    public static PairDecision Confirm(IReadOnlyList<RemotePairPrompt.LayoutOption> layouts) => new(RemoteDefaults.Conservative, layouts.FirstOrDefault()?.Id);
 
     /// <summary>A network without LAN addresses: the LAN listener waits with "noAddress" and never binds.</summary>
     public sealed class NoLan : INetworkWatch

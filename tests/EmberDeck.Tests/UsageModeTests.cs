@@ -380,8 +380,9 @@ public sealed class UsageModeTests
         var confirm = remote[remote.IndexOf("private async Task<PairDecision?> ConfirmPairingAsync", StringComparison.Ordinal)..];
         confirm = confirm[..confirm.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("await Dispatcher.InvokeAsync(", confirm, StringComparison.Ordinal);
-        Assert.Contains("RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, layouts, request.Cancelled)", confirm, StringComparison.Ordinal);
-        Assert.Contains("layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null", confirm, StringComparison.Ordinal);
+        // Preselected with the device defaults (Android app plan, Task 5.2); the answer's rights go on as they are.
+        Assert.Contains("RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, _remote.Config.DeviceDefaults, layouts, request.Cancelled)", confirm, StringComparison.Ordinal);
+        Assert.Contains("new PairDecision(yes.Grants, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null)", confirm, StringComparison.Ordinal);
         var prompt = Repository.Read("src/EmberDeck/Services/RemotePairPrompt.cs");
         Assert.Contains("cancelled.Register(() => window.Dispatcher.BeginInvoke(() => { if (window.IsVisible) window.Close(); }))", prompt, StringComparison.Ordinal);
         Assert.Contains("return cancelled.IsCancellationRequested ? null : Result(", prompt, StringComparison.Ordinal);

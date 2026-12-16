@@ -200,7 +200,10 @@ export function ProfileSlotsSettings() {
 }
 
 /** What the fixed pages show, and the panel brightness per view. */
-export function PageSettings() {
+export function PageSettings({ hidePanelOnly = false }: {
+  /** With "Handy & Tablet" alone there is no panel: Standby (the PC's view page) and the panel brightness are not shown. */
+  hidePanelOnly?: boolean;
+} = {}) {
   const { update, toast } = useDeckActions();
   const profile = useProfile();
   const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
@@ -242,6 +245,7 @@ export function PageSettings() {
       options={visualizerStyles.map((style) => [style, visualizerLabels[style]] as const)}
       onChange={(style) => update((p) => { p.settings.visualizer = style === "bars" ? undefined : style; })} />
     <Toggle label={t("Lautstärke und Nicht stören auf der Discord-Seite")} checked={pages.discordTiles ?? true} onChange={(v) => set({ discordTiles: v })} />
+    {hidePanelOnly ? <p className="info-box">{t("Standby und Panel-Helligkeit gibt es nur für einen Bildschirm am PC – oben unter „EmberDeck zeigen auf“ (Anzeige & Geräte) auf „Zweiter Bildschirm“ oder „Beides“ umstellen.")}</p> : <>
     <div className="section-divider" />
     <h3>Standby</h3>
     <Toggle label={t("Sekunden an der Uhr")} checked={pages.standbySeconds ?? false} onChange={(v) => set({ standbySeconds: v })} />
@@ -266,5 +270,6 @@ export function PageSettings() {
         </select>
       </label>)}
     </div>}
+    </>}
   </>;
 }

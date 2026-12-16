@@ -10,10 +10,11 @@ namespace EmberDeck.Services.Remote;
 /// ready frame); the host's texts stay as they are.</summary>
 public sealed class RemoteRefused(string message) : InvalidOperationException(message)
 {
-    /// <summary>Never from a phone or tablet, whatever its rights: settings, profile, credentials, AI agents and their
-    /// approvals, updates, files, windows, whole actions ("shortcut.run") – everything that is not on the allowlist, the
-    /// parts of an allowed command that stay on the PC (joining a Discord channel …) and saved tiles the PC would ask
-    /// about first (SR-17).</summary>
+    /// <summary>Never from a phone or tablet, whatever its rights: settings, profile, credentials, updates, files,
+    /// pairing and rights, whole actions ("shortcut.run") – everything that is not on the allowlist and the parts of an
+    /// allowed command that stay on the PC (a network folder, a view of the PC's own interface, moving a window …). AI
+    /// approvals, notifications and the window switcher reach a device only behind their own right or data area (Android
+    /// app plan, E10: RemoteCommands.Data.cs, RemoteCommands.PcControl.cs).</summary>
     public static RemoteRefused PcOnly() => new RemoteRefused("Nur am PC möglich.");
 
     /// <summary>On the allowlist, but not for this device: its tier ("Nur ansehen"), a data area it lacks, something
@@ -64,6 +65,19 @@ public sealed class RemoteHostHooks
     /// von …" on the PC, never logged) and the action ("lock", "restart" …). Called before the action runs, so the notice
     /// is out before the PC locks, sleeps or shuts down.</summary>
     public Action<IRemoteCaller, string>? PcAction { get; init; }
+    /// <summary>A device changes something of "PC-Steuerung" (RemoteCommands.PcControl.cs, Android app plan): the caller
+    /// (its stored name for the notice "PC-Steuerung vom Gerät … ausgelöst von …" on the PC, never logged) and what, in
+    /// fixed words of the host's language ("Helligkeit", "OLED-Schutz ein" …; never a window title). Called before the
+    /// change runs.</summary>
+    public Action<IRemoteCaller, string>? PcControl { get; init; }
+    /// <summary>Runs a saved entry a device started that the PC itself would ask about (a script, a key combination, an
+    /// action chain, arguments, another start folder, a tile marked "Vor dem Ausführen bestätigen"), built anew from the
+    /// saved profile, without the PC's question: the device asked where the entry is marked (Android app plan, lane L8b;
+    /// RemoteCommands.Launch.cs, LauncherService.RunFromDeviceAsync). Null: such entries stay on the PC.</summary>
+    public Func<JsonObject, Task>? RunSaved { get; init; }
+    /// <summary>A device switches Discord ("Discord bedienen"): the caller (its stored name for the notice on the PC, never
+    /// logged) and the action ("mute", "deafen", "join", "leave"). Called before the action runs.</summary>
+    public Action<IRemoteCaller, string>? DiscordAction { get; init; }
 }
 
 /// <summary>
@@ -72,10 +86,12 @@ public sealed class RemoteHostHooks
 /// Home Assistant entities on its dashboard, the sleep timer, and with the device's own grant "PC-Aktionen" (R42) the
 /// actions of the PC actions widget; Launch, granted per device: saved shortcut tiles by id, games of the library, music
 /// apps, Steam's own windows) and its data area (<see cref="RemoteScopes"/>).
-/// A start needs, besides the tier, a Windows session that is not locked, and only entries the PC would start without
-/// asking (SR-17); since ruling R44 it works over Wi-Fi as over USB (the person chose it, with a warning on the PC:
-/// threat model T31). Anything else – settings, profile, credentials, agents, approvals, updates, files, windows, whole
-/// actions – is refused with "Nur am PC möglich.". Arguments are checked and built anew: what names
+/// A start needs, besides the tier, a Windows session that is not locked, and starts only what the saved profile holds
+/// (a tile marked to ask first asks on the device: RemoteCommands.Launch.cs); since ruling R44 it works over Wi-Fi as
+/// over USB (the person chose it, with a warning on the PC: threat model T31). The rights of their own (PC-Steuerung,
+/// Discord bedienen, KI-Freigaben) add their entries through the parts (RegisterPcControl, RegisterLaunch, RegisterData).
+/// Anything else – settings, profile, credentials, updates, files, pairing and rights, whole actions – is refused with
+/// "Nur am PC möglich.". Arguments are checked and built anew: what names
 /// something of the dashboard (feeds, repositories, symbols, the weather place, Home Assistant entities, picture
 /// sources) comes from the saved profile and the device's dashboard (<see cref="RemoteDashboard"/>), Windows ids from
 /// the session's <see cref="RemoteHandles"/>; the device's own values for those are never passed on. Leases hold for
@@ -91,11 +107,31 @@ public sealed partial class RemoteCommandTable
         public string? LayoutId => Caller.Device.LayoutId;
     }
 
-    private sealed record Entry(RemoteTier Tier, RemoteScopes Scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> Run);
+    /// <summary>A right of the device's own that an entry needs besides its tier (rights model of the Android app plan,
+    /// E10). Each needs at least <see cref="RemoteTier.Control"/>, so only Control and Launch entries carry one.
+    /// "PC-Aktionen" stays checked in its handler (<c>RunPcAction</c>, R42).</summary>
+    internal enum Grant
+    {
+        /// <summary>The tier and the data area decide.</summary>
+        None,
+        /// <summary>"PC-Steuerung" (<see cref="RemoteDevice.PcControl"/>).</summary>
+        PcControl,
+        /// <summary>"Discord bedienen" (<see cref="RemoteDevice.DiscordControl"/>).</summary>
+        DiscordControl,
+        /// <summary>"KI-Freigaben" (<see cref="RemoteDevice.AgentApprovals"/>).</summary>
+        AgentApprovals,
+    }
+
+    private sealed record Entry(RemoteTier Tier, RemoteScopes Scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> Run, Grant Grant = Grant.None);
 
     private static Entry View(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.View, scopes, run);
     private static Entry Control(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Control, scopes, run);
     private static Entry Launch(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run);
+    /// <summary>A "Bedienen" entry that also needs <paramref name="grant"/> (the parts write
+    /// <c>entries["name"] = Control(RemoteScopes.X, Grant.Y, …)</c>; remoteContract.test.ts reads that form).</summary>
+    private static Entry Control(RemoteScopes scopes, Grant grant, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Control, scopes, run, grant);
+    /// <summary>A "Programme starten" entry that also needs <paramref name="grant"/>.</summary>
+    private static Entry Launch(RemoteScopes scopes, Grant grant, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run, grant);
 
     /// <summary>Data area per demand topic (DemandService.Topics; a test keeps both lists equal).</summary>
     private static readonly FrozenDictionary<string, RemoteScopes> DemandScopes = new Dictionary<string, RemoteScopes>
@@ -137,15 +173,13 @@ public sealed partial class RemoteCommandTable
     private static readonly string[] WeatherDataKeys = ["current", "current_units", "hourly", "daily", "utc_offset_seconds"];
     /// <summary>Steam's own windows a device may open on the PC (SteamService.Open); installing stays on the PC.</summary>
     private static readonly FrozenSet<string> SteamActions = new[] { "profile", "chat", "friends" }.ToFrozenSet(StringComparer.Ordinal);
-    /// <summary>Shortcut kinds a device may start: a program, a folder, a web page (scripts, keys and Windows settings stay
-    /// on the PC).</summary>
-    private static readonly FrozenSet<string> StartableKinds = new[] { "app", "folder", "url" }.ToFrozenSet(StringComparer.Ordinal);
     /// <summary>The actions of the PC actions widget (PowerWidget.tsx, powerActions; a test compares both and PowerService):
     /// exactly what a device with the grant "PC-Aktionen" may run (R42). Anything else is an invalid request.</summary>
     private static readonly FrozenSet<string> PcActions = new[] { "lock", "sleep", "displayoff", "hibernate", "logoff", "restart", "shutdown" }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>The allowlist.</summary>
-    private static readonly FrozenDictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.Ordinal)
+    /// <summary>The core of the allowlist. The parts add theirs in <see cref="RegisterPcControl"/>,
+    /// <see cref="RegisterLaunch"/> and <see cref="RegisterData"/> (RemoteCommands.PcControl.cs, .Launch.cs, .Data.cs).</summary>
+    private static readonly FrozenDictionary<string, Entry> CoreEntries = new Dictionary<string, Entry>(StringComparer.Ordinal)
     {
         // ---- View ("Nur ansehen"): what the dashboard shows ----
         ["init"] = View(RemoteScopes.None, (t, c) => Done(t.Init(c.Caller))),
@@ -185,15 +219,77 @@ public sealed partial class RemoteCommandTable
         // ruling R40 for this grant only): over Wi-Fi too; while Windows is locked or away only what Windows itself offers
         // there (PcActionAllowed); the widget asks first on the device as on the panel, a notice names the device.
         ["power.action"] = Control(RemoteScopes.None, (t, c) => t.RunPcAction(c)),
-        // Not "discord.action": the host's mute and deafen switch over, so a device could turn the PC's microphone on.
+        // "discord.action" (with "Discord bedienen"), "shortcut.start" (every kind of saved tile) and "custom.run" (built
+        // widgets) are entries of the part RemoteCommands.Launch.cs.
         // ---- Launch ("Starten"): granted per device; over USB and Wi-Fi (R44), not while Windows is locked (RunAsync) ----
-        // A saved tile by its id; target, arguments and start folder come from the saved profile only (SR-17).
-        ["shortcut.start"] = Launch(RemoteScopes.None, (t, c) => t.StartShortcut(c)),
         ["games.launch"] = Launch(RemoteScopes.Games, (t, c) => t.LaunchGame(c)),
         ["media.launch"] = Launch(RemoteScopes.Media, (t, c) => t.LaunchMusicApp(c)),
         ["media.resume"] = Launch(RemoteScopes.Media, async (t, c) => t.Started(c, "media.resume", t.LastMusicApp(), await t.Host("media.resume", []))),
         ["steam.open"] = Launch(RemoteScopes.Games, async (t, c) => t.Started(c, "steam.open", "Steam", await t.Host("steam.open", SteamOpen(c.Args)))),
     }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>The allowlist: the core and the three parts, each name once.</summary>
+    private static readonly FrozenDictionary<string, Entry> Entries;
+    /// <summary>The names of the core and of each part (the pinned tests of each part check their own).</summary>
+    internal static readonly FrozenSet<string> CoreNames, PcControlNames, LaunchNames, DataNames;
+
+    /// <summary>Adds the entries of "PC-Steuerung" on the phone (RemoteCommands.PcControl.cs, lane L8a).</summary>
+    static partial void RegisterPcControl(Dictionary<string, Entry> entries);
+    /// <summary>Adds the entries of every shortcut kind, custom widgets and the Discord buttons (RemoteCommands.Launch.cs,
+    /// lane L8b).</summary>
+    static partial void RegisterLaunch(Dictionary<string, Entry> entries);
+    /// <summary>Adds the entries of notifications, Steam friends, AI limits and AI approvals (RemoteCommands.Data.cs, lane
+    /// L8c).</summary>
+    static partial void RegisterData(Dictionary<string, Entry> entries);
+
+    // A static constructor, not a field initializer: it runs after every static field of every part file is set (the
+    // order of field initializers across the files of a partial class is not defined).
+    static RemoteCommandTable()
+    {
+        var pcControl = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        RegisterPcControl(pcControl);
+        var launch = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        RegisterLaunch(launch);
+        var data = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        RegisterData(data);
+        // Add, never overwrite: a part cannot change an entry of the core or of another part.
+        var all = new Dictionary<string, Entry>(CoreEntries, StringComparer.Ordinal);
+        foreach (var (part, entries) in new[] { (nameof(RegisterPcControl), pcControl), (nameof(RegisterLaunch), launch), (nameof(RegisterData), data) })
+            foreach (var (name, entry) in entries)
+            {
+                if (PartProblem(part, entry.Tier, entry.Grant) is { } problem) throw new InvalidOperationException(problem + ": " + name);
+                all.Add(name, entry);
+            }
+        Entries = all.ToFrozenDictionary(StringComparer.Ordinal);
+        CoreNames = CoreEntries.Keys.ToFrozenSet(StringComparer.Ordinal);
+        PcControlNames = pcControl.Keys.ToFrozenSet(StringComparer.Ordinal);
+        LaunchNames = launch.Keys.ToFrozenSet(StringComparer.Ordinal);
+        DataNames = data.Keys.ToFrozenSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Why an entry of a part may not be in the table, or null. Each part has exactly one right of its own, and
+    /// every entry of it that changes something needs that right (review T0): in <see cref="RegisterPcControl"/> every
+    /// "Bedienen" or "Programme starten" entry needs <see cref="Grant.PcControl"/>; in <see cref="RegisterLaunch"/> the
+    /// "Bedienen" entries (the Discord buttons) need <see cref="Grant.DiscordControl"/> (its starts need the tier
+    /// "Programme starten"); in <see cref="RegisterData"/> every "Bedienen" or "Programme starten" entry (answering an
+    /// approval) needs <see cref="Grant.AgentApprovals"/>. No part uses another part's right, and no right sits on an
+    /// entry below "Bedienen" (it would never run). Reads ("Nur ansehen") need none.</summary>
+    internal static string? PartProblem(string part, RemoteTier tier, Grant grant)
+    {
+        Grant? own = part switch
+        {
+            nameof(RegisterPcControl) => Grant.PcControl,
+            nameof(RegisterLaunch) => Grant.DiscordControl,
+            nameof(RegisterData) => Grant.AgentApprovals,
+            _ => null,
+        };
+        if (own is not { } right) return "Fernbefehl eines unbekannten Teils";
+        if (grant != Grant.None && grant != right) return "Fernbefehl mit dem Recht eines anderen Teils";
+        if (grant != Grant.None && tier < RemoteTier.Control) return "Fernbefehl mit Recht unter „Bedienen“";
+        var needsRight = part == nameof(RegisterLaunch) ? tier == RemoteTier.Control : tier >= RemoteTier.Control;
+        if (needsRight && grant == Grant.None) return "Fernbefehl ohne das Recht seines Teils";
+        return null;
+    }
 
     private readonly BridgeCommands _host;
     private readonly Func<JsonNode?> _savedProfile;
@@ -219,6 +315,7 @@ public sealed partial class RemoteCommandTable
     public static IEnumerable<string> Names => Entries.Keys;
     internal static RemoteTier TierOf(string name) => Entries[name].Tier;
     internal static RemoteScopes ScopesOf(string name) => Entries[name].Scopes;
+    internal static Grant GrantOf(string name) => Entries[name].Grant;
     internal static IEnumerable<string> DemandTopics => DemandScopes.Keys;
     internal static IReadOnlyDictionary<string, FrozenSet<string>> HaActions => HaCallActions;
     internal static IReadOnlySet<string> PcActionNames => PcActions;
@@ -230,7 +327,7 @@ public sealed partial class RemoteCommandTable
     {
         ArgumentNullException.ThrowIfNull(caller);
         if (method is null || !Entries.TryGetValue(method, out var entry)) throw RemoteRefused.PcOnly();
-        if (!Enum.IsDefined(caller.Tier) || caller.Tier < entry.Tier || !RemoteFieldPolicy.Granted(caller.Scopes, entry.Scopes)) throw RemoteRefused.NotGranted();
+        if (!Permits(caller, entry.Tier, entry.Scopes, entry.Grant)) throw RemoteRefused.NotGranted();
         // Ruling R44: the level "Programme starten" takes effect over Wi-Fi as over USB (until then SR-25 asked for the
         // USB mode's loopback). The person turns it on per device, warned on the PC that Wi-Fi is unencrypted (threat
         // model T31); everything else below and in each start stays as it was.
@@ -240,6 +337,21 @@ public sealed partial class RemoteCommandTable
         var answer = await entry.Run(this, new Call(caller, fields));
         return RemoteProjection.Answer(answer, caller.Scopes, caller.Handles, _hooks.ImageBase(caller));
     }
+
+    /// <summary>Whether <paramref name="caller"/> may run an entry of <paramref name="tier"/> in <paramref name="scopes"/>
+    /// that needs <paramref name="grant"/>: a tier that is one and reaches it, every data area, and the device's own right
+    /// (an entry with a right is "Bedienen" at least, so "Nur ansehen" never passes with a right it kept).</summary>
+    internal static bool Permits(IRemoteCaller caller, RemoteTier tier, RemoteScopes scopes, Grant grant) =>
+        Enum.IsDefined(caller.Tier) && caller.Tier >= tier && RemoteFieldPolicy.Granted(caller.Scopes, scopes)
+        && (grant == Grant.None || caller.Tier >= RemoteTier.Control && HasGrant(caller.Device, grant));
+
+    private static bool HasGrant(RemoteDevice device, Grant grant) => grant switch
+    {
+        Grant.PcControl => device.PcControl,
+        Grant.DiscordControl => device.DiscordControl,
+        Grant.AgentApprovals => device.AgentApprovals,
+        _ => false,
+    };
 
     /// <summary>A host command with arguments built here (never the device's object).</summary>
     private async Task<JsonNode?> Host(string name, JsonObject args)
@@ -255,14 +367,15 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>The device's own "init": the saved profile and the state as this device may see them (its data areas,
     /// its handles, its picture path, of the device layouts only its own), the Home Assistant controls of its dashboard.
-    /// Agent approvals never go to a device; notifications are not part of phase 1.</summary>
+    /// The lists of approvals and notifications start empty here: a device reads them with "agents.requests" (with
+    /// "KI-Freigaben") and "notifications.list" (data area Mitteilungen) – RemoteCommands.Data.cs.</summary>
     private JsonNode Init(IRemoteCaller caller)
     {
         var imageBase = _hooks.ImageBase(caller);
         var saved = _savedProfile();
         var profile = saved is JsonObject ? RemoteProjection.Profile(saved, caller.Scopes, caller.Handles, imageBase, caller.Device.LayoutId) : null;
         var snapshot = RemoteProjection.Snapshot(_hooks.Snapshot(), caller.Scopes, caller.Handles, imageBase);
-        RemoteDashboard.KeepHaControls(snapshot, RemoteDashboard.HaEntities(saved, caller.Device.LayoutId));
+        RemoteDashboard.KeepHaControls(snapshot, RemoteDashboard.HaShown(saved, caller.Device.LayoutId));
         return new JsonObject
         {
             ["profile"] = profile,
@@ -288,7 +401,7 @@ public sealed partial class RemoteCommandTable
     private Task<JsonNode?> Watch(Call c)
     {
         var asked = c.Args["entities"] switch { null => new JsonArray(), JsonArray list => list, _ => throw Arg.Invalid("entities") };
-        var shown = RemoteDashboard.HaEntities(_savedProfile(), c.LayoutId);
+        var shown = RemoteDashboard.HaShown(_savedProfile(), c.LayoutId);
         _hooks.Watch(c.Holder, asked.Select(Text).OfType<string>().Where(shown.Contains).Distinct(StringComparer.Ordinal).ToList());
         return Done(true);
     }
@@ -567,43 +680,6 @@ public sealed partial class RemoteCommandTable
         return answer;
     }
 
-    /// <summary>A saved shortcut tile by its id (SR-17): only with shortcut tiles on the device's dashboard (a shortcuts
-    /// widget shows every shortcut behind "Alle"); type, target and start folder come from the saved profile, whatever the
-    /// device sent besides the id; only an entry the PC starts without asking. It runs through the host's own
-    /// "shortcut.run" with exactly that entry, built anew.</summary>
-    private async Task<JsonNode?> StartShortcut(Call c)
-    {
-        var id = Arg.Str(c.Args, "id");
-        if (id.Length is 0 or > 128) throw Arg.Invalid("id");
-        var saved = _savedProfile();
-        if (!RemoteDashboard.Widgets(saved, c.LayoutId).Any(w => Text(w["kind"]) == "shortcuts")) throw RemoteRefused.NotGranted();
-        var shortcut = LauncherService.SavedShortcut(saved, id) ?? throw RemoteRefused.NotGranted();
-        var start = Startable(shortcut) ?? throw RemoteRefused.PcOnly();
-        return Started(c, "shortcut.start", Text(start["label"]), await Host("shortcut.run", start));
-    }
-
-    /// <summary>The saved entry as a start without any question, or null: a program, folder or web page with a target;
-    /// no action chain; every field LauncherService reads of the type it expects; and nothing that makes the PC ask first
-    /// (arguments, a start folder other than the program's own, an imported entry, a network folder:
-    /// <see cref="LauncherService.RequiresConfirmation"/>).</summary>
-    internal static JsonObject? Startable(JsonObject shortcut)
-    {
-        if (shortcut.ContainsKey("steps")) return null;
-        if (Text(shortcut["type"]) is not { } type || !StartableKinds.Contains(type) || Text(shortcut["target"]) is not { Length: > 0 } target) return null;
-        if (!TextOrMissing(shortcut, "arguments") || !TextOrMissing(shortcut, "workingDirectory") || !TextOrMissing(shortcut, "label")
-            || (shortcut["confirm"] is not null && Flag(shortcut["confirm"]) is null)) return null;
-        var asked = new JsonObject { ["type"] = type, ["target"] = target };
-        foreach (var field in new[] { "arguments", "workingDirectory" })
-            if (Text(shortcut[field]) is { } value) asked[field] = value;
-        if (Flag(shortcut["confirm"]) is { } confirm) asked["confirm"] = confirm;
-        if (LauncherService.RequiresConfirmation(asked)) return null;
-        var start = new JsonObject { ["id"] = Text(shortcut["id"]), ["label"] = Text(shortcut["label"]) ?? "", ["type"] = type, ["target"] = target };
-        if (Text(shortcut["workingDirectory"]) is { Length: > 0 } folder) start["workingDirectory"] = folder;
-        return start;
-    }
-
-    private static bool TextOrMissing(JsonObject node, string field) => node[field] is null || Text(node[field]) is not null;
-
     /// <summary>A game of the library, through the host's start that never asks on the PC (<see cref="RemoteHostHooks.LaunchGame"/>);
     /// the notice names its title.</summary>
     private async Task<JsonNode?> LaunchGame(Call c)
@@ -724,14 +800,33 @@ public static partial class RemoteDashboard
             .ToList();
     }
 
-    /// <summary>The Home Assistant entities the dashboard's widgets show ("haEntities"; built widgets never reach a
-    /// device). Only valid entity ids.</summary>
+    /// <summary>The Home Assistant entities a device may switch ("ha.toggle", "ha.call"; still each under the domain rules):
+    /// the home switches' "haEntities" of its dashboard. Only valid entity ids. A built widget's switch blocks run through
+    /// "custom.run" (Launch); what a built widget only shows is in <see cref="HaShown"/>, never here (review L8b).</summary>
     public static IReadOnlySet<string> HaEntities(JsonNode? profile, string? layoutId) =>
-        Widgets(profile, layoutId)
-            .SelectMany(widget => ((widget["config"] as JsonObject)?["haEntities"] as JsonArray ?? []).Select(Text))
-            .OfType<string>()
-            .Where(entity => entity.Length <= 255 && EntityPattern().IsMatch(entity))
-            .ToHashSet(StringComparer.Ordinal);
+        Valid(Widgets(profile, layoutId).SelectMany(widget => ((widget["config"] as JsonObject)?["haEntities"] as JsonArray ?? []).Select(Text)));
+
+    /// <summary>The Home Assistant entities the dashboard shows: <see cref="HaEntities"/> and the values built widgets
+    /// display, also inside a formula (as the panel's hostInterest.ts haEntitiesInUse; lane L8b). For what a device sees
+    /// and watches ("ha.watch", haControls), never for switching.</summary>
+    public static IReadOnlySet<string> HaShown(JsonNode? profile, string? layoutId) =>
+        Valid(Widgets(profile, layoutId).SelectMany(widget => ((widget["config"] as JsonObject)?["haEntities"] as JsonArray ?? []).Select(Text)
+            .Concat(BuiltWidgetEntities((widget["config"] as JsonObject)?["custom"]))));
+
+    private static HashSet<string> Valid(IEnumerable<string?> entities) =>
+        entities.OfType<string>().Where(entity => entity.Length <= 255 && EntityPattern().IsMatch(entity)).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The entities of a built widget's Home Assistant values (a formula's variables two levels deep, as the
+    /// builder allows).</summary>
+    private static IEnumerable<string?> BuiltWidgetEntities(JsonNode? custom)
+    {
+        IEnumerable<string?> Of(JsonNode? source, int depth) =>
+            source is not JsonObject s || depth > 2 ? []
+            : Text(s["kind"]) == "ha" ? [Text(s["entity"])]
+            : Text(s["kind"]) == "formula" && s["vars"] is JsonObject vars ? vars.SelectMany(v => Of(v.Value, depth + 1))
+            : [];
+        return ((custom as JsonObject)?["blocks"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(block => Of(block["source"], 0));
+    }
 
     /// <summary>Keeps of a projected state's "haControls" the entities of <paramref name="entities"/> and the calendars
     /// (which the projection already removed without the Calendar data area). The host sends every entity some display
@@ -748,6 +843,7 @@ public static partial class RemoteDashboard
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
+    /// <summary>A Home Assistant entity id ("domain.object"); also for built widgets' blocks (RemoteCommands.Launch.cs).</summary>
     [GeneratedRegex(@"^[a-z_]+\.[a-z0-9_]+$")]
-    private static partial Regex EntityPattern();
+    internal static partial Regex EntityPattern();
 }

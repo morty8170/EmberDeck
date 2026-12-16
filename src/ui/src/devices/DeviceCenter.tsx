@@ -23,7 +23,9 @@ import { layoutOrientation } from "../remote/orientation";
 import { CenterHints } from "./CenterHints";
 import { DeviceBar, type CenterChoice } from "./DeviceBar";
 import { DeviceEditTools } from "./DeviceEditTools";
+import { editDeviceLayout } from "./CustomLayoutPart";
 import { useDeviceEdit, withHidden } from "./deviceLayoutEdit";
+import type { EditRequest } from "./useDeviceCenter";
 import { DevicePanel, PreviewOnlyPanel } from "./DevicePanel";
 import { useDeviceLayoutEditor } from "./useDeviceLayoutEditor";
 import { widgetName } from "./HiddenWidgets";
@@ -90,11 +92,15 @@ function SizeChooser({ value, reported, onChange }: { value: SizeChoice; reporte
   </div>;
 }
 
-export function DeviceCenter({ prefer = null, openCount = 0 }: {
+export function DeviceCenter({ prefer = null, openCount = 0, edit: editRequest = null, onEditStarted }: {
   /** A device to choose (after pairing): taken once it is in the device list. */
   prefer?: string | null;
   /** Changes with every "Geräte & Layouts öffnen": the centre takes the focus. */
   openCount?: number;
+  /** "Layout anpassen": start editing this device's layout in the preview as soon as the centre shows it; `onEditStarted`
+   * reports that the request is taken (also when the device is gone), so a later opening does not repeat it. */
+  edit?: EditRequest | null;
+  onEditStarted?: () => void;
 }) {
   const remote = useRemoteStatus();
   const profile = useProfile();
@@ -146,6 +152,19 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
   const raster: Raster = { portrait: resolveOrientation(layoutOrientation(layout), shown.width, shown.height) === "portrait",
     columns: layout?.columns ?? profile.settings.columns };
   const editor = useDeviceLayoutEditor(keyOf(choice), device ? layout : null, raster);
+  // "Layout anpassen" in the settings: once the asked-for device is the chosen one, its own layout is edited right away,
+  // an automatic one is copied first (customLayout). Taken once per request; a request for a device that is not in the
+  // loaded list ends without editing anything.
+  const handled = useRef(0);
+  useEffect(() => {
+    if (!editRequest || editRequest.seq === handled.current) return;
+    // The device list is loaded and the device is not in it (removed meanwhile): the request ends, nothing is edited.
+    if (devices && !devices.some((d) => d.id === editRequest.deviceId)) { handled.current = editRequest.seq; onEditStarted?.(); return; }
+    if (!device || device.id !== editRequest.deviceId) return;
+    handled.current = editRequest.seq;
+    editDeviceLayout(profile, device, layout, edit, editor);
+    onEditStarted?.();
+  });
 
   // Tapping a widget in the preview: only for a device with an automatic layout (hiding is per device).
   const stage = useRef<HTMLDivElement>(null);
@@ -187,7 +206,8 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
             then goes beside it, not over the tools below) and the side. */}
         <div ref={stage} className="device-preview-stage" data-tour="device-preview">
           <PreviewFrame layoutId={previewLayoutId} size={size} orientation={current.orientation} scopes={device?.scopes ?? defaultPreviewScopes}
-            rights={device ? { name: device.name, tier: device.tier, haScripts: device.haScripts, pcActions: device.pcActions } : undefined}
+            rights={device ? { name: device.name, tier: device.tier, haScripts: device.haScripts, pcActions: device.pcActions, pcControl: device.pcControl === true,
+              discordControl: device.discordControl === true, agentApprovals: device.agentApprovals === true } : undefined}
             editable={editor.editing} editPage={editor.pageRequest} onEdit={editor.onFrame} />
           {pickable && <div className="device-preview-pick" aria-hidden="true" title={t("Widget antippen, um es auf diesem Gerät auszublenden")} onClick={onPick} />}
           {picked && pickedWidget && <PickMenu name={widgetName(pickedWidget)} at={picked} onHide={() => hide(picked.id)} onClose={() => setPicked(null)} />}

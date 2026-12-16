@@ -92,6 +92,42 @@ public sealed class RemotePairingTests : IDisposable
     }
 
     [Fact]
+    public void OpenViaAppPairsWithViaApp()
+    {
+        // Android app plan, lane L2: EmberDeck opens its app over the cable with the window's cable secret; the window
+        // remembers that it was opened for the app, and the pairing says "app" (the PC's dialog names it).
+        var pairing = new RemotePairing();
+        var proven = new List<long>();
+        pairing.CableProven += proven.Add;
+        var offer = pairing.Start(T0, cable: true, cableName: "Demo-Pixel", cableVia: RemotePairVia.App);
+        Assert.Equal(RemotePairVia.App, offer.CableVia);
+        var wire = NonceS();
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(wire, Pair(RemoteCrypto.FromB64Url(offer.CableSecretB64!), wire, "EmberDeck"), T0.AddSeconds(4), out var pending, loopback: true));
+        Assert.Equal((RemotePairVia.App, "Demo-Pixel"), (pending!.Via, pending.Name));
+        // The same proof of the opening as through the browser.
+        Assert.Equal([offer.Window], proven);
+
+        // Still only over the cable: on the network listener the app's secret is a wrong proof like any other.
+        var lan = new RemotePairing();
+        var lanOffer = lan.Start(T0, cable: true, cableVia: RemotePairVia.App);
+        var lanNonce = NonceS();
+        Assert.Equal(PairResult.Wrong, lan.TryVerify(lanNonce, Pair(RemoteCrypto.FromB64Url(lanOffer.CableSecretB64!), lanNonce), T0.AddSeconds(1), out _, loopback: false));
+        // The QR secret of an app window stays "qr", a browser window's cable secret stays "cable".
+        var qr = NonceS();
+        Assert.Equal(PairResult.Ok, lan.TryVerify(qr, Pair(Qr(lanOffer), qr), T0.AddSeconds(2), out var byQr, loopback: true));
+        Assert.Equal(RemotePairVia.Qr, byQr!.Via);
+        var browser = new RemotePairing();
+        var browserOffer = browser.Start(T0, cable: true);
+        Assert.Equal(RemotePairVia.Cable, browserOffer.CableVia);
+        var cable = NonceS();
+        Assert.Equal(PairResult.Ok, browser.TryVerify(cable, Pair(RemoteCrypto.FromB64Url(browserOffer.CableSecretB64!), cable), T0.AddSeconds(2), out var byCable, loopback: true));
+        Assert.Equal(RemotePairVia.Cable, byCable!.Via);
+        // Only the two ways over the cable; a window without a cable secret has no such way.
+        Assert.Throws<ArgumentException>(() => new RemotePairing().Start(T0, cable: true, cableVia: RemotePairVia.Qr));
+        Assert.Null(new RemotePairing().Start(T0).CableVia);
+    }
+
+    [Fact]
     public void Only_a_pairing_with_the_cable_secret_names_its_window_and_a_window_tells_whether_its_secret_still_holds()
     {
         // The USB assistant's proof that its own opening reached the phone (finding M2): the window's number, no secret.
@@ -293,14 +329,14 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Empty(store.All);
         Assert.Empty(NewStore().All);
         // A pending pairing is answered once: a late "Zulassen" for the declined one stores nothing (its key is wiped).
-        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteTier.View, null), "phone", null, store, T0.AddSeconds(6)));
+        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteDefaults.Conservative, null), "phone", null, store, T0.AddSeconds(6)));
         Assert.Empty(store.All);
 
-        // "Zulassen": stored with the chosen tier and layout, default data areas, and the derived key.
+        // "Zulassen": stored with the chosen rights and layout, and the derived key.
         offer = pairing.Start(T0.AddMinutes(1));
         Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, Pair(Qr(offer), nonceS, "Evil‮gnp.exe", nonceC), T0.AddMinutes(1), out pending));
         var key = pending!.Key.ToArray();
-        var device = pairing.Confirm(pending, (RemoteTier.Control, "layout-kitchen"), "tablet", new Viewport(1024, 1366, 2), store, T0.AddMinutes(2));
+        var device = pairing.Confirm(pending, (RemoteDefaults.Conservative with { Tier = RemoteTier.Control }, "layout-kitchen"), "tablet", new Viewport(1024, 1366, 2), store, T0.AddMinutes(2));
         Assert.NotNull(device);
         var stored = Assert.Single(store.All);
         Assert.Equal(device.Id, stored.Id);
@@ -310,8 +346,8 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal(RemoteTier.Control, stored.Tier);
         Assert.Equal(RemoteScopes.Default, stored.Scopes);
         Assert.False(stored.HaScripts);
-        // "PC-Aktionen" is never part of a pairing: only the device centre turns it on (R42).
-        Assert.False(stored.PcActions);
+        // Only the rights the PC answered with: here "Bedienen" without a right of its own.
+        Assert.False(stored.PcActions || stored.PcControl || stored.DiscordControl || stored.AgentApprovals);
         Assert.Equal("layout-kitchen", stored.LayoutId);
         Assert.Equal(new Viewport(1024, 1366, 2), stored.LastViewport);
         Assert.Equal(key, stored.Key);
@@ -319,7 +355,7 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal(T0.AddMinutes(2), stored.LastSeen);
         // The pending key is wiped once it is stored, and the pairing cannot be confirmed a second time.
         Assert.All(pending.Key, b => Assert.Equal(0, b));
-        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteTier.View, null), "phone", null, store, T0.AddMinutes(3)));
+        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteDefaults.Conservative, null), "phone", null, store, T0.AddMinutes(3)));
         Assert.Single(store.All);
     }
 
@@ -346,12 +382,18 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Contains("Flur[U+202E]", choices[2].Label);
         Assert.Single(RemotePairPrompt.LayoutChoices(null));
 
-        // Only "Zulassen" pairs; "Nur ansehen" unless "Bedienen" was chosen; a layout only from the offered list.
-        Assert.Null(RemotePairPrompt.Result(null, true, 1, choices));
-        Assert.Null(RemotePairPrompt.Result(false, true, 1, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, 0, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.Control, "layout-a"), RemotePairPrompt.Result(true, true, 1, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, 7, choices));
-        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, -1, choices));
+        // Only "Zulassen" pairs; the rights are the ticked ones ("Nur ansehen" when none is); a layout only from the offered
+        // list.
+        var control = new HashSet<string>(["control"]);
+        var none = new HashSet<string>();
+        var asView = RemoteDefaults.Conservative;
+        Assert.Null(RemotePairPrompt.Result(null, control, asView, 1, choices));
+        Assert.Null(RemotePairPrompt.Result(false, control, asView, 1, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, none, asView, 0, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView with { Tier = RemoteTier.Control }, "layout-a"), RemotePairPrompt.Result(true, control, asView, 1, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, none, asView, 7, choices));
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, none, asView, -1, choices));
+        // A token that is no right is ignored, never guessed.
+        Assert.Equal<(RemoteDefaults, string?)?>((asView, null), RemotePairPrompt.Result(true, new HashSet<string>(["root"]), asView, 0, choices));
     }
 }

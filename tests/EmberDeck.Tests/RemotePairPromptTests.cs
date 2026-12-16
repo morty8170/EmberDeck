@@ -16,19 +16,150 @@ using SystemColors = System.Windows.SystemColors;
 namespace EmberDeck.Tests;
 
 /// <summary>The host's pairing question in EmberDeck's dark look (user test 1, finding 1): dark window and title bar,
-/// the comparison code large, rights and layouts as choice cards with one Tab stop per group, "Zulassen" on the accent and
+/// the comparison code large, every right as a ticked list in the order of the rights model (preselected from the device
+/// defaults, Android app plan Task 5.2), layouts as choice cards with one Tab stop, "Zulassen" on the accent and
 /// "Abbrechen" still the default and cancel button; a device that leaves still closes the question. Texts are compared in
 /// the host's current language.</summary>
 public sealed class RemotePairPromptTests
 {
     private static string L(string german, string english) => Loc.T(german, english);
 
+    private static readonly string[] Order = ["control", "haScripts", "launch", "pcActions", "pcControl", "discord", "approvals", "data"];
+
+    private static string[] Ticked(RemotePairPrompt.Dialog dialog) => [.. dialog.Rights.Where(box => box.IsChecked == true).Select(box => (string)box.Tag)];
+
+    [Fact]
+    public void PromptPreselectsDefaults()
+    {
+        Sta(() =>
+        {
+            // Everything (the default after the update and the installer's preselection): every right and every area ticked.
+            var all = RemotePairPrompt.Build("Demo-Pixel", "690690", "qr", "phone", RemoteDefaults.Everything, null, owner: null, NativeDialog.Ember);
+            try
+            {
+                Assert.Equal(Order, all.Rights.Select(box => (string)box.Tag));
+                Assert.Equal(Order, Ticked(all));
+                // The words of the rights model, in its order; each box is named for screen readers, its line is the help text.
+                Assert.Equal([L("Bedienen", "Control"), L("Home-Assistant-Skripte und Szenen", "Home Assistant scripts and scenes"),
+                    L("Programme und Shortcuts starten", "Start programs and shortcuts"), L("PC-Aktionen", "PC actions"), L("PC-Steuerung", "PC controls"),
+                    L("Discord bedienen", "Control Discord"), L("KI-Freigaben", "AI approvals"), L("Alle Datenbereiche", "All data areas")],
+                    all.Rights.Select(AutomationProperties.GetName));
+                Assert.Equal(L("Auch Kalender, Notizen, Fotos, Mitteilungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows"),
+                    AutomationProperties.GetHelpText(all.Right("data")));
+                Assert.All(all.Rights, box => Assert.False(string.IsNullOrEmpty(AutomationProperties.GetHelpText(box)), (string)box.Tag));
+                // "KI-Freigaben" carries its short note about Wi-Fi, on the card and in its help text.
+                var wifi = L("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.",
+                    "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only in your own home network, safest over the USB cable with the EmberDeck app.");
+                Assert.Contains(Logical(all.Right("approvals")).OfType<TextBlock>(), t => t.Text == wifi && t.FontSize >= 12);
+                Assert.EndsWith(wifi, AutomationProperties.GetHelpText(all.Right("approvals")), StringComparison.Ordinal);
+                Assert.DoesNotContain(Logical(all.Right("pcControl")).OfType<TextBlock>(), t => t.Text == wifi);
+                // Allowed unchanged: exactly the defaults.
+                Assert.Equal<(RemoteDefaults, string?)?>((RemoteDefaults.Everything, null), all.Answer(true));
+            }
+            finally { all.Window.Close(); }
+
+            // Settings with less: only what they say; data areas of their own stay as they are when "Alle" stays off.
+            var some = new RemoteDefaults(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.Notes, false, true, true, false, false);
+            var dialog = RemotePairPrompt.Build("Demo-Pixel", "690690", "qr", "phone", some, null, owner: null, NativeDialog.Ember);
+            try
+            {
+                Assert.Equal(["control", "pcActions", "pcControl"], Ticked(dialog));
+                Assert.Equal<(RemoteDefaults, string?)?>((some, null), dialog.Answer(true));
+            }
+            finally { dialog.Window.Close(); }
+
+            // "Nur ansehen": nothing ticked.
+            var view = RemotePairPrompt.Build("Demo-Pixel", "690690", "qr", "phone", RemoteDefaults.Conservative, null, owner: null, NativeDialog.Ember);
+            try
+            {
+                Assert.Empty(Ticked(view));
+                Assert.Equal<(RemoteDefaults, string?)?>((RemoteDefaults.Conservative, null), view.Answer(true));
+            }
+            finally { view.Window.Close(); }
+        });
+        // The same without a window (what Build ticks, and what comes back).
+        Assert.Equal(Order, RemotePairPrompt.Ticked(RemoteDefaults.Everything).OrderBy(t => Array.IndexOf(Order, t)));
+        Assert.Empty(RemotePairPrompt.Ticked(RemoteDefaults.Conservative));
+    }
+
+    [Fact]
+    public void CheckingLaunchChecksControl()
+    {
+        // Every right of its own needs "Bedienen": ticking one ticks "Bedienen" with it; unticking "Bedienen" unticks them
+        // all ("Nur ansehen"); the data areas are on their own.
+        foreach (var dependent in new[] { "haScripts", "launch", "pcActions", "pcControl", "discord", "approvals" })
+            Assert.Equal(["control", dependent], RemotePairPrompt.Toggle(new HashSet<string>(), dependent, true).OrderBy(t => Array.IndexOf(Order, t)));
+        Assert.Equal(["data"], RemotePairPrompt.Toggle(new HashSet<string>(Order), "control", false));
+        Assert.Equal(["data"], RemotePairPrompt.Toggle(new HashSet<string>(), "data", true));
+        Assert.Equal(["control"], RemotePairPrompt.Toggle(new HashSet<string>(["control", "launch"]), "launch", false));
+
+        Sta(() =>
+        {
+            var dialog = RemotePairPrompt.Build("Demo-Pixel", "690690", "qr", "phone", RemoteDefaults.Conservative, null, owner: null, NativeDialog.Ember);
+            try
+            {
+                dialog.Right("launch").IsChecked = true;
+                Assert.Equal(["control", "launch"], Ticked(dialog));
+                dialog.Right("approvals").IsChecked = true;
+                Assert.Equal(["control", "launch", "approvals"], Ticked(dialog));
+                var answer = dialog.Answer(true)!.Value.Grants;
+                Assert.Equal((RemoteTier.Launch, true, RemoteScopes.Default), (answer.Tier, answer.AgentApprovals, answer.Scopes));
+                dialog.Right("data").IsChecked = true;
+                Assert.Equal(RemoteScopes.All, dialog.Answer(true)!.Value.Grants.Scopes);
+                // "Bedienen" off: back to "Nur ansehen", the areas stay.
+                dialog.Right("control").IsChecked = false;
+                Assert.Equal(["data"], Ticked(dialog));
+                Assert.Equal(RemoteDefaults.Conservative with { Scopes = RemoteScopes.All }, dialog.Answer(true)!.Value.Grants);
+                // "Alle Datenbereiche" off again gives the usual areas.
+                dialog.Right("data").IsChecked = false;
+                Assert.Equal(RemoteDefaults.Conservative, dialog.Answer(true)!.Value.Grants);
+            }
+            finally { dialog.Window.Close(); }
+        });
+    }
+
+    [Fact]
+    public void ViaAppIsNamed()
+    {
+        var via = L("Gekoppelt über", "Paired with");
+        Assert.Equal(L("EmberDeck-App (USB-Kabel)", "EmberDeck app (USB cable)"), RemotePairPrompt.Lines("Demo-Pixel", "690690", "app", "phone").Single(l => l.Label == via).Value);
+        Assert.Equal(L("USB-Kabel (von EmberDeck am Handy geöffnet)", "USB cable (opened on the phone by EmberDeck)"),
+            RemotePairPrompt.Lines("Demo-Pixel", "690690", "cable", "phone").Single(l => l.Label == via).Value);
+        // Every way of RemotePairVia has its own words.
+        Assert.All(RemotePairVia.All, way => Assert.DoesNotContain(L("Unbekannt", "Unknown"), RemotePairPrompt.Lines("Demo-Pixel", "690690", way, "phone").Single(l => l.Label == via).Value));
+    }
+
+    [Fact]
+    public void CancelStaysDefault()
+    {
+        Sta(() =>
+        {
+            using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var focused = false;
+            var stayed = false;
+            // Opened with everything ticked: "Abbrechen" has the focus, Enter on a box ticks it instead of answering, and
+            // Enter on "Abbrechen" (or Esc) declines – nothing is stored.
+            var declined = RemotePairPrompt.Ask("Demo-Pixel", "690690", "qr", "phone", RemoteDefaults.Everything, null, guard.Token, dialog => WhenShown(dialog, () =>
+            {
+                focused = FocusManager.GetFocusedElement(dialog.Window) == dialog.Cancel;
+                var box = dialog.Right("pcControl");
+                box.Focus();
+                box.RaiseEvent(new System.Windows.Input.KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(box)!, 0, Key.Enter) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                stayed = dialog.Window.IsVisible && box.IsChecked == false;
+                Press(dialog.Cancel);
+            }));
+            Assert.Null(declined);
+            Assert.True(focused, "Abbrechen has the focus");
+            Assert.True(stayed, "Enter on a box ticks it and keeps the question open");
+        });
+    }
+
     [Fact]
     public void The_question_is_dark_with_choice_cards_and_cancel_stays_the_default()
     {
         Sta(() =>
         {
-            var dialog = RemotePairPrompt.Build("Demo‮Phone", "690690", "code", "phone", [new("layout-a", "Küche")], owner: null, NativeDialog.Ember);
+            var dialog = RemotePairPrompt.Build("Demo‮Phone", "690690", "code", "phone", RemoteDefaults.Conservative, [new("layout-a", "Küche")], owner: null, NativeDialog.Ember);
             var window = dialog.Window;
             try
             {
@@ -49,33 +180,27 @@ public sealed class RemotePairPromptTests
                 Assert.Equal(Color.FromRgb(0x21, 0x16, 0x0d), ((SolidColorBrush)dialog.Allow.Foreground).Color);
                 Assert.True(dialog.Allow.MinHeight >= 44 && dialog.Cancel.MinHeight >= 44);
 
-                // Rights: "Nur ansehen" chosen; each card is named for screen readers, its line below is the help text.
-                Assert.True(dialog.View.IsChecked);
-                Assert.False(dialog.Control.IsChecked);
-                Assert.Equal(L("Nur ansehen", "View only"), AutomationProperties.GetName(dialog.View));
-                Assert.Equal(L("Bedienen", "Control"), AutomationProperties.GetName(dialog.Control));
-                Assert.Equal(L("Zeigt das Dashboard und bedient nichts.", "Shows the dashboard and operates nothing."), AutomationProperties.GetHelpText(dialog.View));
-                Assert.Equal(L("Musik, Lautstärke und Smart Home lassen sich auch vom Gerät aus bedienen.", "Music, volume and smart home can be operated from the device as well."),
-                    AutomationProperties.GetHelpText(dialog.Control));
+                // Rights: one box each, all reachable with Tab (a box is no radio group), touch-sized; nothing ticked here.
+                Assert.Equal(8, dialog.Rights.Count);
+                Assert.All(dialog.Rights, box => Assert.True(box.IsTabStop && box.MinHeight >= 44 && box.IsChecked == false, (string)box.Tag));
+                // The note about Wi-Fi, and the safer way.
+                Assert.Contains(Logical(window).OfType<TextBlock>(), t => t.Text == L("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.",
+                    "Unencrypted over Wi-Fi – only in your own home network. Safest over the USB cable with the EmberDeck app."));
 
                 // Layouts: one card per choice, the new automatic layout chosen.
                 Assert.Equal([L("Neues automatisches Layout", "New automatic layout"), L("Layout „Küche“", "Layout “Küche”")], dialog.Layouts.Select(AutomationProperties.GetName));
                 Assert.Equal(0, dialog.LayoutIndex);
 
-                // One Tab stop per group, the chosen card; choosing moves it.
-                Assert.Equal([true, false], new[] { dialog.View, dialog.Control }.Select(c => c.IsTabStop));
+                // One Tab stop for the layouts, the chosen card; choosing moves it.
                 Assert.Equal([true, false], dialog.Layouts.Select(c => c.IsTabStop));
-                dialog.Control.IsChecked = true;
                 dialog.Layouts[1].IsChecked = true;
-                Assert.False(dialog.View.IsChecked);
-                Assert.Equal([false, true], new[] { dialog.View, dialog.Control }.Select(c => c.IsTabStop));
                 Assert.Equal([false, true], dialog.Layouts.Select(c => c.IsTabStop));
                 Assert.Equal(1, dialog.LayoutIndex);
 
                 // The groups carry their names; the comparison code is large and named with its label; the device's name
                 // keeps hidden characters visible; nothing is smaller than 12 px.
                 var groups = Logical(window).OfType<GroupBox>().Select(AutomationProperties.GetName).ToArray();
-                Assert.Equal([L("Rechte", "Rights"), "Layout"], groups);
+                Assert.Equal([L("Was darf dieses Gerät?", "What may this device do?"), "Layout"], groups);
                 var texts = Logical(window).OfType<TextBlock>().ToList();
                 var code = texts.Single(t => AutomationProperties.GetName(t) == L("Vergleichscode", "Comparison code") + ": 690 690");
                 Assert.Equal("690 690", code.Text);
@@ -88,7 +213,7 @@ public sealed class RemotePairPromptTests
             }
             finally { window.Close(); }
 
-            var alone = RemotePairPrompt.Build("Testgerät", "123456", "qr", "tablet", null, owner: null, NativeDialog.Ember);
+            var alone = RemotePairPrompt.Build("Testgerät", "123456", "qr", "tablet", RemoteDefaults.Everything, null, owner: null, NativeDialog.Ember);
             try
             {
                 Assert.Single(alone.Layouts);
@@ -115,7 +240,7 @@ public sealed class RemotePairPromptTests
         Assert.Contains("public static Palette Current => SystemParameters.HighContrast ? Contrast : Ember;", Repository.Read("src/EmberDeck/Services/NativeDialog.cs"), StringComparison.Ordinal);
         Sta(() =>
         {
-            var dialog = RemotePairPrompt.Build("Testgerät", "123456", "qr", "phone", null, owner: null, NativeDialog.Contrast);
+            var dialog = RemotePairPrompt.Build("Testgerät", "123456", "qr", "phone", RemoteDefaults.Everything, null, owner: null, NativeDialog.Contrast);
             try
             {
                 Assert.Same(SystemColors.WindowBrush, dialog.Window.Background);
@@ -123,7 +248,11 @@ public sealed class RemotePairPromptTests
                 Assert.Same(SystemColors.WindowTextBrush, dialog.Cancel.Foreground);
                 Assert.All(Logical(dialog.Window).OfType<TextBlock>(), t => Assert.Same(SystemColors.WindowTextBrush, t.Foreground));
                 Assert.True(dialog.Cancel.IsDefault && dialog.Cancel.IsCancel);
-                Assert.True(dialog.View.IsChecked);
+                Assert.All(dialog.Rights, box => Assert.True(box.IsChecked));
+                // A ticked box is drawn in the contrast theme's own highlight, never in EmberDeck's colours.
+                dialog.Rights[0].ApplyTemplate();
+                var mark = (Border)dialog.Rights[0].Template.FindName("box", dialog.Rights[0]);
+                Assert.Same(SystemColors.HighlightBrush, mark.Background);
             }
             finally { dialog.Window.Close(); }
         });
@@ -159,22 +288,27 @@ public sealed class RemotePairPromptTests
             // A question that is never answered ends after 20 s as "cancelled" instead of hanging the run.
             using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 
-            // "Zulassen" with "Bedienen" and the existing layout.
-            var allowed = RemotePairPrompt.Ask("Testgerät", "123456", "qr", "phone", [new("layout-a", "Küche")], guard.Token,
-                dialog => WhenShown(dialog, () => { dialog.Control.IsChecked = true; dialog.Layouts[1].IsChecked = true; Press(dialog.Allow); }));
-            Assert.Equal<(RemoteTier, string?)?>((RemoteTier.Control, "layout-a"), allowed);
+            // "Zulassen" with "Bedienen" ticked on top of "Nur ansehen" and the existing layout.
+            var allowed = RemotePairPrompt.Ask("Testgerät", "123456", "qr", "phone", RemoteDefaults.Conservative, [new("layout-a", "Küche")], guard.Token,
+                dialog => WhenShown(dialog, () => { dialog.Right("control").IsChecked = true; dialog.Layouts[1].IsChecked = true; Press(dialog.Allow); }));
+            Assert.Equal<(RemoteDefaults, string?)?>((RemoteDefaults.Conservative with { Tier = RemoteTier.Control }, "layout-a"), allowed);
+
+            // Everything preselected and allowed as it is.
+            var everything = RemotePairPrompt.Ask("Testgerät", "123456", "qr", "phone", RemoteDefaults.Everything, null, guard.Token,
+                dialog => WhenShown(dialog, () => Press(dialog.Allow)));
+            Assert.Equal<(RemoteDefaults, string?)?>((RemoteDefaults.Everything, null), everything);
 
             // "Abbrechen" (the cancel button, also Esc) stores nothing, whatever was chosen.
-            var declined = RemotePairPrompt.Ask("Testgerät", "123456", "qr", "phone", null, guard.Token,
-                dialog => WhenShown(dialog, () => { dialog.Control.IsChecked = true; Press(dialog.Cancel); }));
+            var declined = RemotePairPrompt.Ask("Testgerät", "123456", "qr", "phone", RemoteDefaults.Everything, null, guard.Token,
+                dialog => WhenShown(dialog, () => { dialog.Right("pcActions").IsChecked = false; Press(dialog.Cancel); }));
             Assert.Null(declined);
 
             // The device leaves while the question is open: the window closes by itself and nothing is answered.
             using var leaves = new CancellationTokenSource();
             using var either = CancellationTokenSource.CreateLinkedTokenSource(leaves.Token, guard.Token);
             Window? shown = null;
-            var gone = RemotePairPrompt.Ask("Testgerät", "123456", "code", "phone", null, either.Token,
-                dialog => { shown = dialog.Window; WhenShown(dialog, () => { dialog.Control.IsChecked = true; leaves.Cancel(); }); });
+            var gone = RemotePairPrompt.Ask("Testgerät", "123456", "code", "phone", RemoteDefaults.Everything, null, either.Token,
+                dialog => { shown = dialog.Window; WhenShown(dialog, () => { dialog.Right("control").IsChecked = true; leaves.Cancel(); }); });
             Assert.Null(gone);
             Assert.True(leaves.IsCancellationRequested);
             Assert.False(guard.IsCancellationRequested);
@@ -182,7 +316,7 @@ public sealed class RemotePairPromptTests
 
             // Over before it was asked: no window at all.
             var built = false;
-            Assert.Null(RemotePairPrompt.Ask("Testgerät", "123456", "qr", "phone", null, leaves.Token, _ => built = true));
+            Assert.Null(RemotePairPrompt.Ask("Testgerät", "123456", "qr", "phone", RemoteDefaults.Everything, null, leaves.Token, _ => built = true));
             Assert.False(built);
         });
     }

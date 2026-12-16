@@ -40,16 +40,18 @@ describe("onboarding state", () => {
 
   it("devices quick path order", () => {
     // The usage step is always there, also with one monitor (before 0.28 the setup then started with the interests).
-    expect(stepsFor("quick", 1, "devices")).toEqual(["welcome", "usage", "device", "network", "pair", "devicelayout", "summary"]);
-    expect(stepsFor("quick", 3, "devices")).toEqual(["welcome", "usage", "device", "network", "pair", "devicelayout", "summary"]);
+    expect(stepsFor("quick", 1, "devices")).toEqual(["welcome", "usage", "device", "rights", "network", "pair", "devicelayout", "summary"]);
+    expect(stepsFor("quick", 3, "devices")).toEqual(["welcome", "usage", "device", "rights", "network", "pair", "devicelayout", "summary"]);
     // Own way: keeping the screen awake, interests, design and connections; the device layout takes the preset's place.
-    expect(stepsFor("custom", 1, "devices")).toEqual(["welcome", "usage", "device", "network", "pair", "devicelayout", "keepawake", "interests", "design", "integrations", "summary"]);
+    expect(stepsFor("custom", 1, "devices")).toEqual(["welcome", "usage", "device", "rights", "network", "pair", "devicelayout", "keepawake", "interests", "design", "integrations", "summary"]);
     // Both: the panel's way first (display), then the phone and tablet steps.
-    expect(stepsFor("quick", 2, "both")).toEqual(["welcome", "usage", "display", "device", "network", "pair", "devicelayout", "keepawake", "summary"]);
+    expect(stepsFor("quick", 2, "both")).toEqual(["welcome", "usage", "display", "device", "rights", "network", "pair", "devicelayout", "keepawake", "summary"]);
     // Every step: the own way with both, an Android device over the Wi-Fi and the cable.
     expect(stepsFor("custom", 2, "both", { remoteDevice: "android", remoteVia: "both" })).toEqual([...setupSteps]);
     expect(nextStep("quick", 1, "devices", "usage")).toBe("device");
-    expect(nextStep("quick", 1, "devices", "device")).toBe("network");
+    expect(nextStep("quick", 1, "devices", "device")).toBe("rights");
+    expect(nextStep("quick", 1, "devices", "rights")).toBe("network");
+    expect(previousStep("quick", 1, "devices", "rights")).toBe("device");
     expect(previousStep("quick", 1, "devices", "summary")).toBe("devicelayout");
     expect(nextStep("quick", 1, "devices", "summary")).toBeNull();
   });
@@ -57,21 +59,21 @@ describe("onboarding state", () => {
   it("the kind of device and the way to connect shape the phone and tablet part", () => {
     const phone = (choice: Parameters<typeof stepsFor>[3]) => stepsFor("quick", 1, "devices", choice).slice(2, -1);
     // Not chosen yet, iPhone and iPad: the Wi-Fi's way only, without "Wie verbinden?" (a stale cable choice is ignored).
-    expect(phone({})).toEqual(["device", "network", "pair", "devicelayout"]);
-    expect(phone({ remoteDevice: "iphone" })).toEqual(["device", "network", "pair", "devicelayout"]);
-    expect(phone({ remoteDevice: "ipad", remoteVia: "usb" })).toEqual(["device", "network", "pair", "devicelayout"]);
+    expect(phone({})).toEqual(["device", "rights", "network", "pair", "devicelayout"]);
+    expect(phone({ remoteDevice: "iphone" })).toEqual(["device", "rights", "network", "pair", "devicelayout"]);
+    expect(phone({ remoteDevice: "ipad", remoteVia: "usb" })).toEqual(["device", "rights", "network", "pair", "devicelayout"]);
     // Android: the choice of the way; the Wi-Fi by default.
-    expect(phone({ remoteDevice: "android" })).toEqual(["device", "connect", "network", "pair", "devicelayout"]);
-    expect(phone({ remoteDevice: "android", remoteVia: "wlan" })).toEqual(["device", "connect", "network", "pair", "devicelayout"]);
+    expect(phone({ remoteDevice: "android" })).toEqual(["device", "rights", "connect", "network", "pair", "devicelayout"]);
+    expect(phone({ remoteDevice: "android", remoteVia: "wlan" })).toEqual(["device", "rights", "connect", "network", "pair", "devicelayout"]);
     // The cable: the USB assistant pairs, no network check and no QR code.
-    expect(phone({ remoteDevice: "android", remoteVia: "usb" })).toEqual(["device", "connect", "usb", "devicelayout"]);
+    expect(phone({ remoteDevice: "android", remoteVia: "usb" })).toEqual(["device", "rights", "connect", "usb", "devicelayout"]);
     // Both: the Wi-Fi's way plus the cable.
-    expect(phone({ remoteDevice: "android", remoteVia: "both" })).toEqual(["device", "connect", "network", "pair", "usb", "devicelayout"]);
+    expect(phone({ remoteDevice: "android", remoteVia: "both" })).toEqual(["device", "rights", "connect", "network", "pair", "usb", "devicelayout"]);
     expect(setupVia({ remoteDevice: "iphone", remoteVia: "usb" })).toBe("wlan");
     expect(setupVia({ remoteDevice: "android" })).toBe("wlan");
     expect(setupVia({ remoteDevice: "android", remoteVia: "usb" })).toBe("usb");
     // The phone and tablet part alone (update card) takes the same way.
-    expect(stepsFor("remote", 1, "devices", { remoteDevice: "android", remoteVia: "usb" })).toEqual(["usage", "device", "connect", "usb", "devicelayout", "keepawake", "summary"]);
+    expect(stepsFor("remote", 1, "devices", { remoteDevice: "android", remoteVia: "usb" })).toEqual(["usage", "device", "rights", "connect", "usb", "devicelayout", "keepawake", "summary"]);
     expect(stepsFor("remote", 1, "panel", { remoteDevice: "android", remoteVia: "usb" })).toEqual(["usage", "summary"]);
     expect(nextStep("quick", 1, "devices", "connect", { remoteDevice: "android", remoteVia: "usb" })).toBe("usb");
     expect(previousStep("quick", 1, "devices", "devicelayout", { remoteDevice: "android", remoteVia: "usb" })).toBe("usb");
@@ -117,7 +119,7 @@ describe("onboarding state", () => {
     const loaded = validateProfile(JSON.parse(JSON.stringify(p)));
     expect(loaded.settings.onboarding).toEqual({ step: "pair", path: "quick", usage: "devices", devicePreset: "media" });
     expect(needsSetup(loaded)).toBe(true);
-    for (const step of ["usage", "device", "connect", "network", "pair", "usb", "devicelayout", "keepawake"] as const) expect(validOnboarding({ step })).toBe(true);
+    for (const step of ["usage", "device", "rights", "connect", "network", "pair", "usb", "devicelayout", "keepawake"] as const) expect(validOnboarding({ step })).toBe(true);
     expect(validOnboarding({ remoteDevice: "android", remoteVia: "both" })).toBe(true);
     expect(validOnboarding({ remoteDevice: "ipad" })).toBe(true);
     expect(validOnboarding({ remoteDevice: "windowsphone" })).toBe(false);

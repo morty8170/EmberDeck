@@ -2,9 +2,10 @@
 // the home network's plain HTTP the page cannot do it itself (a known limit), so it explains the device's own setting
 // and names USB as the way the screen stays on by itself. The lock lives with the page (RemoteApp.tsx), not with the
 // device sheet: closing the sheet keeps the screen on; over USB it is held from the start.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sun } from "lucide-react";
 import { t } from "../i18n";
+import { appBridge } from "./appBridge";
 import type { Platform } from "./device";
 
 type Sentinel = { release(): Promise<void>; addEventListener(name: "release", fn: () => void): void };
@@ -18,6 +19,31 @@ export interface WakeLock { available: boolean; held: boolean; toggle: () => voi
 /** The screen lock of this page: held until turned off; asked for again when the page comes back to the front (the
  * browser lets go of it whenever the page is hidden). `auto` (a secure link: USB, localhost): held from the start. */
 export function useWakeLock(auto = false): WakeLock {
+  const bridge = useMemo(() => appBridge(), []);
+  const own = useBridgeAwake(bridge, auto);
+  const browser = useBrowserWakeLock(auto && !bridge);
+  return bridge ? own : browser;
+}
+
+/** In the Android app the app keeps the screen on, over the cable and over Wi-Fi alike (the Wake Lock API needs a secure
+ * context and would not exist on the home network's plain HTTP). Held from the start when `auto`, let go with the page. */
+function useBridgeAwake(bridge: ReturnType<typeof appBridge>, auto: boolean): WakeLock {
+  const [held, setHeld] = useState(() => auto && !!bridge);
+  useEffect(() => {
+    if (!bridge || !auto) return;
+    setHeld(true);
+    return () => setHeld(false);
+  }, [bridge, auto]);
+  useEffect(() => {
+    if (!bridge) return;
+    bridge.setKeepAwake(held);
+    return () => bridge.setKeepAwake(false);
+  }, [bridge, held]);
+  const toggle = useCallback(() => setHeld((on) => !on), []);
+  return { available: !!bridge, held, toggle };
+}
+
+function useBrowserWakeLock(auto: boolean): WakeLock {
   const [held, setHeld] = useState(false);
   const sentinel = useRef<Sentinel | null>(null);
   const wanted = useRef(false);
@@ -58,6 +84,8 @@ export function useWakeLock(auto = false): WakeLock {
 }
 
 export function KeepAwakeHelp({ platform, wake }: { platform: Platform; wake: WakeLock }) {
+  // The Android app keeps the screen on by itself: no button, no device setting to explain.
+  if (appBridge()) return null;
   if (wake.available) return <section className="remote-keep-awake">
     <h3>{t("Bildschirm")}</h3>
     <button className={wake.held ? "secondary-button" : "primary-button"} aria-pressed={wake.held} onClick={wake.toggle}>

@@ -6,7 +6,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Profile, Snapshot } from "../../types";
+import type { Media, Profile, Snapshot } from "../../types";
 
 const deck = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock("../../DeckContext", () => {
@@ -30,6 +30,7 @@ const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterato
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
 
 import App from "../../App";
+import { partsLoading } from "../../lazyPart";
 import { defaultProfile, newWidget } from "../../profile";
 import { setTransport } from "../../transport";
 import type { PreviewEdit, PreviewEditEvent } from "../previewEdit";
@@ -130,5 +131,30 @@ describe("the preview page while the device centre edits", () => {
     await render(<App previewEdit={edit(false)} />);
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); });
     expect(sent).toEqual([]);
+  });
+
+  it("keeps the audio island's row while editing, so the cards do not move (ruling R26)", async () => {
+    const edit = (on: boolean): PreviewEdit => ({ on, page: null, send: () => undefined, Bridge: PreviewEditBridge });
+    const slot = () => document.querySelector(".device-island-slot");
+    const media = { available: true, source: "Demo-Player", title: "Slow Ember", artist: "Demo Ensemble", playing: true, duration: 200, position: 30,
+      controls: { play: true, previous: true, next: true, seek: true } } as Media;
+    (deck.value as { snapshot: Snapshot }).snapshot.media = media;
+    // Not editing: the capsule in the strip.
+    await render(<App previewEdit={edit(false)} />);
+    await act(async () => { await partsLoading(); });
+    expect(document.querySelector(".device-island")).not.toBeNull();
+    // Editing: no capsule (it would lie over the editor), but its empty row stays – the strip keeps its height.
+    await render(<App previewEdit={edit(true)} />);
+    expect(document.querySelector(".grid-stack")!.classList.contains("editing")).toBe(true);
+    expect(document.querySelector(".device-island")).toBeNull();
+    expect(slot()).not.toBeNull();
+    // Back from editing: the capsule again.
+    await render(<App previewEdit={edit(false)} />);
+    expect(document.querySelector(".device-island")).not.toBeNull();
+    // "Audio-Insel" off: no row in either state.
+    (deck.value as { profile: Profile }).profile.settings.audioIsland = false;
+    await render(<App previewEdit={edit(true)} />);
+    expect(slot()).toBeNull();
+    expect(document.querySelector(".device-island")).toBeNull();
   });
 });

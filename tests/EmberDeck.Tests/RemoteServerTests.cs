@@ -312,6 +312,8 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var (client, nonceS, nonceC) = await SendAuth(server, key, device, host);
         var ready = (await client.Next())!;
         Assert.Equal("ready", ready["t"]!.GetValue<string>());
+        // Every ready frame answers the sign-in with the device's key (integration B13): the device trusts it only so.
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "ready", nonceS, nonceC)), ready["mac"]!.GetValue<string>());
         return new SignedIn(client, ready, RemoteCrypto.Hmac(key ?? Key, "sess", nonceS, nonceC));
     }
 
@@ -1203,6 +1205,34 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.True(again.Ready["pcActions"]!.GetValue<bool>());
     }
 
+    [Theory]
+    [InlineData("pcControl")]
+    [InlineData("discordControl")]
+    [InlineData("agentApprovals")]
+    public async Task A_revoked_new_right_closes_without_using_it(string right)
+    {
+        // Review T0, Important 1: the check before every command compares every right (RemoteDeviceStore.SameRights), so
+        // revoking "PC-Steuerung", "Discord bedienen" or "KI-Freigaben" never leaves the session with it; the ready frame
+        // names each of them.
+        RemoteDevice With(bool on) => Device(RemoteTier.Control) with
+        {
+            PcControl = right == "pcControl" && on, DiscordControl = right == "discordControl" && on, AgentApprovals = right == "agentApprovals" && on,
+        };
+        Assert.True(_devices.Update(With(true)));
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        Assert.True(signedIn.Ready[right]!.GetValue<bool>());
+        foreach (var other in new[] { "pcControl", "discordControl", "agentApprovals" }.Where(o => o != right))
+            Assert.False(signedIn.Ready[other]!.GetValue<bool>(), other);
+        Assert.True(_devices.Update(With(false)));
+        await signedIn.Command("c1", "media.apps");
+        Assert.Empty(await signedIn.Client.UntilClosed());
+        Assert.Equal(WebSocketCloseStatus.NormalClosure, signedIn.Client.CloseStatus);
+        Assert.Equal(0, HostCalls("media.apps"));
+        var again = await SignIn(server);
+        Assert.False(again.Ready[right]!.GetValue<bool>());
+    }
+
     [Fact]
     public async Task Locked_device_file_closes_without_revoke()
     {
@@ -1237,7 +1267,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Pairing_end_to_end_with_confirmation()
     {
         PairRequest? asked = null;
-        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteTier.Control, null)); });
+        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteDefaults.Conservative with { Tier = RemoteTier.Control }, null)); });
         var (client, nonceS, nonceC, secret) = await SendPair(server);
 
         var wait = (await client.Next())!;
@@ -1285,7 +1315,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         {
             using var registration = request.Cancelled.Register(() => cancelled.TrySetResult());
             await Task.Delay(Timeout.Infinite, request.Cancelled);
-            return new PairDecision(RemoteTier.Control, null);
+            return new PairDecision(RemoteDefaults.Conservative with { Tier = RemoteTier.Control }, null);
         });
         var (client, _, _, _) = await SendPair(server);
         Assert.Equal("pairWait", (await client.Next())!["t"]!.GetValue<string>());
@@ -1322,7 +1352,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Cable_secret_pairs_over_the_loopback_listener_only_and_once()
     {
         PairRequest? asked = null;
-        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteTier.View, null)); });
+        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteDefaults.Conservative, null)); });
         Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
         var usbHost = "localhost:" + server.LoopbackBinding!.Port;
         var offer = server.Pairing.Start(DateTimeOffset.UtcNow, cable: true, cableName: "Testgerät USB");
@@ -1663,6 +1693,8 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var ready = await HttpAuth(server, pending, nonceS, nonceC, key, device, host);
         Assert.Equal(200, ready.Status);
         Assert.Equal("ready", ready.Body!["t"]!.GetValue<string>());
+        // Over HTTP the same answer with the device's key (integration B13).
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "ready", nonceS, nonceC)), ready.Body["mac"]!.GetValue<string>());
         return new HttpSignedIn(ready.Body["session"]!.GetValue<string>(), ready.Body, RemoteCrypto.Hmac(key ?? Key, "sess", nonceS, nonceC));
     }
 
@@ -2003,6 +2035,8 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(new[] { "bye", "close" }, frames.Select(f => f["t"]!.GetValue<string>()));
         Assert.Equal("revoked", frames[0]["reason"]!.GetValue<string>());
         Assert.Equal(RemoteCloseCodes.Revoked, frames[1]["code"]!.GetValue<int>());
+        // Signed with the session key: only this session's PC can say it on the stream (integration review M-1).
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(signedIn.SessionKey, "close", "4403")), frames[1]["mac"]!.GetValue<string>());
         await Eventually(() => _hub.Count == 0, "revoked session removed");
 
         var again = await HttpSignIn(server);
@@ -2012,6 +2046,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(new[] { "bye", "close" }, frames.Select(f => f["t"]!.GetValue<string>()));
         Assert.Equal("update", frames[0]["reason"]!.GetValue<string>());
         Assert.Equal(RemoteCloseCodes.Shutdown, frames[1]["code"]!.GetValue<int>());
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(again.SessionKey, "close", "4503")), frames[1]["mac"]!.GetValue<string>());
         await Eventually(() => _hub.Count == 0, "hub empty after the stop");
     }
 

@@ -9,7 +9,7 @@ namespace EmberDeck.Tests;
 /// <summary>The phone and tablet display on the PC (RemoteController): the server runs only by usage, switch, a private
 /// network and the firewall rule; it stops with the reason when the network becomes public or the address changes
 /// (Review Focus 2); device changes never leave a live session with old rights.</summary>
-public sealed class RemoteControllerTests : IDisposable
+public sealed partial class RemoteControllerTests : IDisposable
 {
     private const string Exe = @"C:\Program Files\EmberDeck\EmberDeck.exe";
     private static readonly DateTimeOffset T0 = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
@@ -60,7 +60,8 @@ public sealed class RemoteControllerTests : IDisposable
     {
         new RemoteConfig(usage, enabled, RemoteConfig.DefaultPort, null, true, usbEnabled).Save(ConfigPath);
         _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock, Bridge, download, _waits.Wait,
-            FakeProbes.Checks()); // the diagnosis probes nothing of the test PC
+            FakeProbes.Checks()) // the diagnosis probes nothing of the test PC
+        { Clients = _clients };
         return _controller;
     }
 
@@ -71,9 +72,14 @@ public sealed class RemoteControllerTests : IDisposable
     private bool _adbMissing;
     /// <summary>When set, the adb sides made from now on wait in Start until it is set.</summary>
     private ManualResetEventSlim? _holdStart;
+    /// <summary>What the server keeps of each device's last hello (shared with the controller).</summary>
+    private readonly RemoteClients _clients = new();
+
+    /// <summary>The app the next adb side made looks after (null: none).</summary>
+    private AndroidApp? _nextApp;
     private IUsbBridge Bridge(int port, AdbChoice? choice)
     {
-        var usb = new FakeUsb(port, choice, _order) { Hold = _holdStart };
+        var usb = new FakeUsb(port, choice, _order) { Hold = _holdStart, App = _nextApp };
         if (_adbMissing && choice == null) usb.Status = new UsbStatus("missing", null, [], false);
         lock (_bridges) _bridges.Add(usb);
         return usb;
@@ -482,7 +488,7 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Equal((true, true, null, "ok", "chosen", true), (usb.Enabled, usb.Listening, usb.Reason, usb.Adb, usb.Source, usb.Reverse));
         Assert.Equal(["TEST0001 device", "TEST0002 unauthorized"], usb.Devices.Select(d => d.Serial + " " + d.State));
         var json = System.Text.Json.JsonSerializer.Serialize(controller.Status(), JsonOptions.Default);
-        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\",\"model\":null,\"reversed\":false}", json, StringComparison.Ordinal);
+        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\",\"model\":null,\"reversed\":false,\"app\":null}", json, StringComparison.Ordinal);
         Assert.Contains("\"download\":null,\"opened\":null", json, StringComparison.Ordinal);
 
         // What adb reports reaches the interface.
@@ -979,6 +985,233 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Equal(RemoteUsbOpenStates.Failed, controller.Status().Usb!.Opened!.State);
     }
 
+    /* ---------------- the EmberDeck app over the cable (Android app plan, lane L2) ---------------- */
+
+    /// <summary>The app of a fake adb side: every call is recorded and answered by <paramref name="answer"/> (default: the
+    /// intent started, "Success").</summary>
+    private static (AndroidApp App, List<string> Calls) FakeApp(AndroidAppPackage? apk = null, Func<string, AdbRun?>? answer = null)
+    {
+        var calls = new List<string>();
+        var app = new AndroidApp(apk, _ => true, _ => true, (args, _) =>
+        {
+            var line = string.Join(' ', args);
+            lock (calls) calls.Add(line);
+            return Task.FromResult<AdbRun?>(answer?.Invoke(line) ?? new AdbRun(0, line.Contains(" am start ", StringComparison.Ordinal) ? "Starting: Intent" : "Success\n", ""));
+        }, () => T0);
+        return (app, calls);
+    }
+
+    [Fact]
+    public async Task OpenViaAppPairsWithViaApp()
+    {
+        var (controller, bridge) = await ReadyToOpen();
+        var (app, calls) = FakeApp();
+        bridge.App = app;
+        // The LAN listener runs on the home address: the app learns it beside the cable.
+        Assert.True(controller.Status().Listening);
+        var result = await controller.OpenApp("TEST0001");
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.False(result.ContainsKey("code"));
+        // The app opened by its component, never the browser's VIEW intent.
+        Assert.Empty(bridge.Opened);
+        var call = Assert.Single(calls);
+        var url = call.Split(' ')[Array.IndexOf(call.Split(' '), "url") + 1];
+        Assert.Matches(AdbBridge.PairUrlPattern(), url);
+        Assert.Equal(string.Join(' ', AndroidApp.OpenArgs("TEST0001", url, "http://" + Home + ":47823/")), call);
+        Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Opening), controller.Status().Usb!.Opened);
+
+        // The app pairs over the cable with the window's one-time secret: "app", under the model's name, and confirmed.
+        var nonceS = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        var secret = RemoteCrypto.FromB64Url(url[(url.IndexOf("#pair=", StringComparison.Ordinal) + 6)..]);
+        var frame = new JsonObject
+        {
+            ["t"] = "pair", ["nonceC"] = nonceC, ["name"] = "EmberDeck",
+            ["proof"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(secret, "pair", nonceS, nonceC, "EmberDeck")),
+        };
+        Assert.Equal(PairResult.Ok, _server.Pairing.TryVerify(nonceS, frame, _clock, out var pending, loopback: true));
+        Assert.Equal((RemotePairVia.App, "Testmodell"), (pending!.Via, pending.Name));
+        Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Confirmed), controller.Status().Usb!.Opened);
+    }
+
+    [Fact]
+    public async Task An_app_opening_nothing_answers_is_sent_once_more_with_the_same_address()
+    {
+        // Integration B5 (L1 round 5): the app restarts its process after a cable gap before it trusts the cable again and
+        // leaves the pairing code of that start unused. When nothing reached the loopback listener after a while, the same
+        // start goes out once more (same window, same one-time secret, same Wi-Fi address), then "noResponse" as always.
+        var (controller, bridge) = await ReadyToOpen();
+        var (app, calls) = FakeApp();
+        bridge.App = app;
+        await controller.OpenApp("TEST0001");
+        var first = Assert.Single(calls);
+        Assert.Equal([RemoteController.AppOpenAgainAfter], _waits.Asked);
+        Assert.Equal(TimeSpan.FromSeconds(10), RemoteController.AppOpenAgainAfter);
+        _waits.EndAll();
+        await Eventually(() => { lock (calls) return calls.Count == 2; }, "sent again");
+        Assert.Equal(first, calls[1]);
+        Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
+        // Then the usual window from the second start.
+        await Eventually(() => _waits.Asked.Count == 2, "the window after it");
+        Assert.Equal(RemoteController.OpenWindow, _waits.Asked[1]);
+        _waits.EndAll();
+        await Eventually(() => controller.Status().Usb!.Opened!.State == RemoteUsbOpenStates.NoResponse, "no response");
+        // Never a third time; the pairing with the first address still counts.
+        await Eventually(() => _waits.Asked.Count == 3, "watched on");
+        Assert.Equal(2, calls.Count);
+        Assert.Equal(PairResult.Ok, PairWith(RemoteCrypto.FromB64Url(first.Split(' ')[Array.IndexOf(first.Split(' '), "url") + 1].Split("#pair=")[1]), "EmberDeck"));
+        Assert.Equal(RemoteUsbOpenStates.Confirmed, controller.Status().Usb!.Opened!.State);
+    }
+
+    [Fact]
+    public async Task An_app_opening_that_was_answered_or_a_browser_opening_is_never_sent_again()
+    {
+        var (controller, bridge) = await ReadyToOpen();
+        var (app, calls) = FakeApp();
+        bridge.App = app;
+        await controller.OpenApp("TEST0001");
+        // The app's page reached the loopback listener before the 10 s: no second start.
+        _server.Serve(loopback: true);
+        _waits.EndAll();
+        await Eventually(() => _waits.Asked.Count == 2, "watched on");
+        Assert.Single(calls);
+        Assert.Equal(RemoteUsbOpenStates.Loaded, controller.Status().Usb!.Opened!.State);
+        // The browser's opening keeps its single start and its window (unchanged).
+        await controller.OpenOnPhone("TEST0001");
+        Assert.Equal(RemoteController.OpenWindow, _waits.Asked[^1]);
+        Assert.Single(bridge.Opened);
+    }
+
+    [Fact]
+    public async Task An_app_opening_never_reuses_a_browser_window_and_without_the_lan_the_app_knows_only_the_cable()
+    {
+        // The browser opening is still "opening": the app gets a window of its own (its pairing must say "app").
+        var (controller, bridge) = await ReadyToOpen();
+        var (app, calls) = FakeApp();
+        bridge.App = app;
+        await controller.OpenOnPhone("TEST0001");
+        var browserUrl = bridge.Opened[^1].Url;
+        await controller.OpenApp("TEST0001");
+        var appCall = Assert.Single(calls);
+        Assert.DoesNotContain(browserUrl, appCall);
+        // Opened again for the app while it is still "opening": the same address goes out again.
+        await controller.OpenApp("TEST0001");
+        Assert.Equal(appCall, calls[^1]);
+        // The browser's opening after it gets a window of its own again.
+        await controller.OpenOnPhone("TEST0001");
+        Assert.DoesNotContain(bridge.Opened[^1].Url, appCall);
+    }
+
+    [Fact]
+    public async Task Without_the_lan_the_app_knows_only_the_cable()
+    {
+        // Only the USB mode runs (the network is public): no Wi-Fi address for the app.
+        _network.SetCategory(Home, NetworkCategory.Public);
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        Assert.False(controller.Status().Listening);
+        var bridge = LastBridge;
+        bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell", Reversed: true)], true);
+        var (app, calls) = FakeApp();
+        bridge.App = app;
+        Assert.True((await controller.OpenApp("TEST0001"))["ok"]!.GetValue<bool>());
+        Assert.DoesNotContain("--es lan", Assert.Single(calls));
+    }
+
+    [Fact]
+    public async Task The_app_commands_need_a_ready_device_and_say_what_happened()
+    {
+        var (controller, bridge) = await ReadyToOpen();
+        bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell", Reversed: true), new UsbDevice("TEST0002", "unauthorized")], true);
+        // No app on this adb side (a build that cannot look after it): nothing to do.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.InstallApp("TEST0001"));
+
+        var (app, calls) = FakeApp();
+        bridge.App = app;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.InstallApp("TEST0002"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.RemoveApp("TEST9999"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.OpenApp("TEST0002"));
+        Assert.Empty(calls);
+        // No APK in this build: "E-APP-MISSING", nothing runs.
+        var missing = await controller.InstallApp("TEST0001");
+        Assert.Equal((false, AndroidAppCodes.Missing), (missing["ok"]!.GetValue<bool>(), missing["code"]!.GetValue<string>()));
+        Assert.Empty(calls);
+        // Android refuses the installation: the code of the case.
+        var apk = Path.Combine(_folder, "EmberDeck.apk");
+        File.WriteAllText(apk, "apk");
+        var package = new AndroidAppPackage(apk, 3) { Sha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("apk"u8)) };
+        var (refusing, refused) = FakeApp(package, line => line.Contains(" install ", StringComparison.Ordinal)
+            ? new AdbRun(1, "", "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]\n") : null);
+        bridge.App = refusing;
+        var signature = await controller.InstallApp("TEST0001");
+        Assert.Equal((false, AndroidAppCodes.InstallSignature), (signature["ok"]!.GetValue<bool>(), signature["code"]!.GetValue<string>()));
+        Assert.Equal($"-s TEST0001 install -r {apk}", Assert.Single(refused));
+        // "Andere App entfernen": the app goes, then the installation works.
+        var removed = await controller.RemoveApp("TEST0001");
+        Assert.True(removed["ok"]!.GetValue<bool>());
+        Assert.Equal($"-s TEST0001 uninstall {AndroidApp.Package}", refused[^1]);
+        var (installing, _) = FakeApp(package);
+        bridge.App = installing;
+        var ok = await controller.InstallApp("TEST0001");
+        Assert.True(ok["ok"]!.GetValue<bool>());
+        Assert.False(ok.ContainsKey("code"));
+        // The USB mode off: nothing is ready over USB.
+        await controller.SetUsb(false);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.InstallApp("TEST0001"));
+    }
+
+    [Fact]
+    public async Task The_automatic_update_is_saved_and_reaches_the_adb_side()
+    {
+        var (controller, bridge) = await ReadyToOpen();
+        var (app, _) = FakeApp();
+        bridge.App = app;
+        Assert.True(controller.Status().AppAutoUpdate);
+        await controller.SetAppAutoUpdate(false);
+        Assert.False(app.AutoUpdate);
+        Assert.False(RemoteConfig.Load(ConfigPath).AppAutoUpdate);
+        Assert.False(controller.Status().AppAutoUpdate);
+        // A new adb side (another port) starts with the saved choice.
+        var (next, _) = FakeApp();
+        _nextApp = next;
+        await controller.Configure(47900, false, null, null, null);
+        Assert.NotSame(bridge, LastBridge);
+        Assert.Same(next, LastBridge.App);
+        Assert.False(next.AutoUpdate);
+        await controller.SetAppAutoUpdate(true);
+        Assert.True(next.AutoUpdate);
+        Assert.True(RemoteConfig.Load(ConfigPath).AppAutoUpdate);
+    }
+
+    [Fact]
+    public void The_status_shows_the_apps_line_the_server_keeps_without_touching_the_record()
+    {
+        // Review I2: the hello's line lives in memory (RemoteClients); the status, the diagnosis and "Problem melden" show it.
+        var controller = Controller();
+        Pair("dev-AAAAAAAAAAAAAAAAAAAA");
+        Assert.Null(Assert.Single(controller.Status().Devices).LastClient);
+        _clients.Set("dev-AAAAAAAAAAAAAAAAAAAA", "app 1.0.0 · WebView 124");
+        Assert.Equal("app 1.0.0 · WebView 124", Assert.Single(controller.Status().Devices).LastClient);
+        Assert.Null(_devices.Find("dev-AAAAAAAAAAAAAAAAAAAA")!.LastClient);
+        // Signed in from a browser since: no app line.
+        _clients.Set("dev-AAAAAAAAAAAAAAAAAAAA", null);
+        Assert.Null(Assert.Single(controller.Status().Devices).LastClient);
+    }
+
+    [Fact]
+    public async Task Devices_hear_of_the_shipped_app_only_while_it_updates_itself()
+    {
+        // The phone on Wi-Fi says "plug in the cable for the update" only when plugging in really updates it.
+        var controller = Controller();
+        var apk = new AndroidAppPackage(Path.Combine(_folder, "EmberDeck.apk"), 3);
+        Assert.Equal(3, controller.AppShippedForDevices(apk));
+        Assert.Null(controller.AppShippedForDevices(null));
+        await controller.SetAppAutoUpdate(false);
+        Assert.Null(controller.AppShippedForDevices(apk));
+        await controller.SetAppAutoUpdate(true);
+        Assert.Equal(3, controller.AppShippedForDevices(apk));
+    }
+
     [Fact]
     public void The_open_states_are_the_contracts_words()
     {
@@ -1083,6 +1316,55 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.False(_devices.Find(device.Id)!.HaScripts);
     }
 
+    /// <summary>The rights of its own of E10, by their command field name.</summary>
+    private static RemoteDeviceChange NewRight(string id, string right, bool? on, RemoteTier? tier = null) =>
+        new(id, null, tier, null, null, false, null)
+        {
+            PcControl = right == "pcControl" ? on : null, DiscordControl = right == "discordControl" ? on : null, AgentApprovals = right == "agentApprovals" ? on : null,
+        };
+    private static bool Holds(RemoteDevice device, string right) =>
+        right switch { "pcControl" => device.PcControl, "discordControl" => device.DiscordControl, _ => device.AgentApprovals };
+
+    [Theory]
+    [InlineData("pcControl")]
+    [InlineData("discordControl")]
+    [InlineData("agentApprovals")]
+    public void A_new_right_is_stored_and_every_change_of_it_signs_the_device_in_again(string right)
+    {
+        // Review T0, Important 1: granting and revoking "PC-Steuerung", "Discord bedienen" or "KI-Freigaben" never leaves a
+        // live session with the old rights (as for "PC-Aktionen"); "Nur ansehen" switches it off for good.
+        var controller = Controller();
+        var device = Pair("dev-AAAAAAAAAAAAAAAAAAAA");
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.Control, null, null, false, null));
+        bool Stored() => Holds(_devices.Find(device.Id)!, right);
+        bool Shown() => controller.Status().Devices.Single() is var info && right switch { "pcControl" => info.PcControl, "discordControl" => info.DiscordControl, _ => info.AgentApprovals };
+
+        var first = Connect(_devices.Find(device.Id)!, new Link());
+        controller.SetDevice(NewRight(device.Id, right, true));
+        Assert.True(first.IsClosed);
+        Assert.True(Stored());
+        Assert.True(Shown());
+        // Unchanged: the session stays; revoked: closed at once.
+        var second = Connect(_devices.Find(device.Id)!, new Link());
+        controller.SetDevice(NewRight(device.Id, right, true));
+        Assert.False(second.IsClosed);
+        controller.SetDevice(NewRight(device.Id, right, false));
+        Assert.True(second.IsClosed);
+        Assert.False(Stored());
+        Assert.False(Shown());
+
+        // Back to "Nur ansehen": off for good, the session closed; asked for under "Nur ansehen": stored off.
+        controller.SetDevice(NewRight(device.Id, right, true));
+        var third = Connect(_devices.Find(device.Id)!, new Link());
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.View, null, null, false, null));
+        Assert.True(third.IsClosed);
+        Assert.False(Stored());
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.Control, null, null, false, null));
+        Assert.False(Stored());
+        controller.SetDevice(NewRight(device.Id, right, true, RemoteTier.View));
+        Assert.False(Stored());
+    }
+
     [Fact]
     public void Device_changes_are_read_strictly()
     {
@@ -1093,8 +1375,14 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Null(change.PcActions);
         Assert.True(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":true}""")).PcActions);
         Assert.False(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":false}""")).PcActions);
+        // The rights of its own of E10: missing or null stays as it is, true/false as sent.
+        Assert.Equal((null, null, null), (change.PcControl, change.DiscordControl, change.AgentApprovals));
+        var rights = RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcControl":true,"discordControl":false,"agentApprovals":null}"""));
+        Assert.Equal((true, false, (bool?)null), (rights.PcControl, rights.DiscordControl, rights.AgentApprovals));
         foreach (var bad in new[]
         {
+            """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcControl":1}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","discordControl":"true"}""",
+            """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","agentApprovals":{}}""",
             """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","tier":"admin"}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","scopes":["system","files"]}""",
             """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","scopes":"system"}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","haScripts":"yes"}""",
             """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":1}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":"true"}""",
@@ -1666,6 +1954,8 @@ public sealed class RemoteControllerTests : IDisposable
         }
         public int Verifies;
         public void VerifySoon() => Interlocked.Increment(ref Verifies);
+        /// <summary>The EmberDeck app this side looks after (a real AndroidApp over a recording fake call).</summary>
+        public AndroidApp? App { get; set; }
     }
 
     private sealed class FakeFirewall : IFirewallRule

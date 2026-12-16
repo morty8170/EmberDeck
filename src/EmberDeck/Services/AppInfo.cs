@@ -116,6 +116,53 @@ public static class AppInfo
         return RemoteConfig.ParseUsage(TakeValue(root, keyPath, UsageValue));
     }
 
+    /// <summary>The installer's answer to "Was darf ein Handy oder Tablet?": a token list of the setup (RemoteDefaults.SetupTokens).</summary>
+    public const string DeviceRightsValue = "DeviceRights";
+    private static int _rightsTaken;
+
+    /// <summary>
+    /// What phones and tablets may do, as chosen in the installer (HKCU\Software\EmberDeck "DeviceRights"), taken over once into
+    /// remote.json ("deviceDefaults") and removed from the registry. Runs before the remote controller loads remote.json
+    /// (MainWindow.Remote.cs InitRemote), so a fresh installation also carries the grants marker and the one-time raise of
+    /// existing devices (F2) finds nothing to do. A new install over a kept data folder (paired devices, or a remote.json
+    /// that already has "grantsVersion") takes it as the rights of NEW devices, like the usage choice of the same run
+    /// (ruling R28, revised): devices already paired keep their rights and the raise logic is unchanged. Setup writes the
+    /// value only on a new install, so it is always a current answer. Copies with their own data folder leave the value
+    /// alone. Returns whether a choice was written.
+    /// </summary>
+    public static bool TakeInstallerDeviceRights() =>
+        TakeInstallerDeviceRights(AppPaths.Isolated, Registry.CurrentUser, SettingsKey, RemoteConfig.DefaultPath, Path.Combine(AppPaths.Root, RemoteDeviceStore.FileName), ref _rightsTaken);
+
+    internal static bool TakeInstallerDeviceRights(bool isolated, RegistryKey root, string keyPath, string configPath, string devicesPath, ref int taken)
+    {
+        if (isolated || Interlocked.Exchange(ref taken, 1) == 1) return false;
+        // A list nobody can read is removed like any other value and changes nothing: the defaults stay as they are.
+        var text = TakeValue(root, keyPath, DeviceRightsValue);
+        if (RemoteDefaults.FromSetupTokens(text) is not { } defaults) return false;
+        try
+        {
+            // A reinstall over a kept data folder: one of this version (remote.json already has its rights state, the
+            // uninstall kept it) or with paired devices. The choice becomes the defaults for new devices; paired devices keep
+            // their rights. A raise still due lifts them once on this start and keeps this choice ("defaultsChosen",
+            // RemoteController.Defaults.cs); a raise done already stays done.
+            if (File.Exists(devicesPath) || (AtomicFile.TryReadJson(configPath, "remote-config") is { } existing && existing.ContainsKey("grantsVersion")))
+            {
+                RemoteController.TakeInstallerDefaults(defaults, configPath);
+                Log.Info("remote", "installer rights taken as defaults for new devices (kept data folder)");
+                return true;
+            }
+            // A fresh installation has no devices to raise: the choice and the grants marker in one write.
+            var config = RemoteConfig.Load(configPath);
+            (config with { DeviceDefaults = defaults.Normalized(), GrantsVersion = Math.Max(config.GrantsVersion, RemoteConfig.CurrentGrantsVersion) }).Save(configPath);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Log.Warn("remote", ex, "installer rights not saved");
+            return false;
+        }
+    }
+
     /// <summary>
     /// Reads a text value of the installer's key and removes it; a value of another type is removed too and gives null
     /// (it is no choice, and must not stay behind and keep the key). The key itself goes only with its last value, so

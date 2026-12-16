@@ -44,9 +44,25 @@ function Slider({ label, value, min, max, step = 1, unit, onChange }: { label: s
 const hvacLabel = (mode: string) => ({ off: t("Aus"), heat: t("Heizen"), cool: t("Kühlen"), heat_cool: t("Heizen und Kühlen"), auto: t("Automatisch"), dry: t("Entfeuchten"), fan_only: t("Nur Lüfter") } as Record<string, string>)[mode] ?? mode;
 
 export function HaFineControlSheet({ control, onClose }: { control: HaControl; onClose: () => void }) {
+  return <Dialog title={control.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={onClose}>
+    <HaFineBody control={control} />
+  </Dialog>;
+}
+
+/** Asked before every command of the finer controls; false: nothing is sent (the gate says why, e.g. the way to a right). */
+export type HaFineGate = (method: "ha.call" | "ha.toggle") => boolean;
+
+/** The finer controls themselves: in the panel's Dialog above, and in the device's details sheet (widgets/HomeDirect.tsx,
+ * a long press on a tile with the direct controls), whose sliders go sideways like these. `gate`: the device's check of
+ * its rights and the preview's "never sends" (none on the panel: every command goes out as before). */
+export function HaFineBody({ control, gate }: { control: HaControl; gate?: HaFineGate }) {
   const { run } = useDeckActions();
   const fine = fineControls(control);
-  const call = (action: HaFineAction, value?: number | string) => run("ha.call", { entity: control.id, action, value });
+  // Read at send time: the throttled senders below outlive the render that made them.
+  const gateRef = useRef(gate);
+  gateRef.current = gate;
+  const allowed = (method: "ha.call" | "ha.toggle") => !gateRef.current || gateRef.current(method);
+  const call = (action: HaFineAction, value?: number | string) => allowed("ha.call") ? run("ha.call", { entity: control.id, action, value }) : undefined;
   // One "newest wins" sender per slider kind; dropped when the sheet closes.
   const senders = useMemo(() => ({
     brightness: throttleLatest((v: number) => void call("brightness", v), 300),
@@ -60,13 +76,12 @@ export function HaFineControlSheet({ control, onClose }: { control: HaControl; o
   const [target, setTarget] = useState(fine?.temperature?.value ?? null);
   useEffect(() => { setTarget(fine?.temperature?.value ?? null); }, [fine?.temperature?.value]);
   const unavailable = control.state === "unavailable" || control.state === "unknown";
-  return <Dialog title={control.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={onClose}>
-    <div className="ha-fine">
+  return <div className="ha-fine">
       {unavailable && <p className="muted">{t("Das Gerät ist gerade nicht erreichbar.")}</p>}
       {!unavailable && !fine && <p className="muted">{t("Home Assistant meldet für dieses Gerät keine weiteren Einstellungen.")}</p>}
       {!unavailable && fine && <>
         {(control.domain === "light" || control.domain === "fan") && <button className="secondary-button" aria-pressed={control.state === "on"}
-          onClick={() => void run("ha.toggle", { entity: control.id })}><Power size={18} />{control.state === "on" ? t("Ausschalten") : t("Einschalten")}</button>}
+          onClick={() => { if (allowed("ha.toggle")) void run("ha.toggle", { entity: control.id }); }}><Power size={18} />{control.state === "on" ? t("Ausschalten") : t("Einschalten")}</button>}
         {fine.brightness !== undefined && <Slider label={t("Helligkeit")} value={fine.brightness} min={1} max={100} unit="%" onChange={senders.brightness} />}
         {fine.colorTemp && <Slider label={t("Farbtemperatur")} value={fine.colorTemp.value} min={fine.colorTemp.min} max={fine.colorTemp.max} step={50} unit="K" onChange={senders.colorTemp} />}
         {fine.percentage !== undefined && <Slider label={t("Stufe")} value={fine.percentage} min={0} max={100} unit="%" onChange={senders.percentage} />}
@@ -101,6 +116,5 @@ export function HaFineControlSheet({ control, onClose }: { control: HaControl; o
           {fine.media.volume !== undefined && <Slider label={t("Lautstärke")} value={fine.media.volume} min={0} max={100} unit="%" onChange={senders.volume} />}
         </>}
       </>}
-    </div>
-  </Dialog>;
+  </div>;
 }

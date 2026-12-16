@@ -28,4 +28,12 @@
     <Content Include="..\ui\dist\**\*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\scripts\Claude-Hook.ps1;..\..\scripts\Claude-Observe.ps1;..\..\scripts\Claude-Approve.ps1;..\..\scripts\Configure-Claude.ps1" Link="scripts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The Android app this build ships in android\EmberDeck.apk (scripts/Build.ps1 builds it first and passes these
+         values): EmberDeck installs only an APK with exactly this SHA-256 on a phone and shows its version ("1.0.0").
+         Empty in builds without the app. -->
+    <AssemblyMetadata Include="AndroidApkSha256" Value="$(AndroidApkSha256)" />
+    <AssemblyMetadata Include="AndroidAppVersionCode" Value="$(AndroidAppVersionCode)" />
+    <AssemblyMetadata Include="AndroidAppVersionName" Value="$(AndroidAppVersionName)" />
+  </ItemGroup>
 </Project>

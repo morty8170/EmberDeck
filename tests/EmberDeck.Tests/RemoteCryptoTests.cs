@@ -48,6 +48,15 @@ public sealed class RemoteCryptoTests
     }
 
     [Fact]
+    public void Ready_mac_matches_the_shared_vector()
+    {
+        // The ready frame's answer to the sign-in (RemoteAuth.ReadyMac; the page: protocol.ts readyMac, integration B13).
+        var v = ProtocolVector.Load();
+        Assert.Equal(v.Text("readyMac"), RemoteCrypto.B64Url(RemoteCrypto.Hmac(v.Bytes("deviceKey"), "ready", v.Text("nonceS"), v.Text("nonceC"))));
+        Assert.NotEqual(v.Text("authMac"), v.Text("readyMac"));
+    }
+
+    [Fact]
     public void Compare_code_is_six_digits_from_the_first_four_bytes()
     {
         var v = ProtocolVector.Load();

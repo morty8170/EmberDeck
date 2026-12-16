@@ -36,8 +36,15 @@ public enum RemoteScopes
     Photos = 256,
     Notifications = 512,
     DiscordVoice = 1024,
-    /// <summary>A new device sees these; calendar, notes, photos, notifications and Discord voice stay off.</summary>
+    /// <summary>Steam friends (names, status, the game they play): the friends widget (E10).</summary>
+    Friends = 2048,
+    /// <summary>Window titles of the PC: the window switcher (E10).</summary>
+    Windows = 4096,
+    /// <summary>The areas a device without device defaults sees (<see cref="RemoteDefaults.Conservative"/>); calendar,
+    /// notes, photos, notifications, Discord voice, Steam friends and windows stay off.</summary>
     Default = System | Media | Weather | Games | HomeAssistant | Agents,
+    /// <summary>Every data area (all 13): "Alle Datenbereiche" of the pairing dialog, the installer and the setup.</summary>
+    All = System | Media | Weather | Games | HomeAssistant | Agents | Calendar | Notes | Photos | Notifications | DiscordVoice | Friends | Windows,
 }
 
 /// <summary>The CSS viewport a device reported (for "size like the device" in the preview).</summary>
@@ -63,6 +70,70 @@ public sealed record RemoteDevice(
     /// the PC actions widget (lock, screens off, sleep, hibernate, sign out, restart, shut down). Off for every new device
     /// and for a stored one without the field.</summary>
     public bool PcActions { get; init; }
+
+    /// <summary>"PC-Steuerung" (E10): with at least <see cref="RemoteTier.Control"/>, brightness, "Nicht stören", power
+    /// plan, OLED protection, kitchen timer and window switcher. Off for a stored device without the field.</summary>
+    public bool PcControl { get; init; }
+
+    /// <summary>"Discord bedienen" (E10): with at least <see cref="RemoteTier.Control"/>, microphone, sound and joining or
+    /// leaving a voice channel. Off for a stored device without the field.</summary>
+    public bool DiscordControl { get; init; }
+
+    /// <summary>"KI-Freigaben" (E10): with at least <see cref="RemoteTier.Control"/>, allow or deny the requests of Claude
+    /// Code and Codex. Off for a stored device without the field.</summary>
+    public bool AgentApprovals { get; init; }
+
+    /// <summary>What the device last said it runs as, from its hello (e.g. "app 1.0.0 · WebView 124"; null: a browser or
+    /// not known): for display and diagnosis only, never for a security decision.</summary>
+    public string? LastClient { get; init; }
+}
+
+/// <summary>How a device paired (PendingPair.Via, PairRequest.Via, the pairing dialog).</summary>
+public static class RemotePairVia
+{
+    /// <summary>The QR code.</summary>
+    public const string Qr = "qr";
+    /// <summary>The short code typed by hand.</summary>
+    public const string Code = "code";
+    /// <summary>The page EmberDeck opened in the phone's browser over the USB cable.</summary>
+    public const string Cable = "cable";
+    /// <summary>The EmberDeck app on an Android phone, opened by EmberDeck over the USB cable.</summary>
+    public const string App = "app";
+
+    public static readonly IReadOnlyList<string> All = [Qr, Code, Cable, App];
+}
+
+/// <summary>The EmberDeck app on one Android device on the cable (UsbDevice.App; commands.ts: RemoteAppState).
+/// <paramref name="State"/> is one of <see cref="AndroidAppStates"/>; <paramref name="Installed"/> the version code on the
+/// device (null: none or not known); <paramref name="Shipped"/> the version code of the APK in this EmberDeck (0 when
+/// <see cref="AndroidAppStates.Unavailable"/>); <paramref name="Code"/> the last error code (E-APP-…) or null.</summary>
+public sealed record AndroidAppState(string State, int? Installed, int Shipped, string? Code)
+{
+    /// <summary>The version name of the app on the device ("1.0.0"; ruling R16), or null when not known.</summary>
+    public string? InstalledName { get; init; }
+    /// <summary>The version name of the APK this EmberDeck ships, or null when not known.</summary>
+    public string? ShippedName { get; init; }
+}
+
+/// <summary>What <see cref="AndroidAppState.State"/> says.</summary>
+public static class AndroidAppStates
+{
+    /// <summary>Not installed on the device.</summary>
+    public const string Missing = "missing";
+    /// <summary>Installed with the version this EmberDeck ships.</summary>
+    public const string Current = "current";
+    /// <summary>Installed, older than the one this EmberDeck ships.</summary>
+    public const string Outdated = "outdated";
+    /// <summary>Installed, newer than the one this EmberDeck ships (an older EmberDeck on this PC).</summary>
+    public const string Newer = "newer";
+    /// <summary>EmberDeck installs or updates it right now.</summary>
+    public const string Installing = "installing";
+    /// <summary>The last install or update failed (<see cref="AndroidAppState.Code"/> says why).</summary>
+    public const string Failed = "failed";
+    /// <summary>This build of EmberDeck has no APK (or its checksum does not match).</summary>
+    public const string Unavailable = "unavailable";
+
+    public static readonly IReadOnlyList<string> All = [Missing, Current, Outdated, Newer, Installing, Failed, Unavailable];
 }
 
 /// <summary>The address the local server listens on: a private LAN address, or 127.0.0.1 for the USB mode

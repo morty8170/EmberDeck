@@ -38,11 +38,18 @@ public static class RemoteCheckIds
     public const string PhoneReached = "phone-reached";
     /// <summary>The phone page started (the newest report of a phone, RemotePhoneReport).</summary>
     public const string PhoneBoot = "phone-boot";
+    /// <summary>"EmberDeck-App auf dem Handy": the app on the devices on the cable (missing, outdated, current, newer).</summary>
+    public const string AppInstalled = "app-installed";
+    /// <summary>"Letzte App-Installation": the code of the last failed installation (E-APP-INSTALL-…, E-APP-MISSING).</summary>
+    public const string AppInstall = "app-install";
+    /// <summary>"Start der App": the codes the app reported itself (E-APP-UNREACHABLE …).</summary>
+    public const string AppStart = "app-start";
 
     public static readonly IReadOnlyList<string> All =
     [
         NetworkProfile, FirewallRule, FirewallBlocking, AdapterChoice, AdapterVirtual, ListenerLan, PortFree, SelfReachLan,
         UsbAdb, UsbDevice, UsbReverse, PhoneReached, PhoneBoot,
+        AppInstalled, AppInstall, AppStart,
     ];
 }
 
@@ -113,6 +120,16 @@ public static class RemoteCheckCodes
     public const string NotReached = "not-reached";
     public const string PhoneError = "phone-error";
     public const string NoReport = "no-report";
+    // app-installed, app-install, app-start (the E-APP code in the parameter appCode)
+    /// <summary>This EmberDeck has no APK (E-APP-MISSING): the app on the phone cannot be looked at.</summary>
+    public const string AppUnavailable = "app-unavailable";
+    public const string AppMissing = "app-missing";
+    public const string AppOutdated = "app-outdated";
+    public const string AppNewer = "app-newer";
+    public const string AppInstalling = "app-installing";
+    public const string AppInstallFailed = "app-install-failed";
+    /// <summary>The app reported one of its own codes.</summary>
+    public const string AppError = "app-error";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -126,6 +143,7 @@ public static class RemoteCheckCodes
         AdbMissing, AdbHashChanged, AdbVersionMismatch, AdbFailed,
         NoDevice, DeviceUnauthorized, DeviceOffline, DeviceWireless, ReverseMissing,
         PageRefused, NoRequest, NotReached, PhoneError, NoReport,
+        AppUnavailable, AppMissing, AppOutdated, AppNewer, AppInstalling, AppInstallFailed, AppError,
     ];
 }
 
@@ -150,11 +168,14 @@ public static class RemoteCheckParams
     public const string Stage = "stage";
     /// <summary>A count, as digits.</summary>
     public const string Count = "count";
+    /// <summary>A code of the EmberDeck app (AndroidAppCodes).</summary>
+    public const string AppCode = "appCode";
 
-    public static readonly IReadOnlyList<string> All = [Category, AdapterKind, Reason, Refusal, Route, Listener, BootCode, Stage, Count];
+    public static readonly IReadOnlyList<string> All = [Category, AdapterKind, Reason, Refusal, Route, Listener, BootCode, Stage, Count, AppCode];
 }
 
-/// <summary>The codes of the phone page's start (src/ui/src/remote/bootCodes.ts: BOOT_CODES); a phone reports only these.</summary>
+/// <summary>The codes of the phone page's start (src/ui/src/remote/bootCodes.ts: BOOT_CODES); a phone reports only these and
+/// the EmberDeck app's own codes (<see cref="AndroidAppCodes.Reported"/>, which the page passes on from the app).</summary>
 public static class RemotePhoneCodes
 {
     public static readonly IReadOnlyList<string> All = ["E-BOOT-ERROR", "E-BOOT-TIMEOUT", "E-BROWSER-OLD", "E-LOAD-TIMEOUT", "E-LOAD-FAILED", "E-INIT-TIMEOUT"];
@@ -240,7 +261,7 @@ public sealed record RemotePhoneReport(string DeviceId, string? Code, string Sta
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(7);
 
     /// <summary>The report in a control frame of a signed-in session, or null for anything that is not exactly one: another
-    /// type, an unknown code or stage, a code with "ready", an age that is not a whole number of seconds within
+    /// type, an unknown code (a start code or one the EmberDeck app reports itself) or stage, a code with "ready", an age that is not a whole number of seconds within
     /// <see cref="MaxAge"/>. Other fields are ignored and never kept.</summary>
     public static RemotePhoneReport? TryRead(JsonObject frame, string deviceId, bool loopback, DateTimeOffset now)
     {
@@ -253,7 +274,7 @@ public sealed record RemotePhoneReport(string DeviceId, string? Code, string Sta
         if (frame["code"] is { } codeNode)
         {
             code = Text(codeNode);
-            if (code == null || !RemotePhoneCodes.All.Contains(code)) return null;
+            if (code == null || !(RemotePhoneCodes.All.Contains(code) || AndroidAppCodes.Reported.Contains(code))) return null;
         }
         if (stage == RemotePhoneStages.Ready && code != null) return null;
         var ago = 0L;
@@ -319,3 +340,76 @@ public sealed class RemotePhoneLog
 /// first run; "running" for the ones still to come), whether a run is under way, when the last one ended, the server's
 /// refusals and the phones' reports.</summary>
 public sealed record RemoteDiagnosticsView(RemoteDiagnosticCheck[] Checks, bool Running, DateTimeOffset? LastRun, RemoteRefusalsView Refusals, RemotePhoneReport[] Phone);
+
+/// <summary>What the help offers for one code of the EmberDeck app: its buttons in order (<see cref="RemoteAppSteps.Actions"/>),
+/// whether the first one asks before it acts, and the step in German and English.</summary>
+public sealed record RemoteAppStep(string Code, IReadOnlyList<string> Actions, bool AsksFirst, string German, string English)
+{
+    /// <summary>The step in the host's language.</summary>
+    public string Text => Loc.T(German, English);
+}
+
+/// <summary>
+/// The step for every code of the EmberDeck app (AndroidAppCodes), the vocabulary of "Es klappt nicht?" (lane L3:
+/// devices/appCodes.ts, dialogs/troubleshootRules.ts), "Problem melden" and the documentation. The buttons are fixed words:
+/// "app-install" („App installieren“), "app-remove" („Andere App entfernen und neu installieren“, asks first: the pairing
+/// on the phone goes with the other app), "app-browser" („Stattdessen im Browser öffnen“) and "retry" („Erneut prüfen“).
+/// </summary>
+public static class RemoteAppSteps
+{
+    public const string Install = "app-install";
+    public const string Remove = "app-remove";
+    public const string Browser = "app-browser";
+    public const string Retry = "retry";
+
+    public static readonly IReadOnlyList<string> Actions = [Install, Remove, Browser, Retry];
+
+    /// <summary>One step per code, in the order of <see cref="AndroidAppCodes.All"/>.</summary>
+    public static readonly IReadOnlyList<RemoteAppStep> All =
+    [
+        new(AndroidAppCodes.Missing, [Browser], false,
+            "Diese EmberDeck-Installation enthält die Android-App nicht oder die Datei ist beschädigt. EmberDeck neu installieren oder das Handy vorerst im Browser verbinden.",
+            "This EmberDeck installation does not contain the Android app, or the file is damaged. Reinstall EmberDeck, or connect the phone in the browser for now."),
+        new(AndroidAppCodes.InstallRestricted, [Install, Browser], false,
+            "Das Handy erlaubt keine Installation per USB. Xiaomi, Redmi, Poco: Entwickleroptionen → „Über USB installieren“ einschalten. Samsung: Sicherheit und Datenschutz → „Automatische Sperre“ (Auto Blocker) ausschalten. Dann „App installieren“.",
+            "The phone does not allow installing over USB. Xiaomi, Redmi, Poco: Developer options → turn on “Install via USB”. Samsung: Security and privacy → turn off “Auto Blocker”. Then “Install app”."),
+        new(AndroidAppCodes.InstallVerify, [Install, Browser], false,
+            "Google Play Protect hat die Installation abgelehnt. Am Handy bei der Abfrage „Trotzdem installieren“ wählen, dann erneut installieren.",
+            "Google Play Protect refused the installation. Choose “Install anyway” when the phone asks, then install again."),
+        new(AndroidAppCodes.InstallSignature, [Remove, Browser], true,
+            "Auf dem Handy ist schon eine andere EmberDeck-App (andere Signatur). Sie muss erst entfernt werden; die Kopplung auf dem Handy geht dabei verloren.",
+            "Another EmberDeck app (another signature) is on the phone. It has to be removed first; the pairing on the phone is lost with it."),
+        new(AndroidAppCodes.InstallAndroid, [Browser], false,
+            "Die App braucht Android 10 oder neuer. Dieses Handy lässt sich im Browser verbinden.",
+            "The app needs Android 10 or newer. This phone can connect in the browser."),
+        new(AndroidAppCodes.InstallStorage, [Install, Browser], false,
+            "Auf dem Handy ist zu wenig Speicher frei. Etwas Speicher freigeben, dann erneut installieren.",
+            "There is not enough free storage on the phone. Free some storage, then install again."),
+        new(AndroidAppCodes.InstallTimeout, [Install, Browser], false,
+            "Am Handy kam keine Bestätigung. Das Display einschalten, die Abfrage am Handy bestätigen und erneut installieren.",
+            "The phone did not confirm. Turn on its screen, confirm the question on the phone and install again."),
+        new(AndroidAppCodes.InstallFailed, [Install, Browser], false,
+            "Android hat die App nicht installiert und keinen genaueren Grund genannt. Kabel prüfen und erneut installieren.",
+            "Android did not install the app and gave no closer reason. Check the cable and install again."),
+        new(AndroidAppCodes.Unreachable, [Retry, Browser], false,
+            "Die App erreicht den PC nicht, weder über das Kabel noch über das WLAN. Kabel prüfen, Handy und PC ins selbe WLAN, dann erneut prüfen.",
+            "The app does not reach the PC, neither over the cable nor over Wi-Fi. Check the cable, put phone and PC in the same Wi-Fi, then check again."),
+        new(AndroidAppCodes.CableProof, [Retry, Browser], false,
+            "Am Kabel hat etwas geantwortet, das sich nicht als dieser PC ausweisen konnte – etwa weil das Gerät am PC entfernt wurde oder eine andere App den Port belegt. Die App unter „Per USB (Android)“ mit „Öffnen und koppeln“ neu koppeln; hilft das nicht, andere Apps mit eigenem Server am Handy schließen.",
+            "Something answered on the cable that could not prove to be this PC – for example because the device was removed on the PC, or another app holds the port. Pair the app again with “Open and pair” under “Over USB (Android)”; if that does not help, close other apps with a server of their own on the phone."),
+        new(AndroidAppCodes.Http, [Retry, Browser], false,
+            "EmberDeck am PC hat die Seite der App mit einem Fehler beantwortet, etwa weil die gespeicherte Adresse nicht mehr passt. Die App unter „Per USB (Android)“ mit „Öffnen und koppeln“ neu öffnen; die Prüfungen nennen den Grund am PC.",
+            "EmberDeck on the PC answered the app's page with an error, for example because the stored address no longer fits. Open the app again with “Open and pair” under “Over USB (Android)”; the checks name the reason on the PC."),
+        new(AndroidAppCodes.WebViewOld, [Retry, Browser], false,
+            "Die Android System WebView ist zu alt. Im Play Store „Android System WebView“ aktualisieren, dann erneut prüfen.",
+            "The Android System WebView is too old. Update “Android System WebView” in the Play Store, then check again."),
+        new(AndroidAppCodes.Renderer, [Retry, Browser], false,
+            "Die Anzeige der App ist abgestürzt; die App hat sie neu gestartet. Kommt es wieder vor, die Android System WebView aktualisieren.",
+            "The app's display crashed; the app started it again. If it happens again, update the Android System WebView."),
+    ];
+
+    /// <summary>The step of a code of the EmberDeck app.</summary>
+    /// <exception cref="ArgumentException">Not a code of the app.</exception>
+    public static RemoteAppStep For(string code) =>
+        All.FirstOrDefault(step => step.Code == code) ?? throw new ArgumentException("Not a code of the EmberDeck app.", nameof(code));
+}

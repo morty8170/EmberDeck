@@ -5,6 +5,9 @@
 // of the drawn frame. It is inert while nothing is edited in it: a tap or a key never operates the widgets shown.
 // Render one PreviewFrame at a time: all previews share the host's lease holder "preview" (see previewHost.ts).
 import "../locales/en-remote-pc";
+// Its styles come with the preview (the device centre and the setup load it when first needed), not with the start;
+// before bezel.css (DeviceBezel.tsx), as when they were global.
+import "../styles/preview.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LoaderCircle, RotateCcw } from "lucide-react";
 import { call, subscribe } from "../bridge";

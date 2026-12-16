@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { RemoteStatus } from "../commands";
 import { REMOTE_REFUSAL_CODES, type RemoteCheckCode, type RemoteCheckId, type RemoteDiagnosticsView } from "../remote/diagnostics";
 import { BOOT_CODES } from "../remote/bootCodes";
-import { pcClean, troubleSigns, troubleshootSteps, type Symptom, type TroubleDevice, type TroubleInput, type TroubleVia } from "./troubleshootRules";
+import { isAppCode } from "../devices/appCodes";
+import { checkLabels, checksFor, pcClean, troubleSigns, troubleshootSteps, type Symptom, type TroubleDevice, type TroubleInput, type TroubleVia } from "./troubleshootRules";
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -14,7 +15,7 @@ function diagnostics(over: Partial<RemoteDiagnosticsView> = {}): RemoteDiagnosti
   return { checks: [], running: false, lastRun: ago(0), refusals: { counts, total: 0, last: null, documentServed: { loopback: null, lan: null } }, phone: [], ...over };
 }
 function status(over: Partial<RemoteStatus> = {}): RemoteStatus {
-  return {
+  return { appAutoUpdate: true,
     usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok", category: "private",
     isolated: false, startHidden: false, pairing: null, devices: [], interfaces: [], interfaceId: null, addressChangedAt: null,
     usb: { enabled: true, listening: true, reason: null, adb: "ok", source: "path", devices: [], reverse: true },
@@ -98,6 +99,21 @@ describe("Es klappt nicht?: the cable", () => {
   });
   it("the forwarding is missing", () => {
     expect(steps(found([["usb-reverse", "reverse-missing"]]), "timeout", "usb", "android")[0]).toMatchObject({ id: "usb-reverse", action: "retry" });
+  });
+  it("the cable's list shows the host's three app checks after the forwarding, Wi-Fi's none of them (lane L2, integration)", () => {
+    const usb = checksFor("usb");
+    expect(usb.slice(usb.indexOf("usb-reverse"), usb.indexOf("phone-reached") + 1)).toEqual(["usb-reverse", "app-installed", "app-install", "app-start", "phone-reached"]);
+    expect(checksFor("wlan").filter((id) => id.startsWith("app-"))).toEqual([]);
+    expect([checkLabels["app-installed"], checkLabels["app-install"], checkLabels["app-start"]]).toEqual(["EmberDeck-App auf dem Handy", "Letzte App-Installation", "Start der App"]);
+  });
+  it("knows the codes the app shows itself: E-APP-CABLE-PROOF and E-APP-HTTP with their steps, never E-APP-NO-PC (docs review)", () => {
+    const cable = steps(status(), "app", "usb", "android", "E-APP-CABLE-PROOF");
+    expect(cable.find((x) => x.id === "app-E-APP-CABLE-PROOF")).toMatchObject({ title: "Am Kabel antwortet nicht dieser PC", action: "app-browser" });
+    expect(cable.find((x) => x.id === "app-E-APP-CABLE-PROOF")!.detail).toContain("Öffnen und koppeln");
+    const http = steps(status(), "app", "usb", "android", "E-APP-HTTP");
+    expect(http.find((x) => x.id === "app-E-APP-HTTP")).toMatchObject({ title: "EmberDeck hat die Seite abgelehnt", action: "app-browser" });
+    // The app has no code for "no PC yet" (its set-up screen asks for the address).
+    expect(isAppCode("E-APP-NO-PC")).toBe(false);
   });
   it("no phone on the cable: cable, debugging and the driver (bitte prüfen)", () => {
     const list = steps(found([["usb-device", "no-device"]]), "usb-not-found", "usb", "android");

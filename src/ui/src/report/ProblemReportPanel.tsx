@@ -21,6 +21,8 @@ import { hostRole } from "../transport";
 import { guidePage } from "./guides";
 import { clearReportStart, pendingReportStart, reportStartEvent, type ReportStart } from "./launch";
 import type { ReportCategory, ReportFinding, ReportFrequency, ReportPreview, ReportRequest, VerboseState } from "./types";
+// Its styles come with this panel (a part that loads when first opened, SettingsDialog.tsx), not with the start.
+import "../styles/report.css";
 
 /** The areas in the order shown (ReportCategory; the host runs that area's checks). */
 export const reportCategories: readonly (readonly [ReportCategory, LucideIcon, string])[] = [

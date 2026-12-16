@@ -5,6 +5,7 @@ import { CloudSun, Music2, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward 
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { useCardSize } from "../featureHooks";
+import { lazyPart } from "../lazyPart";
 import { SpotifyHeart, SpotifyLibraryButton, SpotifyNext, useSpotifyConnected } from "../Spotify";
 import { spotifyExtras } from "../layoutRules";
 import { PlaybackTimes, usePlaybackPosition } from "../playbackTime";
@@ -15,10 +16,17 @@ import { hostRole } from "../transport";
 import { Visualizer } from "../NowPlaying";
 import { useImageColor } from "../Wallpaper";
 import { Slider } from "./Basics";
+import { useControlStyle } from "./direct/controlStyle";
+import { DeviceMusic } from "./deviceParts";
 import { WeatherWidget } from "./Weather";
 
+/** What the normal player needs in a card (box of the whole card at --font-scale 1, widgets/direct/README.md): cover,
+ * title and previous/play/next in one row. A first value; the phone fit bench measures it. */
+export const mediaNormalSize = { width: 290, height: 150 } as const;
+/** The direct controls of a phone or tablet (lane L9m): loaded only on a device that uses them, never on the panel. */
+const MediaDirect = lazyPart(() => import("./MediaDirect").then((m) => m.MediaDirect));
 /** Timeline of the large media card. The position ticks only here (small cards have no timeline), once per second. */
-function MediaTimeline({ media, onSeek }: { media: Media; onSeek: (position: number) => void }) {
+export function MediaTimeline({ media, onSeek }: { media: Media; onSeek: (position: number) => void }) {
   const position = usePlaybackPosition(media);
   const duration = media.duration ?? 0;
   return <div className="media-timeline"><Slider label={t("Wiedergabeposition")}
@@ -31,11 +39,13 @@ function MediaTimeline({ media, onSeek }: { media: Media; onSeek: (position: num
 export function MediaCard({ widget }: { widget: Widget }) {
   const probe = useRef<HTMLSpanElement>(null);
   const card = useCardSize(probe);
-  return <><span ref={probe} hidden />{card.height > 0 && <MediaWidget expanded={card.height >= 460} widget={widget} size={card} />}</>;
+  // On a phone or tablet: the cover is the button when the card is too small for the player (never on the panel).
+  const direct = useControlStyle("media", probe, mediaNormalSize) === "direct";
+  return <><span ref={probe} hidden />{card.height > 0 && <MediaWidget expanded={card.height >= 460} widget={widget} size={card} direct={direct} />}</>;
 }
 /** Paused media keeps its controls this long before an idle media card turns to the weather. */
 const MEDIA_IDLE_MS = 120_000;
-export function MediaWidget({ expanded = false, widget, size }: { expanded?: boolean; widget?: Widget; size?: { width: number; height: number } } = {}) {
+export function MediaWidget({ expanded = false, widget, size, direct = false }: { expanded?: boolean; widget?: Widget; size?: { width: number; height: number }; direct?: boolean } = {}) {
   const { run, update } = useDeckActions();
   const profile = useProfile();
   const { media: raw, mediaError } = useSnapshotOf("media", "mediaError");
@@ -76,7 +86,9 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
           if (!profile.settings.weather.enabled) { window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "weather" })); return; }
           update((p) => { for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widget.id) w.config.idleWeather = true; });
         }}><CloudSun size={18} />{profile.settings.weather.enabled ? t("Wetter zeigen, solange nichts läuft") : t("Wetterstandort wählen")}</button>
-      </>}</div>;
+      </>}
+      {/* A phone or tablet with "Programme starten": resume or open a music app on the PC (lane L8b, loaded there only). */}
+      {hostRole() !== "panel" && <DeviceMusic />}</div>;
   const control = (action: MediaAction) => {
     if (action === "toggle") setPending({ playing: !media.playing, until: Date.now() + 3000 });
     void run("media.control", {action});
@@ -85,6 +97,8 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
   const extras = spotifyExtras(size, expanded);
   // The card's own visualizer: while music plays (also with "Bewegung reduzieren"), in the colours of the cover.
   const visualizer = widget?.config.visualizer && media.playing ? widget.config.visualizer : null;
+  if (direct) return <MediaDirect media={media} raw={raw!} control={control} spotify={spotify && spotifyConnected}
+    visualizer={visualizer} tint={tint} narrow={!!size && size.width < 300} />;
   return <div className={`media-player ${expanded ? "media-player-large" : "media-player-small"}${visualizer ? " with-visualizer" : ""}`}
     style={visualizer && tint ? { "--np-tint": tint } as CSSProperties : undefined}>
     {visualizer && <Visualizer live style={visualizer} count={size && size.width < 300 ? 12 : 24} className="media-visualizer" />}

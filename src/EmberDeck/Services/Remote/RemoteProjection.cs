@@ -261,6 +261,8 @@ public static partial class RemoteProjection
         agent["sessionCount"] = sessions.Count;
         agent["activeCount"] = sessions.Count(s => s is "starting" or "running" or "waiting");
         agent["waitingCount"] = sessions.Count(s => s is "waiting");
+        // The usage limits belong to the AI agents' data area as well (Android app plan E10; RemoteProjection.Data.cs).
+        AgentLimits(agent, o);
         return agent;
     }
 
@@ -371,6 +373,10 @@ public static partial class RemoteProjection
         }),
         "photoSource" => Pick(value, "id", "name", "kind"),
         "marketSymbols" => Each(value, m => Pick(m, "id", "kind", "symbol", "name", "above", "below")),
+        // Built widgets without targets (RemoteProjection.Launch.cs, lane L8b).
+        "custom" => BuiltWidget(value, ctx),
+        // Data area "Steam-Freunde" (RemoteFieldPolicy.Data.cs): SteamID64s only (RemoteProjection.Data.cs).
+        "friendFavorites" => FriendIds(value),
         _ => Plain(value),
     };
 
@@ -585,6 +591,12 @@ public static partial class RemoteProjection
                 break;
         }
     }
+
+    /// <summary>A window icon of the PC's icon host (https://icons.emberdeck.local/…, IconStore) – the only icon address a
+    /// window of the window switcher may carry to a device (RemoteCommands.PcControl.cs); the answer's scrubbing then
+    /// rewrites it like every picture of EmberDeck's own hosts. The picture domain stays in this file (build policy).</summary>
+    internal static bool WindowIcon(string? value) =>
+        value != null && value.StartsWith("https://icons" + RemoteFieldPolicy.ImageDomain + "/", StringComparison.Ordinal);
 
     private static string? Clean(string value, Ctx ctx)
     {

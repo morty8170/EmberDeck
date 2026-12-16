@@ -62,6 +62,13 @@ public sealed class RemoteAuth
     /// <summary>The session key Ks (tests compare it with the protocol vector).</summary>
     internal byte[]? SessionKey { get { lock (_gate) return _sessionKey?.ToArray(); } }
 
+    /// <summary>What the ready frame carries as <c>mac</c> after a sign-in: base64url of Hmac(K, "ready", nonceS, nonceC).
+    /// Only a host that holds the device's key can give it, so the device trusts the frame – and a close code after it –
+    /// only with it (integration I1, B13: a program on the cable's port or the network cannot pass for the PC). Null
+    /// before a sign-in.</summary>
+    public string? ReadyMac { get { lock (_gate) return _readyMac; } }
+    private string? _readyMac;
+
     /// <summary>A fresh server nonce for this connection (base64url, 128 bits). It starts over: a previous unused nonce
     /// is void and a signed-in session ends (fail closed: no command passes until the device signs in again).</summary>
     public string NewChallenge() => NewChallenge(RemoteCrypto.B64Url(RemoteCrypto.Random(NonceBytes)));
@@ -100,7 +107,17 @@ public sealed class RemoteAuth
     /// every store step succeeded: when the store throws (file not writable or readable), the exception propagates and
     /// the connection stays signed out (fail closed).
     /// </summary>
-    public AuthResult Authenticate(JsonNode? message, RemoteDeviceStore store, DateTimeOffset now, Viewport? viewport = null)
+    public AuthResult Authenticate(JsonNode? message, RemoteDeviceStore store, DateTimeOffset now, Viewport? viewport = null) =>
+        Authenticate(message, store, now, viewport, keepClient: true, client: null);
+
+    /// <summary>As <see cref="Authenticate(JsonNode?, RemoteDeviceStore, DateTimeOffset, Viewport?)"/>, and the same store
+    /// write keeps what the device's hello said it runs as (<paramref name="client"/>, RemoteServer.ReadClient; null: a
+    /// browser). Only the sign-in fields of the current record change (RemoteDeviceStore.Touch), so a change of the
+    /// device's rights made on the PC meanwhile is never written back over. Display and diagnosis only, never rights.</summary>
+    public AuthResult Authenticate(JsonNode? message, RemoteDeviceStore store, DateTimeOffset now, Viewport? viewport, string? client) =>
+        Authenticate(message, store, now, viewport, keepClient: false, client);
+
+    private AuthResult Authenticate(JsonNode? message, RemoteDeviceStore store, DateTimeOffset now, Viewport? viewport, bool keepClient, string? client)
     {
         ArgumentNullException.ThrowIfNull(store);
         lock (_gate)
@@ -118,7 +135,8 @@ public sealed class RemoteAuth
             RemoteDevice seen;
             try
             {
-                store.Touch(id, now, viewport);
+                if (keepClient) store.Touch(id, now, viewport);
+                else store.Touch(id, now, viewport, client);
                 seen = store.Find(id) ?? device;
             }
             catch
@@ -127,6 +145,7 @@ public sealed class RemoteAuth
                 throw;
             }
             _sessionKey = sessionKey;
+            _readyMac = RemoteCrypto.B64Url(RemoteCrypto.Hmac(device.Key, "ready", nonceS, nonceC));
             _lastSeq = 0;
             Device = seen;
             return AuthResult.Ok;
@@ -184,6 +203,7 @@ public sealed class RemoteAuth
     {
         if (_sessionKey != null) CryptographicOperations.ZeroMemory(_sessionKey);
         _sessionKey = null;
+        _readyMac = null;
         _lastSeq = 0;
         Device = null;
     }

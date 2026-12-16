@@ -7,6 +7,8 @@ export const enHost: Record<string, string> = {
   "Es sind schon 32 Geräte gekoppelt. Entferne zuerst ein Gerät.": "32 devices are paired already. Remove a device first.",
   "Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.": "Too many wrong pairing attempts. Please wait up to 15 minutes.",
   "Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.": "The list of paired devices cannot be read right now. Please try again in a moment.",
+  // The one-time raise of the device rights is still pending (RemoteController.Defaults.cs, lane L5a).
+  "Die Rechte der Geräte werden gerade aktualisiert. Bitte versuche es gleich noch einmal.": "The devices' rights are being updated right now. Please try again in a moment.",
   "Der Port muss zwischen 1024 und 65535 liegen.": "The port must be between 1024 and 65535.",
   "Nur am PC möglich.": "Only possible on the PC.",
   // Same text as the preview's refusal in en-remote.ts; keep the English in step.
@@ -85,6 +87,12 @@ export const enHost: Record<string, string> = {
   "Diese Antwort wird vom Agenten nicht unterstützt.": "The agent does not support this answer.",
   "Die Auswahl passt nicht zur Rückfrage.": "The selection does not match the question.",
   "Antwortübertragung fehlgeschlagen. Agent-Sitzung prüfen; keine automatische Zustimmung erfolgt.": "Sending the answer failed. Check the agent session; nothing was approved automatically.",
+  // An answer from a phone or tablet after the PC answered first (RemoteApprovals, lane L8c).
+  "Diese Anfrage ist nicht mehr offen: Sie wurde schon beantwortet oder ist abgelaufen.": "This request is no longer open: it has already been answered or has expired.",
+  // Fixed headlines a phone or tablet gets instead of an agent's or Discord's own words (RemoteProjection.Notifications).
+  "Claude-Mitteilung": "Claude notification",
+  "Codex-Mitteilung": "Codex notification",
+  "Neue Erwähnung in Discord": "New mention in Discord",
   // Profile, files, dialogs
   "Unbekannte EmberDeck-Aktion.": "Unknown EmberDeck action.",
   // A command field that is missing or of the wrong type (Arg in the host); {field} is the technical field name.
@@ -482,4 +490,11 @@ export const enHost: Record<string, string> = {
   "Profil ist zu groß zum Speichern.": "The profile is too large to save.",
   "Profil überschreitet 8 MB.": "The profile exceeds 8 MB.",
   "Diese Sicherung ist beschädigt.": "This backup is damaged.",
+  // Phones and tablets: built widgets' blocks (RemoteCommands.Launch.cs, MainWindow.DeviceStart.cs; lane L8b).
+  "Kein Mikrofon gefunden.": "No microphone found.",
+  "Eigene Widgets führen ihre Aktionen am PC selbst aus.": "Built widgets run their actions on the PC themselves.",
+  // A device's answer to a question that is used, too old, of another session or for a changed entry.
+  "Die Rückfrage gilt nicht mehr. Bitte noch einmal tippen.": "This question is no longer valid. Please tap again.",
+  // "Wieder beitreten" from a device while the PC's user has joined a call since (lane L9d).
+  "Der PC ist schon in einem Gespräch.": "The PC is already in a call.",
 };

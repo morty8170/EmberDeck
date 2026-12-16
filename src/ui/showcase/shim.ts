@@ -17,7 +17,9 @@ export function installShim(demo: DemoBundle) {
   const listeners: ((event: { data: unknown }) => void)[] = [];
   const pendingInit = new Set<string>();
   const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0,
-    plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null } };
+    plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null },
+    // The phone pictures: a fuller Discord call, and the kitchen timers by widget id (timer.read, as TimerService.Read).
+    crowd: false, timers: {} as Record<string, { duration: number; end: number | null; remaining: number; dndSet: boolean }> };
   w.__showcase = state;
   const emit = (data: unknown) => listeners.slice().forEach((fn) => { try { fn({ data }); } catch (e) { console.error(e); } });
   const t0 = Date.now();
@@ -32,6 +34,11 @@ export function installShim(demo: DemoBundle) {
     base.oledActive = state.oled;
     // A fresh copy: neither Home Assistant nor Discord set up yet (shows the setup guides).
     if (state.fresh) { base.haStatus = "Nicht eingerichtet"; base.haControls = []; base.discord = { ready: false }; }
+    else if (state.crowd && base.discord?.voice) {
+      const voice = base.discord.voice;
+      voice.voice_states = [...voice.voice_states, ...structuredClone(demo.discordCrowd.joined)]
+        .map((m: any) => (demo.discordCrowd.localMute.includes(m.user.id) ? { ...m, mute: true } : m));
+    }
     if (!state.media) base.media = { available: false };
     else if (base.media) { base.media.playing = state.playing; base.media.position = 96 + (state.playing ? t : 0); base.media.positionAt = Date.now(); }
     const out = base.audio.devices.find((d: any) => d.id === "demo-speakers"); out.volume = state.volume; out.mute = state.mute;
@@ -69,7 +76,7 @@ export function installShim(demo: DemoBundle) {
     s.usb.listening = on && s.usb.enabled; s.usb.reverse = s.usb.listening && s.usb.reverse;
     s.devices = s.devices.filter((d: any) => !(s.hidden ?? []).includes(d.id))
       .map(({ pairedDaysAgo: _p, seenMinutesAgo: _s, ...d }: any) => ({ ...d, connected: on && d.connected && (!d.secure || s.usb.listening) }));
-    delete s.demoPairing; delete s.demoOpen; delete s.demoDiagnostics; delete s.hidden;
+    delete s.demoPairing; delete s.demoOpen; delete s.demoDiagnostics; delete s.hidden; delete s.deviceDefaults;
     if (!s.diagnostics) delete s.diagnostics;
     return s;
   };
@@ -210,6 +217,8 @@ export function installShim(demo: DemoBundle) {
       case "sleep.resume": if (state.sleep?.paused != null) { state.sleep.endsAt = Date.now() + state.sleep.paused * 1000; state.sleep.paused = null; } return snapshot().sleepTimer ?? {};
       case "sleep.extend": if (state.sleep) state.sleep.endsAt += (args?.minutes ?? 10) * 60_000; return snapshot().sleepTimer ?? {};
       case "sleep.cancel": state.sleep = null; return {};
+      // The kitchen timers a phone reads while it shows one (the PC's clock and the demo timers; nothing runs on the host).
+      case "timer.read": return { now: Date.now(), timers: structuredClone(state.timers) };
       // "Handy & Tablet" (see remote above): demo answers in the shape of RemoteStatus.
       case "remote.status": case "remote.adb.choose": return remoteNow();
       case "remote.usage": if (["panel", "devices", "both"].includes(args?.usage)) remote.usage = args.usage; return remoteChanged();
@@ -226,9 +235,16 @@ export function installShim(demo: DemoBundle) {
       case "remote.pair.cancel": remote.pairing = null; return remoteChanged();
       case "remote.device.set": {
         const device = remote.devices.find((d: any) => d.id === args?.id);
-        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "layoutId"]) if (args[key] !== undefined) device[key] = args[key];
+        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "pcControl", "discordControl", "agentApprovals", "layoutId"]) if (args[key] !== undefined) device[key] = args[key];
+        // As the host: "Nur ansehen" turns every right of its own off.
+        if (device?.tier === "view") Object.assign(device, { haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false });
         return remoteChanged();
       }
+      // The rights new devices get (demo: everything), and the closing of the card about the update's one-time raise.
+      case "remote.defaults":
+        if (args?.set) remote.deviceDefaults = structuredClone(args.set);
+        if (args?.noticeSeen === true) { remote.grantsRaised = null; remoteChanged(); }
+        return structuredClone(remote.deviceDefaults);
       case "remote.device.identify": return true;
       case "remote.device.remove": remote.devices = remote.devices.filter((d: any) => d.id !== args?.id); return remoteChanged();
       case "remote.device.removeAll": remote.devices = []; return remoteChanged();
@@ -277,6 +293,10 @@ export function installShim(demo: DemoBundle) {
   w.__showcaseSetMedia = (on: boolean) => { state.media = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Shows a copy without Home Assistant and Discord, or the fully connected demo again. */
   w.__showcaseSetFresh = (on: boolean) => { state.fresh = on; emit({ event: "snapshot", data: snapshot() }); };
+  /** A fuller Discord call (more people than a phone card shows, one muted for the PC's user only), or the usual one. */
+  w.__showcaseSetCrowd = (on: boolean) => { state.crowd = on; emit({ event: "snapshot", data: snapshot() }); };
+  /** The demo kitchen timers by widget id (what timer.read answers). */
+  w.__showcaseSetTimers = (timers: typeof state.timers) => { state.timers = structuredClone(timers); };
   /** Changes the demo "Handy & Tablet" status (for example the usage) and tells the page, as the host would. */
   w.__showcaseSetRemote = (patch: Record<string, unknown>) => { Object.assign(remote, patch); remoteChanged(); };
 }

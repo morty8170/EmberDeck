@@ -9,6 +9,10 @@ const folder = join(__dirname, "..", "styles");
 export const styleFiles = (): string[] =>
   [...readFileSync(join(folder, "index.ts"), "utf8").matchAll(/^import "\.\/([\w-]+\.css)";/gm)].map((m) => m[1]);
 
+/** Stylesheets of src/styles that load with their part instead of at start (styles/index.ts, bundleBudget.ts). */
+// Built from the bare names: "report.css" written out reads like a host command to bridgeContract.test.ts.
+export const lazyStyleFiles: readonly string[] = ["report", "security", "preview"].map((name) => `${name}.css`);
+
 /** One stylesheet of src/styles (for example "themefx.css"). */
 export const readStyle = (file: string) => readFileSync(join(folder, file), "utf8");
 

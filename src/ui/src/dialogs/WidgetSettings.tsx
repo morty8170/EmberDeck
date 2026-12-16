@@ -43,7 +43,7 @@ export function openWidgetSettings(id: string, focus: string) {
 
 /** Letters of the OLED emergency hotkey (Ctrl + Alt + Shift + letter). */
 const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lautstärke"), oled: msg("OLED-Schutz"), mic: msg("Mikro stumm"), dnd: msg("Nicht stören"), lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren"), powerplan: msg("Energieplan") });
+const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lautstärke"), oled: msg("OLED-Schutz"), mic: msg("Mikro stumm"), dnd: msg("Nicht stören"), lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren"), powerplan: msg("Energieplan"), brightness: msg("Helligkeit") });
 export function WidgetSettings({
   mode = "standard",
   target: given,

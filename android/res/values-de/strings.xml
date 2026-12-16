@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Mit dem PC verbinden</string>
+    <string name="setup_text">Verbinde das Handy per USB-Kabel mit dem PC und öffne in EmberDeck Einstellungen → Handy &amp; Tablet → Per USB (Android).</string>
+    <string name="setup_wifi_label">WLAN-Adresse vom PC</string>
+    <string name="setup_wifi_hint">Adresse und Port</string>
+    <string name="setup_connect">Verbinden</string>
+    <string name="setup_wifi_invalid">Das ist keine Heimnetz-Adresse eines PCs. EmberDeck zeigt die richtige unter Einstellungen → Handy &amp; Tablet.</string>
+    <string name="unreachable_title">PC nicht erreichbar</string>
+    <string name="unreachable_text">EmberDeck auf dem PC antwortet nicht. Läuft EmberDeck, und hängt das Handy am USB-Kabel oder im selben WLAN wie der PC? Die App versucht es alle 5 Sekunden erneut.</string>
+    <string name="cable_proof_text">Am USB-Kabel hat etwas geantwortet, das sich nicht als EmberDeck auf diesem PC ausweisen konnte. Die App nutzt davon nichts und versucht es alle 5 Sekunden erneut. Kabel neu verbinden oder die App über EmberDeck am PC öffnen.</string>
+    <string name="http_error_title">EmberDeck hat die Seite abgelehnt</string>
+    <string name="http_error_text">EmberDeck auf dem PC hat die Seite für dieses Handy abgelehnt (HTTP %1$d). Die App versucht es alle 5 Sekunden erneut.</string>
+    <string name="unreachable_retry">Jetzt erneut versuchen</string>
+    <string name="unreachable_change">WLAN-Adresse ändern</string>
+    <string name="webview_old_title">Android System WebView ist zu alt</string>
+    <string name="webview_old_text">EmberDeck braucht ein neueres Android System WebView. Aktualisiere „Android System WebView“ im Play Store und öffne EmberDeck dann erneut.</string>
+    <string name="webview_old_store">Play Store öffnen</string>
+    <string name="code_label">Code: %1$s</string>
+    <string name="press_back_again">Zum Beenden noch einmal drücken</string>
+</resources>

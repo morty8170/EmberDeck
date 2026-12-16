@@ -18,12 +18,12 @@ vi.mock("./remote/remoteApi", async (original) => ({
 }));
 
 import { fakeDeck } from "./test/fakeDeck";
-import { allByRole, cleanup, click, getByRole, queryByRole, render, type } from "./test/dom";
+import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, type } from "./test/dom";
 import { emptySnapshot } from "./snapshotStore";
-import { SettingsDialog } from "./dialogs";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { openDeviceCenterEvent, openPairingEvent } from "./devices/openDeviceCenter";
 import { useRemoteOpen } from "./shell/useHostEvents";
-import type { RemoteDeviceInfo, RemoteStatus, RemoteUsageName } from "./commands";
+import type { DeviceDefaults, RemoteDeviceInfo, RemoteScopeName, RemoteStatus, RemoteUsageName } from "./commands";
 import type { Monitor } from "./types";
 
 const monitor: Monitor = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 1280, height: 720 };
@@ -31,7 +31,7 @@ const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
   id: "d1", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, pcActions: false, layoutId: null, viewport: null,
   connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T09:00:00Z", ...over,
 });
-const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
+const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdate: true,
   usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok",
   category: "private", isolated: false, startHidden: true, pairing: null, devices: [], interfaces: [], interfaceId: null,
   addressChangedAt: null, usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false }, ...over,
@@ -39,6 +39,13 @@ const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
 
 /** The stand-in host: one status, changed by the remote.* commands as the real host would (contract in commands.ts). */
 let current: RemoteStatus;
+const allScopes: RemoteScopeName[] = ["system", "media", "weather", "games", "homeAssistant", "agents", "calendar", "notes", "photos", "notifications",
+  "discordVoice", "friends", "windows"];
+const everything: DeviceDefaults = { tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+/** The device defaults the stand-in host keeps (after the update: everything). */
+let defaults: DeviceDefaults = everything;
+/** The host refuses saving the defaults (the one-time raise is still pending). */
+let refuseDefaults = false;
 function answer(method: string, args: Record<string, unknown> = {}): unknown {
   switch (method) {
     case "settings.read": return { autostartAvailable: true, autostartEnabled: false };
@@ -60,6 +67,14 @@ function answer(method: string, args: Record<string, unknown> = {}): unknown {
       current = { ...current, ...(typeof args.port === "number" ? { port: args.port } : {}), ...(typeof args.startHidden === "boolean" ? { startHidden: args.startHidden } : {}),
         ...(typeof args.enabled === "boolean" ? { enabled: args.enabled, listening: args.enabled, address: args.enabled ? "192.0.2.20" : null, reason: args.enabled ? null : "off" } : {}) };
       return current;
+    case "remote.defaults": {
+      // As the host: saved normalized ("Nur ansehen" carries no right of its own). Refused: DeckActions' run answers
+      // undefined after its message.
+      const set = args.set as DeviceDefaults | undefined;
+      if (set && refuseDefaults) return undefined;
+      if (set) defaults = set.tier === "view" ? { ...set, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false } : set;
+      return defaults;
+    }
     case "remote.device.remove": current = { ...current, devices: current.devices.filter((d) => d.id !== args.id) }; return current;
     case "remote.device.removeAll": current = { ...current, devices: [] }; return current;
     case "system.open": return true;
@@ -80,6 +95,8 @@ beforeEach(() => {
   fakeDeck.reset({ snapshot: { ...emptySnapshot, monitors: [monitor] } });
   run().mockImplementation(async (method: string, args?: unknown) => answer(method, (args ?? {}) as Record<string, unknown>));
   current = status();
+  defaults = everything;
+  refuseDefaults = false;
 });
 afterEach(() => {
   cleanup();
@@ -198,11 +215,11 @@ describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
     expect(queryByRole("alert", /Windows hat die Firewall-Freigabe nicht erlaubt/)).toBeNull();
   });
 
-  it("keeps the panel settings and says when they wait for a panel", async () => {
+  it("hides the panel's monitor settings with Handy & Tablet alone and says where to get them back", async () => {
     current = status({ usage: "devices" });
     await open("display");
-    expect(pane().textContent).toContain("Bei „Handy & Tablet“ ist das PC-Fenster ein normales Fenster");
-    expect(getByRole("radiogroup", "Dashboard-Monitor")).toBeTruthy();
+    expect(pane().textContent).toContain("Nur für einen Bildschirm am PC");
+    expect(queryByRole("radiogroup", "Dashboard-Monitor")).toBeNull();
     expect(pane().textContent).toContain("Ohne Panel startet EmberDeck trotzdem, damit sich Handy und Tablet verbinden können.");
   });
 
@@ -356,11 +373,62 @@ describe("Handy & Tablet", () => {
     expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual(["Testgerät", "Testtablet"]);
     expect(rows[0].textContent).toContain("verbunden");
     expect(rows[0].textContent).toContain("Nur ansehen");
-    expect(rows[1].textContent).toContain("Bedienen");
+    expect(rows[1].textContent).toContain("Teilweise erlaubt");
     expect(rows[1].textContent).not.toContain(" verbunden");
     await hostSends(status({ devices: [device({ connected: false })] }));
     expect(pane().querySelectorAll(".remote-device")).toHaveLength(1);
     expect(pane().querySelector(".remote-device")?.textContent).toContain("getrennt");
+  });
+
+  it("defaultsSectionSavesThroughRemoteDefaults", async () => {
+    current = status({ devices: [device()] });
+    await open("remote");
+    const part = pane().querySelector<HTMLElement>(".remote-defaults")!;
+    expect(part.querySelector("h3")?.textContent).toBe("Standardrechte für neue Geräte");
+    // Read from the host (only reads so far); the same list as in the device centre, everything on after the update.
+    expect(calls("remote.defaults").length).toBeGreaterThan(0);
+    expect(calls("remote.defaults").every((args) => JSON.stringify(args) === "{}")).toBe(true);
+    const rights = getByRole("group", "Was darf ein neues Gerät?", part);
+    expect(allByRole("switch", rights).map((s) => [nameOf(s), (s as HTMLInputElement).checked])).toEqual([
+      ["Bedienen", true], ["Home-Assistant-Skripte und Szenen", true], ["Programme und Shortcuts starten", true], ["PC-Aktionen", true],
+      ["PC-Steuerung", true], ["Discord bedienen", true], ["KI-Freigaben", true]]);
+    expect(allByRole("switch", getByRole("group", "Datenbereiche", part)).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    expect(rights.querySelector(".rights-hint")?.textContent).toContain("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz");
+
+    // Each change goes to the host as the whole defaults ("remote.defaults" set), never to a paired device.
+    await click(getByRole("switch", "PC-Steuerung", rights));
+    expect(calls("remote.defaults").at(-1)).toEqual({ set: { ...everything, pcControl: false } });
+    expect((getByRole("switch", "PC-Steuerung", rights) as HTMLInputElement).checked).toBe(false);
+    await click(getByRole("button", "Nur ansehen", part));
+    expect(calls("remote.defaults").at(-1)).toEqual({ set: { ...everything, tier: "view", haScripts: false, pcActions: false, pcControl: false,
+      discordControl: false, agentApprovals: false } });
+    expect(allByRole("switch", rights).some((s) => (s as HTMLInputElement).checked)).toBe(false);
+    await click(getByRole("switch", "Fenster", getByRole("group", "Datenbereiche", part)));
+    expect(calls("remote.defaults").at(-1)).toEqual({ set: { tier: "view", scopes: allScopes.filter((s) => s !== "windows"), haScripts: false, pcActions: false,
+      pcControl: false, discordControl: false, agentApprovals: false } });
+    await click(getByRole("button", "Alles erlauben", part));
+    expect(calls("remote.defaults").at(-1)).toEqual({ set: everything });
+    expect(allByRole("switch", rights).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    expect(calls("remote.device.set")).toEqual([]);
+  });
+
+  it("shows the host's defaults again when saving them is refused (review M2)", async () => {
+    await open("remote");
+    const part = pane().querySelector<HTMLElement>(".remote-defaults")!;
+    const rights = getByRole("group", "Was darf ein neues Gerät?", part);
+    const reads = () => calls("remote.defaults").filter((args) => JSON.stringify(args) === "{}").length;
+    const before = reads();
+    refuseDefaults = true;
+    await click(getByRole("switch", "PC-Steuerung", rights));
+    // Not saved: the switch is back as the host keeps it (read again), nothing stays as if it were saved.
+    expect((getByRole("switch", "PC-Steuerung", rights) as HTMLInputElement).checked).toBe(true);
+    expect(reads()).toBe(before + 1);
+    await click(getByRole("button", "Nur ansehen", part));
+    expect(allByRole("switch", rights).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    // Saving works again.
+    refuseDefaults = false;
+    await click(getByRole("switch", "PC-Steuerung", rights));
+    expect((getByRole("switch", "PC-Steuerung", rights) as HTMLInputElement).checked).toBe(false);
   });
 
   it("remove asks for confirmation", async () => {

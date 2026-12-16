@@ -57,7 +57,7 @@ function existing(change?: (p: Profile) => void): Profile {
   change?.(p);
   return p;
 }
-const status = (usage: Usage, enabled: boolean, over: Partial<RemoteStatus> = {}): RemoteStatus => ({
+const status = (usage: Usage, enabled: boolean, over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdate: true,
   usage, enabled, listening: enabled, address: enabled ? "192.0.2.5" : null, port: 47823, reason: enabled ? null : "off", firewall: "ok",
   category: "private", isolated: true, startHidden: enabled, pairing: null, devices: [], interfaces: [{ id: "eth0", name: "Ethernet", address: "192.0.2.5" }],
   interfaceId: null, addressChangedAt: null,
@@ -284,7 +284,7 @@ describe("the answers", () => {
     const usageRadio = (name: RegExp) => radio("Wie möchtest du EmberDeck nutzen?", name);
     const next = () => document.querySelector<HTMLButtonElement>(".setup-next")!;
     const toStep = async (target: string) => {
-      for (let i = 0; i < 8 && onboarding()?.step !== target; i++) await click(next());
+      for (let i = 0; i < 9 && onboarding()?.step !== target; i++) await click(next());
       expect(onboarding()?.step).toBe(target);
     };
     /** "Übernehmen" on the summary; resolves once the setup handed over. */
@@ -309,15 +309,15 @@ describe("the answers", () => {
       expect(onboarding()).toMatchObject({ step: "usage", path: "remote", rerun: true, usage: "both" });
       expect(card()).toBeNull();
       expect(usageRadio(/^Beides/).getAttribute("aria-checked")).toBe("true");
-      expect(document.querySelector(".setup-step-count")?.textContent).toBe("Schritt 1 von 7");
+      expect(document.querySelector(".setup-step-count")?.textContent).toBe("Schritt 1 von 8");
       expect(getByRole("button", "Abbrechen")).toBeTruthy();
       const seen: string[] = [];
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 9; i++) {
         seen.push(onboarding()!.step!);
         if (onboarding()?.step === "summary") break;
         await click(next());
       }
-      expect(seen).toEqual(["usage", "device", "network", "pair", "devicelayout", "keepawake", "summary"]);
+      expect(seen).toEqual(["usage", "device", "rights", "network", "pair", "devicelayout", "keepawake", "summary"]);
       // The summary sticks to that part: no interests, design or connections, and no tour afterwards.
       const summary = document.querySelector(".summary-step")!.textContent ?? "";
       expect(summary).toContain("Beides");

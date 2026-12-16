@@ -1,0 +1,43 @@
+/* The widget sheet (WidgetSheet.tsx): from the bottom on a phone, a side panel on a tablet held across. A solid surface
+   like the device sheet (no glass on overlays, DESIGN_SYSTEM.md); colours follow the theme through the colour step.
+   Its body is the only part of a widget on a device that scrolls (E8). Lengths of text follow --font-scale; the safe
+   area comes from remote.css (--safe-*), with env() where the page does not set it. */
+.widget-sheet-backdrop { position: fixed; inset: 0; z-index: var(--z-sheet); display: flex; background: #000a; }
+.widget-sheet-backdrop[data-placement="bottom"] { align-items: flex-end; justify-content: center; }
+.widget-sheet-backdrop[data-placement="side"] { align-items: stretch; justify-content: flex-end; }
+
+.widget-sheet { display: flex; flex-direction: column; min-height: 0; background: #1b1c22; color: var(--text, #f1f1f3);
+  box-shadow: 0 -8px 30px #0008; }
+.widget-sheet:focus { outline: none; }
+.widget-sheet[data-placement="bottom"] { width: min(100%, 640px); max-height: 85vh; max-height: min(85dvh, calc(100dvh - var(--safe-top, env(safe-area-inset-top, 0px)) - 24px));
+  border-radius: 22px 22px 0 0;
+  padding-top: 8px;
+  padding-right: calc(var(--safe-right, env(safe-area-inset-right, 0px)) + 16px);
+  padding-bottom: calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 12px);
+  padding-left: calc(var(--safe-left, env(safe-area-inset-left, 0px)) + 16px); }
+.widget-sheet[data-placement="side"] { width: min(440px, 46vw); height: 100%;
+  border-radius: 22px 0 0 22px; box-shadow: -8px 0 30px #0008;
+  padding-top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 12px);
+  padding-right: calc(var(--safe-right, env(safe-area-inset-right, 0px)) + 16px);
+  padding-bottom: calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 12px);
+  padding-left: 16px; }
+
+.widget-sheet-head { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; padding: 4px 0 10px; }
+.widget-sheet-icon { display: grid; place-items: center; flex: 0 0 auto; color: var(--accent); }
+.widget-sheet-heading { flex: 1 1 auto; min-width: 0; }
+.widget-sheet-title { margin: 0; font-size: calc(17px * var(--font-scale)); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.widget-sheet-subtitle { margin: 2px 0 0; font-size: calc(13px * var(--font-scale)); color: var(--muted); }
+.widget-sheet-close { display: grid; place-items: center; flex: 0 0 auto; min-width: 44px; min-height: 44px; border-radius: 14px; background: #ffffff10; }
+
+/* The one place that scrolls: kept inside (no scroll chaining to the page), vertical pans only. */
+.widget-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+
+/* Motion only when neither the system nor EmberDeck ("Bewegung reduzieren") asks for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .widget-sheet-backdrop { animation: widget-sheet-fade 160ms ease-out; }
+  .app:not(.reduce-motion) .widget-sheet[data-placement="bottom"] { animation: widget-sheet-up 220ms cubic-bezier(.2, .8, .2, 1); }
+  .app:not(.reduce-motion) .widget-sheet[data-placement="side"] { animation: widget-sheet-in 220ms cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes widget-sheet-fade { from { opacity: 0; } }
+@keyframes widget-sheet-up { from { transform: translateY(100%); } }
+@keyframes widget-sheet-in { from { transform: translateX(100%); } }

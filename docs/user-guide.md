@@ -85,11 +85,11 @@ portrait changes and arranges the pages automatically again.
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
-| **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan |
+| **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
 | **Shortcuts** | Programs, folders, websites, key combinations, scripts |
 | **Windows** | Bring open programs to the front or move them to a screen |
-| **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), optionally with do not disturb, or the [music sleep timer](#music-sleep-timer). It reports when it runs out even while another view or page is shown. No Pomodoro cycle with breaks |
+| **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), optionally with do not disturb, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
 | **Notes** | Several notes, saved as you type; a tap on the text or the pencil in the corner opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
 | **Checklist** | Several lists; tick, reorder and delete tasks, with a progress bar. On very small cards, the progress ring opens the list |
@@ -127,7 +127,13 @@ Windows settings, an app that starts playing) show up right away.
 
 <p align="center"><img src="media/edit-mode.webp" width="80%" alt="Edit mode: every widget shows a title bar with a drag handle and settings, resize corners, and the bar at the bottom offers undo, redo, Widget, Page and Done"></p>
 
-1. Open **Settings** and tap **Customise layout**. EmberDeck switches to the Home view.
+1. Open **Settings** and tap **Customise layout** (**Layout anpassen**). EmberDeck switches to the Home view. The
+   button follows how EmberDeck is used: with a second screen it opens this editor. With **Phone & tablet** alone it is
+   called **Customise phone layout** (**Handy-Layout anpassen**) and opens the device's editor in the
+   [device centre](phone-and-tablet.md#the-device-centre) (an automatic layout is copied into pages of its own first;
+   the PC's pages stay untouched); without a paired device it says to pair one first. With **Both** it is called
+   **Customise layout …** (**Layout anpassen …**) and asks **What do you want to customise?** (**Was möchtest du
+   anpassen?**): **PC screen** (**PC-Bildschirm**) or one of the devices.
 2. **Move** a widget by dragging its title bar. **Resize** it from the corner at the bottom right. On touch, simply
    drag; there is no need to hold first. While you resize, the card snaps to the size it will get and shows its
    content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
@@ -384,16 +390,24 @@ opens them.
 **Settings → Display & devices** (**Anzeige & Geräte**, formerly *Windows & monitor*) chooses the screen, full
 screen, autostart, the hardware brightness of the panel (DDC/CI, also per view) and whether the Windows taskbar is
 hidden on the panel. At its top, **Show EmberDeck on** (**EmberDeck zeigen auf**) picks **Second screen**, **Phone &
-tablet** or **Both**; the change takes effect at once and says what happens.
+tablet** or **Both**; the change takes effect at once and says what happens. With **Phone & tablet** alone there is no
+panel, so the panel-only options of this area (dashboard monitor, full screen, hidden taskbar on the panel, mouse
+cursor, monitor brightness) are hidden with the note **Only for a screen at the PC – switch to “Second screen” or
+“Both” above under “Show EmberDeck on”.**; nothing is switched off or deleted, and they come back with **Second
+screen** or **Both**.
 
 - **Phone and tablet (optional):** **Settings → Phone & tablet** (**Handy & Tablet**) turns on a local server in your
   home network so that an iPhone, iPad or Android device can show the dashboard: switch, status with its reason,
-  address, **Pair device** (**Gerät koppeln**), paired devices, firewall rule, **Over USB (Android)** (**Per USB
-  (Android)**, an Android device on a USB cable instead of the Wi-Fi, see
-  [Android over USB](phone-and-tablet.md#android-over-usb)), starting hidden and, folded away, port and network adapter. **Open devices & layouts** (**Geräte & Layouts öffnen**) opens the device centre with the live
-  preview of each device, its layout (automatic like the PC, with widgets hidden per device, or its own pages edited in
-  the preview), its rights and data areas. It is off by default, the Wi-Fi connection is not encrypted, and a new
-  device may only look. Pairing, the device centre, rights and limits: [Phone and tablet display](phone-and-tablet.md).
+  address, **Pair device** (**Gerät koppeln**), paired devices, **Default rights for new devices** (**Standardrechte für
+  neue Geräte**), firewall rule, **Over USB (Android)** (**Per USB (Android)**, an Android device on a USB cable instead
+  of the Wi-Fi, with the EmberDeck app, see [Android over USB](phone-and-tablet.md#android-over-usb)), starting hidden
+  and, folded away, port and network adapter. **Open devices & layouts** (**Geräte & Layouts öffnen**) opens the device
+  centre with the live preview of each device, its layout (automatic like the PC, with widgets hidden per device, or its
+  own pages edited in the preview), its rights and data areas, and per device **Controls** (**Bedienung**: on a phone
+  the content of a card is the control, a tablet shows the buttons as on the PC, see [Direct
+  controls](phone-and-tablet.md#direct-controls)) and **Audio island** (**Audio-Insel**: same as the PC, on or off). It
+  is off by default, the Wi-Fi connection is not encrypted, and a new device may do everything you leave ticked (by
+  default all of it). Pairing, the device centre, rights and limits: [Phone and tablet display](phone-and-tablet.md).
 
 - **Panel brightness per view:** **Settings → Fixed pages → Panel brightness per view** (**Feste Seiten →
   Panel-Helligkeit je Ansicht**) gives single views their own hardware brightness, for example a dark Standby. When such
@@ -524,7 +538,8 @@ The magnifier in the title bar of the settings opens the search. It finds any se
 and with other words ("ton" finds the volume, "theme" the colours). A hit opens its section and highlights the
 setting; Escape closes the search. Options that every card has for itself (for example **Apps in the mixer** or the
 OLED **Emergency hotkey**) are found too: the hit names the card, opens the settings of such a card on your Start pages
-and says that the option applies to that card only. Without such a card, it says how to add one. The quick actions (**Customise layout**, **Sensor status**, **Minimise**, **Quit
+and says that the option applies to that card only. Without such a card, it says how to add one. The quick actions (**Customise layout**, named by
+the usage as described in [Editing the layout](#editing-the-layout), **Sensor status**, **Minimise**, **Quit
 EmberDeck**) sit above the list of sections, on small panels on the overview.
 
 Closed and opened again, the settings come back to the section you left, scrolled to the same place (on small panels
@@ -544,7 +559,7 @@ The sections are grouped under five headings:
 | Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
 | Dashboard | Shortcuts | Programs, folders, websites, scripts |
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
-| System | Phone & tablet | Optional, off by default: on/off, status with its reason, address, pairing, paired devices, device centre, firewall rule, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), start hidden, port and network adapter (under **Advanced**) ([guide](phone-and-tablet.md)) |
+| System | Phone & tablet | Optional, off by default: on/off, status with its reason, address, pairing, paired devices, default rights for new devices, device centre, firewall rule, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), start hidden, port and network adapter (under **Advanced**) ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services |

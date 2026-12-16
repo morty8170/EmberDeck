@@ -9,6 +9,12 @@ import { useWidgetArgs } from "./widgetContext";
 import { orderPictures, photoFailureLimit, pictureRetryMs, type Picture, type PhotoSource } from "./featureConfig";
 import { useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
+import { useControlStyle } from "./widgets/direct/controlStyle";
+// On a phone or tablet with direct controls: tap = the picture large, swipe = next/previous (widgets/infoDirect.tsx).
+import { PhotoOpen } from "./widgets/infoDirectParts";
+
+/** What the frame's arrows need in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
+export const photosNormalSize = { width: 260, height: 190 } as const;
 
 /** exists: the folder is still there; unsupported: pictures in formats the frame does not show (HEIC, TIFF …);
  * truncated: the folder holds more pictures than the frame lists. */
@@ -91,6 +97,8 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     return () => { live = false; };
   }, [c.photoInfo, current?.url, run, failures > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (picked: PhotoSource) => edit((config) => { config.photoSource = picked; });
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("photos", root, photosNormalSize) === "direct";
   if (!source) return <div className="photo-frame empty">
     <Images size={32} strokeWidth={1.4} />
     <strong>{t("Eigene Bilder zeigen")}</strong>
@@ -126,7 +134,7 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     <PhotoPicker onPicked={choose} compact />
   </div>;
   const taken = info?.taken ?? current.date;
-  return <div className={`photo-frame show fit-${c.photoFit ?? "cover"} ${c.photoRound ?? true ? "round" : ""} transition-${transition}`}>
+  return <div ref={root} className={`photo-frame show fit-${c.photoFit ?? "cover"} ${c.photoRound ?? true ? "round" : ""} transition-${transition}`}>
     {previous && previous !== current.url && transition !== "none" && <img key={`old-${previous}`} className="photo-layer leaving" src={previous} alt="" draggable={false} onAnimationEnd={() => setPrevious(null)} />}
     <img key={current.url} className="photo-layer entering" src={current.url} alt={current.name} draggable={false}
       onLoad={() => { if (failures) setFailures(0); }} onError={failed} />
@@ -140,5 +148,6 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     </div>}
     {listing.truncated && <span className="photo-missing">{t("{n} von mehr als {n} Bildern", { n: listing.items.length })}</span>}
     {listing.missing > 0 && <span className="photo-missing" title={t("{n} Bilder fehlen", { n: listing.missing })}>{t("{n} fehlen", { n: listing.missing })}</span>}
+    {direct && <PhotoOpen picture={{ url: current.url, name: info?.name ?? current.name, date: taken ?? undefined }} index={index % pictures.length} total={pictures.length} onStep={go} />}
   </div>;
 }

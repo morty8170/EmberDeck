@@ -5,6 +5,7 @@ import vector from "./protocol-vector-v1.json";
 import { BOOT_CODES } from "./bootCodes";
 import { BOOT_LOG_KEY, BOOT_LOG_MAX, bootLogFrames, forgetSlowStart, noteBootFailure, openDiagnosis, readBootLog, sendBootLog, stageOf } from "./bootLog";
 import { saveCredentials } from "./credentials";
+import { fromB64u, readyMac } from "./protocol";
 import { PHONE_REPORT_MAX_AGE_S, REMOTE_PHONE_STAGES } from "./diagnostics";
 import type { FetchLike } from "./httpTransport";
 import { createSocketLink, pairReasonOf } from "./remoteLink";
@@ -20,7 +21,14 @@ class FakeSocket implements SocketLike {
   constructor(public url: string) { FakeSocket.all.push(this); }
   send(data: string) { this.sent.push(JSON.parse(data) as Record<string, unknown>); }
   close() { /* the server side decides */ }
-  serverSend(frame: unknown) { this.onmessage?.({ data: JSON.stringify(frame) }); }
+  serverSend(frame: unknown) {
+    const f = frame as Record<string, unknown>;
+    if (f && f.t === "ready" && !("mac" in f)) {
+      const auth = [...this.sent].reverse().find((x) => x.t === "auth");
+      if (auth) frame = { ...f, mac: readyMac(fromB64u(vector.deviceKey), vector.nonceS, auth.nonceC as string) };
+    }
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
   serverClose(code: number) { this.onclose?.({ code }); }
 }
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };

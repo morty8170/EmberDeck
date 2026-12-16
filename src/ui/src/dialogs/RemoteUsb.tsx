@@ -13,17 +13,21 @@
 // with the warning that Wi-Fi is unencrypted, devices/UsbSection.tsx). The status says what is true:
 // the listener (its reason from devices/statusLine.ts), adb, the devices adb lists (one paired over the network is listed
 // but never forwarded: "Nur per USB-Kabel.") and the forwarding. "adb-Ordner wählen" waits under "Erweitert".
+import "../locales/en-app-pc";
 import "../locales/en-remote-pc";
 import "../locales/en-usb";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsbOpenState, RemoteUsbStatus } from "../commands";
+import { appOf, isAppClient } from "../devices/appCodes";
 import { notListeningReason } from "../devices/statusLine";
 import { LaunchWarning } from "../devices/UsbSection";
 import { locale, msg, t } from "../i18n";
 import { useOpenLink } from "../InfoWidgets";
+import { rightDetails, rightLabels } from "../remote/grants";
 import { Toggle } from "./controls";
+import { RemoteUsbAppStep } from "./RemoteUsbApp";
 import { TroubleshootButton } from "./TroubleshootButton";
 
 const LICENCE_URL = "https://developer.android.com/studio/terms";
@@ -190,8 +194,13 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   const forwarded = onCable.find((d) => d.state === "device" && d.reversed);
   const asking = onCable.some((d) => d.state === "unauthorized");
   const done = status.devices.find((d) => d.connected && d.secure);
-  // Step 4 by itself: once per phone that is ready and forwarded, while no phone is connected over USB yet.
-  const openFor = running && toolReady && !done ? forwarded?.serial : undefined;
+  // The EmberDeck app is the way over the cable where the host knows it for this phone (RemoteAppState: not "unavailable",
+  // i.e. this build ships it); "Stattdessen im Browser öffnen" chooses the earlier way (the page opened in the browser).
+  const app = appOf(ready?.app);
+  const [browserWay, setBrowserWay] = useState(false);
+  const viaApp = !!app && !browserWay;
+  // Step 4 by itself: once per phone that is ready and forwarded, while no phone is connected over USB yet (not with the app).
+  const openFor = running && toolReady && !done && !viaApp ? forwarded?.serial : undefined;
   const tried = useRef(new Set<string>());
   const [opening, setOpening] = useState(false);
   // The phone was connected over USB and is not any more (disconnected on the PC or the phone): the last result is old.
@@ -251,7 +260,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     // Never stuck on "Öffnet …" when the call fails (the button to open again comes back).
     void run("remote.usb.open", { serial }).then(take).finally(() => setOpening(false));
   };
-  // "Programme starten" switched off again returns to the level the device had before (never quietly more rights): the
+  // "Programme und Shortcuts starten" switched off again returns to the level the device had before (never quietly more rights): the
   // last level below "launch" seen here, so a change made elsewhere (the device centre) counts too; once restored it is
   // forgotten. Unknown (switched on elsewhere before this was open): "Nur ansehen".
   const tierBefore = useRef(new Map<string, RemoteTierName>());
@@ -349,24 +358,33 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
       <Step state={allowStep} number={3}title={t("Am Handy zulassen")}>
         {asking && !ready && <p className="usb-allow" role="note">{t("Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).")}</p>}
       </Step>
-      <Step state={openStep} number={4}title={t("Seite am Handy öffnen und koppeln")}>
+      {viaApp && ready && app ? <Step state={openStep} number={4} title={t("EmberDeck-App")}>
+        <RemoteUsbAppStep take={take} serial={ready.serial} app={app} done={!!done} onBrowser={() => setBrowserWay(true)}
+          onOpened={() => { windowState.current.opened = true; }} />
+      </Step> : <Step state={openStep} number={4}title={t("Seite am Handy öffnen und koppeln")}>
+        {app && openStep === "active" && <button className="text-button" onClick={() => setBrowserWay(false)}>{t("Stattdessen die EmberDeck-App verwenden")}</button>}
         {openStep === "active" && <OpenResult sending={opening} opened={opened} status={status} several={several} gone={gone && !!forwarded}
           waiting={awaitingPage} showAddress={showAddress} onShowAddress={() => setShowAddress(true)} />}
         {openStep === "active" && !forwarded && !opening && <p className="muted">{t("Wartet auf die Weiterleitung zum Handy …")}</p>}
         {openStep === "active" && forwarded && !opening && openState !== "opening" && <button className="secondary-button usb-open-again" onClick={() => openOnPhone(forwarded.serial)}>
           <RefreshCw size={15} aria-hidden="true" />{t("Erneut am Handy öffnen")}</button>}
-      </Step>
+      </Step>}
       <Step state={done ? "done" : "todo"} number={5}title={t("Fertig")}>
         {done && <>
-          <p className="muted">{t("„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.", { name: done.name })}</p>
-          <Toggle label={t("Programme starten")} checked={done.tier === "launch"}
-            detail={t("Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.")}
+          {/* The app needs no home-screen shortcut: that tip is for the page in the browser. */}
+          <p className="muted">{isAppClient(done.lastClient) ? t("„{name}“ ist per USB verbunden.", { name: done.name })
+            : t("„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.", { name: done.name })}</p>
+          {/* The words of the rights model (grants.ts), as in the pairing dialog and the device centre. */}
+          <Toggle label={t(rightLabels.launch)} checked={done.tier === "launch"} detail={t(rightDetails.launch)}
             onChange={(on) => setLaunch(done, on)} />
           <LaunchWarning tier={done.tier} />
         </>}
       </Step>
     </ol>}
 
+    {usb.enabled && usb.devices.some((d) => appOf(d.app)) && <Toggle label={t("App automatisch aktualisieren")} checked={status.appAutoUpdate !== false}
+      detail={t("Hängt das Handy am Kabel und ist die App älter als die mitgelieferte, spielt EmberDeck die neue Version auf. Ohne Kabel ändert sich nichts.")}
+      onChange={(on) => void run("remote.app.autoUpdate", { on }).then(() => run("remote.status")).then(take)} />}
     {usb.enabled && usb.devices.length > 0 && <ul className="remote-usb-devices" aria-label={t("Geräte am Kabel")}>
       {usb.devices.map((d) => <li key={d.serial}><code>{d.model ?? d.serial}</code>{" · "}{t(stateTexts[d.state])}</li>)}
     </ul>}

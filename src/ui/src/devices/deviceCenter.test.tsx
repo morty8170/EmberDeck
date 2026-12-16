@@ -41,7 +41,7 @@ const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
   viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z", ...over,
 });
 const tablet = (over: Partial<RemoteDeviceInfo> = {}) => device({ id: "dev-tablet-0001", name: "Küchentablet", form: "tablet", viewport: { w: 820, h: 1180, dpr: 2 }, connected: false, ...over });
-const statusOf = (devices: RemoteDeviceInfo[], over: Partial<RemoteStatus> = {}): RemoteStatus => ({
+const statusOf = (devices: RemoteDeviceInfo[], over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdate: true,
   usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok", category: "private",
   isolated: false, startHidden: false, pairing: null, devices, interfaces: [], interfaceId: null, addressChangedAt: null,
   usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false }, ...over,
@@ -73,16 +73,26 @@ function host(initial: RemoteStatus) {
     if (method === "remote.device.set") {
       if (hostMode.refuse) return undefined;
       // As the host: the grants of their own are stored off under "Nur ansehen" (RemoteController.SetDevice).
-      const merged = (d: RemoteDeviceInfo) => { const next = { ...d, ...a } as RemoteDeviceInfo; return next.tier === "view" ? { ...next, haScripts: false, pcActions: false } : next; };
+      const merged = (d: RemoteDeviceInfo) => {
+        const next = { ...d, ...a } as RemoteDeviceInfo;
+        return next.tier === "view" ? { ...next, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false } : next;
+      };
       const apply = () => { status = { ...status, devices: status.devices.map((d) => d.id === a.id ? merged(d) : d) }; return status; };
       if (hostMode.hold) return new Promise((resolve) => held.push(() => resolve(apply())));
       return apply();
     }
     if (method === "remote.device.remove") { status = { ...status, devices: status.devices.filter((d) => d.id !== a.id) }; return status; }
     if (method === "remote.device.identify") return true;
+    // The card about the one-time raise is closed for good (the host clears it and sends the status).
+    if (method === "remote.defaults") {
+      if (a.noticeSeen === true) status = { ...status, grantsRaised: null };
+      return { tier: "launch", scopes: [...allScopes], haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
+    }
     return undefined;
   });
 }
+const allScopes: RemoteDeviceInfo["scopes"] = ["system", "media", "weather", "games", "homeAssistant", "agents", "calendar", "notes", "photos", "notifications",
+  "discordVoice", "friends", "windows"];
 const release = async () => { await act(async () => { for (const answer of held.splice(0)) answer(); }); await settle(); };
 const calls = (method: string) => fakeDeck.actions.run.mock.calls.filter(([m]) => m === method).map(([, args]) => args);
 const emitStatus = async (next: RemoteStatus) => {
@@ -248,32 +258,98 @@ describe("device center", () => {
     expect(getByRole("radio", /^Küchentablet/, shown).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("“PC-Aktionen” is a switch of its own under “Rechte”, off by default and acting from “Bedienen” on (R42)", async () => {
+  it("“PC-Aktionen” is a switch of its own under “Rechte” that brings “Bedienen” with it (R42, rights model)", async () => {
     const shown = await renderCenter(statusOf([device()]));
     const rights = section(shown, "Rechte");
-    // Under "Nur ansehen" it is there (the way a phone names leads here) but cannot be switched on yet.
+    // Under "Nur ansehen" it is there (the way a phone names leads here) and never greyed out.
     const pcActions = () => getByRole("switch", "PC-Aktionen", rights) as HTMLInputElement;
     expect(pcActions().checked).toBe(false);
-    expect(pcActions().disabled).toBe(true);
-    expect(rights.textContent).toContain("Braucht mindestens „Bedienen“.");
-    await click(getByRole("radio", /^Bedienen/, rights));
     expect(pcActions().disabled).toBe(false);
-    expect(rights.textContent).toContain("Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren vom Gerät aus");
+    expect(rights.textContent).toContain("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren");
     await click(pcActions());
-    // Only the device entry changes, never the profile; the preview shows the PC actions as the device will.
-    expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", tier: "control" }, { id: "dev-phone-0001", pcActions: true }]);
+    // One change of the device entry, never the profile; "Bedienen" comes with it; the preview shows the PC actions as
+    // the device will.
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", pcActions: true, tier: "control" }]);
     expect(calls("profile.save")).toEqual([]);
     expect(pcActions().checked).toBe(true);
-    expect(lastPreview().rights).toEqual({ name: "Testgerät", tier: "control", haScripts: false, pcActions: true });
-    // On: the same Wi-Fi note as for "Programme starten" (review M3).
+    expect(checked("Bedienen", rights)).toBe(true);
+    expect(lastPreview().rights).toEqual({ name: "Testgerät", tier: "control", haScripts: false, pcActions: true, pcControl: false, discordControl: false, agentApprovals: false });
+    // On: the same Wi-Fi note as for "Programme und Shortcuts starten" (review M3).
     expect(rights.textContent).toContain("Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.");
-    // Back to "Nur ansehen": off (the host stores it off then, review I-2), and "Bedienen" again does not bring it back.
-    await click(getByRole("radio", /^Nur ansehen/, rights));
+    // "Bedienen" off is "Nur ansehen": every right of its own off (the host stores them off then, review I-2), and
+    // "Bedienen" again does not bring it back.
+    await click(getByRole("switch", "Bedienen", rights));
     expect(pcActions().checked).toBe(false);
-    expect(pcActions().disabled).toBe(true);
     expect(rights.textContent).not.toContain("Im WLAN ist die Verbindung unverschlüsselt.");
-    await click(getByRole("radio", /^Bedienen/, rights));
+    await click(getByRole("switch", "Bedienen", rights));
     expect(pcActions().checked).toBe(false);
+  });
+
+  it("rightsListAllowAllTurnsEverythingOn", async () => {
+    const shown = await renderCenter(statusOf([device()]));
+    const rights = section(shown, "Rechte");
+    // One list of switches in the order of the rights model, the same words as the pairing dialog; none greyed out.
+    expect(allByRole("switch", rights).map(nameOf)).toEqual(["Bedienen", "Home-Assistant-Skripte und Szenen", "Programme und Shortcuts starten",
+      "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben"]);
+    expect(allByRole("switch", rights).map((s) => [(s as HTMLInputElement).checked, (s as HTMLInputElement).disabled])).toEqual(Array(7).fill([false, false]));
+    expect(getByRole("heading", "Was darf dieses Gerät?", rights)).toBeTruthy();
+    // "KI-Freigaben" has its short note about Wi-Fi right below it.
+    const hint = rights.querySelector<HTMLElement>(".rights-hint")!;
+    expect(hint.textContent).toBe("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.");
+    expect(hint.previousElementSibling?.textContent).toContain("KI-Freigaben");
+    await click(getByRole("button", "Alles erlauben", rights));
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true,
+      discordControl: true, agentApprovals: true }]);
+    expect(allByRole("switch", rights).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    expect(allByRole("switch", section(shown, "Datenbereiche")).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    expect(lastPreview().rights).toEqual({ name: "Testgerät", tier: "launch", haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true });
+    expect(shown.querySelector(".device-panel-head p")!.textContent).toContain("Alles erlaubt");
+    // A right of its own ticked on "Nur ansehen" brings "Bedienen" with it.
+    cleanup();
+    const again = await renderCenter(statusOf([device()]));
+    await click(getByRole("switch", "KI-Freigaben", section(again, "Rechte")));
+    expect(calls("remote.device.set").at(-1)).toEqual({ id: "dev-phone-0001", agentApprovals: true, tier: "control" });
+    expect(checked("Bedienen", section(again, "Rechte"))).toBe(true);
+  });
+
+  it("viewOnlyButtonTurnsEverythingOff", async () => {
+    const everything = device({ tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true });
+    const shown = await renderCenter(statusOf([everything]));
+    const rights = section(shown, "Rechte");
+    expect(allByRole("switch", rights).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    await click(getByRole("button", "Nur ansehen", rights));
+    // Every right off in one change; what the device may see stays.
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", tier: "view", haScripts: false, pcActions: false, pcControl: false,
+      discordControl: false, agentApprovals: false }]);
+    expect(allByRole("switch", rights).some((s) => (s as HTMLInputElement).checked)).toBe(false);
+    expect(allByRole("switch", section(shown, "Datenbereiche")).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    expect(shown.querySelector(".device-panel-head p")!.textContent).toContain("Nur ansehen");
+    expect(lastPreview().rights?.tier).toBe("view");
+  });
+
+  it("migrationNoticeShowsOnce", async () => {
+    const shown = await renderCenter(statusOf([device(), tablet()], { grantsRaised: 2 }));
+    const card = () => shown.querySelector<HTMLElement>(".device-raised");
+    expect(card()?.getAttribute("role")).toBe("note");
+    expect(card()!.textContent).toContain("Handys und Tablets dürfen jetzt alles");
+    expect(card()!.textContent).toContain("Mit diesem Update dürfen 2 gekoppelte Geräte alles.");
+    expect(card()!.textContent).toContain("Standard für neue Geräte: Einstellungen → Handy & Tablet.");
+    // "Zu den Rechten" goes to the section of the chosen device.
+    const focused = vi.spyOn(HTMLElement.prototype, "focus");
+    await click(getByRole("button", "Zu den Rechten", card()!));
+    expect((focused.mock.contexts.at(-1) as HTMLElement | undefined)?.textContent).toBe("Rechte");
+    // Closed: the host is told once, the card goes and does not come back – not with the next status, not on another
+    // device, not in a new device centre.
+    await click(getByRole("button", "Schließen", card()!));
+    expect(calls("remote.defaults")).toEqual([{ noticeSeen: true }]);
+    expect(card()).toBeNull();
+    await emitStatus(statusOf([device(), tablet()]));
+    await click(getByRole("radio", /^Küchentablet/, shown));
+    expect(card()).toBeNull();
+    cleanup();
+    const later = await renderCenter(statusOf([device()]));
+    expect(later.querySelector(".device-raised")).toBeNull();
+    expect(calls("remote.defaults")).toEqual([]);
   });
 
   it("reaches “Rechte” and “Datenbereiche” from the top of the panel (R43)", async () => {
@@ -284,20 +360,25 @@ describe("device center", () => {
     expect(section(shown, "Rechte")).toBeTruthy();
     const scopes = section(shown, "Datenbereiche");
     expect(getByRole("switch", "Discord-Sprachkanal", scopes)).toBeTruthy();
-    // The data area the host does not use yet says so.
-    expect(scopes.textContent).toContain("Noch ohne Wirkung: Mitteilungen bleiben in dieser Version am PC.");
+    // Every data area works on the device since lane L8c (notifications too): no "no effect yet" note any more.
+    expect(getByRole("switch", "Mitteilungen", scopes)).toBeTruthy();
+    expect(scopes.textContent).not.toContain("Noch ohne Wirkung");
     // A tap takes the focus to the section's heading (the centre renders outside the document here: the call counts).
     const focused = vi.spyOn(HTMLElement.prototype, "focus");
     await click(getByRole("button", "Datenbereiche", jump));
     expect((focused.mock.contexts.at(-1) as HTMLElement | undefined)?.textContent).toBe("Datenbereiche");
   });
 
-  it("says in the list of widgets why one stays on the PC (review M6)", async () => {
+  it("says in the list of widgets why one is missing on the device (review M6)", async () => {
     const profile = profileWith();
-    profile.layouts.standard[0].widgets.push({ ...newWidget("oled", 8, 0), id: "w-oled" });
+    profile.layouts.standard[0].widgets.push({ ...newWidget("oled", 8, 0), id: "w-oled" }, { ...newWidget("notifications", 0, 4), h: 2, id: "w-notifications" });
     const shown = await renderCenter(statusOf([device()]), profile);
     const list = shown.querySelector<HTMLElement>(".device-hidden-list")!;
-    expect(list.textContent).toContain("Auf dem PC verfügbar. Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
+    // Every dashboard widget works on a device behind a right or data area (E10): OLED protection with the right
+    // "PC-Steuerung" (lane L8a), notifications with their data area (lane L8c) – this device holds neither.
+    expect(list.textContent).toContain("OLED-SchutzFür dieses Gerät nicht freigegeben");
+    expect(list.textContent).toContain("MitteilungenFür dieses Gerät nicht freigegeben");
+    expect(list.textContent).not.toContain("Auf dem PC verfügbar");
   });
 
   it("keeps the chosen device when another one connects, and the remove question stays with its device", async () => {
@@ -396,7 +477,7 @@ describe("hiding widgets per device", () => {
     await settle();
     expect(lastPreview().layoutId).toBe(created.id);
     // Device values go to the host, not into the profile.
-    await click(getByRole("radio", /^Bedienen/, shown));
+    await click(getByRole("switch", "Bedienen", shown));
     expect(calls("remote.device.set").at(-1)).toEqual({ id: "dev-phone-0001", tier: "control" });
   });
 

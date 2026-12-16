@@ -154,7 +154,7 @@ describe("a widget whose own small variants are not enough", () => {
 
   it("widgetBodyStepsDownInsteadOfCutting", async () => {
     const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: false, tier: "view",
-      name: "Testgerät", haScripts: false, pcActions: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+      name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
     const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
     const clock: Widget = { id: "w-clock", kind: "clock", x: 0, y: 0, w: 2, h: 2, config: {} };
     await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
@@ -177,7 +177,7 @@ describe("a card whose parts keep changing", () => {
 
   it("refitsAtMostFourTimesASecondAndNeverForDecorations", async () => {
     const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: false, tier: "view",
-      name: "Testgerät", haScripts: false, pcActions: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+      name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
     const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
     // The hardware card: live with the data area "System", and without a clock of its own (a ticking clock changes its
     // text every second).
@@ -239,7 +239,7 @@ describe("a widget that picks its variant by its own room", () => {
 
   it("bodyLevelSettlesWhenTheWidgetSwitchesVariants", async () => {
     const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: false, tier: "view",
-      name: "Testgerät", haScripts: false, pcActions: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+      name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
     const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
     const clock: Widget = { id: "w-clock", kind: "clock", x: 0, y: 0, w: 2, h: 2, config: {} };
     await render(<RemoteLinkContext.Provider value={link}><WidgetGateContext.Provider value={RemoteGate}>
@@ -305,7 +305,7 @@ describe("shortcut tiles on a phone", () => {
   afterEach(() => cleanup());
 
   const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["system"], secure: true, tier: "launch",
-    name: "Testgerät", haScripts: false, pcActions: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    name: "Testgerät", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
   const link: RemoteLink = { transport: null as unknown as RemoteLink["transport"], subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined, get: () => state };
   const widget: Widget = { id: "w-shortcuts", kind: "shortcuts", x: 0, y: 0, w: 3, h: 3, config: {} };
   const tiles = () => [...document.querySelectorAll<HTMLElement>(".shortcut-grid > .shortcut-button")];

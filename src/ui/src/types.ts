@@ -59,7 +59,8 @@ export type WidgetKind =
   | "markets"
   | "github"
   | "friends";
-export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown", "powerplan"] as const;
+/** "brightness": the PC's monitors (DDC/CI), one slider each (widgets/Brightness.tsx). */
+export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown", "powerplan", "brightness"] as const;
 export type ControlTile = (typeof controlTiles)[number];
 /** PC controls widget without an own tile choice. */
 export const defaultControlTiles: ControlTile[] = ["volume", "oled", "mic", "dnd"];
@@ -264,6 +265,13 @@ export interface Shortcut {
 /** One step of an action chain: a shortcut action without id and label, or "audio" with the id of a saved audio
  * profile (settings.audioProfiles) as target, applied by the host like "audio.profile". */
 export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: Shortcut["type"] | "audio" };
+/** "Bedienung" of a phone or tablet layout (widgets/direct/controlStyle.ts): "auto" follows the device (phones start
+ * with the direct controls, tablets with the buttons as on the PC), "direct" always uses them, "buttons" keeps the
+ * buttons as long as they fit the card. The card size stays the safety net in every mode. */
+export type ControlMode = "auto" | "direct" | "buttons";
+/** "Audio-Insel" of a phone or tablet layout (deviceLayouts.ts deviceIslandOn): "auto" follows the PC's setting
+ * (settings.audioIsland), "on" and "off" are the device's own. */
+export type IslandMode = "auto" | "on" | "off";
 /** Layout of one phone or tablet layout slot (see deviceLayouts.ts). "auto" shows the start dashboard without the
  * hidden widgets; "custom" shows its own pages. Devices are assigned to a slot on the PC (remote-devices.bin). */
 export interface DeviceLayout {
@@ -286,6 +294,10 @@ export interface DeviceLayout {
   autoViews?: boolean;
   startPage?: number;
   standby?: { dimNight: boolean; saver: "off" | "clock" | "black"; saverMinutes: number; shift: boolean };
+  /** "Bedienung" (missing = "auto"). Sent to the device with its layout; no secret. */
+  controlMode?: ControlMode;
+  /** "Audio-Insel" on this device (missing = "auto"). Sent to the device with its layout; no secret. */
+  island?: IslandMode;
 }
 export interface Profile {
   version: 1;
@@ -420,7 +432,7 @@ export interface Profile {
 export const interests = ["gaming", "monitor", "media", "smarthome", "ai", "communication", "productivity", "info"] as const;
 export type Interest = (typeof interests)[number];
 /** Every step in the order the setup shows them; a path leaves out what does not apply (onboarding/state.ts). */
-export const setupSteps = ["welcome", "usage", "display", "device", "connect", "network", "pair", "usb", "devicelayout", "keepawake", "interests", "preset", "design", "integrations", "summary"] as const;
+export const setupSteps = ["welcome", "usage", "display", "device", "rights", "connect", "network", "pair", "usb", "devicelayout", "keepawake", "interests", "preset", "design", "integrations", "summary"] as const;
 export type SetupStep = (typeof setupSteps)[number];
 /** How EmberDeck is used: a panel next to the PC, phones and tablets, or both (remote.json on the PC, never the profile). */
 export const usages = ["panel", "devices", "both"] as const;

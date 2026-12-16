@@ -14,6 +14,7 @@ import type { DemandTopic } from "./featureHooks";
 import type { ReportPreview, ReportRequest, VerboseState } from "./report/types";
 import type { PowerAction } from "./power";
 import type { RemoteDiagnosticsView } from "./remote/diagnostics";
+import type { ApprovalChoice, DeviceNotification, DeviceRequest } from "./remote/deviceInbox";
 import type { FpsPermitResult } from "./FpsPermit";
 import type { SensorServiceResult } from "./sensorService";
 import type { LibraryEntry } from "./gameLibrary";
@@ -24,6 +25,8 @@ import type { HaControl } from "./haControls";
 import type { NewsResult, QuoteResult } from "./InfoWidgets";
 import type { Integrations } from "./Integrations";
 import type { CalendarResult, WindowEntry } from "./extraWidgets";
+import type { KitchenTimers } from "./kitchenTimer";
+import type { DisplayList } from "./remote/displays";
 import type { MusicApp } from "./NowPlaying";
 import type { Listing as PhotoListing } from "./PhotoFrame";
 import type { Device, Playlist, SpotifyPlayer, Stale, Track } from "./Spotify";
@@ -86,9 +89,21 @@ export type GitHubDetailPart = "issues" | "mine" | "pulls" | "runs" | "releases"
 export type MediaAction = "toggle" | "next" | "previous" | "seek" | "shuffle" | "repeat";
 /** What the voice buttons of the Discord widget send. */
 export type DiscordVoiceAction = "join" | "leave" | "mute" | "deafen";
+/** A voice channel the PC saved as a favourite, as a phone or tablet gets it (`id`: a handle of its session). */
+export interface DiscordFavorite { id: string; name: string; guildName: string }
+/** What a phone or tablet asks about before a start the PC marked "Vor dem Ausführen bestätigen" (imported entries are
+ * marked; RemoteCommands.Launch.cs, lane L8b): the kind of tile or action, never a target. */
+export type DeviceAskKind = "app" | "folder" | "url" | "hotkey" | "script" | "system" | "chain" | "ha" | "power" | "audio";
+/** One line of the question as the PC's own question shows it (LaunchConfirmation.Rows, in the host's words): `exact`
+ * a path, arguments or an address (hidden and direction characters already as [U+XXXX]); `small` text from the profile. */
+export interface DeviceAskRow { label: string; value: string; exact: boolean; small: boolean }
+/** The host's answer instead of a start: the device asks with the PC's rows (ruling R20), then sends the same ids again
+ * with `confirmed: true` and the single-use `token` (valid about a minute, for this session and this unchanged entry).
+ * `steps` with "chain", `action` (a PC action's id) with "power"; no rows for a PC action. */
+export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
-export type HaFineAction = "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
+export type HaFineAction = "off" | "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
 /** Whose lease a lease command ("demand.set", "audio.spectrum", "network.ping", "ha.watch") is: missing = the panel's;
  * "preview" = the device center's preview frame, forwarded by the panel (preview/previewHost.ts, Holders in the host). */
 type LeaseHolder = { holder?: "preview" };
@@ -119,8 +134,9 @@ export type Commands = {
   /** The answer carries `pairing`. */
   "remote.pair.start": { args: None; result: RemoteStatus };
   "remote.pair.cancel": { args: None; result: RemoteStatus };
-  /** `pcActions`: the grant "PC-Aktionen" (R42, off by default; the tier "control" at least makes it take effect). */
-  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; layoutId?: string | null }; result: RemoteStatus };
+  /** `pcActions`: the grant "PC-Aktionen" (R42); `pcControl` "PC-Steuerung", `discordControl` "Discord bedienen",
+   * `agentApprovals` "KI-Freigaben" (E10). Each takes effect from the tier "control" on. */
+  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean; layoutId?: string | null }; result: RemoteStatus };
   "remote.device.identify": { args: { id: string }; result: true };
   "remote.device.remove": { args: { id: string }; result: RemoteStatus };
   "remote.device.removeAll": { args: None; result: RemoteStatus };
@@ -139,6 +155,19 @@ export type Commands = {
   /** The automatic diagnosis: `run: true` starts the checks (the answer shows them "running"; each finished check comes
    * as the "remote" event); without it the status with the last result (`diagnostics`). */
   "remote.diagnose": { args: { run?: boolean } | undefined; result: RemoteStatus };
+  // The EmberDeck app on Android over the cable (host: RemoteController.App.cs; the USB assistant calls them).
+  /** Installs or updates the app on the cable device with this serial (`code`: the E-APP-… code when it failed). */
+  "remote.app.install": { args: { serial: string }; result: { ok: boolean; code?: string } };
+  /** Starts the app on that device with a one-time cable pairing (via "app"). */
+  "remote.app.open": { args: { serial: string }; result: { ok: boolean; code?: string } };
+  /** Removes the app from that device (after the person confirmed, for a signature conflict). */
+  "remote.app.remove": { args: { serial: string }; result: { ok: boolean } };
+  /** "App automatisch aktualisieren" (`RemoteStatus.appAutoUpdate`). */
+  "remote.app.autoUpdate": { args: { on: boolean }; result: true };
+  /** The rights of newly paired devices: reads them, or with `set` saves them first (host: RemoteController.Defaults.cs,
+   * lane L5a; normalized, "view" carries no right). `noticeSeen: true` closes the device centre's card about the one-time
+   * raise for good (`RemoteStatus.grantsRaised`). Never from a device. */
+  "remote.defaults": { args: { set?: DeviceDefaults; noticeSeen?: boolean }; result: DeviceDefaults };
   "settings.read": { args: None; result: SettingsRead };
   "project.pick": { args: None; result: string | null };
   /** A picture as data URL, scaled to `size` px (default 256). */
@@ -193,10 +222,15 @@ export type Commands = {
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
   "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
-  /** A saved shortcut by its id only: the host reads target, arguments and start folder from the saved profile. The
-   * panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and Wi-Fi, R44;
-   * widgets/shortcutStart.ts). */
-  "shortcut.start": { args: { id: string }; result: true };
+  /** A saved shortcut by its id only: the host reads type, target, arguments, start folder, script, keys and steps from
+   * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
+   * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile marked "Vor dem Ausführen bestätigen"
+   * answers a device with a question (DeviceAsk) until it sends the id again with `confirmed`. */
+  "shortcut.start": { args: { id: string; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
+  /** A block of a built widget by widget and block id (`long`: its hold action): phones and tablets with "Programme
+   * starten" (lane L8b, widgets/DeviceBlocks.tsx); the host takes the action from the saved profile and checks each
+   * kind's own data area and right. The panel's built widgets run their blocks themselves (the host refuses it there). */
+  "custom.run": { args: { widget: string; block: string; long?: boolean; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
   // ---- AI agents and approvals ----
   "codex.connect": { args: None; result: AgentState };
   /** The session id. */
@@ -210,9 +244,15 @@ export type Commands = {
   "claude.approvals": { args: { enabled: boolean }; result: ClaudeHooksResult };
   "agents.refresh": { args: None; result: true };
   "request.answer": { args: RequestAnswer; result: true };
+  /** "KI-Freigaben" on a phone or tablet: the open requests of the card's agent (keys as handles of the session). */
+  "agents.requests": { args: None; result: DeviceRequest[] };
+  /** Allow once or decline one of them by its handle; the host notifies the PC, naming the device. */
+  "agents.decide": { args: { request: string; choice: ApprovalChoice }; result: true };
   "requests.dismissStale": { args: None; result: true };
   "notifications.delete": { args: { id?: string } | undefined; result: true };
   "notifications.read": { args: None; result: true };
+  /** The notification list for a phone's or tablet's widget (data area "Mitteilungen"; reduced per device). */
+  "notifications.list": { args: None; result: DeviceNotification[] };
   /** The host keeps "Timer" (finished timer) and "Kurse" (price alert of the Markets widget) as source, both with normal
    * priority (NotificationCenter.FromInterface); anything else becomes "Hardware" with high priority. */
   "notification.add": { args: { id: string; source: "Timer" | "Kurse"; title: string; message: string }; result: true };
@@ -238,6 +278,24 @@ export type Commands = {
   "display.viewBrightness": { args: { id: string; value: number | null }; result: number | null };
   /** Whether the black OLED cover is on afterwards. */
   "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
+  /** The PC's monitors for the PC controls ("Display 2", which is the main one, which EmberDeck is on) and the OLED
+   * cover; a phone or tablet gets handles as ids and, naming its OLED widget, the monitor that widget would cover. */
+  "display.list": { args: { widget?: string } | undefined; result: DisplayList };
+  /** "Nicht stören" from a phone or tablet: the host asks the panel to switch it in the profile (event "dnd"). */
+  "dnd.set": { args: { on: boolean }; result: true };
+  // ---- the kitchen timers (host TimerService, MainWindow.PcControl.cs; a device names its widget instead of the id) ----
+  "timer.read": { args: None; result: KitchenTimers };
+  /** Starts it or lets a paused one go on; `dnd`: the widget's "Nicht stören" while it runs (on only if it was off);
+   * `dndOn`: the panel's live "Nicht stören" (missing: the saved one, as for a device). */
+  "timer.start": { args: { id: string; dnd?: boolean; dndOn?: boolean }; result: KitchenTimers };
+  "timer.pause": { args: { id: string }; result: KitchenTimers };
+  "timer.reset": { args: { id: string }; result: KitchenTimers };
+  /** A new length (the presets), stopped. */
+  "timer.set": { args: { id: string; minutes: number }; result: KitchenTimers };
+  /** More time ("+1 Minute"), running or not. */
+  "timer.extend": { args: { id: string; minutes: number }; result: KitchenTimers };
+  /** The panel hands over a timer it kept before this start (once; the host's own state wins). */
+  "timer.adopt": { args: { id: string; duration: number; end: number | null; remaining: number; dndSet: boolean }; result: boolean };
   "autostart.set": { args: { enabled: boolean }; result: true };
   "system.open": { args: { name: string }; result: true };
   "system.keyboard": { args: None; result: true };
@@ -248,8 +306,13 @@ export type Commands = {
     | { args: { action: "textChannels"; id: string }; result: { channels: Channel[] } }
     | { args: { action: "messages"; id: string }; result: Messages }
     | { args: { action: "watch"; id?: string }; result: unknown }
-    /** `id` (the voice channel) only with "join". Discord's own answer. */
+    /** `id` (the voice channel) only with "join". Discord's own answer (a phone or tablet gets `true`). */
     | { args: { action: DiscordVoiceAction; id?: string }; result: unknown }
+    /** A phone or tablet with "Discord bedienen" (lane L8b, remote/DiscordControls.tsx): the PC's saved favourites, each
+     * with a handle as `id` for "join". The panel reads its favourites from the profile. */
+    | { args: { action: "favorites" }; result: { channels: DiscordFavorite[] } }
+    /** "userMute" from a phone or tablet too (lane L9d, widgets/DiscordCallDirect.tsx): `id` the person's handle, only a
+     * person of the PC's call, never the PC's own user. */
     | { args: { action: "inputVolume" | "outputVolume"; value: number } | { action: "userVolume"; id: string; value: number } | { action: "userMute"; id: string; mute: boolean }; result: unknown };
   "discord.configure": { args: { clientId: string; clientSecret: string } | { remove: true }; result: DiscordAppStatus };
   "games.configure": { args: { apiKey: string } | { remove: true }; result: GamesStatus };
@@ -344,7 +407,7 @@ export type Commands = {
     result: true;
   };
   "integrations.status": { args: None; result: Integrations };
-  "integrations.set": { args: { service: IntegrationService; key?: string; steamId?: string; clientId?: string; remove?: boolean; all?: boolean }; result: Integrations };
+  "integrations.set": { args: { service: IntegrationService; key?: string; steamId?: string; clientId?: string; remove?: boolean; all?: boolean; /** Spotify only: start the check of the settings; the result arrives with the next status. */ check?: boolean }; result: Integrations };
 };
 
 export type Command = keyof Commands;
@@ -365,13 +428,30 @@ export type OptionalArgsCommand = { [K in Command]: Record<never, never> extends
 // ---- "Handy & Tablet": phones and tablets as an EmberDeck screen (host: MainWindow.Remote.cs) ----
 export type RemoteUsageName = "panel" | "devices" | "both";
 export type RemoteTierName = "view" | "control" | "launch";
-export type RemoteScopeName = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice";
+/** The data areas (host: RemoteScopes; the same list as remote/scopes.ts `Scope`). */
+export type RemoteScopeName = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice" | "friends" | "windows";
 export interface RemoteDeviceInfo {
   id: string; name: string; form: "phone" | "tablet"; tier: RemoteTierName; scopes: RemoteScopeName[];
   /** Grants of their own: Home Assistant scripts and scenes, and "PC-Aktionen" (R42); both need the tier "control". */
   haScripts: boolean; pcActions: boolean; layoutId: string | null; viewport: { w: number; h: number; dpr: number } | null;
   connected: boolean; secure: boolean; pairedAt: string; lastSeen: string;
+  /** "PC-Steuerung", "Discord bedienen", "KI-Freigaben" (E10; need the tier "control"). The host always sends them;
+   * optional only for data written before they existed. */
+  pcControl?: boolean; discordControl?: boolean; agentApprovals?: boolean;
+  /** What the device last said it runs as ("app 1.0.0 · WebView 124"; null: a browser or not known). Display only. */
+  lastClient?: string | null;
 }
+/** The rights a newly paired device gets ("remote.defaults"; host: RemoteDefaults.ToJson, remote.json "deviceDefaults").
+ * Every right of its own needs the tier "control"; the host turns them off for "view". */
+export interface DeviceDefaults {
+  tier: RemoteTierName; scopes: RemoteScopeName[]; haScripts: boolean; pcActions: boolean; pcControl: boolean; discordControl: boolean; agentApprovals: boolean;
+}
+/** The EmberDeck app on one Android device on the cable (host: AndroidAppStates). "unavailable": this EmberDeck build has
+ * no APK. */
+export type RemoteAppStateName = "missing" | "current" | "outdated" | "newer" | "installing" | "failed" | "unavailable";
+/** Host: AndroidAppState. `installed`/`shipped`: version codes (`installed` null: none or not known); `code`: the last
+ * E-APP-… code or null. */
+export interface RemoteAppState { state: RemoteAppStateName; installed?: number | null; shipped: number; code?: string | null }
 export interface RemoteStatus {
   usage: RemoteUsageName; enabled: boolean; listening: boolean;
   address: string | null; port: number;
@@ -392,6 +472,11 @@ export interface RemoteStatus {
   /** The automatic diagnosis (remote/diagnostics.ts; "remote.diagnose"): checks of the last run, the server's refusals
    * and the phones' start reports. Absent from a host without it. */
   diagnostics?: RemoteDiagnosticsView | null;
+  /** "App automatisch aktualisieren" (remote.json "appAutoUpdate", on by default; "remote.app.autoUpdate"). */
+  appAutoUpdate: boolean;
+  /** How many paired devices the one-time raise of the rights gave more on the update (everything allowed, F2), while
+   * the device centre's card about it is not closed (`remote.defaults` `noticeSeen`); null: no card. */
+  grantsRaised?: number | null;
 }
 /** The USB mode (Android over the cable): a second listener on 127.0.0.1 and adb reverse (host: AdbBridge). */
 export interface RemoteUsbStatus {
@@ -410,7 +495,9 @@ export interface RemoteUsbStatus {
    * the network (Wi-Fi debugging, an mDNS service) – listed, never forwarded, so it can never open a secure session
    * ("Nur per USB-Kabel."). `model`: adb's model name, cleaned (the name suggested for the pairing). `reversed`:
    * EmberDeck's adb reverse rule stands for exactly this device (only then is the pairing page opened on it). */
-  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless"; model?: string | null; reversed?: boolean }[];
+  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless"; model?: string | null; reversed?: boolean;
+    /** The EmberDeck app on this device (cable devices only; null: not looked at). */
+    app?: RemoteAppState | null }[];
   /** At least one device reaches EmberDeck (adb reverse holds). */
   reverse: boolean;
   /** The download of Google's platform-tools: running (bytes so far / in all), failed with its reason ("offline",
@@ -451,6 +538,10 @@ export type Events = {
   "remote": RemoteStatus;
   /** Open the pairing, the device centre or the settings area (from the notification area). */
   "remote.open": { target: "pair" | "center" | "settings" };
+  /** The kitchen timers after every change (host TimerService; timerAlarm.ts). */
+  "timers": KitchenTimers;
+  /** A kitchen timer or a phone asks the panel to switch "Nicht stören" on or off (it belongs to the profile). */
+  "dnd": { on: boolean };
 };
 export type EventName = keyof Events;
 

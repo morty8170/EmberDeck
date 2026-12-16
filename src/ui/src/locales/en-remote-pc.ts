@@ -12,6 +12,12 @@ export const enRemotePc: Record<string, string> = {
   "Höchstens 8 Geräte-Layouts sind möglich. Ein ungenutztes Layout lässt sich hier löschen.": "At most 8 device layouts are possible. An unused layout can be deleted here.",
   "Ungenutzte Layouts für Handys": "Unused layouts for phones",
   "Ungenutzte Layouts für Tablets": "Unused layouts for tablets",
+  // ---- „Audio-Insel“ of a device (devices/IslandChoice.tsx, lane L10); its label, „An“ and „Aus“ are in en.ts ----
+  "Wie am PC": "Same as the PC",
+  "Folgt der Einstellung „Audio-Insel“ am PC, gerade an.": "Follows the “Audio island” setting on the PC, currently on.",
+  "Folgt der Einstellung „Audio-Insel“ am PC, gerade aus.": "Follows the “Audio island” setting on the PC, currently off.",
+  "Oben in der Mitte, was am PC läuft. Die Zeile dafür bleibt frei, damit die Karten nicht springen.": "What is playing on the PC, at the top centre. Its row stays free so the cards do not jump.",
+  "Keine Insel und keine Zeile dafür: Die Karten beginnen weiter oben.": "No island and no row for it: the cards start higher up.",
   // ---- Live preview (preview/) ----
   "In der Vorschau nicht verfügbar.": "Not available in the preview.",
   "Live-Vorschau ({width} × {height})": "Live preview ({width} × {height})",
@@ -240,12 +246,8 @@ export const enRemotePc: Record<string, string> = {
   "{n} min": "{n} min",
   "Pixelverschiebung": "Pixel shift",
   "Verschiebt den Inhalt jede Minute um wenige Pixel, gegen Einbrennen.": "Moves the content by a few pixels every minute, against burn-in.",
-  "Zeigt das Dashboard und bedient nichts.": "Shows the dashboard and operates nothing.",
-  "Musik, Lautstärke und Smart Home lassen sich auch vom Gerät aus bedienen.": "Music, volume and smart home can be operated from the device as well.",
-  "Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.": "Starts only saved tiles that the PC starts without asking; not while the PC is locked. A notice appears on the PC.",
   "per USB": "over USB",
   "WLAN (unverschlüsselt)": "Wi-Fi (unencrypted)",
-  "Erlaubt Skripte und Szenen aus den Smart-Home-Kacheln.": "Allows scripts and scenes from the smart home tiles.",
   "Was ausgeschaltet ist, verlässt den PC nicht. Das Gerät zeigt dort eine ruhige Fläche.": "What is switched off never leaves the PC. The device shows a calm surface there.",
   "Gerät entfernen": "Remove device",
   "So sieht dein Dashboard auf einem typischen Gerät dieser Größe aus. Einstellungen gibt es für jedes gekoppelte Gerät.": "This is how your dashboard looks on a typical device of this size. Each paired device has its own settings.",
@@ -361,6 +363,16 @@ export const enRemotePc: Record<string, string> = {
   "Per USB-Kabel (Android): am Handy http://localhost:{port} öffnen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.": "Over a USB cable (Android): open http://localhost:{port} on the phone and pair on the localhost page with the short code, not with the QR code.",
   "USB-Debugging nach Gebrauch abschalten.": "Turn USB debugging off after use.",
   "Manche Banking-Apps starten nicht, solange USB-Debugging an ist.": "Some banking apps do not start while USB debugging is on.",
+  // ---- „Bedienung“ of a device (devices/ControlModeChoice.tsx, lane L9a). Its label is tIn("device", "Bedienung"):
+  // "Controls" here, while the widget settings' section „Bedienung“ stays "Interaction" (en.ts). ----
+  "Bedienung@device": "Controls",
+  "Automatisch (nach Gerät)": "Automatic (by device)",
+  "Auf diesem Tablet: Knöpfe wie am PC. Wird eine Karte dafür zu klein, wird sie direkt bedient.": "On this tablet: buttons as on the PC. A card that gets too small for them is controlled directly.",
+  "Auf diesem Handy: direkt auf Avatar, Cover oder Lampe tippen und ziehen. Sehr große Karten zeigen die Knöpfe.": "On this phone: tap and drag right on the avatar, cover or lamp. Very large cards show the buttons.",
+  "Direkt (für kleine Bildschirme)": "Direct (for small screens)",
+  "Der Inhalt selbst ist der Knopf. Was nicht in die Karte passt, öffnet sich in einem Blatt.": "The content itself is the button. Whatever does not fit the card opens in a sheet.",
+  "Knöpfe wie am PC": "Buttons as on the PC",
+  "Solange sie in die Karte passen; sonst wird die Karte direkt bedient.": "As long as they fit the card; otherwise the card is controlled directly.",
 };
 
 for (const [german, english] of Object.entries(enRemotePc)) if (!(german in en)) en[german] = english;

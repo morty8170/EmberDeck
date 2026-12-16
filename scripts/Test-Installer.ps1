@@ -2,7 +2,9 @@
 # never closes or touches a real EmberDeck). Build first:  scripts/Build.ps1 -Installer -TestBuild
 # Covers: fresh install through the branded setup (UI Automation) with the usage page "Wie möchtest du EmberDeck
 # nutzen?" (preselection by monitor count, the per-user firewall note, the choice kept across "Zurück", its own
-# "Installieren"; the test variant writes neither the real installation's usage nor a firewall rule), silent
+# "Installieren"; then, for phone and tablet, the rights page "Was darf ein Handy oder Tablet?" with every right checked
+# and its own "Installieren"; the test variant writes neither the real installation's usage or rights nor a firewall
+# rule), silent
 # repair/update, files and registration, real profile untouched, failure with an unusable folder, uninstall.
 #
 # -Lifecycle [-Previous <silent installer of the last release>]: the REAL variant for all users, with the CPU sensor
@@ -117,6 +119,7 @@ $runBefore = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\
 # The real installation's usage choice (written by its setup for the app's first start) and the firewall rule of the
 # phone and tablet display: the test variant must leave both alone (per user it never opens the firewall).
 $usageBefore = (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).Usage
+$rightsBefore = (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).DeviceRights
 $rulesBefore = @(Get-NetFirewallRule -DisplayName 'EmberDeck Remote Display' -ErrorAction SilentlyContinue).Count
 $results = New-Object System.Collections.Generic.List[string]
 function Check([string]$name, [bool]$ok, [string]$detail = '') {
@@ -190,6 +193,35 @@ try {
     $null = Wait-Element $window 'Handy & Tablet'
     Check 'Wahl bleibt nach Zurück erhalten' ((Get-SelectedUsage $window) -eq 'Handy & Tablet')
     Invoke-Element (Find-Button $window 'Installieren')
+    # 1b. Phone and tablet: "Was darf ein Handy oder Tablet?" follows, every right checked, and nothing is installed
+    #     before its own "Installieren". "Zurück" leads to the usage page again.
+    $rightsFirst = Wait-Element $window 'Bedienen'
+    Check 'Setup fragt nach den Rechten (Was darf ein Handy oder Tablet?)' ($null -ne $rightsFirst -and (Test-TextShown $window 'Was darf ein Handy oder Tablet?'))
+    Check 'Noch nichts installiert, solange die Rechte nicht bestätigt sind' (-not (Test-Path (Join-Path $installDir 'EmberDeck.exe')))
+    function Get-Toggled($window, [string]$name) {
+        $box = Find-Button $window $name
+        if (-not $box) { return $null }
+        $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On
+    }
+    $rightNames = 'Bedienen', 'Home-Assistant-Skripte und Szenen', 'Programme und Shortcuts starten', 'PC-Aktionen', 'PC-Steuerung', 'Discord bedienen', 'KI-Freigaben', 'Alle Datenbereiche'
+    $unchecked = @($rightNames | Where-Object { (Get-Toggled $window $_) -ne $true })
+    Check 'Alle Rechte sind vorausgewählt' ($unchecked.Count -eq 0) ($unchecked -join ', ')
+    Check 'Hinweis: später änderbar' (Test-TextShown $window 'Du kannst das später ändern (Einstellungen → Handy & Tablet')
+    Check 'Hinweis: WLAN unverschlüsselt' (Test-TextShown $window 'Im WLAN unverschlüsselt – nur im eigenen Heimnetz.')
+    # "Bedienen" off and on again brings the individual choices back (here: "PC-Aktionen" was off before).
+    function Toggle-Box($window, [string]$name) { (Find-Button $window $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 300 }
+    Toggle-Box $window 'PC-Aktionen'
+    Toggle-Box $window 'Bedienen'
+    Check 'Ohne Bedienen sind die Zusatzrechte aus' ((Get-Toggled $window 'Programme und Shortcuts starten') -eq $false -and (Get-Toggled $window 'PC-Steuerung') -eq $false)
+    Toggle-Box $window 'Bedienen'
+    Check 'Bedienen wieder an: frühere Auswahl kehrt zurück' ((Get-Toggled $window 'PC-Aktionen') -eq $false -and (Get-Toggled $window 'PC-Steuerung') -eq $true -and (Get-Toggled $window 'Programme und Shortcuts starten') -eq $true)
+    Toggle-Box $window 'PC-Aktionen'
+    Invoke-Element (Find-Button $window 'Zurück')
+    for ($i = 0; $i -lt 50 -and (Find-Button $window 'Bedienen'); $i++) { Start-Sleep -Milliseconds 200 }
+    Check 'Zurück führt von den Rechten zur Nutzung' ($null -ne (Wait-Element $window 'Handy & Tablet') -and (Get-SelectedUsage $window) -eq 'Handy & Tablet')
+    Invoke-Element (Find-Button $window 'Installieren')
+    $null = Wait-Element $window 'Bedienen'
+    Invoke-Element (Find-Button $window 'Installieren')
     $deadline = (Get-Date).AddMinutes(4)
     while ((Get-Date) -lt $deadline -and -not $p.HasExited -and -not (Find-Button $window 'Jetzt einrichten')) { Start-Sleep -Milliseconds 500 }
     Check 'Setup erreicht Fertig-Seite' ((Test-Path (Join-Path $installDir 'EmberDeck.exe')))
@@ -236,6 +268,7 @@ try {
     $runAfter = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).EmberDeck
     Check 'Echter Autostart-Eintrag unverändert' ($runBefore -eq $runAfter)
     Check 'Echte Nutzungswahl unverändert' ($usageBefore -eq (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).Usage)
+    Check 'Echte Rechte-Wahl unverändert (Testvariante schreibt sie nicht)' ($rightsBefore -eq (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).DeviceRights)
     Check 'Keine Firewall-Regel hinzugefügt' ($rulesBefore -eq @(Get-NetFirewallRule -DisplayName 'EmberDeck Remote Display' -ErrorAction SilentlyContinue).Count)
     $failed = @($results | Where-Object { $_.StartsWith('FAIL') }).Count
     Write-Host "`n$($results.Count - $failed) bestanden, $failed fehlgeschlagen"

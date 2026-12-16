@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, LayoutGrid, Lightbulb, LoaderCircle, MonitorUp,
   Pause, Play, Plus, RotateCcw, Router, Speaker, Thermometer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
@@ -14,7 +14,8 @@ import { useCardSize, useDemand } from "./featureHooks";
 import { eventTime } from "./calendarTime";
 import { startPolling } from "./polling";
 import { HaFineControlSheet, useHold } from "./HaFineControl";
-import { loadTimer, saveTimer, subscribeTimers, type TimerState } from "./timerAlarm";
+import { hostNow, secondsLeft, takeTimers, useKitchenTimer } from "./kitchenTimer";
+import "./widgets/pcControl.css";
 import { fineControls, opensOnTap, type HaControl } from "./haControls";
 import { Dialog } from "./dialogs";
 import { overflowSplit, useGridCapacity } from "./gridCapacity";
@@ -22,6 +23,11 @@ import { useAudioPages } from "./remote/audioPages";
 import { remoteHaDomains } from "./remote/haDomains";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
+import { lazyPart } from "./lazyPart";
+import { AudioDevicesDirect, audioDevicesNormalSize } from "./widgets/audioDirectParts";
+import { useControlStyle } from "./widgets/direct/controlStyle";
+import { InfoCover } from "./widgets/InfoCover";
+import { infoNormalSize, NetworkSheet } from "./widgets/readOnlyDirectParts";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -31,12 +37,15 @@ export function AudioDevicesWidget(_props: { widget: Widget }) {
   const card = useCardSize(root);
   // A phone or tablet shows whole entries only, in pages ("+N weitere", remote/audioPages.ts); the panel's list scrolls.
   const device = hostRole() !== "panel";
-  const pages = useAudioPages(root, list, device);
+  // A card too small for the list: a tap on a device makes it the default, "+N" opens all of them (AudioDirect.tsx).
+  const direct = useControlStyle("audiodevices", root, audioDevicesNormalSize) === "direct";
+  const pages = useAudioPages(root, list, device && !direct);
   const content = <>
     <AudioDevices flow="Render" />
     {card.height >= 360 && <><h4>{t("Mikrofon")}</h4><AudioDevices flow="Capture" /></>}
   </>;
   if (!device) return <div ref={root} className="audio-devices-widget">{content}</div>;
+  if (direct) return <div ref={root} className="audio-devices-widget audio-direct"><AudioDevicesDirect /></div>;
   return <div ref={root} className="audio-devices-widget" data-paged={pages.paged || undefined}>
     <div ref={list} className="audio-devices-list" style={pages.page ? { height: pages.page.height } : undefined}>{content}</div>
     {pages.paged && <button className="audio-devices-more" onClick={pages.next}
@@ -48,9 +57,9 @@ export function AudioDevicesWidget(_props: { widget: Widget }) {
 /* ---------- Home Assistant switches and scenes ---------- */
 /** What a phone or tablet may switch: remoteHaDomains (remote/haDomains.ts, compared with RemoteCommands in the host;
  * scenes and scripts only with the device's grant). */
-const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow, cover: Blinds, climate: Thermometer, media_player: Speaker };
+export const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow, cover: Blinds, climate: Thermometer, media_player: Speaker };
 /** State line of a tile: covers, thermostats and players say what they do; switches say on or off. */
-function controlState(c: HaControl): string {
+export function controlState(c: HaControl): string {
   if (c.state === "unavailable") return t("Nicht erreichbar");
   if (c.domain === "scene") return t("Starten");
   if (c.domain === "script") return t("Ausführen");
@@ -79,6 +88,11 @@ function HomeControlTile({ control, pending, onToggle, onOpen }: { control: HaCo
     <small>{controlState(control)}</small>
   </button>;
 }
+/** What the switch tiles need in a card (lane L9h; CSS px at --font-scale 1, the card box with its title): two tiles of
+ * 150 px side by side and two rows of 60 px (new-widgets.css). Smaller cards on a phone or tablet get the direct
+ * controls (widgets/HomeDirect.tsx, loaded only there). */
+export const homeNormalSize = { width: 340, height: 200 } as const;
+const HomeDirect = lazyPart(() => import("./widgets/HomeDirect").then((m) => m.HomeDirect), { frame: () => null });
 export function HomeControlsWidget({ widget }: { widget: Widget }) {
   const { run } = useDeckActions();
   const snapshot = useSnapshotOf("haControls", "haStatus");
@@ -87,6 +101,10 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
   // As many tiles as fit (rows of at least 60 px); the rest behind "+N", which lists every chosen switch.
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
   const capacity = useGridCapacity(grid, 60);
+  // Normal tiles or the direct controls (never measured on the panel, which always keeps the tiles).
+  const root = useRef<HTMLDivElement | null>(null);
+  const direct = useControlStyle("homecontrols", root, homeNormalSize) === "direct";
+  const gridRef = useCallback((el: HTMLDivElement | null) => { root.current = el; setGrid(el); }, []);
   const [all, setAll] = useState(false);
   const selected = widget.config.haEntities ?? [];
   const controls = (snapshot.haControls ?? []).filter((c) => selected.includes(c.id));
@@ -105,8 +123,9 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
     if (!control) return <div key={id} className="home-control missing"><span>{id}</span><small>{t("Nicht gefunden")}</small></div>;
     return <HomeControlTile key={id} control={control} pending={!!pending[id]} onToggle={() => void toggle(id)} onOpen={() => setOpen(id)} />;
   };
+  if (direct) return <div ref={root} className="home-direct"><HomeDirect controls={controls} selected={selected} /></div>;
   const { shown, more } = overflowSplit(selected, capacity);
-  return <div ref={setGrid} className="home-controls">
+  return <div ref={gridRef} className="home-controls">
     {shown.map(tile)}
     {more > 0 && <button className="home-control home-more" onClick={() => setAll(true)} aria-haspopup="dialog"
       aria-label={t("Alle {count} Schalter zeigen, {more} weitere", { count: selected.length, more })}>
@@ -139,6 +158,14 @@ export function NetworkWidget() {
   // Last 30 readings (one per 2-second update) for the graphs.
   const history = useRef<{ down: number[]; up: number[] }>({ down: [], up: [] });
   const [, redraw] = useState(0);
+  // On a phone (or a tablet card too small) download, upload and ping are buttons over the normal look: a tap opens the
+  // large history or the connection's details (lane L9i1).
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("network", root, infoNormalSize.network) === "direct";
+  const [sheet, setSheet] = useState<"down" | "up" | "ping" | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  // Loaded ahead, so a tap opens the sheet at once.
+  useEffect(() => { if (direct) NetworkSheet.preload(); }, [direct]);
   useEffect(() => {
     if (!net?.connected) return;
     const h = history.current;
@@ -152,72 +179,153 @@ export function NetworkWidget() {
   const unit = profile.settings.rateUnit ?? "mbit";
   const rateUnit = rateUnitLabel(unit);
   const quality = ping == null ? "bad" : ping > 80 || (net.lossPercent ?? 0) > 5 ? "high" : "good";
-  return <div className="net-view">
+  const cover = (which: "down" | "up" | "ping", what: string, value: string, state?: string) => direct && <InfoCover tile={which} cue={which === "ping" ? "end" : "corner"}
+    name={state ? t("{what}: {value}, {state} – Details zeigen", { what, value, state }) : t("{what}: {value} – Details zeigen", { what, value })}
+    onOpen={(button) => { opener.current = button; setSheet((open) => open === which ? null : which); }} />;
+  return <div ref={root} className="net-view">
     <div className="net-rates">
       <div className="net-rate down" aria-label={`Download ${rate(net.downBytes, unit)} ${rateUnit}`}>
         <RateGraph values={history.current.down} />
         <span className="net-rate-label"><ArrowDownToLine size={16} />{t("Download")}</span>
         <strong aria-hidden="true">{rate(net.downBytes, unit)}</strong><small aria-hidden="true">{rateUnit}</small>
+        {cover("down", t("Download"), `${rate(net.downBytes, unit)} ${rateUnit}`)}
       </div>
       <div className="net-rate up" aria-label={`Upload ${rate(net.upBytes, unit)} ${rateUnit}`}>
         <RateGraph values={history.current.up} />
         <span className="net-rate-label"><ArrowUpToLine size={16} />{t("Upload")}</span>
         <strong aria-hidden="true">{rate(net.upBytes, unit)}</strong><small aria-hidden="true">{rateUnit}</small>
+        {cover("up", t("Upload"), `${rate(net.upBytes, unit)} ${rateUnit}`)}
       </div>
     </div>
-    <div className={`net-ping-row ${quality}`}>
+    <div className={`net-ping-row ${quality}`} style={direct ? { position: "relative" } : undefined}>
       <span className="net-dot" aria-hidden="true" />
       {net.wireless ? <Wifi size={16} /> : <Router size={16} />}
       <span>{t("Ping")}{" "}<strong>{ping == null ? "—" : `${Math.round(ping)} ms`}</strong></span>
       {!!net.lossPercent && <span className="net-loss">{net.lossPercent} {" "}{t("% Verlust")}</span>}
+      {/* The dot's colour in words for the button's name: a slow or lossy line is a warning, no answer is missing. */}
+      {cover("ping", t("Ping"), ping == null ? t("Nicht verfügbar") : `${Math.round(ping)} ms`, quality === "high" ? t("Warnung") : undefined)}
     </div>
+    {direct && sheet && <NetworkSheet which={sheet} net={net} history={history.current} unit={unit} returnFocus={opener} onClose={() => setSheet(null)} />}
   </div>;
 }
 
-/* ---------- Timer (countdown with presets) ---------- */
+/* ---------- Kitchen timer (countdown with presets) ---------- */
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-/** Shows and sets the timer; the alarm when it runs out comes from useTimerAlarms (timerAlarm.ts), shown or not. */
+/** How often a phone, a tablet or the preview reads the timers while one is shown (the panel gets every change). */
+const DEVICE_TIMER_READ_MS = 3000;
+/** A device's alarm stays this long unless touched. */
+const RINGING_MS = 60_000;
+/** The whole card the timer's normal controls need on a device (ring, start, +1, reset), CSS px at text size 1; a
+ * smaller card (and a phone by default) shows the ring as a dial instead (lane L9t, widgets/direct/README.md). */
+export const timerNormalSize = { width: 260, height: 170 } as const;
+/** The dial (widgets/TimerDirect.tsx): loaded only on a device that uses it, never on the panel. */
+const TimerDial = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.TimerDial), { frame: () => null });
+/**
+ * Shows and sets the kitchen timer the host keeps (TimerService, kitchenTimer.ts): the same timer on the panel and on
+ * every phone or tablet, running on while a page reloads. It rings on the PC (the host's notice "Timer abgelaufen", as
+ * before); a phone or tablet that shows it rings as well – the timer's ring pulses, a message says so and, where the
+ * browser allows it after a touch, a short tone plays (never only a tone: Safari may refuse it). A device names the widget
+ * only; the PC takes the timer and its "Nicht stören" from its own profile (RemoteCommands.PcControl.cs).
+ */
 export function TimerWidget({ widget }: { widget: Widget }) {
-  const { update } = useDeckActions();
+  const { run, toast } = useDeckActions();
+  const args = useWidgetArgs();
   const profile = useProfile();
-  const [state, setState] = useState<TimerState>(() => loadTimer(widget.id));
-  // The alarm resets a timer that ran out: show that at once.
-  useEffect(() => subscribeTimers((id) => { if (id === widget.id) setState(loadTimer(id)); }), [widget.id]);
-  const [now, setNow] = useState(Date.now());
-  const save = (next: TimerState) => { setState(next); saveTimer(widget.id, next); };
+  const [role] = useState(hostRole);
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("timer", root, timerNormalSize) === "direct";
+  const state = useKitchenTimer(widget.id);
+  const [now, setNow] = useState(hostNow);
   const running = state.end !== null;
-  const left = running ? Math.max(0, Math.ceil((state.end! - now) / 1000)) : state.remaining;
+  const left = secondsLeft(state, now);
+  /** When this widget first heard from the PC, on the PC's clock (the device's own may be off): a ring before that is
+   * old news. Null until the first answer. */
+  const shownSince = useRef<number | null>(null);
+  // A phone, a tablet and the preview read the timers of their dashboard while one is shown.
   useEffect(() => {
-    if (state.end === null) return;
+    if (role === "panel") return;
+    let live = true;
+    const load = () => void Promise.resolve(run("timer.read", {}, { quiet: true })).then((answer) => {
+      if (!live || !answer) return;
+      const pcNow = (answer as { now?: unknown }).now;
+      shownSince.current ??= typeof pcNow === "number" && Number.isFinite(pcNow) ? pcNow : hostNow();
+      takeTimers(answer, true);
+    });
+    const stop = startPolling(load, DEVICE_TIMER_READ_MS);
+    return () => { live = false; stop(); };
+  }, [role, run]);
+  useEffect(() => {
     // Wakes when the shown second changes (until 0.26 four times a second).
+    setNow(hostNow());
+    if (state.end === null) return;
     const end = state.end;
     let timer = 0;
     const plan = () => {
-      const rest = end - Date.now();
-      if (rest > 0) timer = window.setTimeout(() => { setNow(Date.now()); plan(); }, (rest % 1000 || 1000) + 5);
+      const rest = end - hostNow();
+      if (rest > 0) timer = window.setTimeout(() => { setNow(hostNow()); plan(); }, (rest % 1000 || 1000) + 5);
     };
     plan();
     return () => window.clearTimeout(timer);
   }, [state.end]);
-  const start = () => {
-    const dnd = (widget.config.timerDnd ?? false) && !profile.settings.dnd;
-    if (dnd) update((p) => { p.settings.dnd = true; });
-    setNow(Date.now());
-    save({ ...state, end: Date.now() + left * 1000, dndSet: dnd || state.dndSet });
-  };
-  const pause = () => save({ ...state, end: null, remaining: left });
-  const reset = () => { if (state.dndSet) update((p) => { p.settings.dnd = false; }); save({ ...state, end: null, remaining: state.duration, dndSet: false }); };
-  const preset = (minutes: number) => { if (state.dndSet) update((p) => { p.settings.dnd = false; }); save({ duration: minutes * 60, end: null, remaining: minutes * 60, dndSet: false }); };
+  // ---- the device's own alarm (a real phone or tablet only; the PC and the preview do not ring here) ----
+  const [ringing, setRinging] = useState(false);
+  const rung = useRef<number | null>(null);
+  // The tone (alarmSound.ts) loads on a device only, ahead of the first touch: Safari prepares sound only in that touch.
+  const sound = useRef<typeof import("./alarmSound") | null>(null);
+  useEffect(() => {
+    // Without it the alarm stays visual.
+    if (role === "remote") void import("./alarmSound").then((m) => { sound.current = m; }, () => undefined);
+  }, [role]);
+  const ring = useEffectEvent((at: number) => {
+    if (role !== "remote" || (rung.current !== null && Math.abs(at - rung.current) < 5000)) return;
+    rung.current = at;
+    setRinging(true);
+    toast(t("Timer abgelaufen"));
+    sound.current?.soundAlarm();
+  });
+  useEffect(() => { if (running && left === 0 && state.end !== null) ring(state.end); }, [running, left, state.end]);
+  // It rang on the PC while this page showed it (the next read brings it): once, also when the countdown here missed it.
+  useEffect(() => {
+    const since = shownSince.current;
+    if (state.rang && since !== null && state.rang >= since - 2000) ring(state.rang);
+  }, [state.rang]);
+  useEffect(() => {
+    if (!ringing) return;
+    const timer = window.setTimeout(() => setRinging(false), RINGING_MS);
+    return () => window.clearTimeout(timer);
+  }, [ringing]);
+  const take = (answer: unknown) => { if (answer) { takeTimers(answer); setNow(hostNow()); } };
+  /** A touch on the timer: it ends a device's alarm and lets a tone play later (browsers allow sound after a touch). */
+  const touch = () => { setRinging(false); if (role === "remote") sound.current?.prepareAlarmSound(); };
+  const send = (answer: Promise<unknown> | unknown) => void Promise.resolve(answer).then(take);
+  // The panel says its live "Nicht stören" (as before 0.31: a switch not saved yet counts); a device names the widget only.
+  const start = () => { touch(); send(run("timer.start", args({ id: widget.id, dnd: widget.config.timerDnd ?? false, dndOn: profile.settings.dnd }))); };
+  const pause = () => { touch(); send(run("timer.pause", args({ id: widget.id }))); };
+  const more = () => { touch(); send(run("timer.extend", args({ id: widget.id, minutes: 1 }, ["minutes"]))); };
+  const reset = () => { touch(); send(run("timer.reset", args({ id: widget.id }))); };
+  const preset = (minutes: number) => { touch(); send(run("timer.set", args({ id: widget.id, minutes }, ["minutes"]))); };
   const progress = 1 - left / Math.max(1, state.duration);
-  return <div className="timer-widget">
+  const status = ringing ? t("Timer abgelaufen") : running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : t("{value} Minuten", { value: Math.round(state.duration / 60) });
+  // The dial: its minutes; up to two hours, or one hour more than the timer's own length when the PC set more (the host
+  // allows a day), so its value is always in range and never jumps. Idle it shows the set minutes (one turn an hour, as
+  // the sleep timer), started or paused the time left.
+  const minutes = Math.max(1, Math.round(state.duration / 60));
+  const dialMax = minutes > 120 ? Math.min(24 * 60, minutes + 60) : 120;
+  const idle = !running && left >= state.duration;
+  if (direct) return <div ref={root} className="timer-direct" data-ringing={ringing || undefined} onPointerDown={ringing ? () => setRinging(false) : undefined}>
+    <TimerDial time={clock(left)} status={status} fill={idle ? minutes / 60 : left / Math.max(1, state.duration)} minutes={minutes} min={1} max={dialMax}
+      dialLabel={t("Timer-Minuten")} running={running} toggleLabel={running ? t("Pause") : t("Start")} pauseIcon={running} resetLabel={t("Zurücksetzen")}
+      ringing={ringing} need="pcControl" method="timer.start" onMinutes={preset} onToggle={running ? pause : start} onReset={reset} />
+  </div>;
+  return <div ref={root} className="timer-widget" data-ringing={ringing || undefined} onPointerDown={ringing ? () => setRinging(false) : undefined}>
     <div className="timer-face" style={{ ["--progress" as string]: `${Math.round(progress * 360)}deg` }}>
       <strong aria-live="off">{clock(left)}</strong>
-      <small>{running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : t("{value} Minuten", { value: Math.round(state.duration / 60) })}</small>
+      <small role={ringing ? "alert" : undefined}>{status}</small>
     </div>
     <div className="timer-actions">
       {running ? <button className="play-button" aria-label={t("Pause")} onClick={pause}><Pause size={26} /></button>
         : <button className="play-button" aria-label={t("Start")} onClick={start}><Play size={26} /></button>}
-      <button className="icon-button timer-plus" aria-label={t("Eine Minute mehr")} onClick={() => running ? save({ ...state, end: state.end! + 60_000, duration: state.duration + 60 }) : save({ ...state, remaining: left + 60, duration: state.duration + 60 })}><Plus size={22} /></button>
+      <button className="icon-button timer-plus" aria-label={t("Eine Minute mehr")} onClick={more}><Plus size={22} /></button>
       <button className="icon-button" aria-label={t("Zurücksetzen")} onClick={reset}><RotateCcw size={22} /></button>
       {state.dndSet && <BellOff size={18} className="timer-dnd" aria-label={t("Nicht stören aktiv")} />}
     </div>
@@ -228,11 +336,18 @@ export function TimerWidget({ widget }: { widget: Widget }) {
 /* ---------- Calendar (Home Assistant) ---------- */
 export type CalendarEvent = { calendar: string; title: string; start: string; end: string; allDay: boolean; location?: string };
 export type CalendarResult = { events: CalendarEvent[]; failed: string[] };
-const dayLabel = (date: Date) => {
+export const dayLabel = (date: Date) => {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const diff = Math.round((new Date(date).setHours(0, 0, 0, 0) - today.getTime()) / 86_400_000);
   return diff === 0 ? t("Heute") : diff === 1 ? t("Morgen") : date.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "short" });
 };
+/** What the calendar's normal list needs in a card on a device (CSS px at text size 1, widgets/direct/README.md): the
+ * next appointment and a few entries. A first value, to be measured with the phone fit bench. */
+export const calendarNormalSize = { width: 280, height: 220 } as const;
+/** The direct controls of the calendar and the window switcher on a phone or tablet (widgets/listDirect.tsx, lane L9l):
+ * loaded only where a card uses them, never on the panel. */
+const CalendarDirect = lazyPart(() => import("./widgets/listDirect").then((m) => m.CalendarDirect));
+const WindowsDirect = lazyPart(() => import("./widgets/listDirect").then((m) => m.WindowsDirect));
 export function CalendarWidget() {
   const { run } = useDeckActions();
   // On a phone the host fixes the days itself and only for a calendar on the device's dashboard.
@@ -266,6 +381,9 @@ export function CalendarWidget() {
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => { live = false; stop(); clearInterval(tick); };
   }, [connected, calendars, run, deviceArgs]);
+  // On a phone or tablet whose card is too small for the list: every appointment a button with its details (lane L9l).
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("calendar", root, calendarNormalSize) === "direct";
   if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")}
     action={hostRole() === "panel" ? () => openGuidePage("ha") : undefined} />;
   if (!calendars) return <Empty icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;
@@ -282,7 +400,8 @@ export function CalendarWidget() {
   const minutes = next ? Math.round((eventTime(next.start, false) - now) / 60_000) : null;
   const groups = new Map<string, CalendarEvent[]>();
   for (const e of upcoming.slice(0, 12)) { const key = dayLabel(new Date(eventTime(e.start, e.allDay))); groups.set(key, [...(groups.get(key) ?? []), e]); }
-  return <div className="calendar-widget">
+  if (direct) return <div ref={root} className="direct-list-card"><CalendarDirect events={upcoming} />{missing}</div>;
+  return <div ref={root} className="calendar-widget">
     {next && minutes !== null && <div className={`calendar-next ${minutes <= 15 ? "soon" : ""}`}>
       <small>{minutes <= 0 ? t("Läuft gerade") : minutes < 60 ? t("In {minutes} Min.", { minutes }) : minutes < 1440 ? t("In {hours} Std. {minutes} Min.", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : dayLabel(new Date(eventTime(next.start, false)))}</small>
       <strong>{next.title || t("Termin")}</strong>
@@ -301,8 +420,16 @@ export function CalendarWidget() {
 
 /* ---------- Window switcher ---------- */
 export type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
+/** What the window switcher's normal list needs in a card on a device (CSS px at text size 1): about three windows. A
+ * first value, to be measured with the phone fit bench. */
+export const windowsNormalSize = { width: 260, height: 180 } as const;
+/** The open windows of the PC; a touch brings one to the front. On a phone or tablet (right "PC-Steuerung", data area
+ * "Fenster") the windows come as handles of its session and the PC shows who brought one forward; moving a window to
+ * another monitor stays on the PC. */
 export function WindowsWidget() {
   const { run, toast } = useDeckActions();
+  const args = useWidgetArgs();
+  const [panel] = useState(() => hostRole() === "panel");
   const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
   const [windows, setWindows] = useState<WindowEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -318,20 +445,45 @@ export function WindowsWidget() {
     const stop = startPolling(load, 4000);
     return () => { live = false; stop(); };
   }, [run]);
-  const other = snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
+  const monitors = panel ? snapshot.monitors ?? [] : [];
+  const other = monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
+  // True when the PC brought it forward (the direct controls' "+N" sheet closes only then).
+  const focus = (w: WindowEntry) => Promise.resolve(run("windows.focus", args({ id: w.id }, ["id"]))).then((done) => {
+    if (done === true && !panel) toast(t("„{title}“ am PC nach vorne geholt.", { title: w.title }));
+    return done === true;
+  });
+  // A phone or tablet shows the windows that fit and the rest behind "+N" (its cards never scroll inside); the panel's
+  // list scrolls as before.
+  const [list, setList] = useState<HTMLDivElement | null>(null);
+  const capacity = useGridCapacity(panel ? null : list, 58);
+  const [all, setAll] = useState(false);
+  // On a phone or tablet whose card is too small for the list: tap a window = to the front, the rest behind "+N" with a
+  // sheet (lane L9l).
+  const direct = useControlStyle("windows", { current: list }, windowsNormalSize) === "direct";
   if (windows === null) return failed
     ? <Empty icon={AppWindow} title={t("Fensterliste nicht verfügbar")} detail={t("Windows hat die offenen Fenster nicht geliefert. Neuer Versuch läuft.")} />
     : <Empty icon={LoaderCircle} title={t("Fenster werden gesucht …")} />;
   if (!windows.length) return <Empty icon={AppWindow} title={failed ? t("Fensterliste nicht verfügbar") : t("Keine offenen Fenster")} />;
-  return <div className="windows-widget">
-    {windows.map((w) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
-      <button className="window-focus" onClick={() => void run("windows.focus", { id: w.id })} aria-label={t("{title} nach vorne holen", { title: w.title })}>
-        <span className="window-icon">{w.icon ? <img src={w.icon} alt="" /> : <AppWindow size={22} />}</span>
-        <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
-      </button>
-      {other && <button className="icon-button window-move" aria-label={other.primary ? t("{title} auf Hauptmonitor maximieren", { title: w.title }) : t("{title} auf anderem Monitor maximieren", { title: w.title })}
-        onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(other.primary ? t("{process} auf Hauptmonitor verschoben.", { process: w.process }) : t("{process} auf anderen Monitor verschoben.", { process: w.process })); }}><MonitorUp size={20} /></button>}
-    </div>)}
+  if (direct) return <div ref={setList} className="direct-list-card"><WindowsDirect windows={windows} focus={focus} />
+    {failed && <small className="widget-stale-note" role="status">{t("Liste nicht aktualisiert")}</small>}</div>;
+  const tile =(w: WindowEntry) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
+    <button className="window-focus" onClick={() => { setAll(false); focus(w); }} aria-label={t("{title} nach vorne holen", { title: w.title })}>
+      <span className="window-icon">{w.icon ? <img src={w.icon} alt="" /> : <AppWindow size={22} />}</span>
+      <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
+    </button>
+    {panel && other && <button className="icon-button window-move" aria-label={other.primary ? t("{title} auf Hauptmonitor maximieren", { title: w.title }) : t("{title} auf anderem Monitor maximieren", { title: w.title })}
+      onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(other.primary ? t("{process} auf Hauptmonitor verschoben.", { process: w.process }) : t("{process} auf anderen Monitor verschoben.", { process: w.process })); }}><MonitorUp size={20} /></button>}
+  </div>;
+  const { shown, more } = panel ? { shown: windows, more: 0 } : overflowSplit(windows, capacity);
+  return <div ref={setList} className="windows-widget" data-paged={more > 0 || undefined}>
+    {shown.map(tile)}
+    {more > 0 && <div className="window-tile"><button className="window-focus window-more" onClick={() => setAll(true)} aria-haspopup="dialog"
+      aria-label={t("Alle {count} Fenster zeigen, {more} weitere", { count: windows.length, more })}>
+      <span className="window-icon"><LayoutGrid size={22} /></span><span className="window-text"><strong>{t("+{n} weitere", { n: more })}</strong></span>
+    </button></div>}
     {failed && <small className="widget-stale-note" role="status">{t("Liste nicht aktualisiert")}</small>}
+    {all && <Dialog icon={<AppWindow size={24} />} title={t("Fenster")} onClose={() => setAll(false)}>
+      <div className="windows-widget windows-all">{windows.map(tile)}</div>
+    </Dialog>}
   </div>;
 }

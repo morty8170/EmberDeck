@@ -29,9 +29,10 @@ public enum RemoteStartResult { Ok, PortInUse, PortReserved, NoFirewallRule, Not
 /// device's hello; <paramref name="Cancelled"/> fires when the device left or the server stops (the prompt may close).</summary>
 public sealed record PairRequest(string Name, string Compare, string Via, string Form, CancellationToken Cancelled);
 
-/// <summary>The PC's answer to a <see cref="PairRequest"/>: the rights and the layout choice (null = a new automatic
-/// layout). No answer (null) declines.</summary>
-public sealed record PairDecision(RemoteTier Tier, string? LayoutChoice);
+/// <summary>The PC's answer to a <see cref="PairRequest"/>: the rights the new device gets (tier, data areas and each
+/// right of its own; the dialog preselects the device defaults) and the layout choice (null = a new automatic layout). No
+/// answer (null) declines.</summary>
+public sealed record PairDecision(RemoteDefaults Grants, string? LayoutChoice);
 
 /// <summary>
 /// The local server for phones and tablets (E4–E6, E9, E12; protocol v1): Kestrel on one private LAN address
@@ -788,8 +789,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     session.End(new JsonObject { ["t"] = "bye", ["reason"] = "revoked" }, RemoteCloseCodes.Revoked);
                     return;
                 }
-                if (stored.Tier != session.Tier || stored.Scopes != session.Scopes || stored.HaScripts != session.Device.HaScripts
-                    || stored.PcActions != session.Device.PcActions)
+                if (!RemoteDeviceStore.SameRights(stored, session.Device))
                 {
                     // Never with the old rights: the device signs in again and gets the new ones.
                     session.Close(RemoteSession.Normal);
@@ -825,6 +825,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
         private volatile Task? _closing;
         private Viewport? _viewport;
         private string _form = "phone";
+        // What the hello said about the EmberDeck app (display only, RemoteServer.ReadClient).
+        private string? _client;
         private bool _hello;
 
         public void Abort()
@@ -994,12 +996,13 @@ public sealed partial class RemoteServer : IAsyncDisposable
             if (_hello) return;
             _hello = true;
             (_viewport, _form) = ReadHello(hello);
+            _client = ReadClient(hello);
         }
 
         private async Task<RemoteDevice?> AuthAsync(JsonObject frame)
         {
             AuthResult result;
-            try { result = _auth.Authenticate(frame, server._devices, DateTimeOffset.UtcNow, _viewport); }
+            try { result = _auth.Authenticate(frame, server._devices, DateTimeOffset.UtcNow, _viewport, _client); }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or CryptographicException)
             {
                 // The device list cannot be read or written right now: no revoke code, the device tries again.
@@ -1010,7 +1013,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             switch (result)
             {
                 case AuthResult.Ok when _auth.Device is { } device:
-                    return device;
+                    return server.RememberClient(device, _client);
                 case AuthResult.Revoked:
                     server.NoteRefusal(RemoteRefusalCodes.Revoked, RemoteRouteClasses.Ws, binding.Loopback);
                     await CloseAsync(RemoteCloseCodes.Revoked, null).ConfigureAwait(false);
@@ -1045,7 +1048,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             Task? watcher = null;
             try
             {
-                (RemoteTier, string?)? answer = null;
+                (RemoteDefaults, string?)? answer = null;
                 try
                 {
                     await SendAsync(new JsonObject { ["t"] = "pairWait", ["compare"] = pending.Compare }).ConfigureAwait(false);
@@ -1056,7 +1059,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                         {
                             var decision = await confirm(new PairRequest(pending.Name, pending.Compare, pending.Via, _form, gone.Token))
                                 .WaitAsync(PairConfirmTimeout, gone.Token).ConfigureAwait(false);
-                            if (decision != null && !gone.IsCancellationRequested) answer = (decision.Tier, decision.LayoutChoice);
+                            if (decision != null && !gone.IsCancellationRequested) answer = (decision.Grants, decision.LayoutChoice);
                         }
                         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { /* declined */ }
                         catch (Exception ex) { Log.Info(Area, "pair confirm: " + ex.GetType().Name); }
@@ -1118,6 +1121,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
         {
             RemoteSession? admitted = null;
             var stopping = false;
+            // Read before the gate: it asks the controller's settings (review M5).
+            var appShipped = server.AppShippedNow();
             lock (server._sessionGate)
             {
                 // A stop cancels under this gate: a session either joins its listener before (and the stop ends it) or not at all.
@@ -1127,7 +1132,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
                         secure: binding.Loopback);
                     // Ready goes first: whatever the hub publishes comes after it.
-                    admitted.SendControl(ReadyFrame(device, admitted));
+                    admitted.SendControl(ReadyFrame(device, admitted, appShipped, _auth.ReadyMac));
                     running.Sessions.TryAdd(admitted, 0);
                     server._hub.Add(admitted);
                 }

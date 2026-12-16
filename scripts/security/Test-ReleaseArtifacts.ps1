@@ -2,6 +2,8 @@
 # files both pages need (panel, phone and tablet page), no Debug-only switch in the program, no debug symbols or
 # source maps, no local build paths or personal identifiers in any file (binaries included),
 # no secrets (gitleaks + TruffleHog over the unpacked program and the release folder), and checksums that match.
+# The Android app (android/EmberDeck.apk): signed with the release key (android/release-cert.sha256), not debuggable,
+# versionCode as in android/version.properties, only its two permissions, and its SHA-256 built into the program.
 # Exit code 1 on any violation. Called by scripts/Build.ps1 -Installer and by Invoke-SecurityAudit.ps1 -Mode Release.
 param(
     [string]$Publish = 'artifacts/publish',
@@ -12,7 +14,10 @@ param(
     # timestamped Authenticode signature; files EmberDeck signed must use this certificate. Without it the check only
     # reports how many files are unsigned (the default until a certificate exists).
     [switch]$ExpectSigned,
-    [string]$SignThumbprint = $env:EMBERDECK_SIGN_THUMBPRINT
+    [string]$SignThumbprint = $env:EMBERDECK_SIGN_THUMBPRINT,
+    # Only for builds without the Android release key (scripts/Build.ps1 -AllowUnsigned in CI, never published): the
+    # APK may be missing. An APK that is there is always checked.
+    [switch]$WithoutAndroidApp
 )
 # Native scanners write progress to stderr; that must not abort the script (Windows PowerShell 5.1).
 $ErrorActionPreference = 'Continue'
@@ -54,7 +59,9 @@ try {
         # The phone page's start guard: a classic script from src/ui/public/assets (no hash; remote/bootCodes.ts).
         '^wwwroot/assets/boot\.js$',
         # The phone page's home-screen manifest and its four icons.
-        '^wwwroot/manifest\.webmanifest$', '^wwwroot/icons/(icon-192|icon-512|icon-maskable-512|apple-touch-icon-180)\.png$'
+        '^wwwroot/manifest\.webmanifest$', '^wwwroot/icons/(icon-192|icon-512|icon-maskable-512|apple-touch-icon-180)\.png$',
+        # The Android app (scripts/android/Build-Apk.ps1 -Release), checked below.
+        '^android/EmberDeck\.apk$'
     )
     $files = Get-ChildItem $pub -Recurse -File | ForEach-Object { $_.FullName.Substring($pub.Length + 1).Replace('\', '/') }
     foreach ($f in $files) { if (-not ($allowed | Where-Object { $f -match $_ })) { $problems.Add("Nicht erlaubte Datei im Programmordner: $f") } }
@@ -63,7 +70,33 @@ try {
     $required = '^wwwroot/index\.html$', '^wwwroot/assets/index-[A-Za-z0-9_-]{8}\.js$', '^wwwroot/remote\.html$', '^wwwroot/assets/remote-[A-Za-z0-9_-]{8}\.js$', '^wwwroot/assets/boot\.js$',
         '^wwwroot/manifest\.webmanifest$', '^wwwroot/icons/icon-192\.png$', '^wwwroot/icons/icon-512\.png$', '^wwwroot/icons/icon-maskable-512\.png$',
         '^wwwroot/icons/apple-touch-icon-180\.png$', '^licenses/AspNetCore-MIT\.txt$', '^licenses/AspNetCore-THIRD-PARTY-NOTICES\.txt$'
+    if (-not $WithoutAndroidApp) { $required += '^android/EmberDeck\.apk$' }
     foreach ($r in $required) { if (-not ($files | Where-Object { $_ -match $r })) { $problems.Add("Pflichtdatei fehlt im Programmordner: $($r.Trim('^', '$').Replace('\', ''))") } }
+    # 1d. The Android app: what a phone installs must be the release build of this version, and the program must name
+    #     exactly this file (EmberDeck installs only an APK with the SHA-256 in its AssemblyMetadata AndroidApkSha256).
+    $apk = Join-Path $pub 'android\EmberDeck.apk'
+    if (Test-Path -LiteralPath $apk) {
+        . (Join-Path (Split-Path $PSScriptRoot -Parent) 'android/AndroidTools.ps1')
+        $androidSdk = Find-AndroidSdk
+        $androidJdk = if ($androidSdk) { Find-Jdk $androidSdk } else { $null }
+        if (-not $androidSdk -or -not $androidJdk) { $problems.Add('Android-App: Android-Werkzeuge für die APK-Prüfung fehlen (scripts/android/Install-AndroidToolchain.ps1)') }
+        else {
+            try {
+                $facts = Get-ApkFacts $androidSdk $androidJdk $apk
+                $apkList = Test-ApkFacts $facts (Read-AndroidVersion) -Release
+                $apkProblems = @($apkList)
+                foreach ($p in $apkProblems) { $problems.Add("Android-App: $p") }
+                foreach ($c in @(
+                        @{ name = 'Zertifikat = android/release-cert.sha256'; bad = @($apkProblems | Where-Object { $_ -match 'Zertifikat|release-cert|Signatur' }) },
+                        @{ name = 'nicht debuggable'; bad = @($apkProblems | Where-Object { $_ -match 'debuggable' }) },
+                        @{ name = "versionCode $($facts.versionCode) = android/version.properties"; bad = @($apkProblems | Where-Object { $_ -match 'versionCode|versionName' }) })) {
+                    if (-not $c.bad.Count) { Write-Host "PASS  Android-App: $($c.name)" -ForegroundColor Green }
+                }
+                $programBytes = if (Test-Path -LiteralPath (Join-Path $pub 'EmberDeck.dll')) { [IO.File]::ReadAllBytes((Join-Path $pub 'EmberDeck.dll')) } else { [byte[]]@() }
+                if (-not [Text.Encoding]::ASCII.GetString($programBytes).Contains($facts.sha256)) { $problems.Add('Android-App: ihr SHA-256 steht nicht im Programm (AndroidApkSha256); Programm und APK stammen nicht aus demselben Build') }
+            } catch { $problems.Add("Android-App: Prüfung fehlgeschlagen ($($_.Exception.Message))") }
+        }
+    }
     # 1b. Debug-only switches never reach a release build (Test-BuildPolicy.ps1 checks the sources): the program's
     #     own code holds none of their names (.NET keeps string literals as UTF-16).
     $program = Join-Path $pub 'EmberDeck.dll'

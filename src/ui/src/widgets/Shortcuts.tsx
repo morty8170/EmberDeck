@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { hostRole } from "../transport";
 import { Empty } from "./Basics";
+import { DeviceAskDialog } from "./deviceParts";
 import { useDeviceStart } from "./deviceStart";
 import { startShortcut } from "./shortcutStart";
 
@@ -51,10 +52,11 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
     const observer = new ResizeObserver(measure); observer.observe(element); measure();
     return () => observer.disconnect();
   }, [expanded]);
-  // A phone or tablet (only shown there with the tier Launch, over USB or Wi-Fi: remote/RemoteWidgets.tsx) starts a tile by its id;
-  // the PC reads the rest from the saved profile. It has no "Alle" dialog: the tiles scroll (remote.css).
+  // A phone or tablet (only shown there with the tier Launch, over USB or Wi-Fi: remote/RemoteWidgets.tsx) starts a tile by its id,
+  // every kind (lane L8b); the PC reads the rest from the saved profile, and a tile it marked to ask first asks here
+  // (DeviceAsk.tsx). It has no "Alle" dialog: the tiles scroll (remote.css).
   const device = hostRole() !== "panel";
-  const { refused, notice, start } = useDeviceStart();
+  const { refused, notice, start, question, answer } = useDeviceStart();
   const noteId = useId();
   const all = group && !expanded ? profile.shortcuts.filter((s) => (s.group ?? "") === group) : profile.shortcuts;
   // The widget has no visible header, so when not everything fits, the last tile becomes "Alle".
@@ -88,7 +90,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
           aria-describedby={refused.has(shortcut.id) ? `${noteId}-${index}` : undefined}
           data-refused={refused.has(shortcut.id) || undefined}
           onClick={() =>
-            void (device ? start(shortcut.id, shortcut.label, () => startShortcut(shortcut.id)) : run(
+            void (device ? start(shortcut.id, shortcut.label, (token) => startShortcut(shortcut.id, token)) : run(
               shortcut.type === "system" ? "system.open" : "shortcut.run",
               shortcut.type === "system" ? { name: shortcut.target } : shortcut,
             ))
@@ -108,6 +110,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
         </button>
       ))}
       {device && <span className="sr-only" role="status">{notice}</span>}
+      {question && <DeviceAskDialog ask={question} onAnswer={answer} />}
       {overflow && <button className="shortcut-all" onClick={onOpen}><LayoutGrid size={18}/>{t("Alle")}{" "}{all.length}</button>}
       {profile.shortcuts.length === 0 && (
         <Empty

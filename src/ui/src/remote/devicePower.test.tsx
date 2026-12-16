@@ -16,7 +16,7 @@ import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
 
 function fakeLink(rights: Partial<LinkState>): RemoteLink {
-  const state: LinkState = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
+  const state: LinkState = { role: "remote", pcControl: null, discordControl: null, agentApprovals: null, state: "open", paired: true, pairing: false, compare: null, problem: null,
     scopes: ["system", "media"], secure: false, tier: "control", name: "Testgerät", haScripts: false, pcActions: true,
     lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null, ...rights };
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };

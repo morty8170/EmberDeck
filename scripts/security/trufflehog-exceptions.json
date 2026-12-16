@@ -24,6 +24,12 @@
       "file": "^tests/EmberDeck\\.Tests/RemoteSecurityTests\\.cs$",
       "raw": "^http://192\\.0\\.2\\.10:47823\\x40127\\.0\\.0\\.1/?$",
       "reason": "The Origin check of the phone and tablet display is fed a crafted origin that hides the documentation address 192.0.2.10 (RFC 5737) and the server's port before an at sign and 127.0.0.1, to prove that it is refused. TruffleHog reads the address as a user and the port as a password; neither is an account. Only exactly that value in that test file; the at sign is written as \\x40 so this list does not contain it."
+    },
+    {
+      "detector": "URI",
+      "file": "^android/test/io/github/morty8170/emberdeck/ConnectionTest\\.java$",
+      "raw": "^http://(localhost|192\\.168\\.1\\.10):47823\\x40example\\.com/?$",
+      "reason": "The Android app's connection rules are fed crafted addresses that hide the cable host (localhost) or an artificial Wi-Fi address and EmberDeck's default port before an at sign and the documentation domain example.com, to prove that the app neither loads nor navigates to them. TruffleHog reads host and port as user and password; neither is an account. Only exactly these two values in that test file; the at sign is written as \\x40 so this list does not contain them."
     }
   ]
 }

@@ -170,9 +170,96 @@ public sealed class RemoteCommandsTests
         foreach (var caller in new[] { new Caller(RemoteTier.View), new Caller(RemoteTier.Control), new Caller(RemoteTier.Launch, secure: true) })
         {
             Assert.Equal(PcOnly, (await Refused(table, caller, "profile.save", ProfileJson)).Message);
-            foreach (var never in new[] { "profiles.switch", "profile.import", "settings.read", "ha.configure", "integrations.set", "codex.start", "claude.launch", "request.answer", "update.install", "app.uninstall", "file.pick", "windows.focus", "remote.pair.start", "unknown.command" })
+            foreach (var never in new[] { "profiles.switch", "profile.import", "settings.read", "ha.configure", "integrations.set", "codex.start", "claude.launch", "request.answer", "update.install", "app.uninstall", "file.pick", "windows.move", "remote.pair.start", "unknown.command" })
                 Assert.Equal(PcOnly, (await Refused(table, caller, never)).Message);
         }
+        Assert.Empty(host.Calls);
+    }
+
+    /* ---------------- rights of their own (E10, lane L5a) ---------------- */
+
+    /// <summary>A device with the given tier and rights of its own, every data area.</summary>
+    private sealed class GrantCaller(RemoteTier tier, bool pcControl = false, bool discordControl = false, bool agentApprovals = false) : IRemoteCaller
+    {
+        public string SessionId => "s1";
+        public RemoteDevice Device { get; } = new("d1", "Demo-Pixel", "phone", tier, RemoteScopes.All, false, "auto-1", null, new byte[32], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch)
+        {
+            PcControl = pcControl, DiscordControl = discordControl, AgentApprovals = agentApprovals,
+        };
+        public RemoteTier Tier => tier;
+        public RemoteScopes Scopes => RemoteScopes.All;
+        public RemoteHandles Handles { get; } = new();
+        public bool Secure => false;
+    }
+
+    private static readonly RemoteCommandTable.Grant[] NewGrants = [RemoteCommandTable.Grant.PcControl, RemoteCommandTable.Grant.DiscordControl, RemoteCommandTable.Grant.AgentApprovals];
+
+    private static GrantCaller With(RemoteCommandTable.Grant grant, RemoteTier tier = RemoteTier.Launch, bool held = true) => new(tier,
+        pcControl: held && grant == RemoteCommandTable.Grant.PcControl, discordControl: held && grant == RemoteCommandTable.Grant.DiscordControl,
+        agentApprovals: held && grant == RemoteCommandTable.Grant.AgentApprovals);
+
+    [Fact]
+    public void NewGrantsNeedControlTier()
+    {
+        // "PC-Steuerung", "Discord bedienen" and "KI-Freigaben" act only from "Bedienen" on: "Nur ansehen" never passes
+        // with a right it kept, whatever its data areas.
+        foreach (var grant in NewGrants)
+        {
+            Assert.False(RemoteCommandTable.Permits(With(grant, RemoteTier.View), RemoteTier.Control, RemoteScopes.None, grant), grant.ToString());
+            Assert.True(RemoteCommandTable.Permits(With(grant, RemoteTier.Control), RemoteTier.Control, RemoteScopes.None, grant), grant.ToString());
+            Assert.True(RemoteCommandTable.Permits(With(grant, RemoteTier.Launch), RemoteTier.Control, RemoteScopes.None, grant), grant.ToString());
+            // A tier that is none passes nothing.
+            Assert.False(RemoteCommandTable.Permits(With(grant, (RemoteTier)7), RemoteTier.Control, RemoteScopes.None, grant), grant.ToString());
+        }
+        // The parts may never put a right on an entry below "Bedienen".
+        Assert.NotNull(RemoteCommandTable.PartProblem("RegisterPcControl", RemoteTier.View, RemoteCommandTable.Grant.PcControl));
+    }
+
+    [Fact]
+    public void CommandOfNewGrantRefusedWithoutIt()
+    {
+        // The parts (lanes L8a–c) write their entries as Control(scopes, Grant.X, …): such an entry runs only for a device
+        // that holds exactly that right, never for one holding another right or "Programme starten" alone.
+        foreach (var grant in NewGrants)
+        {
+            Assert.False(RemoteCommandTable.Permits(With(grant, held: false), RemoteTier.Control, RemoteScopes.System, grant), grant.ToString());
+            foreach (var other in NewGrants.Where(g => g != grant))
+                Assert.False(RemoteCommandTable.Permits(With(other), RemoteTier.Control, RemoteScopes.System, grant), $"{other} for {grant}");
+            Assert.True(RemoteCommandTable.Permits(With(grant), RemoteTier.Control, RemoteScopes.System, grant), grant.ToString());
+            // Its data area still counts on top.
+            var noAreas = new FakeAreas(With(grant), RemoteScopes.Media);
+            Assert.False(RemoteCommandTable.Permits(noAreas, RemoteTier.Control, RemoteScopes.System, grant), grant.ToString());
+        }
+        // Every entry the parts registered so far is checked the same way (RunAsync uses Permits with its entry's right).
+        foreach (var name in RemoteCommandTable.PcControlNames.Concat(RemoteCommandTable.LaunchNames).Concat(RemoteCommandTable.DataNames))
+            if (RemoteCommandTable.GrantOf(name) is var grant && grant != RemoteCommandTable.Grant.None)
+                Assert.False(RemoteCommandTable.Permits(With(grant, held: false), RemoteCommandTable.TierOf(name), RemoteCommandTable.ScopesOf(name), grant), name);
+    }
+
+    /// <summary>A caller as another one, with other data areas.</summary>
+    private sealed class FakeAreas(IRemoteCaller caller, RemoteScopes scopes) : IRemoteCaller
+    {
+        public string SessionId => caller.SessionId;
+        public RemoteDevice Device => caller.Device;
+        public RemoteTier Tier => caller.Tier;
+        public RemoteScopes Scopes => scopes;
+        public RemoteHandles Handles => caller.Handles;
+        public bool Secure => caller.Secure;
+    }
+
+    [Fact]
+    public async Task DefaultsNeverSettableFromDevice()
+    {
+        // "remote.defaults" (the rights of newly paired devices) is a command of the PC's own interface: on the host's
+        // bridge, never on a device's allowlist – not even for a device that may do everything (E10).
+        Assert.Contains("remote.defaults", HostNames);
+        Assert.DoesNotContain("remote.defaults", RemoteCommandTable.Names);
+        Assert.DoesNotContain(RemoteCommandTable.Names, name => name.StartsWith("remote.", StringComparison.Ordinal));
+        var host = new Host();
+        var table = host.Table();
+        var everything = new GrantCaller(RemoteTier.Launch, pcControl: true, discordControl: true, agentApprovals: true);
+        foreach (var args in new[] { "{}", """{"set":{"tier":"launch","scopes":["system"]}}""" })
+            Assert.Equal(PcOnly, (await Refused(table, everything, "remote.defaults", args)).Message);
         Assert.Empty(host.Calls);
     }
 
@@ -228,7 +315,9 @@ public sealed class RemoteCommandsTests
             foreach (var (method, args) in Starts)
                 Assert.Equal(NotGranted, (await Refused(table, new Caller(tier, secure: false), method, args)).Message);
         var wifi = new Caller(RemoteTier.Launch, secure: false);
-        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-system", "sc-share" })
+        // (This table has no RemoteHostHooks.RunSaved: what the PC would ask about stays on the PC; with it, every kind
+        // starts from a device – RemoteCommandsLaunchTests, lane L8b.)
+        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-share" })
             Assert.Equal(PcOnly, (await Refused(table, wifi, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch, layoutId: "custom-1", secure: false), "shortcut.start", """{"id":"sc1"}""")).Message);
         host.AskingGames.Add("imported:1");
@@ -292,12 +381,13 @@ public sealed class RemoteCommandsTests
     [Fact]
     public async Task Shortcut_with_arguments_refused_remote()
     {
-        // SR-17: only entries the PC would start without asking. Arguments, scripts, keys, chains, another start folder,
-        // an imported entry ("confirm"), Windows settings and network folders stay on the PC.
+        // A table without the host's quiet start (RemoteHostHooks.RunSaved, lane L8b) starts only entries the PC would
+        // start without asking: arguments, scripts, keys, chains, another start folder and an imported entry ("confirm")
+        // stay on the PC, network folders and broken entries always (RemoteCommandsLaunchTests has the start with it).
         var host = new Host();
         var table = host.Table();
         var usb = new Caller(RemoteTier.Launch, secure: true);
-        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-system", "sc-share", "sc-odd", "sc-empty" })
+        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-share", "sc-odd", "sc-empty" })
             Assert.Equal(PcOnly, (await Refused(table, usb, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
         Assert.Empty(host.Calls);
         Assert.Empty(host.Notices);
@@ -491,16 +581,18 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
-    public async Task Discord_mute_and_deafen_stay_on_the_pc()
+    public async Task Discord_switches_need_the_right_Discord_bedienen()
     {
-        // The host's mute and deafen switch over: a device could turn the PC's microphone on.
+        // The host's mute and deafen switch over, so they may turn the PC's microphone on: since the Android app plan
+        // (E10, lane L8b) a device switches Discord only with its own right "Discord bedienen" (RemoteCommandsLaunchTests);
+        // without it nothing, whatever its tier and link.
         var host = new Host();
         var table = host.Table();
         foreach (var caller in new[] { new Caller(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.DiscordVoice), new Caller(RemoteTier.Launch, RemoteScopes.Default | RemoteScopes.DiscordVoice, secure: true) })
             foreach (var action in new[] { "mute", "deafen", "join", "leave", "servers", "messages", "userVolume" })
-                Assert.Equal(PcOnly, (await Refused(table, caller, "discord.action", $$"""{"action":"{{action}}","id":"1"}""")).Message);
+                Assert.Equal(NotGranted, (await Refused(table, caller, "discord.action", $$"""{"action":"{{action}}","id":"1"}""")).Message);
         Assert.Empty(host.Calls);
-        Assert.DoesNotContain("discord.action", RemoteCommandTable.Names);
+        Assert.Contains("discord.action", (IEnumerable<string>)RemoteCommandTable.LaunchNames);
     }
 
     [Fact]
@@ -667,14 +759,15 @@ public sealed class RemoteCommandsTests
             ["sleep.cancel"] = (RemoteTier.Control, RemoteScopes.Media),
             // Besides the tier the device's own grant "PC-Aktionen" (R42).
             ["power.action"] = (RemoteTier.Control, RemoteScopes.None),
-            // Launch: over USB and Wi-Fi (R44), not while Windows is locked (RunAsync), saved tiles by id only.
-            ["shortcut.start"] = (RemoteTier.Launch, RemoteScopes.None),
+            // Launch: over USB and Wi-Fi (R44), not while Windows is locked (RunAsync). "shortcut.start" (saved tiles by
+            // id) is an entry of the part RemoteCommands.Launch.cs (RemoteCommandsLaunchTests pins it).
             ["games.launch"] = (RemoteTier.Launch, RemoteScopes.Games),
             ["media.launch"] = (RemoteTier.Launch, RemoteScopes.Media),
             ["media.resume"] = (RemoteTier.Launch, RemoteScopes.Media),
             ["steam.open"] = (RemoteTier.Launch, RemoteScopes.Games),
         };
-        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.Names.Order(StringComparer.Ordinal));
+        // The core's entries; each part (RemoteCommands.PcControl.cs, .Launch.cs, .Data.cs) pins its own in its tests.
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.CoreNames.Order(StringComparer.Ordinal));
         Assert.All(expected, entry => Assert.Equal(entry.Value, (RemoteCommandTable.TierOf(entry.Key), RemoteCommandTable.ScopesOf(entry.Key))));
     }
 

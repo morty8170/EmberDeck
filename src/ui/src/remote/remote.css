@@ -17,12 +17,13 @@
      cards. Neither ever lies on a card. The island's row stays while an island CAN appear (DeviceIsland.tsx draws an
      empty .device-island-slot when nothing plays), so cards never move when music starts or stops; without the island
      (Einstellungen: "Audio-Insel" off, a page with the media widget) only the connection state's row. The gap above is
-     larger than the burn-in shift, so the island never touches the edge. */
+     larger than the burn-in shift, so the island never touches the edge. The app's notice (AppUpdateNotice.tsx) adds its
+     measured row (--app-notice-h, set only while it is shown). */
   --device-bar-top: 6px;
   --device-island-w: 126px;
   --device-island-h: 36px;
   --device-status-h: 16px;
-  --device-bar: calc(var(--device-bar-top) + var(--device-status-h) + 6px);
+  --device-bar: calc(var(--device-bar-top) + var(--device-status-h) + 6px + var(--app-notice-h, 0px));
 }
 :root:has(.device-island, .device-island-slot) { --device-status-h: var(--device-island-h); }
 /* Nothing in the strip but the dot (no island that can appear, no "Unverschlüsselt" chip, no notice of the app, as in the
@@ -136,6 +137,12 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   .app[data-role="device"] .grid-stack:not(.editing) .widget-drag-handle { display: none; }
   .app[data-role="device"] .grid-stack:not(.editing) .grid-stack-item:not([data-widget-kind="clock"]) .widget-body { padding: 10px 12px; }
 }
+
+/* A value of a read-only card's normal look as a button (lane L9i1, widgets/InfoCover.tsx: network, weather): its chevron
+   shows it can be tapped, a press and the keyboard focus show on it. */
+.app .info-cover { background: transparent; color: inherit; cursor: pointer; }
+.app .info-cover:active { background: color-mix(in srgb, currentColor 10%, transparent); }
+.app .info-cover:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* Half-width cards on a phone: the weather keeps its place, the music a small cover. */
 @container deck-widget (max-width: 200px) {

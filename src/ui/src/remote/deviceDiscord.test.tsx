@@ -1,7 +1,8 @@
 // Discord and the audio devices on a phone or tablet (user test 1, findings 9 and 10). Outside a call the Discord card
 // is a calm, honest idle state: who is signed in on the PC, the microphone and sound as read-only lines, the hint how a
-// call appears here – and no switches, whatever the device may do (the host refuses "discord.action" from any device).
-// Audio device names keep their whole words on two lines at most and their full name as the button's name. Invented data.
+// call appears here – and no switches without the right "Discord bedienen"; with it the buttons of DiscordControls.tsx
+// (lane L8b: microphone, sound, leaving, joining a favourite of the PC). Audio device names keep their whole words on
+// two lines at most and their full name as the button's name. Invented data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,11 +10,14 @@ vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(awai
 import { fakeDeck } from "../test/fakeDeck";
 import { emptySnapshot } from "../snapshotStore";
 import { cssRules } from "../test/cssRules";
-import { cleanup, render } from "../test/dom";
+import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
+import { setTransport } from "../transport";
 import type { DiscordState, Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
 import { deviceNameParts } from "../widgets/Audio";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
+import { DiscordControls } from "./DiscordControls";
+import { commandWay, refusedText } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { DiscordIdle } from "./DiscordIdle";
 import { DiscordCall, fitDeviceVoice, RemoteGate } from "./RemoteWidgets";
@@ -51,7 +55,7 @@ describe("Discord on a device outside a call", () => {
     expect(document.querySelector(".voice-grid")).toBeNull();
   });
 
-  it("offers no switches with Bedienen either: the host never lets a device switch the PC's microphone", async () => {
+  it("offers no switches with Bedienen alone: they need the right “Discord bedienen” (DiscordControls.tsx)", async () => {
     withDiscord(signedIn);
     await onPhone("discord", "control", ["discordVoice"]);
     expect(idle()).not.toBeNull();
@@ -78,6 +82,112 @@ describe("Discord on a device outside a call", () => {
     expect(idle()).toBeNull();
     expect(document.querySelector(".remote-discord")?.textContent).toContain("Lounge");
     expect(document.querySelectorAll(".voice-member")).toHaveLength(1);
+  });
+});
+
+describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () => {
+  type Call = [string, unknown?, unknown?];
+  const linkWith = (tier: LinkState["tier"], discordControl: boolean): RemoteLink => {
+    const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: ["discordVoice"], secure: false,
+      tier, name: "Demo-Pixel", discordControl, lastConnected: null, everOpen: true, identify: null } as unknown as LinkState;
+    return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
+  };
+  const controls = (discord: DiscordState | undefined, tier: LinkState["tier"] = "control", granted = true) =>
+    render(<RemoteLinkContext.Provider value={linkWith(tier, granted)}><DiscordControls discord={discord} /></RemoteLinkContext.Provider>);
+  /** The deck's run (DeckContext words refusals with the way, R43): the host's answers by action. */
+  let answers: Record<string, unknown> = {};
+  const calls = () => (fakeDeck.actions.run.mock.calls as Call[]).map(([method, args]) => ({ method, args }));
+  beforeEach(() => {
+    fakeDeck.reset();
+    answers = { favorites: { channels: [] }, mute: true, deafen: true, leave: true, join: true };
+    fakeDeck.actions.run.mockImplementation(async (_method: string, args?: unknown) => answers[(args as { action: string }).action]);
+    setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "remote");
+  });
+
+  it("show nothing without the right, below Bedienen or without Discord on the PC", async () => {
+    for (const [tier, granted] of [["control", false], ["view", true], ["launch", false]] as const) {
+      await controls(signedIn, tier, granted);
+      expect([tier, granted, document.querySelector(".discord-controls")]).toEqual([tier, granted, null]);
+      cleanup();
+    }
+    await controls({ ready: false, message: "Discord läuft nicht." });
+    expect(document.querySelector(".discord-controls")).toBeNull();
+    expect(calls()).toEqual([]);
+  });
+
+  it("DiscordMuteNeedsDiscordControl: switch the PC's microphone and sound, shown as they are", async () => {
+    await controls(signedIn);
+    const mic = getByRole("button", "Mikro stumm"), sound = getByRole("button", "Ton aus");
+    expect([mic.getAttribute("aria-pressed"), sound.getAttribute("aria-pressed")]).toEqual(["true", "false"]);
+    // Outside a call the favourites are read (quietly); no "leave".
+    expect(calls().length).toBeGreaterThan(0);
+    expect(calls().filter((c) => JSON.stringify(c) !== JSON.stringify({ method: "discord.action", args: { action: "favorites" } }))).toEqual([]);
+    expect(queryByRole("button", "Gespräch verlassen")).toBeNull();
+    answers.mute = new Promise(() => undefined);
+    await click(mic);
+    expect(calls().at(-1)).toEqual({ method: "discord.action", args: { action: "mute" } });
+    // Flipped at once, before the PC's state arrives.
+    expect(getByRole("button", "Mikro stumm").getAttribute("aria-pressed")).toBe("false");
+    cleanup();
+    await controls(signedIn);
+    await click(getByRole("button", "Ton aus"));
+    expect(calls().at(-1)).toEqual({ method: "discord.action", args: { action: "deafen" } });
+    expect(document.querySelector(".discord-controls-join small")?.textContent).toBe("Favoriten zum Beitreten merkst du am PC im Discord-Widget (lange auf einen Sprachkanal drücken).");
+  });
+
+  it("join one of the PC's favourites by its handle, leave a call", async () => {
+    answers.favorites = { channels: [{ id: "hA1", name: "Lounge", guildName: "Demo-Server" }, { id: "hB2", name: "Spiele", guildName: "Demo-Server" }] };
+    await controls(signedIn);
+    await click(getByRole("button", "Lounge auf Demo-Server beitreten"));
+    expect(calls().at(-1)).toEqual({ method: "discord.action", args: { action: "join", id: "hA1" } });
+    cleanup();
+    fakeDeck.actions.run.mockClear();
+    await controls({ ...signedIn, voice: { id: "hA1", name: "Lounge", voice_states: [] } });
+    // In a call: no favourites to read, "leave" instead.
+    expect(calls()).toEqual([]);
+    await click(getByRole("button", "Gespräch verlassen"));
+    expect(calls()).toEqual([{ method: "discord.action", args: { action: "leave" } }]);
+  });
+
+  it("take the flipped state back when the PC refused (the deck said why)", async () => {
+    answers.mute = undefined;
+    await controls(signedIn);
+    await click(getByRole("button", "Mikro stumm"));
+    expect(getByRole("button", "Mikro stumm").getAttribute("aria-pressed")).toBe("true");
+    // The favourites are read quietly: a failure there never puts up a message.
+    expect((fakeDeck.actions.run.mock.calls as Call[]).find(([, args]) => (args as { action: string }).action === "favorites")?.[2]).toEqual({ quiet: true });
+  });
+
+  it("show the switches in the device centre's preview but never send", async () => {
+    setTransport({ kind: "preview", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: (fn) => { fn("open"); return () => undefined; } }, "preview");
+    await controls(signedIn);
+    await click(getByRole("button", "Mikro stumm"));
+    expect(calls()).toEqual([]);
+  });
+
+  it("hide the idle card's read-only microphone and sound lines once the buttons show them", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "discordControls.css"), "utf8"));
+    const hide = rules.find((r) => r.selector.includes(".discord-idle-state"));
+    expect(hide?.declarations).toContainEqual({ prop: "display", value: "none", important: false });
+    expect(hide?.selector).toContain(".discord-controls");
+  });
+
+  it("name the right “Discord bedienen” for a refused button, then the voice channel's data area", () => {
+    const state = (discordControl: boolean, scopes: string[]) => ({ tier: "control", name: "Demo-Pixel", discordControl, scopes } as unknown as LinkState);
+    expect(commandWay("discord.action", state(false, ["discordVoice"]))).toEqual({ section: "rights", items: ["Discord bedienen"] });
+    expect(commandWay("discord.action", state(true, []))).toEqual({ section: "scopes", items: ["Discord-Sprachkanal"] });
+    expect(refusedText(state(false, ["discordVoice"]), commandWay("discord.action", state(false, ["discordVoice"]))))
+      .toBe("Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Demo-Pixel“ → Rechte → Discord bedienen freigeben.");
+  });
+
+  it("give every button a finger's size, without Chromium-only styles (Safari on iPhone and iPad)", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "discordControls.css"), "utf8"));
+    const button = rules.find((r) => r.selector === ".discord-controls button")?.declarations ?? [];
+    expect(button).toEqual(expect.arrayContaining([{ prop: "min-height", value: "44px", important: false }, { prop: "min-width", value: "44px", important: false }]));
+    expect(rules.flatMap((r) => r.declarations.map((d) => d.prop)).filter((p) => p.startsWith("-webkit-") || p.startsWith("-ms-"))).toEqual([]);
+    // One row each, never wrapping or scrolling.
+    const rows = rules.find((r) => r.selector.includes(".discord-controls-switches"))?.declarations ?? [];
+    expect(rows).toEqual(expect.arrayContaining([{ prop: "flex-wrap", value: "nowrap", important: false }, { prop: "overflow", value: "hidden", important: false }]));
   });
 });
 

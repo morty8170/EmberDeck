@@ -1,7 +1,7 @@
 // The transport behind the bridge: ids without crypto.randomUUID, pending calls on a lost link, init after a
 // reconnect, and the same commands over the WebView2 and the socket transport.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authMac, b64u, commandMac, compareCode, fromB64u, sessionKey } from "./remote/protocol";
+import { authMac, b64u, commandMac, compareCode, fromB64u, readyMac, sessionKey } from "./remote/protocol";
 import vector from "./remote/protocol-vector-v1.json";
 import type { HostRequest, HostTransport, TransportState } from "./transportTypes";
 import type { SocketLike } from "./remote/socketTransport";
@@ -17,7 +17,14 @@ class FakeSocket implements SocketLike {
   constructor(public url: string) { FakeSocket.all.push(this); }
   send(data: string) { this.sent.push(JSON.parse(data)); }
   close() { this.closed = true; }
-  serverSend(frame: unknown) { this.onmessage?.({ data: JSON.stringify(frame) }); }
+  serverSend(frame: unknown) {
+    const f = frame as Record<string, unknown>;
+    if (f && f.t === "ready" && !("mac" in f)) {
+      const auth = [...this.sent].reverse().find((x) => x.t === "auth");
+      if (auth) frame = { ...f, mac: readyMac(fromB64u(vector.deviceKey), vector.nonceS, auth.nonceC as string) };
+    }
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
   serverClose(code: number) { this.onclose?.({ code }); }
 }
 
@@ -161,6 +168,21 @@ describe("socket transport", () => {
     });
   };
   const comeBack = () => { hidden.visibilityState = "visible"; hidden.listeners.get("visibilitychange")?.(); };
+
+  it("helloCarriesClientInfo: the socket's hello carries the app's client info, and nothing in a browser", async () => {
+    const { sockets } = await freshBridge();
+    const first = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
+    await flush();
+    FakeSocket.all[0].serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    expect(FakeSocket.all[0].sent.find((f) => f.t === "hello")).not.toHaveProperty("client");
+    first.close();
+    vi.stubGlobal("EmberDeckApp", { info: () => JSON.stringify({ api: 1, version: "1.0.0", code: 1, webview: "124", via: "wifi" }) });
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
+    await flush();
+    FakeSocket.all.at(-1)!.serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    expect(FakeSocket.all.at(-1)!.sent.find((f) => f.t === "hello")).toMatchObject({ client: { app: 1, version: "1.0.0", webview: "124" } });
+    t.close();
+  });
 
   it("delivers a call made right after the transport was created", async () => {
     const { sockets } = await freshBridge();

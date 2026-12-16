@@ -40,6 +40,12 @@ public partial class MainWindow
         { "remote.adb.cancel", _ => RemoteAdbCancel() },
         { "remote.usb.open", async args => await RemoteUsbOpen(args) },
         { "remote.diagnose", args => RemoteDiagnose(args) },
+        // The rights of newly paired devices (MainWindow.RemoteDefaults.cs; never on a device's command table).
+        { "remote.defaults", async args => await RemoteDefaultsCommand(args) },
+        { "remote.app.install", async args => await RemoteAppInstall(args) },
+        { "remote.app.open", async args => await RemoteAppOpen(args) },
+        { "remote.app.remove", async args => await RemoteAppRemove(args) },
+        { "remote.app.autoUpdate", async args => await RemoteAppAutoUpdate(args) },
         { "project.pick", _ => PickProject() },
         { "icon.pick", args => PickIcon(args) },
         { "file.pick", args => PickFile(args) },
@@ -85,6 +91,8 @@ public partial class MainWindow
         { "shortcut.run", async args => await RunShortcutAsync(args) },
         // A saved shortcut by its id only (target, arguments and start folder from the saved profile).
         { "shortcut.start", async args => await StartShortcutAsync(args) },
+        // A built widget's block by widget and block id: sent by phones and tablets (MainWindow.DeviceStart.cs).
+        { "custom.run", _ => CustomRunOnPanel() },
         { "codex.connect", async _ => await ConnectCodexAsync() },
         { "codex.start", async args => await _codex.StartAsync(args) },
         { "codex.interrupt", async args => await InterruptAsync(args) },
@@ -95,9 +103,14 @@ public partial class MainWindow
         { "claude.approvals", async args => await _claude.ConfigureApprovalsAsync(Arg.Bool(args, "enabled")) },
         { "agents.refresh", async _ => await RefreshAgentsAsync() },
         { "request.answer", async args => await AnswerAsync(args) },
+        // "KI-Freigaben" from a phone or tablet: only its command table calls these (MainWindow.RemoteData.cs).
+        { "agents.requests", _ => DeviceRequests() },
+        { "agents.decide", async args => await DeviceDecideAsync(args) },
         { "requests.dismissStale", _ => DismissStale() },
         { "notifications.delete", args => DeleteNotification(args) },
         { "notifications.read", _ => MarkNotifications() },
+        // The list itself, for a phone's or tablet's notifications widget (reduced there per device: RemoteCommands.Data.cs).
+        { "notifications.list", _ => _notifications.Read() },
         { "notification.add", args => AddNotification(args) },
         { "ha.configure", async args => await ConfigureHaAsync(args) },
         { "ha.test", async _ => await _ha.TestAsync() },
@@ -117,6 +130,16 @@ public partial class MainWindow
         // copy on the main monitor) only the way back; a wish for the panel waits until the deck is on it (ViewBrightnessAsync).
         { "display.viewBrightness", async args => await ViewBrightnessAsync(Arg.Str(args, "id"), Arg.OptUInt(args, "value")).WaitAsync(TimeSpan.FromSeconds(10)) },
         { "oled.toggle", async args => await ToggleOledAsync(args) },
+        // ---- "PC-Steuerung" (MainWindow.PcControl.cs): monitors, "Nicht stören" of a device, the kitchen timers ----
+        { "display.list", _ => DisplayList() },
+        { "dnd.set", args => AskDnd(args) },
+        { "timer.read", _ => _kitchen.Read() },
+        { "timer.start", args => StartKitchenTimer(args) },
+        { "timer.pause", args => _kitchen.Pause(Arg.Str(args, "id")) },
+        { "timer.reset", args => _kitchen.Reset(Arg.Str(args, "id")) },
+        { "timer.set", args => _kitchen.Set(Arg.Str(args, "id"), Arg.Number(args, "minutes", 0)) },
+        { "timer.extend", args => _kitchen.Extend(Arg.Str(args, "id"), Arg.Number(args, "minutes", 0)) },
+        { "timer.adopt", args => AdoptKitchenTimer(args) },
         { "autostart.set", args => SetAutostart(args) },
         { "system.open", args => OpenSystem(args) },
         { "system.keyboard", _ => OpenKeyboard() },

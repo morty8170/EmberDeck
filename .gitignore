@@ -2,6 +2,8 @@
 **/obj/
 **/node_modules/
 src/ui/dist/
+# Android app build output (scripts/android/Build-Apk.ps1); signing keys stay in .security-local/ (see below)
+android/out/
 artifacts/
 .tools/
 src/agents/

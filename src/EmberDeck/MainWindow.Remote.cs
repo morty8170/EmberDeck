@@ -15,6 +15,10 @@ public partial class MainWindow
     // Nobody at the PC (locked, switched away): a device starts nothing then.
     private readonly SessionLock _sessionLock = new();
     private RemoteController _remote = null!;
+    /// <summary>The EmberDeck app this EmberDeck ships (android\EmberDeck.apk, its checksum as the build embedded it), or null.</summary>
+    private AndroidAppPackage? _androidApk;
+    /// <summary>What each device's last hello said about the EmberDeck app (in memory; the server writes, the status shows).</summary>
+    private readonly RemoteClients _remoteClients = new();
     /// <summary>The controller's server (built on its first start); "Problem melden" reads its refusals.</summary>
     private IRemoteServer _remoteServer = null!;
     /// <summary>The usage the window follows (remote.json; never the profile).</summary>
@@ -32,7 +36,9 @@ public partial class MainWindow
     private void InitRemote()
     {
         INetworkWatch network = _remoteNetwork;
-        Func<int, AdbChoice?, IUsbBridge> usb = (port, adb) => new AdbBridge(AdbLocatorHere(), adb, port);
+        // The app's APK is looked at once (its checksum is checked again from the held file before every installation).
+        _androidApk = AndroidApp.Shipped(AppContext.BaseDirectory);
+        Func<int, AdbChoice?, IUsbBridge> usb = (port, adb) => new AdbBridge(AdbLocatorHere(), adb, port, app: new AndroidAppSupport(_androidApk));
         Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = DownloadAdbAsync;
 #if DEBUG
         // End-to-end tests only (RemoteLoopbackTest): 127.0.0.1 of the given port, no LAN address, no adb, no download.
@@ -43,12 +49,15 @@ public partial class MainWindow
             Log.Info("remote", "loopback test");
         }
 #endif
+        // The installer's choice of what phones and tablets may do goes into remote.json before the controller reads it.
+        AppInfo.TakeInstallerDeviceRights();
         _remoteServer = CreateRemoteServer();
         _remote = new RemoteController(_remoteServer, _remoteHub, _remoteDevices, network, new FirewallRule(),
-            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download);
+            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download) { Clients = _remoteClients };
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
         _remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));
+        _remote.GrantsRaised += count => Dispatcher.BeginInvoke(() => NoticeGrantsRaised(count));
         // Sessions come and go, a device shows the dashboard or not: the status, the tray and the update's pace follow.
         _remoteHub.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; UpdateDeckVisibility(); RemoteChanged(); });
     }
@@ -73,7 +82,12 @@ public partial class MainWindow
     /// confirmed in the host's own window.</summary>
     private IRemoteServer CreateRemoteServer() => new LazyRemoteServer(() => new RemoteServer(
         _remoteHub, RemoteCommandTable.Build(Commands(), () => _profile, RemoteHooks()), _remoteDevices, RunOnUi, RemoteStatic.Load(),
-        new RemotePictures(_covers, _gameArt, _icons, _photos, _backgrounds), ConfirmPairingAsync));
+        new RemotePictures(_covers, _gameArt, _icons, _photos, _backgrounds), ConfirmPairingAsync)
+    {
+        // The phone on Wi-Fi learns which app version plugging in the cable brings (only while it updates itself).
+        AppShipped = () => _remote.AppShippedForDevices(_androidApk),
+        Clients = _remoteClients,
+    });
 
     /// <summary>A step of the server on the UI thread, in the dispatcher's order; completes when the step is done.</summary>
     private Task RunOnUi(Func<Task> step) => Dispatcher.InvokeAsync(step).Task.Unwrap();
@@ -86,6 +100,9 @@ public partial class MainWindow
     /// </summary>
     private async Task<PairDecision?> ConfirmPairingAsync(PairRequest request)
     {
+        // While the one-time raise of the device rights is pending a new device's rights could be lifted by it later:
+        // declined (RemoteController.TryRaisePending tries the raise first).
+        if (!_remote.TryRaisePending()) return null;
         var decision = await Dispatcher.InvokeAsync(() =>
         {
             if (_closed || request.Cancelled.IsCancellationRequested) return null;
@@ -93,10 +110,11 @@ public partial class MainWindow
 #if DEBUG
             if (_remoteLoopbackTest) return RemoteLoopbackTest.Confirm(layouts);
 #endif
-            var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, layouts, request.Cancelled);
+            // Every right preselected from the device defaults (remote.json "deviceDefaults"; after the update everything).
+            var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, _remote.Config.DeviceDefaults, layouts, request.Cancelled);
             if (answer is not { } yes) return null;
             // Only a layout that is there; anything else means a new automatic one.
-            return new PairDecision(yes.Tier, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
+            return new PairDecision(yes.Grants, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
         }).Task;
         if (decision != null) _remote.PairingConfirmed();
         return decision;
@@ -119,6 +137,10 @@ public partial class MainWindow
         LaunchGame = async id => await _games.LaunchAsync(id, RemoteRefused.PcOnly),
         Launched = NoticeLaunch,
         PcAction = NoticePcAction,
+        PcControl = NoticePcControl,
+        // Lane L8b (MainWindow.DeviceStart.cs): every kind of saved tile, and the Discord buttons.
+        RunSaved = RunSavedFromDeviceAsync,
+        DiscordAction = NoticeDiscordAction,
     };
 
     /// <summary>The window runs: the server starts if the usage, the switch and the network allow it.</summary>
@@ -249,6 +271,22 @@ public partial class MainWindow
 
     /// <summary>The USB assistant: opens the pairing page on the phone with this serial (adb, one-time cable secret).</summary>
     private async Task<object> RemoteUsbOpen(JsonNode args) => await _remote.OpenOnPhone(Arg.Str(args, "serial"));
+
+    /// <summary>"App installieren" / "App aktualisieren": the EmberDeck app on the phone with this serial (adb install).</summary>
+    private async Task<object> RemoteAppInstall(JsonNode args) => await _remote.InstallApp(Arg.Str(args, "serial"));
+
+    /// <summary>"Öffnen und koppeln": opens the EmberDeck app on the phone with this serial with a one-time pairing secret.</summary>
+    private async Task<object> RemoteAppOpen(JsonNode args) => await _remote.OpenApp(Arg.Str(args, "serial"));
+
+    /// <summary>"Andere App entfernen": removes the EmberDeck app from the phone with this serial (asked first in the interface).</summary>
+    private async Task<object> RemoteAppRemove(JsonNode args) => await _remote.RemoveApp(Arg.Str(args, "serial"));
+
+    /// <summary>"App automatisch aktualisieren" on or off (remote.json).</summary>
+    private async Task<object> RemoteAppAutoUpdate(JsonNode args)
+    {
+        await _remote.SetAppAutoUpdate(Arg.Bool(args, "on"));
+        return true;
+    }
 
     /// <summary>The automatic diagnosis: <c>run: true</c> starts the checks (the status comes back at once, each finished
     /// check follows as the "remote" event); without it only the status with the last result.</summary>

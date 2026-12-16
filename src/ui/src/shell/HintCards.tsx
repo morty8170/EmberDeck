@@ -5,8 +5,8 @@ import { useDeckActions, useProfile } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { HintCard } from "../HintCard";
 import { t } from "../i18n";
+import { useReleaseNotes } from "../onboarding/releaseNotes";
 import { autoUpdateNote } from "../onboarding/updatePolicy";
-import { releaseFor } from "../onboarding/whatsNew";
 import type { UpdateMode, UpdateState, Usage } from "../types";
 
 /** After the setup: a short tour, or not. It says what the tour of this usage shows (onboarding/tourChapters.ts,
@@ -39,9 +39,11 @@ export function NewsCard({ version, tour, onClose, onAll, onTour }: {
   onTour: () => void;
 }) {
   const reducedMotion = useProfile().settings.reducedMotion;
+  // Loaded already when the card comes from useTour (it offers what's new only with the notes there).
+  const notes = useReleaseNotes();
   return <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={onClose} autoClose={{ ms: newsCardMs, reducedMotion }}>
     <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
-    <ul>{releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
+    <ul>{notes?.releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
     {tour && <p className="muted">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}
     <div className="hint-card-actions">
       <button className="secondary-button" onClick={onClose}>{t("Schließen")}</button>

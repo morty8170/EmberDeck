@@ -151,7 +151,8 @@ test.describe("panel", () => {
   });
 });
 
-// The setup's phone and tablet part (onboarding/DeviceStep.tsx, state.ts stepsFor): "Welches Gerät?" decides the way.
+// The setup's phone and tablet part (onboarding/DeviceStep.tsx, state.ts stepsFor): "Welches Gerät?" decides the way;
+// "Was darf das Gerät?" (onboarding/RightsStep.tsx, lane L5b) comes right after it, before the way.
 // It opens on the step "device" of the part on its own ("remote", as from the update card); afterwards the profile is
 // marked set up again for the tests that follow.
 test.describe("setup by device type", () => {
@@ -181,6 +182,13 @@ test.describe("setup by device type", () => {
     await expect(setup().getByText("Ohne Auswahl geht es mit dem WLAN weiter.")).toBeVisible();
     await kinds.getByRole("radio", { name: /^Android-Handy oder -Tablet/ }).click();
     await expect(kinds.getByRole("radio", { name: /^Android-Handy oder -Tablet/ })).toHaveAttribute("aria-checked", "true");
+    await next().click();
+    // The rights of newly paired devices, everything on (the PC's defaults after the one-time raise): seven rights and
+    // "Alle Datenbereiche"; going on without a change saves nothing.
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
+    const rights = setup().getByRole("group", { name: "Was darf das Gerät?" });
+    await expect(rights.getByRole("switch")).toHaveCount(8);
+    await expect(rights.getByRole("switch", { name: /^Programme und Shortcuts starten/ })).toBeChecked();
     await next().click();
     await expect(heading("Wie verbinden?")).toBeVisible();
     const ways = setup().getByRole("radiogroup", { name: "Wie verbinden?" });
@@ -221,13 +229,21 @@ test.describe("setup by device type", () => {
 
   test("iPhone: Wi-Fi only, with the reason, and no choice of the way", async () => {
     await back().click();
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
+    await back().click();
     await expect(heading("Welches Gerät?")).toBeVisible();
     await setup().getByRole("radiogroup", { name: "Welches Gerät?" }).getByRole("radio", { name: /^iPhone/ }).click();
     await expect(setup().getByRole("note").getByText(/iPhone und iPad verbinden sich nur über das WLAN/)).toBeVisible();
     await next().click();
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
+    await next().click();
     await expect(heading("Netzwerk prüfen")).toBeVisible();
     await back().click();
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
+    await back().click();
     await expect(heading("Welches Gerät?")).toBeVisible();
+    await next().click();
+    await expect(heading("Was darf das Gerät?")).toBeVisible();
     await next().click();
     await expect(heading("Netzwerk prüfen")).toBeVisible();
     await expect.poll(async () => (await onboarding())?.remoteDevice).toBe("iphone");
@@ -355,6 +371,20 @@ test.describe("phone page server", () => {
   });
 });
 
+/** A demo widget on the phone, looked for page by page through the page dots: the automatic layout gives every widget at
+ * least its phone minimum and starts a new page where one no longer fits (deviceLayouts.ts fitDevicePages), so on a
+ * phone the clock may sit on "Start 2". Returns the widget's locator with its page shown (or the last page tried). */
+async function showWidget(phone: Page, id: string) {
+  const item = phone.locator(`.grid-stack-item[gs-id="${id}"]`);
+  const dots = phone.getByRole("group", { name: "Seiten" }).getByRole("button");
+  const count = await dots.count();
+  for (let i = 0; i < count && !(await item.isVisible()); i++) {
+    await dots.nth(i).click();
+    await item.waitFor({ state: "visible", timeout: 2_000 }).catch(() => undefined);
+  }
+  return item;
+}
+
 /** `autoName`: the name the page gives itself when it pairs without asking (remote/device.ts defaultDeviceName). */
 type Target = { name: string; profile: (typeof devices)[string]; launch: () => Promise<Browser>; deviceName: string; autoName: string };
 const targets: Target[] = [
@@ -407,12 +437,12 @@ for (const target of targets) test.describe(target.name, () => {
     await expect.poll(async () => (await status()).devices.find((d) => d.id === deviceId)?.connected).toBe(true);
     // The pairing window is used up, the snapshot arrived (the clock shows) and the address holds no secret any more.
     expect((await status()).pairing).toBeNull();
-    await expect(phone.locator('.grid-stack-item[gs-id="e2e-clock"]')).toBeVisible();
+    await expect(await showWidget(phone, "e2e-clock")).toBeVisible();
     expect(new URL(phone.url()).hash).toBe("");
   });
 
   test("the media widget shows the PC's live media state", async () => {
-    const media = phone.locator('.grid-stack-item[gs-id="e2e-media"]');
+    const media = await showWidget(phone, "e2e-media");
     await expect(media.locator(".remote-placeholder")).toHaveCount(0);
     // The PC's state and the device's widget are read together until they agree (a track may change in between).
     // Compared, never printed: the title is the person's music. A missing title on either side is a failure.
@@ -429,16 +459,16 @@ for (const target of targets) test.describe(target.name, () => {
     // The PC's first data come at once on a normal start: past INIT_TIMEOUT_MS (15 s, remote/bootCodes.ts) the dashboard
     // is still there and neither the card "PC antwortet nicht" nor a kept code shows.
     await phone.reload();
-    await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible({ timeout: 20_000 });
+    await showWidget(phone, "e2e-media");
     await phone.waitForTimeout(16_500);
     await expect(phone.getByText("E-INIT-TIMEOUT")).toHaveCount(0);
-    await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible();
+    await showWidget(phone, "e2e-media");
     expect(await phone.evaluate(() => localStorage.getItem("emberdeck.remote.bootlog") ?? "")).not.toContain("E-INIT-TIMEOUT");
   });
 
   test("a control command is refused for Nur ansehen and works for Bedienen", async () => {
     await native("sleep.cancel");
-    const sleep = phone.locator('.grid-stack-item[gs-id="e2e-sleep"]');
+    const sleep = await showWidget(phone, "e2e-sleep");
     const start = sleep.getByRole("button", { name: /^(90 min|Sleep-Timer 30 Minuten starten)$/ });
     await expect(start.first()).toBeVisible({ timeout: 10_000 });
     await start.first().click();
@@ -457,7 +487,7 @@ for (const target of targets) test.describe(target.name, () => {
   });
 
   test("hiding a widget on the PC reaches the device within 2 s", async () => {
-    const clock = phone.locator('.grid-stack-item[gs-id="e2e-clock"]');
+    const clock = await showWidget(phone, "e2e-clock");
     await expect(clock).toBeVisible();
     const profile = (await native<{ profile: Profile }>("init")).profile;
     const hidden = { ...profile, deviceLayouts: [{ ...phoneLayout, hidden: ["e2e-clock"] }] };
@@ -467,6 +497,11 @@ for (const target of targets) test.describe(target.name, () => {
     const elapsed = Date.now() - started;
     test.info().annotations.push({ type: "measured", description: `hidden on the device after ${elapsed} ms` });
     expect(elapsed, `hidden after ${elapsed} ms`).toBeLessThanOrEqual(2_000);
+    // The clock comes back for the next browser's run of these tests (they expect it on the device): the profile as it was.
+    await native("profile.save", profile);
+    await expect.poll(async () => (await showWidget(phone, "e2e-clock")).isVisible(), { timeout: 5_000 }).toBe(true);
+    // Back on the first page, where the next tests find the media widget.
+    await expect(await showWidget(phone, "e2e-media")).toBeVisible();
     // The panel reads the saved profile again (it would otherwise save its older copy later).
     await panel.reload();
   });
@@ -474,10 +509,16 @@ for (const target of targets) test.describe(target.name, () => {
   test("removing the device on the PC ends its session within 1 s", async () => {
     const started = Date.now();
     await native("remote.device.remove", { id: deviceId });
-    await phone.getByText("Nicht mit diesem PC gekoppelt – neu koppeln").waitFor({ state: "visible", timeout: 5_000 });
+    // Safari on an iPhone (not from the Home Screen) first shows the Home Screen guide of the pairing screen; the message
+    // follows in the browser. The session's end is the first of the two.
+    const removed = phone.getByText("Nicht mit diesem PC gekoppelt – neu koppeln");
+    const guide = phone.getByRole("button", { name: "Im Browser fortfahren" });
+    await removed.or(guide).first().waitFor({ state: "visible", timeout: 5_000 });
     const elapsed = Date.now() - started;
     test.info().annotations.push({ type: "measured", description: `session ended after ${elapsed} ms` });
     expect(elapsed, `session ended after ${elapsed} ms`).toBeLessThanOrEqual(1_000);
+    if (await guide.isVisible().catch(() => false)) await guide.click();
+    await expect(removed).toBeVisible();
     expect((await status()).devices.some((d) => d.id === deviceId)).toBe(false);
     deviceId = "";
   });

@@ -18,7 +18,7 @@ vi.mock("./remote/remoteApi", async (original) => ({
 import { fakeDeck } from "./test/fakeDeck";
 import { cleanup, click, getByRole, queryByRole, render, settle } from "./test/dom";
 import { emptySnapshot } from "./snapshotStore";
-import { SettingsDialog } from "./dialogs";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { NO_DEVICE_HINT_MS, RECONNECT_GRACE_MS } from "./dialogs/RemoteUsb";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteUsbStatus } from "./commands";
 import type { Monitor } from "./types";
@@ -26,7 +26,7 @@ import type { Monitor } from "./types";
 const monitor: Monitor = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 1280, height: 720 };
 const usbOf = (over: Partial<RemoteUsbStatus> = {}): RemoteUsbStatus =>
   ({ enabled: true, listening: true, reason: null, adb: "ok", source: "path", devices: [], reverse: false, ...over });
-const status = (usb: Partial<RemoteUsbStatus> = {}, over: Partial<RemoteStatus> = {}): RemoteStatus => ({
+const status = (usb: Partial<RemoteUsbStatus> = {}, over: Partial<RemoteStatus> = {}): RemoteStatus => ({ appAutoUpdate: true,
   usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok",
   category: "private", isolated: false, startHidden: true, pairing: null, devices: [], interfaces: [], interfaceId: null,
   addressChangedAt: null, usb: usbOf(usb), ...over,
@@ -108,7 +108,7 @@ describe("USB assistant", () => {
   it("“Programme starten” switched off returns to the level before, never quietly to more rights", async () => {
     current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] }, { devices: [phone({ tier: "view" })] });
     await open();
-    const launch = () => getByRole("switch", "Programme starten", step("Fertig")) as HTMLInputElement;
+    const launch = () => getByRole("switch", "Programme und Shortcuts starten", step("Fertig")) as HTMLInputElement;
     await click(launch());
     expect(launch().checked).toBe(true);
     // On: the warning that the level acts over Wi-Fi too, unencrypted (R44).
@@ -201,7 +201,7 @@ describe("USB assistant", () => {
     await hostSends({ ...current, devices: [phone()] });
     expect(states()).toEqual(["done", "done", "done", "done", "done"]);
     expect(step("Fertig").textContent).toContain("„Testmodell“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.");
-    const launch = getByRole("switch", "Programme starten", step("Fertig")) as HTMLInputElement;
+    const launch = getByRole("switch", "Programme und Shortcuts starten", step("Fertig")) as HTMLInputElement;
     expect(launch.checked).toBe(false);
     expect(step("Fertig").textContent).not.toContain("Im WLAN ist die Verbindung unverschlüsselt.");
     await click(launch);
@@ -504,6 +504,181 @@ describe("USB assistant", () => {
     expect(step("Android-Werkzeug (adb)").textContent).toContain("Gefunden im gewählten Ordner.");
     const note = [...section().querySelectorAll('[role="note"]')].find((n) => n.textContent?.includes("USB-Debugging nach Gebrauch abschalten."))!;
     expect(note.textContent).toContain("Manche Banking-Apps starten nicht, solange USB-Debugging an ist.");
+  });
+
+  // ---- The step "EmberDeck-App" (the Android app is the default way over the cable) ----
+  const cablePhone = (app?: RemoteUsbStatus["devices"][number]["app"]) => ({ serial: "TESTSERIAL01", state: "device" as const, reversed: true, ...(app === undefined ? {} : { app }) });
+  const withApp = (app: NonNullable<RemoteUsbStatus["devices"][number]["app"]>, over: Partial<RemoteStatus> = {}) =>
+    status({ reverse: true, devices: [cablePhone(app)] }, { appAutoUpdate: true, ...over });
+  const appStep = () => step("EmberDeck-App");
+
+  it("usbStepInstallsAppByDefault: a phone without the app gets it, then “Öffnen und koppeln” starts it; the browser page is not opened by itself", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.install") { current = withApp({ state: "current", installed: 1, shipped: 1 }); return { ok: true }; }
+      if (method === "remote.app.open") return { ok: true };
+      return args === undefined ? undefined : undefined;
+    });
+    current = withApp({ state: "missing", installed: null, shipped: 1 });
+    await open();
+    expect(calls("remote.app.install")).toEqual([{ serial: "TESTSERIAL01" }]);
+    expect(calls("remote.usb.open")).toEqual([]);
+    expect(steps().map((s) => s.querySelector("strong")?.textContent)).toEqual([
+      "Android-Werkzeug (adb)", "Handy per USB-Kabel verbinden", "Am Handy zulassen", "EmberDeck-App", "Fertig"]);
+    // The host names no version yet: no version text at all (never a version code dressed up as a version).
+    expect(appStep().textContent).toContain("Die App ist installiert.");
+    expect(appStep().textContent).not.toContain("Version");
+    await click(getByRole("button", "Öffnen und koppeln", appStep()));
+    expect(calls("remote.app.open")).toEqual([{ serial: "TESTSERIAL01" }]);
+    expect(appStep().textContent).toContain("Vergleichscode");
+    // The app is paired and connected over the cable: done, and no home-screen tip (that is for the browser page).
+    await hostSends({ ...withApp({ state: "current", installed: 1, shipped: 1 }), devices: [phone({ lastClient: "app 1.0.0 · WebView 124" })] });
+    expect(states().at(-1)).toBe("done");
+    expect(step("Fertig").textContent).toContain("ist per USB verbunden.");
+    expect(step("Fertig").textContent).not.toContain("Startbildschirm");
+  });
+
+  it("says the version only where the host names it", async () => {
+    current = withApp({ state: "current", installed: 1, shipped: 1, installedName: "1.0.0", shippedName: "1.0.0" } as never);
+    await open();
+    expect(appStep().textContent).toContain("Installiert (Version 1.0.0).");
+  });
+
+  it("usbStepOutdated: an older app is shown as installed with the newer one ready, and can be opened or updated; “Wird aktualisiert” is only for installing", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.install") return { ok: true };
+      return undefined;
+    });
+    current = withApp({ state: "outdated", installed: 1, shipped: 2 });
+    await open();
+    expect(appStep().textContent).toContain("Eine neuere Version liegt bereit.");
+    expect(appStep().textContent).not.toContain("Wird aktualisiert");
+    expect(getByRole("button", "Öffnen und koppeln", appStep())).toBeTruthy();
+    await click(getByRole("button", "App aktualisieren", appStep()));
+    expect(calls("remote.app.install")).toEqual([{ serial: "TESTSERIAL01" }]);
+    // The host is installing: that is when it says so (an update, as an app is there).
+    await hostSends(withApp({ state: "installing", installed: 1, shipped: 2 }));
+    expect(appStep().textContent).toContain("Wird aktualisiert …");
+    await hostSends(withApp({ state: "installing", installed: null, shipped: 2 }));
+    expect(appStep().textContent).toContain("Wird installiert …");
+  });
+
+  it("closing the assistant after “Öffnen und koppeln” ends the pairing window it opened", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.open") return { ok: true };
+      return undefined;
+    });
+    current = withApp({ state: "current", installed: 1, shipped: 1 });
+    await open();
+    await click(getByRole("button", "Öffnen und koppeln", appStep()));
+    expect(calls("remote.pair.cancel")).toEqual([]);
+    cleanup();
+    await settle();
+    expect(calls("remote.pair.cancel")).toEqual([{}]);
+  });
+
+  it("a failed open says so and does not claim the app is open; a failed removal installs nothing", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.open") return { ok: false };
+      if (method === "remote.app.remove") return { ok: false };
+      return undefined;
+    });
+    current = withApp({ state: "current", installed: 1, shipped: 1 });
+    await open();
+    await click(getByRole("button", "Öffnen und koppeln", appStep()));
+    expect(appStep().textContent).toContain("Die App ließ sich nicht öffnen.");
+    expect(appStep().textContent).not.toContain("Die App ist am Handy geöffnet.");
+    await hostSends(withApp({ state: "failed", installed: null, shipped: 1, code: "E-APP-INSTALL-SIGNATURE" }));
+    await click(getByRole("button", "Andere App entfernen und neu installieren", appStep()));
+    await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
+    await click(getByRole("button", "Entfernen und neu installieren"));
+    expect(calls("remote.app.remove")).toEqual([{ serial: "TESTSERIAL01" }]);
+    expect(calls("remote.app.install")).toEqual([]);
+    expect(appStep().textContent).toContain("E-APP-INSTALL-FAILED");
+  });
+
+  it("a phone paired in the browser: no installed text for an app it has not, and the home-screen tip stays", async () => {
+    current = withApp({ state: "missing", installed: null, shipped: 1 }, { devices: [phone({ lastClient: null })] });
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.install") return { ok: false, code: "E-APP-INSTALL-RESTRICTED" };
+      return undefined;
+    });
+    await open();
+    expect(appStep().textContent).not.toContain("Installiert");
+    expect(step("Fertig").textContent).toContain("Tipp: die Seite am Handy auf den Startbildschirm legen.");
+  });
+
+  it("usbStepShowsCodeAndRetry: a failed installation says its code in one sentence and offers the retry", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.install") return { ok: true };
+      return undefined;
+    });
+    current = withApp({ state: "failed", installed: null, shipped: 1, code: "E-APP-INSTALL-RESTRICTED" });
+    await open();
+    const problem = appStep().querySelector<HTMLElement>('[role="alert"]')!;
+    expect(problem.textContent).toContain("E-APP-INSTALL-RESTRICTED");
+    expect(problem.textContent).toContain("Das Handy erlaubt keine Installation per USB");
+    expect(problem.textContent).toContain("Über USB installieren");
+    expect(calls("remote.app.install")).toEqual([]);
+    await click(getByRole("button", "App installieren", problem));
+    expect(calls("remote.app.install")).toEqual([{ serial: "TESTSERIAL01" }]);
+  });
+
+  it("signatureConflictAsksBeforeRemoving: the other app is removed only after the question, and then the app is installed", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+      if (method === "remote.status") return current;
+      if (method === "remote.app.remove" || method === "remote.app.install") return { ok: true };
+      return undefined;
+    });
+    current = withApp({ state: "failed", installed: null, shipped: 1, code: "E-APP-INSTALL-SIGNATURE" });
+    await open();
+    await click(getByRole("button", "Andere App entfernen und neu installieren", appStep()));
+    // The question first; nothing is removed yet.
+    expect(calls("remote.app.remove")).toEqual([]);
+    expect(document.body.textContent).toContain("Andere EmberDeck-App vom Handy entfernen?");
+    expect(document.body.textContent).toContain("Die Kopplung auf dem Handy geht dabei verloren.");
+    await click(getByRole("button", "Abbrechen"));
+    expect(calls("remote.app.remove")).toEqual([]);
+    await click(getByRole("button", "Andere App entfernen und neu installieren", appStep()));
+    // The confirming button is armed only after a moment (ConfirmActions).
+    await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
+    await click(getByRole("button", "Entfernen und neu installieren"));
+    expect(calls("remote.app.remove")).toEqual([{ serial: "TESTSERIAL01" }]);
+    expect(calls("remote.app.install")).toEqual([{ serial: "TESTSERIAL01" }]);
+  });
+
+  it("browserWayStillAvailable: “Stattdessen im Browser öffnen” gives the earlier step and opens the page there; no app info keeps it as before", async () => {
+    current = withApp({ state: "current", installed: 1, shipped: 1 });
+    await open();
+    await click(getByRole("button", "Stattdessen im Browser öffnen", appStep()));
+    expect(states()).toHaveLength(5);
+    expect(step("Seite am Handy öffnen und koppeln")).toBeTruthy();
+    expect(calls("remote.usb.open")).toEqual([{ serial: "TESTSERIAL01" }]);
+    expect(getByRole("button", "Stattdessen die EmberDeck-App verwenden", step("Seite am Handy öffnen und koppeln"))).toBeTruthy();
+    // A host without app state (or a build without the APK): the browser way is the only one.
+    await hostSends(status({ reverse: true, devices: [cablePhone({ state: "unavailable", shipped: 0 })] }));
+    expect(queryByRole("button", "Stattdessen die EmberDeck-App verwenden")).toBeNull();
+  });
+
+  it("lets the automatic update be switched off", async () => {
+    current = withApp({ state: "current", installed: 1, shipped: 1 });
+    await open();
+    const toggle = getByRole("switch", "App automatisch aktualisieren", section()) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    await click(toggle);
+    expect(calls("remote.app.autoUpdate")).toEqual([{ on: false }]);
   });
 
   it("lets pairing start over the cable alone (no Wi-Fi server)", async () => {

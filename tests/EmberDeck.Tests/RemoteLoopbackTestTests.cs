@@ -45,7 +45,8 @@ public sealed class RemoteLoopbackTestTests
     public void A_pairing_gets_the_first_choice_of_the_dialog()
     {
         var first = RemoteLoopbackTest.Confirm([new RemotePairPrompt.LayoutOption("phone-1", "Testhandy"), new RemotePairPrompt.LayoutOption("phone-2", "Zweites")]);
-        Assert.Equal(RemoteTier.View, first.Tier);
+        // "Nur ansehen", as the end-to-end tests expect it (the dialog itself preselects the device defaults).
+        Assert.Equal(RemoteDefaults.Conservative, first.Grants);
         Assert.Equal("phone-1", first.LayoutChoice);
         Assert.Null(RemoteLoopbackTest.Confirm([]).LayoutChoice);
     }

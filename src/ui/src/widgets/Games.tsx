@@ -1,5 +1,5 @@
 // Games: the game card (what you play, otherwise your library) and the cover it shares with the library dialog.
-import { useContext, useEffect, useId, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Gamepad2, LayoutGrid, LoaderCircle, Plus, Star } from "lucide-react";
 import { call } from "../bridge";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
@@ -8,9 +8,17 @@ import { sortGames } from "../gameLibrary";
 import { coverCache } from "../artworkCache";
 import { locale, t } from "../i18n";
 import { hostRole } from "../transport";
+import type { Game } from "../types";
 import { DeviceLaunchContext } from "../widgetContext";
 import { Empty } from "./Basics";
+import { useControlStyle } from "./direct/controlStyle";
 import { useDeviceStart } from "./deviceStart";
+// On a phone or tablet with direct controls (widgets/infoDirect.tsx): the library as whole rows with "+N", the game being
+// played opens its details with a tap.
+import { GameOpen, GamesDirect } from "./infoDirectParts";
+
+/** What the library's tiles need in a card (CSS px at --font-scale 1; widgets/direct/README.md). */
+export const gameNormalSize = { width: 300, height: 220 } as const;
 
 export type LibraryGame = { id: string; title: string; source: string; lastPlayed?: number | null };
 const playedAgo = (seconds: number) => {
@@ -59,15 +67,23 @@ export function GameLibrary() {
     window.setTimeout(() => setStarting((current) => (current === game.id ? "" : current)), 5000);
   };
   const dialog = open && !device && <GamesLibraryDialog onClose={() => setOpen(false)} />;
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("game", root, gameNormalSize) === "direct";
+  const note = (game: LibraryGame) => refused.get(game.id) ?? (starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source);
   if (games === null) return <Empty icon={LoaderCircle} title={t("Spiele werden gesucht …")} />;
   if (!games.length) return <><Empty icon={Gamepad2} title={t("Keine Spiele gefunden")} detail={t("Steam, Epic, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar und von Windows erkannte Spiele werden automatisch gelesen.")} />
     {!device && <button className="text-button library-open-empty" onClick={() => setOpen(true)}><Plus size={15} />{t("Spiel selbst hinzufügen")}</button>}{dialog}</>;
   const tile = (game: LibraryGame, index: number) => <>
     <GameCover game={game} />
     <span className="game-tile-title">{favorites.includes(game.id) && <Star size={12} fill="currentColor" />}{game.title}</span>
-    <small id={`${noteId}-${index}`}>{refused.get(game.id) ?? (starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source)}</small>
+    <small id={`${noteId}-${index}`}>{note(game)}</small>
   </>;
-  return <div className="game-library">
+  if (direct) return <div ref={root} className="game-library info-direct">
+    <div className="game-library-head"><span>{t("Deine Spiele")}</span><small>{games.length}</small></div>
+    <GamesDirect games={games} note={note} onStart={startable ? (game) => void launch(game) : undefined} />
+    {device && <span className="sr-only" role="status">{notice}</span>}
+  </div>;
+  return <div ref={root} className="game-library">
     <div className="game-library-head"><span>{t("Deine Spiele")}</span><small>{games.length}</small>
       {!device && <button className="text-button game-library-all" onClick={() => setOpen(true)}><LayoutGrid size={15} />{t("Bibliothek")}</button>}</div>
     <div className="game-grid">
@@ -85,9 +101,15 @@ export function GameWidget() {
   const snapshot = useSnapshotOf("game");
   const game = snapshot.game;
   if (!game) return <GameLibrary />;
-  return <div className="game-card">
+  return <GameNow game={game} />;
+}
+function GameNow({ game }: { game: Game }) {
+  const root = useRef<HTMLDivElement>(null);
+  const direct = useControlStyle("game", root, gameNormalSize) === "direct";
+  return <div ref={root} className="game-card">
     {game?.artwork && <img className="game-art" src={game.artwork} alt={game.title}/>}
     <div className="game-caption"><span><Gamepad2 size={19}/>{game ? t("Du spielst") : "Gaming"}</span>
       <h2>{game?.title || t("Bereit für dein Spiel")}</h2><p>{game ? game.source : t("Spiele aus Steam und Epic werden automatisch erkannt.")}</p></div>
+    {direct && <GameOpen game={game} />}
   </div>;
 }

@@ -39,8 +39,24 @@ export function hmacParts(key: Uint8Array, ...parts: (string | number)[]): Uint8
 export const pairProof = (S: Uint8Array, nonceS: string, nonceC: string, name: string) => b64u(hmacParts(S, "pair", nonceS, nonceC, name));
 export const deviceKey = (S: Uint8Array, nonceS: string, nonceC: string) => hmacParts(S, "key", nonceS, nonceC);
 export const authMac = (K: Uint8Array, nonceS: string, nonceC: string) => b64u(hmacParts(K, "auth", nonceS, nonceC));
+/** The host's answer to the sign-in (its ready frame's `mac`): only a host that holds the device's key can give it, so a
+ * program that took the cable's port, or anything else that answers, cannot pass for the PC (integration I1, B13). */
+export const readyMac = (K: Uint8Array, nonceS: string, nonceC: string) => b64u(hmacParts(K, "ready", nonceS, nonceC));
+
+/** Whether a MAC the host sent (`given`, any JSON value) is the expected one: base64url texts compared in a time that does
+ * not depend on where they differ (only a different length ends early; the length of a MAC is no secret). Anything that
+ * is not a text, and no expected MAC, is no match. */
+export function sameMac(given: unknown, expected: string | null | undefined): boolean {
+  if (typeof given !== "string" || typeof expected !== "string" || given.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
 export const sessionKey = (K: Uint8Array, nonceS: string, nonceC: string) => hmacParts(K, "sess", nonceS, nonceC);
 export const commandMac = (Ks: Uint8Array, seq: number, method: string, a: string) => b64u(hmacParts(Ks, seq, method, a));
+/** The host's close frame on the HTTP stream, signed with the session key (RemoteServer.Http.cs CloseMac): only such a
+ * close may let the device forget its key (integration review M-1). */
+export const closeMac = (Ks: Uint8Array, code: number) => b64u(hmacParts(Ks, "close", code));
 
 /** The six digits both screens show while pairing: first 4 bytes of Hmac(S,"cmp",nonceS,nonceC), big-endian, mod 10^6. */
 export function compareCode(S: Uint8Array, nonceS: string, nonceC: string): string {

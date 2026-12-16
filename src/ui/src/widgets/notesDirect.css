@@ -1,0 +1,44 @@
+/* Notes and checklists with the direct controls on a phone or tablet (NotesDirect.tsx): the note is one calm button whose
+   text ends cleanly (line clamp, never cut mid-line), the checklist shows whole 44 px rows and "+N"; cards never scroll,
+   the sheets do. Only cards marked direct draw this (controlStyle.ts); the panel never loads it. No glass. */
+.notes-direct, .checklist-direct { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.note-direct { flex: 1 1 auto; min-height: 44px; width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 10px;
+  text-align: left; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; color: inherit; overflow: hidden; container-type: size;
+  container-name: note-direct; }
+.note-direct-title { flex: none; font-size: calc(15px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-direct-text { --note-lines: 8; flex: 0 1 auto; min-height: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--note-lines);
+  line-clamp: var(--note-lines); overflow: hidden; font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.35; color: #d9ccd4; }
+.note-direct-text > * { display: block; font-style: normal; }
+.note-direct-text > .done { color: var(--muted); text-decoration: line-through; }
+.note-direct.note-size-s .note-direct-text { font-size: max(12px, calc(12px * var(--font-scale))); }
+.note-direct.note-size-l .note-direct-text { font-size: calc(15px * var(--font-scale)); }
+/* As many whole lines as the note's box holds (title line and padding taken off). */
+@container note-direct (max-height: 220px) { .note-direct-text { --note-lines: 6; } }
+@container note-direct (max-height: 170px) { .note-direct-text { --note-lines: 4; } }
+@container note-direct (max-height: 130px) { .note-direct-text { --note-lines: 2; } }
+@container note-direct (max-height: 96px) { .note-direct-text { --note-lines: 1; } }
+@container note-direct (max-height: 70px) { .note-direct-text { display: none; } }
+.note-direct-more { flex: none; display: flex; justify-content: flex-end; }
+.note-direct-sheet section + section { margin-top: 16px; padding-top: 12px; border-top: 1px solid #ffffff14; }
+.note-direct-sheet h3 { margin: 0 0 6px; font-size: calc(16px * var(--font-scale)); }
+
+.check-direct-head { flex: none; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.check-direct-head strong { min-width: 0; flex: 1; font-size: calc(15px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.check-direct-head span { flex: none; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); font-variant-numeric: tabular-nums; }
+.check-direct-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.check-direct-list.in-sheet { overflow: visible; }
+.check-direct-list > li { flex: none; min-width: 0; }
+/* Room for one row only: the first entry and "+N" beside it. */
+.check-direct-list > li.check-direct-line { display: flex; gap: 4px; }
+.check-direct-line > .check-direct-item { flex: 1 1 auto; min-width: 0; }
+.check-direct-line > .plus-chip { flex: none; }
+.check-direct-item { width: 100%; min-height: 44px; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px; text-align: left;
+  border-radius: 12px; background: #2a252b; border: 1px solid #51464e; color: inherit; }
+.check-direct-list.in-sheet .check-direct-item { height: auto; padding-block: 8px; }
+.check-direct-box { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px; border: 2px solid #8a7d86; }
+.check-direct-item.done .check-direct-box { background: var(--accent); border-color: var(--accent); color: #21160d; }
+.check-direct-text { min-width: 0; font-size: calc(14px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.check-direct-list.in-sheet .check-direct-text { white-space: normal; }
+.check-direct-item.done .check-direct-text { color: var(--muted); text-decoration: line-through; }
+.check-direct-none { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+.check-direct-note { margin: 12px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); }

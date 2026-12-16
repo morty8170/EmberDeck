@@ -315,7 +315,13 @@ function standIns(want: { controls: boolean; chip: string | null }): boolean {
   const chip = state.querySelector(".remote-chip");
   if (want.chip && !chip) {
     const [full, short] = want.chip.split("|");
-    state.insertAdjacentHTML("beforeend", `<span class="remote-chip"><span class="remote-chip-full">${full}</span><span class="remote-chip-short" aria-hidden="true">${short}</span></span>`);
+    // Elements and text nodes instead of markup built from a variable (Semgrep react-unsanitized-method). No helper
+    // function: this runs in the frame through frame.evaluate.
+    const chipNode = document.createElement("span"), fullNode = document.createElement("span"), shortNode = document.createElement("span");
+    chipNode.className = "remote-chip"; fullNode.className = "remote-chip-full"; shortNode.className = "remote-chip-short";
+    fullNode.textContent = full; shortNode.textContent = short; shortNode.setAttribute("aria-hidden", "true");
+    chipNode.append(fullNode, shortNode);
+    state.append(chipNode);
     changed = true;
   } else if (!want.chip && chip) { chip.remove(); changed = true; }
   for (const card of document.querySelectorAll<HTMLElement>(".remote-discord")) {
