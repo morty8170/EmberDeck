@@ -90,7 +90,9 @@ export function InfoTiles({ kind, title, icon, tiles, note, onNote, extra }:
   { kind: string; title: string; icon: ReactNode; tiles: InfoTile[]; note?: string | null; onNote?: () => void; extra?: ReactNode }) {
   const list = useRef<HTMLUListElement>(null);
   const scale = useFontScale(list);
-  const { shown, hidden } = useFitCount(list, { width: INFO_TILE.width * scale, height: INFO_TILE.height * scale }, GAP, tiles.length);
+  const { shown, hidden, capacity } = useFitCount(list, { width: INFO_TILE.width * scale, height: INFO_TILE.height * scale }, GAP, tiles.length);
+  // One place only: the last tile and "+N" share it (widgets/direct/PlusChip.tsx), the chip stays in the card.
+  const shared = hidden > 0 && shown > 0 && shown + 1 > capacity;
   // A tile's id, or "*" for everything ("+N").
   const [open, setOpen] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -101,7 +103,7 @@ export function InfoTiles({ kind, title, icon, tiles, note, onNote, extra }:
     {note && (onNote ? <button type="button" className="info-note" onClick={onNote}>{note} · {t("Details")}</button>
       : <small className="info-note" role="status">{note}</small>)}
     <ul ref={list} className="info-tiles">
-      {tiles.slice(0, shown).map((tile) => <li key={tile.id}>
+      {tiles.slice(0, shown).map((tile, i) => <li key={tile.id} className={shared && i === shown - 1 ? "info-tiles-last" : undefined}>
         <button type="button" className={`info-tile ${tile.tone ?? ""}`} data-tile={tile.id} aria-haspopup="dialog"
           aria-label={tileName(tile)} onClick={(event) => { opener.current = event.currentTarget; setOpen(tile.id); }}>
           <span className="info-tile-label" aria-hidden="true">{tile.icon}<span>{tile.label}</span></span>
@@ -109,8 +111,9 @@ export function InfoTiles({ kind, title, icon, tiles, note, onNote, extra }:
           {tile.state ? <TileState tile={tile} />
             : tile.level != null && <span className="info-bar" aria-hidden="true"><i style={{ width: `${clampLevel(tile.level)}%` }} /></span>}
         </button>
+        {shared && i === shown - 1 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen("*")} />}
       </li>)}
-      {hidden > 0 && <li><PlusChip ref={more} count={hidden} onOpen={() => setOpen("*")} /></li>}
+      {hidden > 0 && !shared && <li><PlusChip ref={more} count={hidden} onOpen={() => setOpen("*")} /></li>}
     </ul>
     {open && (one || open === "*") && <WidgetSheet title={one ? one.title : title} icon={icon} returnFocus={one ? opener : more} onClose={() => setOpen(null)}>
       {note && <p className="info-note-full" role="status">{note}</p>}

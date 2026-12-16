@@ -149,6 +149,14 @@ describe("hardware with the direct controls on a phone", () => {
     expect(sheet()!.textContent).toContain("↓ 31 · ↑ 47");
   });
 
+  it("with one place only the tile and \"+N\" share it, so the chip stays in the card (fitCount, lane L9l)", async () => {
+    await card(widget("sensors", { sensorIds: sensors.map((s) => s.id) }), { role: "remote", width: 80, height: 70 });
+    const last = document.querySelector(".info-tiles > .info-tiles-last")!;
+    expect(last.querySelectorAll(".info-tile")).toHaveLength(1);
+    expect(last.querySelector(".plus-chip")?.textContent).toBe(`+${sensors.length - 1}`);
+    expect(document.querySelectorAll(".info-tiles > li")).toHaveLength(1);
+  });
+
   it("shows everything without \"+N\" when all values fit", async () => {
     await card(widget("sensors", { sensorIds: sensors.slice(0, 3).map((s) => s.id) }), { role: "remote" });
     expect(tiles()).toHaveLength(3);
