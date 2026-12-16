@@ -59,7 +59,9 @@ A new installation also asks **How do you want to use EmberDeck?** (**Wie möcht
 screen** (**Zweiter Bildschirm**), **Phone & tablet** (**Handy & Tablet**) or **Both** (**Beides**). It is preselected
 as **Second screen** when Windows reports more than one monitor, otherwise as **Phone & tablet**; you can change it any
 time later. With **For all users** and a phone or tablet choice, the setup also creates the Windows Firewall rule for the
-optional phone display. See [Phone and tablet display](phone-and-tablet.md).
+optional phone display. With a phone or tablet choice, the next page asks **What may a phone or tablet do?** (**Was darf
+ein Handy oder Tablet?**): every right is checked; untick what a device should not do. See
+[Phone and tablet display](phone-and-tablet.md#in-the-installer).
 
 While it installs, **Cancel** (**Abbrechen**) stops the setup. A new installation can be cancelled until all files are
 copied, and the files copied so far are removed again. An update or repair can be cancelled until it starts replacing
@@ -75,7 +77,9 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
 1. **How do you want to use EmberDeck?** (**Wie möchtest du EmberDeck nutzen?**): **Second screen**, **Phone &
    tablet** or **Both**. The installer asked the same and the choice is taken over; change it here. With a phone or
-   tablet the setup then checks the network (**Check the network**), pairs the device (**Pair device**), shows a live
+   tablet the setup then asks which device (**Which device?**) and what it may do (**What may the device do?**), checks
+   the network (**Check the network**), pairs the device (**Pair device**, on Android also with the EmberDeck app over a
+   USB cable), shows a live
    preview in a device frame (**This is how it looks**) and tips for keeping its screen on (**Keep awake**, left out by
    **Quick setup** for **Phone & tablet** alone): see [Phone and tablet display](phone-and-tablet.md#first-start).
    Phone and tablet is optional and off unless you choose it. The steps below are the ones for a screen next to the PC.
