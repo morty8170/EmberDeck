@@ -70,7 +70,9 @@ installer closes EmberDeck, updates it and starts it again. Releases are signed 
 ## Requirements
 
 Windows 10 or 11 (x64), .NET SDK as pinned in `global.json`, Node.js 24 LTS, Git. For the installer: Inno Setup 7
-(`.tools/InnoSetup/ISCC.exe` or on `PATH`) and the .NET Framework 4.8 targeting pack.
+(`.tools/InnoSetup/ISCC.exe` or on `PATH`) and the .NET Framework 4.8 targeting pack. For the optional Android app:
+JDK 21 and the Android SDK's build tools, installed outside the repository by
+`scripts/android/Install-AndroidToolchain.ps1` (see [Android app](#android-app)).
 
 ## Build and run
 
@@ -178,6 +180,40 @@ screens and report every control that their card or the window cuts off (`-Only 
 not fit, page scroll, cut text, cut controls, touch targets under 44 px) go to `artifacts/qa/<language>/summary.txt`
 and `report.json`, with a screenshot per layout and screen. Nothing is published.
 
+**Phone fit**: on a phone or tablet no widget may be cut off or scroll inside its card:
+
+```powershell
+powershell -File scripts/showcase/Test-Fit.ps1 -Target phone              # every widget on phone and tablet sizes, -Language en|de
+powershell -File scripts/showcase/Test-Fit.ps1 -Target phone -Quick
+powershell -File scripts/showcase/Test-Fit.ps1 -Target phone -MinSizes    # measures each widget's smallest size on a device
+```
+
+It renders the phone page with demo data on phone and tablet sizes (Android browser and app, iPhone and iPad Home
+Screen sizes, upright and turned, text size 100 % and 140 %) and reports cut text, half lines, inner scrolling and
+anything outside its card. Findings and screenshots go to `artifacts/qa/phonefit-<language>/`.
+
+### Android app
+
+The optional Android app (`android/`) is a thin Java shell around a WebView, built without Gradle and without
+third-party libraries, only with the Android SDK's own tools:
+
+```powershell
+powershell -File scripts/android/Install-AndroidToolchain.ps1   # JDK 21 + Android SDK outside the repo (pinned checksums)
+powershell -File scripts/android/Build-Apk.ps1 -Debug           # debuggable APK in android/out/
+powershell -File scripts/android/Test-AndroidLogic.ps1          # pure Java tests (also in CI)
+powershell -File scripts/android/Test-AndroidApp.ps1            # emulator bench; -Wifi, -UseHostCommands; exit 2 = skipped
+```
+
+The tools go to `-Sdk`, `EMBERDECK_ANDROID_SDK` or the folder `EmberDeck-android-sdk` beside the repository; nothing is
+installed system-wide. `Test-AndroidApp.ps1` needs the Android emulator with its AVD (`EmberDeck_Pixel_API35` by
+default); it starts a Debug host of this working copy with a temporary data folder, installs the debug APK, pairs it
+over the emulated cable and checks full screen, keep-awake, orientation, cable out and back, the cable proof against a
+program that took the port over, and that another app cannot pass addresses to the app. Without an emulator it says
+"SKIPPED" and exits with code 2, never with a silent pass. Release builds (`Build-Apk.ps1 -Release`, called by
+`scripts/Build.ps1`) need the release signing key, which only exists on the release PC
+([docs/RELEASE.md](RELEASE.md#android-app)). Raise `versionCode` in `android/version.properties` whenever `android/`
+changes for a release.
+
 ### Host smoke test
 
 A quick check that the built host starts, with a data folder of its own and without touching your AI accounts:
@@ -278,7 +314,10 @@ dock and layout code: 100 changed lines or 8 files) and the new minor version ha
 `src/ui/src/onboarding/newsTour.ts`; `-NoTour "<reason>"` releases without one on purpose and keeps the reason in
 `artifacts/release-notes/`. It updates the version, checks the changelog and the in-app "what's new", runs the tests
 and the release security gate, builds the installer, SBOM, checksums and the update signature, and writes the release
-notes to `artifacts/release-notes/v<version>.md`. Nothing is pushed. Publishing is a separate, explicit step
+notes to `artifacts/release-notes/v<version>.md`. The Android app belongs to every release: Prepare-Release checks that
+the APK is built and signed with the release certificate, that `android/version.properties` was raised when the app
+changed, and runs the app's logic tests and the emulator test; without an emulator the release is blocked unless
+`-SkipAndroidE2E "<reason>"` is given. Nothing is pushed. Publishing is a separate, explicit step
 (`scripts/release/Publish-Release.ps1`) that creates a **draft** GitHub release; the version tag only appears when the
 draft is published. Details: [docs/RELEASE.md](RELEASE.md).
 

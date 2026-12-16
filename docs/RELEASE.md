@@ -16,6 +16,14 @@
    Release Notes nach `artifacts/release-notes/v<x.y.z>.md`, am Ende die Dauer jedes Schritts. Pusht nichts. Was davon
    wiederverwendet wird, steht unten unter [Release-Gate: was wann läuft](#release-gate-was-wann-läuft); `-Fresh`
    verwendet nichts wieder. Probelauf ohne Version: `Prepare-Release.ps1 -DryRun` (siehe dort).
+   **Schritt 3b „Android-App“** (nach dem Gate, auch im Probelauf) prüft die App, die zu jedem Release gehört: (1) die
+   APK ist gebaut und mit dem Release-Zertifikat signiert (die Artefaktprüfung des Gates verlangt sie, ihr SHA-256 muss
+   im Programm stehen), (2) `android/version.properties` ist erhöht, wenn sich `android/**` oder die APK prägenden
+   Eingaben (`Build-Apk.ps1`, `AndroidTools.ps1`) seit dem letzten Tag geändert haben, und das Zertifikat ist das vom
+   letzten Tag, (3) `scripts/android/Test-AndroidLogic.ps1`, (4) `scripts/android/Test-AndroidApp.ps1` im Emulator. Ohne
+   Emulator wird das Release blockiert, nie still bestanden; nur `-SkipAndroidE2E "<Begründung>"` lässt es weiter, die
+   Begründung steht danach in `artifacts/release-notes/v<x.y.z>.no-android-e2e.txt` und im Gate-Nachweis
+   (`android=passed|e2e-skipped`), den `Publish-Release.ps1` verlangt. Einzelheiten unter [Android-App](#android-app).
 3. Diff, Release Notes und Dateien prüfen, `Release <x.y.z>` committen. `scripts/Test-UI.ps1` und
    `scripts/Build.ps1 -Installer -TestBuild` + `scripts/Test-Installer.ps1` müssen auf diesem Code erfolgreich gelaufen
    sein (davor oder danach): Jeder erfolgreiche Lauf hält in `artifacts/test-records/` fest, welchen Inhalt er geprüft
@@ -38,6 +46,15 @@ enthält genau `adb.exe`, die zwei DLLs und `NOTICE.txt`, `remote.json` hält di
 echten Android-Gerät am Kabel: Weiterleitung aktiv, der Schritt **Seite am Handy öffnen und koppeln** öffnet
 `http://localhost:<Port>` im Browser, Kopplung mit Vergleichscode, Ausschalten entfernt die Regel und beendet den eigenen adb-Server. Ergebnis in
 `BUGS.md` nachtragen.
+
+**Manueller Rauchtest EmberDeck-App** (vor dem ersten Release mit der App und bei Änderungen an `android/**` oder der
+Installation, in einer Testkopie mit eigenem Datenordner): echtes Android-Handy am Kabel, im USB-Assistenten
+**App installieren** (Play Protect, Xiaomi „Über USB installieren“, Samsung „Auto Blocker“ beobachten), **Öffnen und
+koppeln** mit Vergleichscode, Vollbild und Wachhalten, Kabel ab (WLAN-Weg oder `E-APP-UNREACHABLE`) und wieder an
+(zurück ohne neue Kopplung), ein älteres APK wird mit **App automatisch aktualisieren** ersetzt. Dazu die Update-Prüfung
+der Rechte: von der Vorversion auf den Kandidaten in einem frischen Datenordner mit (a) gekoppeltem „Nur ansehen“-Gerät,
+(b) Nutzung „Zweiter Bildschirm“ ohne Geräte, (c) ohne `remote.json` – danach alles erlaubt, Hinweis nur bei (a), ein
+zweiter Start ändert nichts mehr; einmal über den stillen In-App-Updater wiederholen. Ergebnis in `BUGS.md` nachtragen.
 
 ## Release-Gate: was wann läuft
 
@@ -103,11 +120,15 @@ Der Workflow `build.yml` baut bei Tags `v*` zusätzlich eine unabhängige Gegenp
 | Datei in `artifacts/release/<version>/` | Zweck |
 | --- | --- |
 | `EmberDeck-Setup-<version>.exe` | Installer für Menschen: gebrandete Oberfläche (WPF, .NET Framework 4.8, auf jedem Windows 10/11 vorhanden), enthält die Inno-Engine, startet EmberDeck danach ohne Adminrechte in die Einrichtung. |
-| `EmberDeck-Setup-<version>-silent.exe` | Die Inno-Setup-Engine allein, für stille Installationen und IT (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`, `/DIR=`, `/TASKS=desktopicon,autostart`, `/LOG=`). |
+| `EmberDeck-Setup-<version>-silent.exe` | Die Inno-Setup-Engine allein, für stille Installationen und IT (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`, `/DIR=`, `/TASKS=desktopicon,autostart`, `/LOG=`; für Handy und Tablet `/REMOTE=1` und `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` bzw. `view`, nur bei einer Neuinstallation). |
 | `EmberDeck-<version>-sbom.cdx.json` | Software-Stückliste (CycloneDX) des Programmordners, erzeugt mit syft. |
 | `SHA256SUMS.txt` | Prüfsummen aller Dateien. Prüfen: `Get-FileHash -Algorithm SHA256 <Datei>`. |
 | `SHA256SUMS.txt.sig` | Signatur der Prüfsummenliste (ECDSA P-256 über SHA-256, Base64) mit dem Update-Schlüssel; der Updater in der App installiert nur damit. |
 | `CHANGELOG.md` | Änderungen. |
+
+Die Android-App ist keine eigene Release-Datei: Die signierte APK liegt im Installer und wird nach
+`<Programmordner>\android\EmberDeck.apk` installiert; die SBOM führt sie als „EmberDeck Android app“ ohne
+Fremdkomponenten.
 
 Installationsarten:
 
@@ -131,6 +152,32 @@ Der gebrandete Setup prüft die eingebettete Engine vor dem Start per SHA-256 (v
 Die Version steht nur in `src/EmberDeck/EmberDeck.csproj` (`<Version>`); `src/ui/package.json` muss gleich sein, sonst bricht der Build ab. Host (`AppInfo.Version`), Installer und Setup lesen sie von dort.
 
 Für eine neue Version: `<Version>` und `package.json` erhöhen, `CHANGELOG.md` und `src/ui/src/onboarding/whatsNew.ts` (Kurzfassung für „Was ist neu“) ergänzen, bauen, testen.
+
+### Android-App
+
+- Werkzeuge außerhalb des Repos: `scripts/android/Install-AndroidToolchain.ps1` lädt Microsoft Build of OpenJDK 21 und
+  Googles Kommandozeilenwerkzeuge (feste URLs und SHA-256), dann genau `platforms;android-35` und `build-tools;35.0.0`,
+  nach `-Sdk`, `EMBERDECK_ANDROID_SDK` oder `EmberDeck-android-sdk` neben dem Repository (kein PATH, keine Registry,
+  keine Adminrechte). `scripts/release/Install-ReleaseTools.ps1` ruft es mit auf (`-Only android` allein).
+- Bauen ohne Gradle: `scripts/android/Build-Apk.ps1 -Release` (Release-Schlüssel, nicht debugfähig, bricht ab, wenn das
+  Zertifikat nicht `android/release-cert.sha256` ist) bzw. `-Debug` (eigener Debug-Schlüssel, nie für ein Release).
+  `scripts/Build.ps1` baut die Release-APK mit und bettet ihren SHA-256, `versionCode` und `versionName` in EmberDeck ein.
+- Version der App unabhängig von EmberDeck in `android/version.properties` (`versionCode`, `versionName`, `bridgeApi`):
+  `versionCode` erhöhen, sobald sich die App für ein Release ändert, sonst aktualisiert EmberDeck sie auf keinem Handy;
+  `bridgeApi` erhöhen, wenn die Brücke `EmberDeckApp` Methoden gewinnt oder ändert.
+- Signaturschlüssel: nur `.security-local/android-release.p12` mit einem zufälligen Passwort, das nur DPAPI dieses Kontos
+  lesen kann (`.security-local/android-release.pass.bin`); öffentlich nur der Zertifikat-SHA-256
+  `android/release-cert.sha256`. `scripts/android/AndroidSigningKey.ps1 -New` legt den allerersten Schlüssel an und
+  verweigert, sobald `android/release-cert.sha256` einen nennt; `-ExportBackup <Datei>` schreibt eine passwortgeschützte
+  Offline-Sicherung, `-ImportBackup <Datei>` stellt sie auf einem neuen PC wieder her, `-Check` vergleicht. **Nie neu
+  erzeugen:** Android nimmt ein Update nur mit demselben Schlüssel an; ohne ihn muss jedes Handy die App entfernen und
+  neu koppeln.
+- Prüfungen: `scripts/android/Test-AndroidLogic.ps1` (reine Java-Tests, auch in CI), `scripts/android/Test-AndroidApp.ps1`
+  (Emulator-Prüfstand mit Debug-Host und eigenem Datenordner; `-Wifi`, `-UseHostCommands`; Exit 2 = kein Emulator,
+  nie ein stilles Bestehen). Die Artefaktprüfung (`Test-ReleaseArtifacts.ps1`) verlangt das festgelegte Zertifikat, eine
+  nicht debugfähige APK, den `versionCode` aus `version.properties` und dass das Programm genau den SHA-256 der APK
+  nennt; `Prepare-Release.ps1` hält an, wenn das Zertifikat vom letzten Tag abweicht oder sich die Eingaben der APK
+  ohne höheren `versionCode` geändert haben (Schritt 3b oben).
 
 ## Testen
 
