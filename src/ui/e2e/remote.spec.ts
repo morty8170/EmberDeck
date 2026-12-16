@@ -371,6 +371,18 @@ test.describe("phone page server", () => {
   });
 });
 
+/** A phone shows one page of its layout at a time, and since the phone fit (lane L4) the three cards of the test page may
+ * need two pages on a phone in a browser (iPhone 15: 393 × 659): taps through the page dots until the widget shows. */
+async function showWidget(phone: Page, id: string) {
+  const item = phone.locator(`.grid-stack-item[gs-id="${id}"]`);
+  await expect(async () => {
+    const dots = phone.getByRole("group", { name: "Seiten" }).getByRole("button");
+    for (let i = 0, n = await dots.count(); i < n && !(await item.isVisible()); i++) { await dots.nth(i).click(); await phone.waitForTimeout(300); }
+    await expect(item).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  return item;
+}
+
 /** `autoName`: the name the page gives itself when it pairs without asking (remote/device.ts defaultDeviceName). */
 type Target = { name: string; profile: (typeof devices)[string]; launch: () => Promise<Browser>; deviceName: string; autoName: string };
 const targets: Target[] = [
@@ -423,12 +435,12 @@ for (const target of targets) test.describe(target.name, () => {
     await expect.poll(async () => (await status()).devices.find((d) => d.id === deviceId)?.connected).toBe(true);
     // The pairing window is used up, the snapshot arrived (the clock shows) and the address holds no secret any more.
     expect((await status()).pairing).toBeNull();
-    await expect(phone.locator('.grid-stack-item[gs-id="e2e-clock"]')).toBeVisible();
+    await showWidget(phone, "e2e-clock");
     expect(new URL(phone.url()).hash).toBe("");
   });
 
   test("the media widget shows the PC's live media state", async () => {
-    const media = phone.locator('.grid-stack-item[gs-id="e2e-media"]');
+    const media = await showWidget(phone, "e2e-media");
     await expect(media.locator(".remote-placeholder")).toHaveCount(0);
     // The PC's state and the device's widget are read together until they agree (a track may change in between).
     // Compared, never printed: the title is the person's music. A missing title on either side is a failure.
@@ -445,16 +457,16 @@ for (const target of targets) test.describe(target.name, () => {
     // The PC's first data come at once on a normal start: past INIT_TIMEOUT_MS (15 s, remote/bootCodes.ts) the dashboard
     // is still there and neither the card "PC antwortet nicht" nor a kept code shows.
     await phone.reload();
-    await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible({ timeout: 20_000 });
+    await showWidget(phone, "e2e-media");
     await phone.waitForTimeout(16_500);
     await expect(phone.getByText("E-INIT-TIMEOUT")).toHaveCount(0);
-    await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible();
+    await showWidget(phone, "e2e-media");
     expect(await phone.evaluate(() => localStorage.getItem("emberdeck.remote.bootlog") ?? "")).not.toContain("E-INIT-TIMEOUT");
   });
 
   test("a control command is refused for Nur ansehen and works for Bedienen", async () => {
     await native("sleep.cancel");
-    const sleep = phone.locator('.grid-stack-item[gs-id="e2e-sleep"]');
+    const sleep = await showWidget(phone, "e2e-sleep");
     const start = sleep.getByRole("button", { name: /^(90 min|Sleep-Timer 30 Minuten starten)$/ });
     await expect(start.first()).toBeVisible({ timeout: 10_000 });
     await start.first().click();
@@ -473,8 +485,7 @@ for (const target of targets) test.describe(target.name, () => {
   });
 
   test("hiding a widget on the PC reaches the device within 2 s", async () => {
-    const clock = phone.locator('.grid-stack-item[gs-id="e2e-clock"]');
-    await expect(clock).toBeVisible();
+    const clock = await showWidget(phone, "e2e-clock");
     const profile = (await native<{ profile: Profile }>("init")).profile;
     const hidden = { ...profile, deviceLayouts: [{ ...phoneLayout, hidden: ["e2e-clock"] }] };
     const started = Date.now();
@@ -485,7 +496,7 @@ for (const target of targets) test.describe(target.name, () => {
     expect(elapsed, `hidden after ${elapsed} ms`).toBeLessThanOrEqual(2_000);
     // The clock comes back for the next browser's run of these tests (they expect it on the device): the profile as it was.
     await native("profile.save", profile);
-    await expect(clock).toBeVisible({ timeout: 5_000 });
+    await showWidget(phone, "e2e-clock");
     // The panel reads the saved profile again (it would otherwise save its older copy later).
     await panel.reload();
   });
