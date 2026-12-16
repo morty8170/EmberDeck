@@ -24,6 +24,11 @@ final class CredentialStore {
     private static final String DEVICE = "key.device";
     private static final String KEY = "key.key";
     private static final String PAIRING_USED = "pairing.used";
+    /** A cable gap is marked (MainActivity, ruling R23); kept across the process restart that may follow it. */
+    private static final String GAP = "cable.gap";
+    /** The last process restart after a gap (SystemClock.elapsedRealtime) and the wait set then (RestartBackoff). */
+    private static final String RESTART_AT = "restart.at";
+    private static final String RESTART_WAIT = "restart.wait";
 
     private final SharedPreferences prefs;
 
@@ -72,6 +77,30 @@ final class CredentialStore {
 
     synchronized void clearKey() {
         prefs.edit().remove(DEVICE).remove(KEY).apply();
+    }
+
+    synchronized boolean gap() {
+        return prefs.getBoolean(GAP, false);
+    }
+
+    synchronized void setGap(boolean on) {
+        prefs.edit().putBoolean(GAP, on).apply();
+    }
+
+    synchronized long restartAt() {
+        return prefs.getLong(RESTART_AT, 0);
+    }
+
+    synchronized long restartWait() {
+        return prefs.getLong(RESTART_WAIT, 0);
+    }
+
+    /**
+     * Right before the process ends for a restart after a gap: written to disk at once (commit, not apply), and with it
+     * everything kept so far - the gap mark and a profile that a launch from the PC has just set included.
+     */
+    synchronized void noteRestart(long at, long wait) {
+        prefs.edit().putLong(RESTART_AT, at).putLong(RESTART_WAIT, wait).putBoolean(GAP, true).commit();
     }
 
     /**

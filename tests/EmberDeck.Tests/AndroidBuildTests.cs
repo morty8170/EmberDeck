@@ -83,10 +83,17 @@ public sealed class AndroidBuildTests
         var meta = application.Elements("meta-data").ToDictionary(m => (string)m.Attribute(android + "name")!, m => (string)m.Attribute(android + "value")!);
         Assert.Equal("false", meta["android.webkit.WebView.EnableSafeBrowsing"]);
         Assert.Equal("true", meta["android.webkit.WebView.MetricsOptOut"]);
-        // One activity, exported for the launcher only. EmberDeck's OPEN (addresses, pairing code) has its own entrance
+        // One exported activity, for the launcher only. EmberDeck's OPEN (addresses, pairing code) has its own entrance
         // that only the adb shell may start: android.permission.DUMP is held by the shell and granted to no store app.
-        var activity = manifest.Descendants("activity").Single();
-        Assert.Equal("true", (string?)activity.Attribute(android + "exported"));
+        // The only other activity restarts the app's process after a cable gap: not exported, its own process, no filter.
+        var activity = manifest.Descendants("activity").Single(a => (string?)a.Attribute(android + "exported") == "true");
+        Assert.Equal(".MainActivity", (string?)activity.Attribute(android + "name"));
+        var restart = manifest.Descendants("activity").Single(a => (string?)a.Attribute(android + "exported") != "true");
+        Assert.Equal(".Restart", (string?)restart.Attribute(android + "name"));
+        Assert.Equal("false", (string?)restart.Attribute(android + "exported"));
+        Assert.Equal(":restart", (string?)restart.Attribute(android + "process"));
+        Assert.Empty(restart.Descendants("intent-filter"));
+        Assert.Equal(2, manifest.Descendants("activity").Count());
         Assert.Equal(["android.intent.action.MAIN"],
             activity.Descendants("action").Select(a => (string)a.Attribute(android + "name")!).Distinct().ToArray());
         var entrance = manifest.Descendants("activity-alias").Single();
@@ -168,5 +175,45 @@ public sealed class AndroidBuildTests
         // USB gone (sticky USB_STATE, only a change from connected to not connected) counts as a failure at once.
         Assert.Contains("\"android.hardware.usb.action.USB_STATE\"", code);
         Assert.Contains("Context.RECEIVER_NOT_EXPORTED", code);
+    }
+
+    [Fact]
+    public void After_a_cable_gap_the_app_restarts_its_process_before_it_uses_the_cable_again()
+    {
+        var code = Repository.Read("android/src/io/github/morty8170/emberdeck/MainActivity.java");
+        var restart = Repository.Read("android/src/io/github/morty8170/emberdeck/Restart.java");
+        var store = Repository.Read("android/src/io/github/morty8170/emberdeck/CredentialStore.java");
+        // R23: a gap is marked by USB gone, any cable check that is not good, a bridge proof that fails, a failed cable
+        // page and a refused cable connection.
+        foreach (var place in new[] { "private void usbLost() {", "boolean provenForKey(int document, String[] key) {", "private void connect() {",
+                     "private void tick() {", "public WebResourceResponse shouldInterceptRequest(", "public void onReceivedError(" })
+        {
+            var at = code.IndexOf(place, StringComparison.Ordinal);
+            Assert.True(at >= 0, place);
+            var end = code.IndexOf("\n    }\n", at, StringComparison.Ordinal);
+            var body = code.Substring(at, (end < 0 ? code.Length : end) - at);
+            Assert.True(body.Contains("markGap(", StringComparison.Ordinal), place);
+        }
+        Assert.Contains("net::ERR_CONNECTION_REFUSED", code);
+        // While a gap is marked: no cable request (503) and no key on the cable.
+        Assert.Matches(@"if \(gapped\) \{\s*if \(request\.isForMainFrame\(\)\) \{\s*proofRefusal = PROOF_BUSY;\s*\}\s*return refused\(503, ""Busy""\);", code);
+        Assert.Matches(@"int keyReadToken\(\) \{[\s\S]*?!gapBlocksKey\(\)", code);
+        Assert.Matches(@"int keyWriteToken\(\) \{[\s\S]*?!gapBlocksKey\(\)", code);
+        // The WebView's connection pools live as long as the process: "used the cable" is process-wide, and only a process
+        // that let a cable request through is restarted (at most one restart per gap); a clean one just ends the gap.
+        Assert.Contains("private static volatile boolean cableUsed;", code);
+        Assert.Matches(@"if \(!cableUsed\) \{\s*clearGap\(\);\s*return true;\s*\}\s*restartAfterGap\(", code);
+        Assert.Contains("RestartBackoff.waitFor(", code);
+        Assert.Contains("RestartBackoff.nextWait(", code);
+        Assert.Contains("new Intent(this, Restart.class)", code);
+        // A PC launch during a gap in a used process restarts first and leaves the pairing code unused.
+        var handle = code.IndexOf("private void handleIntent(", StringComparison.Ordinal);
+        var launch = code.IndexOf("if (gapped && cableUsed) {", handle, StringComparison.Ordinal);
+        Assert.True(launch > 0 && launch < code.IndexOf("store.firstUseOfPairing(url)", handle, StringComparison.Ordinal));
+        // The state goes across the restart in the app's prefs, never in the intent: MainActivity starts without values.
+        Assert.Contains("new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)", restart);
+        Assert.DoesNotContain("putExtra", restart.Substring(restart.IndexOf("new Intent(this, MainActivity.class)", StringComparison.Ordinal)));
+        Assert.Contains("\"cable.gap\"", store);
+        Assert.Matches(@"synchronized void noteRestart\(long at, long wait\) \{\s*prefs\.edit\(\)[^;]*\.commit\(\);", store);
     }
 }

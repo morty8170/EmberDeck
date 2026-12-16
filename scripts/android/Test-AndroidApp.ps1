@@ -24,10 +24,12 @@
       areas (no live data of this PC in any picture or log).
    6. Over the WebView's DevTools (debug APK only): dashboard, innerHeight = screen height (full screen), info() via
       "cable"; KEEP_SCREEN_ON (dumpsys); setOrientation("landscape") turns the screen. The pairing page stores the key in
-      the app (saveKey; L3 does that itself later).
+      the app (saveKey; L3 does that itself later). Back twice and reopened from Recents (Android replays the pairing
+      launch, the task's first intent): ignored, the app connects with its own cable proof.
    7. Cable out (adb reverse --remove-all): reconnect screen E-APP-UNREACHABLE (or, with -Wifi, the Wi-Fi way through a
       proxy at the emulator's alias of the PC); cable back: dashboard over localhost after the cable proof, the page gets
-      the key, still exactly one paired device.
+      the key, still exactly one paired device. (From here on every cable gap ends with a restart of the app's process,
+      ruling R23, so the task's first intent is that restart, no longer the pairing launch.)
    8. Port taken over. Each "squatter" takes the port right after one of the app's 5-second checks (the pass-through
       logs every cable proof), and the page at once asks the cable for a fetch and a script: inside that window they
       reach the squatter, whose script runs in the trusted page and calls loadKey() and saveKey() - both prove the cable
@@ -36,15 +38,18 @@
       keeps the proof busy (429) and one that never answers it: after the window the page gets no key and no cable
       request served (fetch and a script loaded later: 503), and after the busy limit the app shows E-APP-CABLE-PROOF (or
       takes the Wi-Fi way). One that answers HEAD and cuts the proof's connection: E-APP-CABLE-PROOF, not
-      E-APP-UNREACHABLE. Then one that answers pages and a wrong proof: the app refuses the cable (E-APP-CABLE-PROOF, or
-      the Wi-Fi way) and never requests a page from it - while it runs, after closing it with back twice and reopening it
-      from Recents (Android replays the pairing launch), after its process was killed and it is reopened from Recents,
-      and when the old pairing address is sent again (with and without the history flag); in none of these does the
-      replayed pairing launch skip the proof. Cable back: dashboard again.
+      E-APP-UNREACHABLE. A cable gap (adb reverse removed) and a squatter that answers the page and keeps those
+      connections open, then the real cable back: the app restarts its process (new pid), proves afresh before the first
+      cable load, and the squatter gets no request after the restore. Then one that answers pages and a wrong proof: the
+      app refuses the cable (E-APP-CABLE-PROOF, or the Wi-Fi way) and never requests a page from it - while it runs,
+      after closing it with back twice and reopening it from Recents, after its process was killed and it is reopened
+      from Recents, and when the old pairing address is sent again (with and without the history flag); in none of these
+      do launch values count or is the proof skipped. Cable back: dashboard again.
    9. Another app (android/test/probe, built here with a throwaway key): Android refuses it the entrance .OpenFromPc
       (android.permission.DUMP), and values passed to the launcher activity are ignored (the stored profile is unchanged).
-  10. Pairing again while the phone still holds its key: a cable request of the pairing page fails (cable out for a
-      moment); the page keeps the cable - it can still store its key and load from the cable - and then gets that key.
+  10. Pairing again while the phone still holds its key: a cable request of the pairing page fails while the cable stays
+      (the pass-through cuts that one connection; no gap); the page keeps the cable - it can still store its key and load
+      from the cable - and then gets that key.
   Screenshots (-Shots <folder>): setup, dashboard, reconnect, cable-proof (and wifi). Test values (temporary data folder,
   test device key, throwaway probe key) are made fresh per run and removed; pairing codes are never printed. Only
   processes this script started are ended.
@@ -271,18 +276,60 @@ $windowExpression = @'
 # I-A: the port taken over between two of the app's checks; the squatter's script runs in the trusted page at once and
 # calls loadKey() and saveKey() (order: $squat.first). Both prove the cable afresh and are refused; nothing leaves, nothing
 # is planted. Returns the takeover time and how many requests the squatter had by the end of the window.
-function Check-KeyWindow($squat) {
+function Check-KeyWindow($squat, [switch]$Gap) {
     $synced = Wait-AfterCheck
+    # -Gap: the cable's port is free for a moment first (adb reverse removed), then the squatter has it.
+    if ($Gap) { Adb @('reverse', '--remove', "tcp:$RemotePort") | Out-Null }
     Adb @('reverse', "tcp:$RemotePort", "tcp:$($squat.port)") | Out-Null
     $at = Get-Date
     try { $w = Page $windowExpression 'localhost' } catch { $w = $null }
-    $name = "Übernahme zwischen zwei Prüfungen ($($squat.mode), zuerst $($squat.first))"
+    $name = "Übernahme zwischen zwei Prüfungen ($($squat.mode), zuerst $($squat.first)$(if ($Gap) { ', nach einer Lücke' }))"
     Say "Kabel-Port zeigt auf einen fremden Dienst ($($squat.mode)), $([int]((Get-Date) - $at).TotalMilliseconds) ms für die Seitenanfragen"
     Check "$name`: fremdes Skript lief in der vertrauten Seite (Fenster getroffen)" ([bool]($w -and $w.ran)) $(if ($w) { "fetch $($w.status), Skript geladen $($w.loaded), direkt nach einer Prüfung $synced" } else { 'keine Seite' })
     $planted = Planted-Key
     $saveRefused = $w -and ($w.saveRefused -or $squat.first -eq 'load-only')
     Check "$name`: loadKey() und saveKey() verweigert, nichts abgeflossen, nichts gepflanzt" ([bool]($w -and $w.ran -and $w.loadRefused -and $saveRefused -and -not $w.stolen -and -not $w.planted -and -not $planted)) $(if ($w) { "Schlüssel gelesen $($w.stolen), fremder Schlüssel angenommen $($w.planted), in der App gespeichert $planted" } else { 'keine Seite' })
     return [pscustomobject]@{ at = $at; requests = @(Squatter-Requests $squat).Count }
+}
+
+function App-Pid { (Adb @('shell', 'pidof', $AndroidPackage) -Quiet).Trim() }
+
+# The app's trace so far (pairing codes hidden) into the run folder, before a later "logcat -c" clears it.
+function Save-Trace([string]$name) {
+    [IO.File]::WriteAllText((Join-Path $run "trace-$name.txt"), (App-Trace), (New-Object Text.UTF8Encoding($false)))
+}
+
+# R23: a cable gap (the port free: adb reverse removed), then a squatter has the port, answers the page's requests and keeps
+# those connections open (keep-alive, 10 minutes); the real cable back. Before it uses the cable again the app restarts its
+# process (new pid: the WebView's connection pools die with it), proves the cable afresh before the first cable load (no
+# launch values after a restart), and the squatter gets no request at all after the restore.
+function Check-GapRestart {
+    $squat = Start-Squatter 'keep' ($SquatPort + 5) 'load'
+    $before = App-Pid
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    Check-KeyWindow $squat -Gap | Out-Null
+    $atRestore = @(Squatter-Requests $squat).Count
+    Adb $cable | Out-Null
+    $after = $null
+    $until = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $until -and -not $after) {
+        $now = App-Pid
+        if ($now -and $now -ne $before -and $now -notmatch '\s') { $after = $now } else { Start-Sleep -Milliseconds 500 }
+    }
+    Check 'Lücke vorbei, Kabel zurück: die App startet ihren Prozess neu' ([bool]$after) "pid $before -> $(if ($after) { $after } else { 'unverändert' })"
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage -and -not $s.tainted } 45 'localhost'
+    # The new page has made its requests by now: any reused connection of the squatter would have been used.
+    Start-Sleep -Seconds 3
+    $lines = @(if ($after) { (App-Trace) -split "`n" | Where-Object { $_ -match "^\S+\s+\S+\s+$after\s" } })
+    $chosen = [array]::FindIndex([string[]]$lines, [Predicate[string]] { param($l) $l -match 'chosen target=http://localhost:\d+/ cable=true proven=true proof=0' })
+    $load = [array]::FindIndex([string[]]$lines, [Predicate[string]] { param($l) $l -match 'load http://localhost:' })
+    $values = [bool]($lines -match 'launch accepted')
+    Check 'Nach dem Neustart: frischer Kabel-Nachweis vor dem ersten Kabel-Laden, keine Startwerte' ($chosen -ge 0 -and $load -gt $chosen -and -not $values) "Nachweis an Stelle $chosen, Laden an Stelle $load, Startwerte $values"
+    $later = @(Squatter-Requests $squat | Select-Object -Skip $atRestore)
+    Check 'Nach dem Wiederherstellen bekam der fremde Dienst keine Anfrage (offen gehaltene Verbindungen ungenutzt)' ($later.Count -eq 0) "$($later.Count) Anfragen danach$(if ($later.Count) { ': ' + ((@($later | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ') })"
+    Check 'Nach dem Neustart: Dashboard über das Kabel mit Schlüssel' ([bool]$state)
+    Stop-Squatter $squat
+    Save-Trace 'gap-restart'
 }
 
 # M-3: a takeover that is over again before the app's next check. The page that lived through it (the squatter's script
@@ -389,6 +436,7 @@ function Check-ResetSquatter {
     Adb $cable | Out-Null
     $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage } 60 'localhost'
     Check 'Nach dem Abbruch: echter PC zurück, Dashboard mit Schlüssel' ([bool]$state)
+    Save-Trace 'steps-6-to-8'
 }
 
 # While a squatter holds the cable's port: the app shows E-APP-CABLE-PROOF (or uses the Wi-Fi way) and requests no page
@@ -607,6 +655,16 @@ try {
 '@ 'localhost'
     Check 'Schlüssel in der App gespeichert (Kopplungsstart)' ([bool]$saved.saved)
     if ($saved.saved) { [IO.File]::WriteAllText($keyFile, [string]$saved.key, (New-Object Text.UTF8Encoding($false))) }
+    # Android replays the pairing launch (still the task's first intent here): ignored, the app proves the cable itself.
+    Adb @('logcat', '-c') -Quiet | Out-Null
+    Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
+    Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
+    Start-Sleep -Seconds 2
+    $closed = -not (App-InFront)
+    Open-FromRecents
+    $state = Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://localhost:*' -and $s.keyForPage } 45 'localhost'
+    $trace = App-Trace
+    Check 'Zweimal Zurück, aus den Letzten Apps (Kopplungsstart als erste Absicht): ignoriert, Dashboard nach eigenem Kabel-Nachweis' ($closed -and $trace -match 'launch replay ignored \(entrance\)' -and $trace -notmatch 'launch accepted' -and [bool]$state) "geschlossen $closed, Dashboard mit Schlüssel $([bool]$state)"
 
     # ---------- 7. cable out and back ----------
     Adb @('reverse', '--remove-all') | Out-Null
@@ -632,6 +690,7 @@ try {
     Check-BusySquatter '429' ($SquatPort + 1) 'load'
     Check-BusySquatter 'stall' ($SquatPort + 2) 'save'
     Check-ResetSquatter
+    Check-GapRestart
     $squatLog = Join-Path $run 'squatter.jsonl'
     $squatter = Start-Helper @('squatter', '--listen', "$SquatPort", '--log', "`"$squatLog`"")
     Adb @('reverse', "tcp:$RemotePort", "tcp:$SquatPort") | Out-Null
@@ -645,14 +704,16 @@ try {
     }
     $squatRequests = @(if (Test-Path -LiteralPath $squatLog) { Get-Content -LiteralPath $squatLog | ForEach-Object { $_ | ConvertFrom-Json } })
     Check 'Fremder Dienst bekam keinen Seitenabruf (nur Prüfungen)' (-not @($squatRequests | Where-Object method -eq 'GET').Count -and @($squatRequests | Where-Object path -eq '/api/app/proof').Count -ge 1) "$(@($squatRequests).Count) Anfragen: $((@($squatRequests | ForEach-Object { "$($_.method) $($_.path)" }) | Select-Object -Unique) -join ', ')"
-    # Android replays the pairing launch (the task's first intent): it must never skip the proof again.
+    # Android replays the task's first intent from Recents (after the restarts of step 7/8 the restart's own start, before
+    # them the pairing launch): no launch values count, the proof is never skipped.
+    $noValues = { param($t) ($t -match 'launch replay ignored \(entrance\)|start without launch values') -and $t -notmatch 'launch accepted' }
     Adb @('logcat', '-c') -Quiet | Out-Null
     Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
     Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null
     Start-Sleep -Seconds 2
     $closed = -not (App-InFront)
     Open-FromRecents
-    Check 'Zweimal Zurück, aus den Letzten Apps: Startwerte nicht erneut' ($closed -and (App-InFront) -and (App-Trace) -match 'launch replay ignored \(entrance\)') "geschlossen $closed, wieder vorn $(App-InFront)"
+    Check 'Zweimal Zurück, aus den Letzten Apps: Startwerte nicht erneut' ($closed -and (App-InFront) -and (& $noValues (App-Trace))) "geschlossen $closed, wieder vorn $(App-InFront)"
     Check-Squatter 'Zweimal Zurück, aus den Letzten Apps: Kabel-Nachweis verlangt' $squatLog
     Adb @('logcat', '-c') -Quiet | Out-Null
     Adb @('shell', 'input', 'keyevent', 'KEYCODE_HOME') -Quiet | Out-Null
@@ -661,7 +722,7 @@ try {
     Start-Sleep -Seconds 2
     $killed = -not (Adb @('shell', 'pidof', $AndroidPackage) -Quiet).Trim()
     Open-FromRecents
-    Check 'Prozess beendet (am kill), aus den Letzten Apps: Startwerte nicht erneut' ($killed -and (App-InFront) -and (App-Trace) -match 'launch replay ignored \(entrance\)') "Prozess beendet $killed, wieder vorn $(App-InFront)"
+    Check 'Prozess beendet (am kill), aus den Letzten Apps: Startwerte nicht erneut' ($killed -and (App-InFront) -and (& $noValues (App-Trace))) "Prozess beendet $killed, wieder vorn $(App-InFront)"
     Check-Squatter 'Prozess beendet, aus den Letzten Apps: Kabel-Nachweis verlangt' $squatLog
     Adb @('logcat', '-c') -Quiet | Out-Null
     # The very same launch again (same extras as step 5), once as Recents marks it and once plainly.
@@ -710,17 +771,12 @@ try {
     $state = Wait-Page { param($s) $s -and $s.origin -like 'http://localhost:*' -and ($s.dashboard -or $s.pair) -and $s.keyForPage -eq $false } 45 'localhost'
     $pairPage = [bool]($state -and (App-Trace) -match 'trust=1')
     Check 'Neue Kopplung bei gespeichertem Schlüssel: Kopplungsseite am Kabel' $pairPage $(if ($state) { "origin $($state.origin)" } else { 'keine Seite' })
-    # The cable out for a moment: a picture of the pairing page that exists on the PC fails (connection refused), then the
-    # cable is back. First 2.5 s without the cable: the pass-through closes the WebView's idle connections after 1 s, so
-    # the picture needs a new connection ("loaded" would mean it still reached the PC: the step then says nothing). The
-    # outage stays shorter than one 5-second check period, so the app keeps the pairing page.
-    Adb @('reverse', '--remove', "tcp:$RemotePort") | Out-Null
-    Start-Sleep -Milliseconds 2500
+    # A picture of the pairing page fails while the cable stays: the pass-through cuts that one connection (an IO error
+    # in the WebView, not a gap - a real gap would end in a process restart, and a restart never continues a pairing).
     try {
-        $glitch = Page 'new Promise((resolve) => { const i = new Image(); i.onload = () => resolve("loaded"); i.onerror = () => resolve("failed"); i.src = "/icons/apple-touch-icon-180.png?emberdeck-glitch=" + Date.now(); })' 'localhost'
+        $glitch = Page 'new Promise((resolve) => { const i = new Image(); i.onload = () => resolve("loaded"); i.onerror = () => resolve("failed"); i.src = "/emberdeck-reset-" + Date.now() + ".png"; })' 'localhost'
     } catch { $glitch = $_.Exception.Message }
-    Adb $cable | Out-Null
-    Say "Kabel kurz getrennt, vorhandenes Bild der Kopplungsseite: $glitch"
+    Say "Kabel-Abruf der Kopplungsseite abgebrochen: $glitch"
     $repairExpression = @'
 (async () => {
   const own = localStorage.getItem("emberdeck.remote." + location.origin);
@@ -737,7 +793,8 @@ try {
         if ($repaired -and $repaired.saved -and "$($repaired.status)" -ne '503') { break }
         Start-Sleep -Seconds 2
     }
-    Check 'Kopplungsseite nach einem fehlgeschlagenen Kabel-Abruf: speichert ihren Schlüssel, lädt vom Kabel, bekommt den Schlüssel' ([bool]($pairPage -and $glitch -eq 'failed' -and $repaired -and $repaired.saved -and "$($repaired.status)" -eq '200' -and $repaired.key)) $(if ($repaired) { "Bild beim Ausfall $glitch, saveKey $($repaired.saved), fetch $($repaired.status), Schlüssel $($repaired.key), Ausfall in der Spur $([bool]((App-Trace) -match 'cable request failed'))" } else { "Bild beim Ausfall $glitch, keine Seite" })
+    $failedSeen = [bool]((App-Trace) -match 'cable request failed')
+    Check 'Kopplungsseite nach einem fehlgeschlagenen Kabel-Abruf: speichert ihren Schlüssel, lädt vom Kabel, bekommt den Schlüssel' ([bool]($pairPage -and $glitch -eq 'failed' -and $failedSeen -and $repaired -and $repaired.saved -and "$($repaired.status)" -eq '200' -and $repaired.key)) $(if ($repaired) { "Bild beim Ausfall $glitch, saveKey $($repaired.saved), fetch $($repaired.status), Schlüssel $($repaired.key), Ausfall in der Spur $failedSeen" } else { "Bild beim Ausfall $glitch, keine Seite" })
 } catch {
     Check 'Ablauf' $false $_.Exception.Message
 } finally {

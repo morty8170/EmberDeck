@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
@@ -62,7 +63,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * extras "url" = the cable address, optionally "lan" = the PC's Wi-Fi address); only a fresh start through that
  * entrance counts, never one replayed from Recents or after the process was killed. The app loads the cable way when it
  * answers (and, once paired, proves to be this PC: CableProof), otherwise the Wi-Fi way, checks the shown way every
- * 5 seconds and switches back to the cable as soon as it answers again.
+ * 5 seconds and switches back to the cable as soon as it answers again. After a cable gap (the cable's port may have been
+ * free for another program) a process that used the cable restarts (Restart) before it uses the cable again, so the
+ * WebView never reuses a connection that such a program kept open (ruling R23).
  */
 public final class MainActivity extends Activity implements NativeScreen.Actions {
     static final String ACTION_OPEN = "io.github.morty8170.emberdeck.OPEN";
@@ -154,6 +157,20 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     private BroadcastReceiver usbReceiver;
     private boolean usbConnected;
     private boolean debuggable;
+    /**
+     * The WebView let a request to the cable's origin through in this process. Its connection pools live as long as the
+     * process (not this activity) and may then keep connections to whatever answered on the cable's port.
+     */
+    private static volatile boolean cableUsed;
+    /**
+     * A cable gap (ruling R23): the cable's port may have been free for any program on the phone - USB gone, a cable
+     * check that was not good, a failed cable page, a refused cable connection. Kept in the app's prefs (across the
+     * restart too). While set, every cable request is answered 503 and no page on the cable gets the key; it ends with
+     * the first good check: at once in a process that never used the cable, otherwise by restarting the process.
+     */
+    private volatile boolean gapped;
+    /** The process is about to end for a restart after a gap: nothing is loaded or checked any more. */
+    private boolean restarting;
 
     /** Debug builds only (logcat tag EmberDeckApp, read by Test-AndroidApp.ps1): the way decisions, pairing codes hidden. */
     private void trace(String what) {
@@ -170,6 +187,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         System.setProperty("http.keepAlive", "false");
         store = new CredentialStore(this);
         profile = store.loadProfile();
+        gapped = store.gap();
+        trace("start: cable gap " + gapped + ", cable used in this process " + cableUsed);
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.background));
         setContentView(root);
@@ -328,6 +347,14 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             store.saveProfile(next);
         }
         pendingPair = null;
+        if (gapped && cableUsed) {
+            // EmberDeck has set the cable up again, but this process may keep connections from the gap: it restarts
+            // first. The profile is kept (prefs); a pairing code stays unused, so the PC can send the same launch again.
+            // A restart never counts as a launch from the PC.
+            trace("launch during a cable gap: restart first, pairing code not used");
+            restartAfterGap("launch from the PC");
+            return;
+        }
         if (url.contains("#pair=") && store.firstUseOfPairing(url)) {
             pendingPair = url;
             pendingPairAt = SystemClock.elapsedRealtime();
@@ -341,7 +368,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     private void connectIfWanted() {
-        if (screenKind == WEBVIEW_OLD || web == null) {
+        if (screenKind == WEBVIEW_OLD || web == null || restarting) {
             return;
         }
         if (needsConnect || (origin == null && screenKind != SETUP && pendingLoad == null)) {
@@ -357,7 +384,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
      * pairing launch), else the Wi-Fi address; neither: the reconnect screen.
      */
     private void connect() {
-        if (web == null || screenKind == WEBVIEW_OLD) {
+        if (web == null || screenKind == WEBVIEW_OLD || restarting) {
             return;
         }
         Profile p = profile;
@@ -380,6 +407,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 result = checkCable(p.port(), key);
                 counts = noteProof(ticket, key, result);
             } while (result == PROOF_OK && !counts && ++attempts < 2);
+            if (result != PROOF_OK) {
+                markGap("connect: cable check " + result);
+            }
             boolean cable = result == PROOF_OK && counts;
             // Still overtaken: the cable answered, but no proof counts yet - like a busy PC.
             int proof = result == PROOF_OK && !counts ? PROOF_BUSY : result;
@@ -395,6 +425,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     private void chosen(String target, boolean cable, boolean proven, int proof) {
         trace("chosen target=" + target + " cable=" + cable + " proven=" + proven + " proof=" + proof);
+        if (cable && gapped && !gapOver("connect")) {
+            // The process restarts (or waits for its turn); nothing is loaded meanwhile.
+            return;
+        }
         // The cable answered, but not with a good proof (a wrong one, or still busy after the busy limit): never the
         // general "unreachable", always the cable proof's own code.
         boolean refused = proof == PROOF_FOREIGN || proof == PROOF_BUSY;
@@ -444,6 +478,87 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     private boolean cableProven() {
         return cableTrust.proven();
+    }
+
+    /** Any thread: marks a cable gap (kept in the prefs) - the cable's port may have been free for another program. */
+    private void markGap(String why) {
+        if (!gapped) {
+            gapped = true;
+            store.setGap(true);
+            trace("cable gap: " + why);
+        }
+    }
+
+    /** UI thread: the gap ends without a restart (this process never let a cable request through). */
+    private void clearGap() {
+        gapped = false;
+        store.setGap(false);
+        trace("cable gap over: the cable was not used in this process, no restart");
+    }
+
+    /**
+     * UI thread: the cable is usable again while a gap is marked. A process that never let a cable request through holds
+     * no connection to whatever had the port: the gap simply ends (true, go on). Any other process restarts first
+     * (false): its WebView might reuse a connection that the program on the port kept open. That is one restart per gap
+     * at most - the new process has not used the cable yet.
+     */
+    private boolean gapOver(String why) {
+        if (!gapped) {
+            return true;
+        }
+        trace("cable usable again after a gap (" + why + "), cable used in this process " + cableUsed);
+        if (!cableUsed) {
+            clearGap();
+            return true;
+        }
+        restartAfterGap(why);
+        return false;
+    }
+
+    /**
+     * Restarts the app's process (Restart, in its own process; nothing is passed in the intent). A cable that keeps
+     * failing spaces the restarts out (RestartBackoff): until it is time, the gap stays - no cable request, no key on the
+     * cable - and the check that is then due tries again. The time of the restart goes to the prefs at once (commit),
+     * with the gap mark and the profile.
+     */
+    private void restartAfterGap(String why) {
+        if (restarting) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        long lastAt = store.restartAt();
+        long lastWait = store.restartWait();
+        long wait = RestartBackoff.waitFor(now, lastAt, lastWait);
+        if (wait > 0) {
+            trace("restart after the cable gap in " + wait + " ms (the cable keeps failing)");
+            ui.removeCallbacks(tick);
+            ui.postDelayed(tick, wait + 100);
+            return;
+        }
+        restarting = true;
+        store.noteRestart(now, RestartBackoff.nextWait(now, lastAt, lastWait));
+        trace("restart after the cable gap (" + why + ")");
+        ui.removeCallbacks(tick);
+        ui.removeCallbacks(blankRetry);
+        pendingLoad = null;
+        if (web != null) {
+            web.stopLoading();
+            web.loadUrl("about:blank");
+        }
+        try {
+            startActivity(new Intent(this, Restart.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (RuntimeException e) {
+            restarting = false;
+            trace("restart could not start: " + e.getClass().getSimpleName());
+            return;
+        }
+        // Restart ends this process; should it not, this process ends itself (the app is then opened again by hand).
+        ui.postDelayed(() -> Process.killProcess(Process.myPid()), 5000);
+    }
+
+    /** During a cable gap no page on the cable gets the key (the Wi-Fi way's page has nothing to do with the port). */
+    private boolean gapBlocksKey() {
+        return gapped && Connection.isCableOrigin(origin);
     }
 
     /**
@@ -546,7 +661,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
      * the cable proves again.
      */
     private void tick() {
-        if (!resumed || web == null || screenKind == SETUP || screenKind == WEBVIEW_OLD) {
+        if (!resumed || web == null || screenKind == SETUP || screenKind == WEBVIEW_OLD || restarting) {
             return;
         }
         if (pendingLoad != null) {
@@ -569,6 +684,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             long ticket = cableTrust.begin();
             int proof = checkCable(p.port(), key);
             boolean counts = noteProof(ticket, key, proof);
+            if (proof != PROOF_OK) {
+                markGap("check: cable " + proof);
+            }
             // A page without a proof to lose (a pairing launch's page before it stored its own key, a phone without a key)
             // gets back what navigate() gave it as soon as the cable answers: it is never left unproven for good.
             if (key == null && onCable && proof == PROOF_OK) {
@@ -583,6 +701,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                 }
                 if (proof != PROOF_BUSY) {
                     busyChecks = 0;
+                }
+                if (gapped && cable) {
+                    // Usable again after a gap: a process that used the cable restarts, a clean one loads it afresh.
+                    if (gapOver("check")) {
+                        connect();
+                    }
+                    return;
                 }
                 if (onCable && cable && document == navigation && cableTrust.doubted(document)) {
                     // The cable proves again, but this page lived through a time without a proof: never trusted again,
@@ -760,6 +885,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /** UI thread (the receiver's): the cable is gone, the shown cable page (with a key) is unproven and doubted. */
     private void usbLost() {
         trace("usb disconnected");
+        markGap("usb disconnected");
         cableTrust.fail(cableTrust.begin(), navigation, protectsKey());
         if (resumed) {
             checkSoon();
@@ -810,8 +936,10 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
          * while the latest proof is not good (cableProven()). A request decided here before the next check noticed a
          * takeover still reaches whatever holds the port, and what it serves runs in the page: that code never gets or
          * replaces the key, because every key access proves the cable afresh (provenForKey), and a page that went
-         * through a failed check is never trusted again (doubted, loaded afresh). Note: WebSocket connections (ws://)
-         * never pass through here; the phone page's CSP limits them to ws: and its code to its own origin.
+         * through a failed check is never trusted again (doubted, loaded afresh). During a cable gap no cable request goes
+         * out at all, and every request that does go out marks this process as having used the cable (cableUsed: after
+         * the next gap it restarts before it uses the cable again). Note: WebSocket connections (ws://) never pass through
+         * here; the phone page's CSP limits them to ws: and its code to its own origin.
          */
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -824,17 +952,26 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             if (!Connection.isCableOrigin(target)) {
                 return null;
             }
+            if (gapped) {
+                if (request.isForMainFrame()) {
+                    proofRefusal = PROOF_BUSY;
+                }
+                return refused(503, "Busy");
+            }
             if (request.isForMainFrame()) {
                 ProofToken token = provenLoad.getAndSet(null);
                 if (exemptOnce.getAndSet(false)) {
+                    cableUsed = true;
                     return null;
                 }
                 String[] key = store.loadKey();
                 Profile p = profile;
                 if (key == null || p == null) {
+                    cableUsed = true;
                     return null;
                 }
                 if (token != null && target.equals(token.origin()) && SystemClock.elapsedRealtime() - token.at() < PROOF_TOKEN_MS) {
+                    cableUsed = true;
                     return null;
                 }
                 long ticket = cableTrust.begin();
@@ -843,7 +980,11 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                     if (trust == TRUST_NONE) {
                         trust = TRUST_PROVEN;
                     }
+                    cableUsed = true;
                     return null;
+                }
+                if (proof != PROOF_OK) {
+                    markGap("page load: cable proof " + proof);
                 }
                 // A good proof overtaken by a failure recorded meanwhile counts as busy (the next check decides).
                 int refusal = proof == PROOF_OK ? PROOF_BUSY : proof;
@@ -854,6 +995,7 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             if (!cableProven() && store.hasKey()) {
                 return refused(503, "Busy");
             }
+            cableUsed = true;
             return null;
         }
 
@@ -876,22 +1018,35 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         /** The page itself could not load: the app's reconnect screen, never the WebView's error page. */
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            boolean cableRequest = Connection.isCableOrigin(Connection.originOf(request.getUrl().toString()));
+            String description = String.valueOf(error.getDescription());
             if (request.isForMainFrame()) {
-                trace("main frame error " + error.getErrorCode() + " " + error.getDescription() + " for " + request.getUrl());
-                ui.post(() -> pageFailed(AppCodes.UNREACHABLE, 0));
-            } else if ((error.getErrorCode() == ERROR_CONNECT || error.getErrorCode() == ERROR_IO || error.getErrorCode() == ERROR_TIMEOUT)
-                    && Connection.isCableOrigin(Connection.originOf(request.getUrl().toString()))) {
-                // A cable request failed (the cable may be gone and its port free for another program): a document with a
-                // key to lose gets no key and no cable request until a new proof, which is asked for at once. A document
-                // without one (a pairing launch's page before it stored its own key, a phone without a key) keeps the
-                // cable: nothing could ever prove it again (it has no key the PC is sure to know).
-                if (protectsKey()) {
-                    trace("cable request failed (" + error.getErrorCode() + "): unproven until the next proof");
-                    cableTrust.fail(cableTrust.begin(), navigation, true);
-                    checkSoon();
-                } else {
-                    trace("cable request failed (" + error.getErrorCode() + "): no key to lose, cable kept");
+                trace("main frame error " + error.getErrorCode() + " " + description + " for " + request.getUrl());
+                if (cableRequest) {
+                    // A cable page that failed: its port may be free for another program.
+                    markGap("cable page failed (" + error.getErrorCode() + ")");
                 }
+                ui.post(() -> pageFailed(AppCodes.UNREACHABLE, 0));
+                return;
+            }
+            if (!cableRequest) {
+                return;
+            }
+            if (description.contains("net::ERR_CONNECTION_REFUSED")) {
+                // Nothing listened on the cable's port at that moment: any program could have taken it.
+                markGap("cable connection refused");
+            }
+            // Any failed cable request (refused, reset, cut off, empty answer, timed out; the cable may be gone and its port
+            // free for another program): a document with a key to lose gets no key and no cable request until a new
+            // proof, which is asked for at once. A document without one (a pairing launch's page before it stored its own
+            // key, a phone without a key) keeps the cable: nothing could ever prove it again (it has no key the PC is sure
+            // to know).
+            if (protectsKey()) {
+                trace("cable request failed (" + error.getErrorCode() + " " + description + "): unproven until the next proof");
+                cableTrust.fail(cableTrust.begin(), navigation, true);
+                checkSoon();
+            } else {
+                trace("cable request failed (" + error.getErrorCode() + " " + description + "): no key to lose, cable kept");
             }
         }
 
@@ -1110,17 +1265,17 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     int keyReadToken() {
         int document = navigation;
         int level = trust;
-        return boundAndCurrent() && !cableTrust.doubted(document) && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere)) ? document : -1;
+        return boundAndCurrent() && !gapBlocksKey() && !cableTrust.doubted(document) && (level == TRUST_PROVEN || (level == TRUST_PAIR && keySavedHere)) ? document : -1;
     }
 
     /**
      * The document a key write belongs to (a positive number), or -1 when the shown page may not store or clear the key:
-     * allowed for a proven page, a pairing launch's page, or any page while none is stored (never for a doubted page).
-     * The write itself still proves the cable with the old key (writeProven).
+     * allowed for a proven page, a pairing launch's page, or any page while none is stored (never for a doubted page,
+     * never on the cable during a gap). The write itself still proves the cable with the old key (writeProven).
      */
     int keyWriteToken() {
         int document = navigation;
-        return boundAndCurrent() && !cableTrust.doubted(document) && (trust != TRUST_NONE || !store.hasKey()) ? document : -1;
+        return boundAndCurrent() && !gapBlocksKey() && !cableTrust.doubted(document) && (trust != TRUST_NONE || !store.hasKey()) ? document : -1;
     }
 
     /**
@@ -1136,17 +1291,20 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             return bound != null && document == navigation;
         }
         Profile p = profile;
-        if (p == null || key == null) {
+        if (p == null || key == null || gapped) {
             return false;
         }
         long ticket = cableTrust.begin();
         int proof = proveWithin(p.port(), key);
         if (!noteProof(ticket, key, proof)) {
             trace("key access refused: cable proof " + proof);
+            if (proof != PROOF_OK) {
+                markGap("key access: cable proof " + proof);
+            }
             checkSoon();
             return false;
         }
-        return document == navigation && bound.equals(origin) && !cableTrust.doubted(document);
+        return document == navigation && bound.equals(origin) && !gapped && !cableTrust.doubted(document);
     }
 
     /**

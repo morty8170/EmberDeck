@@ -16,11 +16,13 @@
 //       itself from the test device's key in <key-file> ({device, key}, written by the bench), like the host will.
 //       --log notes the time of every cable proof (nothing else), so the bench can act right after one of the app's
 //       5-second checks. Idle connections are closed after 1 s: no WebView connection outlives a takeover for long
-//       (as when the cable is pulled), so the next request really reaches whatever holds the port then.
-//   node android-cdp.mjs squatter --listen <port> --log <file.jsonl> [--mode wrong|429|stall|reset] [--first load|save|load-only]
+//       (as when the cable is pulled), so the next request really reaches whatever holds the port then. A request for
+//       /emberdeck-reset… gets its connection cut (a failed cable request while the cable stays: no gap).
+//   node android-cdp.mjs squatter --listen <port> --log <file.jsonl> [--mode wrong|429|stall|reset|keep] [--first load|save|load-only]
 //       A program that took the cable's port over: answers every page and script request (a script that tries to read
 //       the key and to plant its own, in the order --first gives) and the cable proof with a wrong MAC, with 429 for
-//       ever, not at all, or by cutting the connection (reset); logs method and path only.
+//       ever, not at all, or by cutting the connection (reset); keep: like wrong, and it keeps every connection open for
+//       10 minutes after its answer (keep-alive), ready for the WebView to reuse. Logs method and path only.
 import http from "node:http";
 import net from "node:net";
 import fs from "node:fs";
@@ -131,6 +133,7 @@ function proofProxy() {
   const listen = Number(opt.listen), target = Number(opt.target), fake = opt.fake === "1";
   const server = http.createServer((req, res) => {
     if (opt.log && req.method === "POST" && req.url === "/api/app/proof") fs.appendFileSync(opt.log, JSON.stringify({ at: Date.now() }) + "\n");
+    if (req.url.startsWith("/emberdeck-reset")) { req.socket.destroy(); return; }
     if (fake && req.method === "POST" && req.url === "/api/app/proof") {
       let body = "";
       req.on("data", (chunk) => { body += chunk; if (body.length > 4096) req.destroy(); });
@@ -171,7 +174,7 @@ function proofProxy() {
 
 function squatter() {
   // --mode wrong (default): a wrong MAC; 429: "busy" for ever; stall: the proof request never gets an answer; reset: the
-  // proof's connection is cut (after HEAD / was answered with 200).
+  // proof's connection is cut (after HEAD / was answered with 200); keep: a wrong MAC, and every connection stays open.
   const mode = opt.mode ?? "wrong";
   // What a squatter would serve into a trusted page: a script that reads the key and tries to plant its own (a key of the
   // right form, so only the app's cable proof can refuse it), in the order --first gives.
@@ -183,7 +186,7 @@ function squatter() {
   // "load-only": a RED run against an older APK that would take the planted key (the rest of that run needs the real one).
   const order = opt.first === "save" ? ["save", "load"] : opt.first === "load-only" ? ["load"] : ["load", "save"];
   const script = "window.__squatterRan = true;" + order.map((step) => steps[step]).join("");
-  http.createServer((req, res) => {
+  const server = http.createServer((req, res) => {
     fs.appendFileSync(opt.log, JSON.stringify({ method: req.method, path: req.url.split("?")[0] }) + "\n");
     if (req.method === "POST" && req.url === "/api/app/proof") {
       if (mode === "stall") return;
@@ -196,7 +199,14 @@ function squatter() {
     const js = req.url.split("?")[0].endsWith(".js");
     res.writeHead(200, { "Content-Type": js ? "text/javascript" : "text/html; charset=utf-8" });
     res.end(js ? script : "<!doctype html><title>EmberDeck</title><p>squatter</p>");
-  }).listen(Number(opt.listen), "127.0.0.1", () => console.log(`squatter (${mode}) 127.0.0.1:${opt.listen}`));
+  });
+  if (mode === "keep") {
+    // Connections the WebView opened stay open long after the answer: a later request could reuse them.
+    server.keepAliveTimeout = 600000;
+    server.headersTimeout = 601000;
+    server.requestTimeout = 0;
+  }
+  server.listen(Number(opt.listen), "127.0.0.1", () => console.log(`squatter (${mode}) 127.0.0.1:${opt.listen}`));
 }
 
 const commands = { "host-call": hostCall, page: pageEval, proxy, "proof-proxy": proofProxy, squatter };

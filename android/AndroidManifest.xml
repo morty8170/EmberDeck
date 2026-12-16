@@ -57,5 +57,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+
+        <!-- Restarts the app's process after a cable gap (MainActivity): in its own short-lived process it ends the main
+             process, and with it every connection the WebView kept to the cable's port, then opens MainActivity fresh
+             without launch values. Its own task, never in Recents. Not exported: only the app itself starts it. -->
+        <activity
+            android:name=".Restart"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:process=":restart"
+            android:taskAffinity="io.github.morty8170.emberdeck.restart"
+            android:theme="@style/EmberDeck" />
     </application>
 </manifest>
