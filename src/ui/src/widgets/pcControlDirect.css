@@ -6,6 +6,12 @@
 .app .direct-fit { height: 100%; padding: 8px; box-sizing: border-box; overflow: hidden; }
 .app .direct-fit > .tile-grid.direct-grid { padding: 0; gap: 8px; }
 .app .direct-fit .plus-chip { width: 100%; height: 100%; min-width: 44px; min-height: 44px; border-radius: 18px; }
+/* Flat cards (56 px: a phone turned in a browser): the body gives its padding to the tiles (the device's flat-card padding,
+   remote.css, took 20 px) and the places keep 44 px of a finger. */
+@container deck-widget (max-height: 72px) {
+  .app[data-role="device"] .grid-stack:not(.editing) .grid-stack-item[data-widget-kind] .widget-body:has(> .direct-tiles) { padding: 0; }
+  .app .direct-fit { padding: 6px; }
+}
 /* The sheet holds every tile in rows of comfortable touch size; it scrolls, the card never does. */
 .app .direct-sheet-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); grid-auto-rows: 104px; gap: 10px; }
 

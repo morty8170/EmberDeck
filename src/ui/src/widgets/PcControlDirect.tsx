@@ -33,6 +33,9 @@ import "./pcControlDirect.css";
 
 /** The smallest place of a direct tile in a card (CSS px; 44 px touch targets with room for the icon) and the gap. */
 const PLACE = { width: 64, height: 64 } as const;
+/** In a card lower than one place (a phone turned in a browser: 56 px) a row of finger-high tiles, their icons alone
+ * (tiles.css; the names stay the tiles' names) – instead of "+N" alone (fit fix FF4). */
+const FLAT_PLACE = { width: 64, height: 44 } as const;
 const GAP = 8;
 
 /** Tiles in a card: as many as fit, the last place "+N" for the rest; the sheet holds every tile. While the sheet is
@@ -41,7 +44,9 @@ export function FittedTiles({ title, icon, items }: { title: string; icon?: Reac
   const box = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const { shown, hidden } = useFitCount(box, PLACE, GAP, items.length);
+  const roomy = useFitCount(box, PLACE, GAP, items.length);
+  const flat = useFitCount(box, FLAT_PLACE, GAP, items.length);
+  const { shown, hidden } = roomy.capacity > 0 || flat.capacity === 0 ? roomy : flat;
   return <div ref={box} className="direct-fit">
     <TileGrid count={shown + (hidden > 0 ? 1 : 0)} className="direct-grid">
       <UnderSheet.Provider value={open}>{items.slice(0, shown)}</UnderSheet.Provider>
