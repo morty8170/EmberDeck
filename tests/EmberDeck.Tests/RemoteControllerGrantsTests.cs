@@ -359,6 +359,85 @@ public sealed partial class RemoteControllerTests
         Assert.Equal(setup, Boot().Config.DeviceDefaults);
     }
 
+    /* ---------------- while the raise is still pending (review M1) ---------------- */
+
+    private const string RaisePendingText = "Die Rechte der Geräte werden gerade aktualisiert. Bitte versuche es gleich noch einmal.";
+
+    [Fact]
+    public async Task A_restriction_while_the_raise_is_pending_tries_the_raise_first_and_is_refused_otherwise()
+    {
+        WriteOldConfig();
+        PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+        var restrict = new RemoteDeviceChange("dev-AAAAAAAAAAAAAAAAAAAA", null, RemoteTier.Control, RemoteScopes.System, false, false, null, false)
+        {
+            PcControl = false, DiscordControl = false, AgentApprovals = false,
+        };
+        // remote.json cannot be written on this start and when the window runs: the raise stays pending.
+        var blocker = Directory.CreateDirectory(ConfigPath + ".tmp");
+        RemoteController controller;
+        try
+        {
+            controller = Boot();
+            await controller.Start();
+            Assert.False(controller.TryRaisePending());
+            // A restriction now would be lifted again by the next start's raise: refused, nothing stored.
+            Assert.Equal(RaisePendingText, Assert.Throws<InvalidOperationException>(() => controller.SetDevice(restrict)).Message);
+            Assert.Equal(RemoteTier.View, Assert.Single(new RemoteDeviceStore(DevicesPath).All).Tier);
+            // So is a new pairing (its rights could be raised later): no pairing window.
+            Assert.Equal(RaisePendingText, Assert.Throws<InvalidOperationException>(() => controller.StartPairing()).Message);
+        }
+        finally { blocker.Delete(); }
+
+        // Writable again: the change first does the raise, then itself – and the restriction stays through the next start.
+        var notices = Notices(controller);
+        controller.SetDevice(restrict);
+        Assert.True(controller.TryRaisePending());
+        Assert.Equal([1], notices);
+        Assert.Equal(RemoteConfig.CurrentGrantsVersion, RemoteConfig.Load(ConfigPath).GrantsVersion);
+        await controller.StopAsync("stopped");
+        var next = Boot();
+        await next.Start();
+        var device = Assert.Single(new RemoteDeviceStore(DevicesPath).All);
+        Assert.Equal((RemoteTier.Control, RemoteScopes.System, false, false, false, false, false),
+            (device.Tier, device.Scopes, device.HaScripts, device.PcActions, device.PcControl, device.DiscordControl, device.AgentApprovals));
+    }
+
+    [Fact]
+    public async Task Removing_every_device_is_never_refused_and_lets_a_pending_raise_finish()
+    {
+        // The device list cannot be read on this start: the raise is pending.
+        WriteOldConfig();
+        PairOn(new RemoteDeviceStore(DevicesPath), "dev-AAAAAAAAAAAAAAAAAAAA", RemoteTier.View);
+        RemoteController controller;
+        using (new FileStream(DevicesPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            controller = Boot(new RemoteDeviceStore(DevicesPath));
+            Assert.Equal(1, RemoteConfig.Load(ConfigPath).GrantsVersion);
+        }
+        // "Alle Geräte entfernen" (a revocation, SR-13) is never refused; with the list gone the raise finishes at once,
+        // so a pairing after it is not lifted on the next start.
+        controller.RemoveAllDevices();
+        Assert.Empty(new RemoteDeviceStore(DevicesPath).All);
+        Assert.True(controller.TryRaisePending());
+        var saved = RemoteConfig.Load(ConfigPath);
+        Assert.Equal((RemoteConfig.CurrentGrantsVersion, RemoteDefaults.Everything), (saved.GrantsVersion, saved.DeviceDefaults));
+        // Pairing works again.
+        await controller.Start();
+        Assert.NotNull(controller.StartPairing().Pairing);
+    }
+
+    [Fact]
+    public void The_pairing_confirmation_asks_for_the_raise_before_the_question()
+    {
+        // MainWindow.ConfirmPairingAsync declines (null) while the raise is pending, before the native question opens.
+        var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
+        var confirm = remote[remote.IndexOf("private async Task<PairDecision?> ConfirmPairingAsync", StringComparison.Ordinal)..];
+        confirm = confirm[..confirm.IndexOf("\n    }", StringComparison.Ordinal)];
+        var check = confirm.IndexOf("if (!_remote.TryRaisePending()) return null;", StringComparison.Ordinal);
+        Assert.True(check >= 0, "the confirmation checks the pending raise");
+        Assert.True(check < confirm.IndexOf("RemotePairPrompt.Ask(", StringComparison.Ordinal));
+    }
+
     /* ---------------- "remote.defaults" ---------------- */
 
     [Fact]

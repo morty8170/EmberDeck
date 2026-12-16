@@ -44,6 +44,8 @@ const allScopes: RemoteScopeName[] = ["system", "media", "weather", "games", "ho
 const everything: DeviceDefaults = { tier: "launch", scopes: allScopes, haScripts: true, pcActions: true, pcControl: true, discordControl: true, agentApprovals: true };
 /** The device defaults the stand-in host keeps (after the update: everything). */
 let defaults: DeviceDefaults = everything;
+/** The host refuses saving the defaults (the one-time raise is still pending). */
+let refuseDefaults = false;
 function answer(method: string, args: Record<string, unknown> = {}): unknown {
   switch (method) {
     case "settings.read": return { autostartAvailable: true, autostartEnabled: false };
@@ -66,8 +68,10 @@ function answer(method: string, args: Record<string, unknown> = {}): unknown {
         ...(typeof args.enabled === "boolean" ? { enabled: args.enabled, listening: args.enabled, address: args.enabled ? "192.0.2.20" : null, reason: args.enabled ? null : "off" } : {}) };
       return current;
     case "remote.defaults": {
-      // As the host: saved normalized ("Nur ansehen" carries no right of its own).
+      // As the host: saved normalized ("Nur ansehen" carries no right of its own). Refused: DeckActions' run answers
+      // undefined after its message.
       const set = args.set as DeviceDefaults | undefined;
+      if (set && refuseDefaults) return undefined;
       if (set) defaults = set.tier === "view" ? { ...set, haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false } : set;
       return defaults;
     }
@@ -92,6 +96,7 @@ beforeEach(() => {
   run().mockImplementation(async (method: string, args?: unknown) => answer(method, (args ?? {}) as Record<string, unknown>));
   current = status();
   defaults = everything;
+  refuseDefaults = false;
 });
 afterEach(() => {
   cleanup();
@@ -405,6 +410,25 @@ describe("Handy & Tablet", () => {
     expect(calls("remote.defaults").at(-1)).toEqual({ set: everything });
     expect(allByRole("switch", rights).every((s) => (s as HTMLInputElement).checked)).toBe(true);
     expect(calls("remote.device.set")).toEqual([]);
+  });
+
+  it("shows the host's defaults again when saving them is refused (review M2)", async () => {
+    await open("remote");
+    const part = pane().querySelector<HTMLElement>(".remote-defaults")!;
+    const rights = getByRole("group", "Was darf ein neues Gerät?", part);
+    const reads = () => calls("remote.defaults").filter((args) => JSON.stringify(args) === "{}").length;
+    const before = reads();
+    refuseDefaults = true;
+    await click(getByRole("switch", "PC-Steuerung", rights));
+    // Not saved: the switch is back as the host keeps it (read again), nothing stays as if it were saved.
+    expect((getByRole("switch", "PC-Steuerung", rights) as HTMLInputElement).checked).toBe(true);
+    expect(reads()).toBe(before + 1);
+    await click(getByRole("button", "Nur ansehen", part));
+    expect(allByRole("switch", rights).every((s) => (s as HTMLInputElement).checked)).toBe(true);
+    // Saving works again.
+    refuseDefaults = false;
+    await click(getByRole("switch", "PC-Steuerung", rights));
+    expect((getByRole("switch", "PC-Steuerung", rights) as HTMLInputElement).checked).toBe(false);
   });
 
   it("remove asks for confirmation", async () => {

@@ -553,6 +553,8 @@ public sealed partial class RemoteController : IDisposable
     public async Task<RemoteStatus> OpenOnPhone(string serial)
     {
         ArgumentNullException.ThrowIfNull(serial);
+        // A pairing while the one-time raise is pending could be lifted by it later (RemoteController.Defaults.cs).
+        RequireRaised();
         IUsbBridge? bridge;
         lock (_gate) bridge = _usb;
         var loopback = _server?.LoopbackBinding;
@@ -915,6 +917,8 @@ public sealed partial class RemoteController : IDisposable
     {
         if (_server is null || (!_server.Listening && _server.LoopbackBinding == null))
             throw new InvalidOperationException("Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter „Handy & Tablet“.");
+        // A pairing while the one-time raise is pending could be lifted by it later (RemoteController.Defaults.cs).
+        RequireRaised();
         var offer = _server.Pairing.Start(_now());
         lock (_gate)
         {
@@ -991,6 +995,8 @@ public sealed partial class RemoteController : IDisposable
     public void SetDevice(RemoteDeviceChange change)
     {
         ArgumentNullException.ThrowIfNull(change);
+        // A change while the one-time raise is pending would be lifted by it on a later start (RemoteController.Defaults.cs).
+        RequireRaised();
         var old = _devices.Find(change.Id) ?? throw NotPaired();
         var tier = change.Tier ?? old.Tier;
         var grants = RemoteDeviceStore.GrantsApply(tier);
@@ -1038,6 +1044,9 @@ public sealed partial class RemoteController : IDisposable
         _devices.RemoveAll();
         _phone.Clear();
         foreach (var id in _hub.Sessions.Select(s => s.Device.Id).Distinct(StringComparer.Ordinal).ToList()) _hub.Revoke(id);
+        // A revocation is never refused; with the list empty a pending one-time raise can finish now, so a pairing after
+        // it is not lifted on a later start.
+        TryRaisePending();
         Raise();
     }
 

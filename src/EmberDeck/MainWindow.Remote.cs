@@ -87,6 +87,9 @@ public partial class MainWindow
     /// </summary>
     private async Task<PairDecision?> ConfirmPairingAsync(PairRequest request)
     {
+        // While the one-time raise of the device rights is pending a new device's rights could be lifted by it later:
+        // declined (RemoteController.TryRaisePending tries the raise first).
+        if (!_remote.TryRaisePending()) return null;
         var decision = await Dispatcher.InvokeAsync(() =>
         {
             if (_closed || request.Cancelled.IsCancellationRequested) return null;

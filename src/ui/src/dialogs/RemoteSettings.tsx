@@ -202,10 +202,14 @@ function DefaultsSection() {
   }, [run]);
   if (!defaults) return null;
   const save = async (change: RightsChange) => {
+    const before = defaults;
     const next: DeviceDefaults = { ...defaults, ...change, scopes: change.scopes ?? defaults.scopes };
     setDefaults(next);
     const saved = await run("remote.defaults", { set: next });
-    if (saved) setDefaults(saved);
+    if (saved) { setDefaults(saved); return; }
+    // Refused (its message is out already, e.g. while the one-time raise is pending): show what the host keeps, never
+    // the change as if it were saved (review M2).
+    setDefaults((await run("remote.defaults", {})) ?? before);
   };
   return <section className="remote-defaults" aria-labelledby={headingId}>
     <h3 id={headingId}>{t("Standardrechte für neue Geräte")}</h3>

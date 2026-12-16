@@ -10,8 +10,13 @@ public sealed partial class RemoteController
     // Devices the raise gave more on this start, for the one Windows notice once the window runs (0: none or told).
     private int _raisedNow;
     // The raise could not finish when the controller was built (the device list or remote.json could not be used): tried
-    // again with Start and before the defaults change.
-    private bool _raisePending;
+    // again with Start, after removing every device, and before anything the raise would lift again later (a device's
+    // rights, a pairing, the defaults) – which is refused while it stays pending (review M1).
+    private volatile bool _raisePending;
+
+    /// <summary>The refusal while the raise is pending. German like every host message the interface shows; English in
+    /// src/ui/src/locales/en-host.ts.</summary>
+    internal const string RaisePendingMessage = "Die Rechte der Geräte werden gerade aktualisiert. Bitte versuche es gleich noch einmal.";
 
     /// <summary>The one-time raise gave <c>n</c> paired devices more rights: raised once, from the first
     /// <see cref="Start"/> after it (the window runs then), for one Windows notification. Any thread.</summary>
@@ -33,7 +38,8 @@ public sealed partial class RemoteController
     /// takeover writing remote.json itself) only gets the mark beside it. Defaults the person chose before the raise
     /// (the installer's choice, <see cref="TakeInstallerDefaults"/>) are kept; only the devices are lifted.</para>
     /// <para>A device list or remote.json that cannot be used right now leaves everything as it was and the raise
-    /// pending (<see cref="Start"/> and <see cref="SetDefaults"/> try again). Logs only the count.</para>
+    /// pending: <see cref="Start"/>, <see cref="RemoveAllDevices"/> and <see cref="TryRaisePending"/> (before a device's
+    /// change, a pairing or the defaults, which are refused while it stays pending) try again. Logs only the count.</para>
     /// </summary>
     private void RaiseGrantsOnce()
     {
@@ -76,11 +82,51 @@ public sealed partial class RemoteController
     private void GrantsStarted()
     {
         if (_raisePending) RaiseGrantsOnce();
+        AnnounceRaise();
+    }
+
+    /// <summary>The notice about a raise not told yet (<see cref="GrantsRaised"/>, once), and the status with its card.</summary>
+    private void AnnounceRaise()
+    {
         var raised = Interlocked.Exchange(ref _raisedNow, 0);
         if (raised <= 0) return;
         try { GrantsRaised?.Invoke(raised); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-rights-notice", ex); }
         Raise();
+    }
+
+    /// <summary>
+    /// Whether the one-time raise is done. While it is still pending it is tried once more first – right here when no
+    /// turn runs (the raise writes remote.json, as the turns do, so never beside one), else in a turn of its own and this
+    /// answers false (a moment later it is done). Never waits, so it is safe on the UI thread. A device's change
+    /// (<see cref="SetDevice"/>), a pairing (<see cref="StartPairing"/>, <see cref="OpenOnPhone"/>, the PC's confirmation
+    /// in MainWindow) and the defaults are refused while it answers false: the raise on a later start would lift them
+    /// again. Any thread.
+    /// </summary>
+    public bool TryRaisePending()
+    {
+        if (!_raisePending) return true;
+        if (_turn.Wait(0))
+        {
+            try { if (_raisePending) RaiseGrantsOnce(); }
+            finally { _turn.Release(); }
+            AnnounceRaise();
+        }
+        else
+        {
+            Turn(() =>
+            {
+                if (_raisePending) RaiseGrantsOnce();
+                return Task.CompletedTask;
+            }).ContinueWith(_ => AnnounceRaise(), TaskScheduler.Default).Forget("remote-rights-raise");
+        }
+        return !_raisePending;
+    }
+
+    /// <summary><see cref="TryRaisePending"/>, refused (German message) while the raise stays pending.</summary>
+    private void RequireRaised()
+    {
+        if (!TryRaisePending()) throw new InvalidOperationException(RaisePendingMessage);
     }
 
     /// <summary>The device centre's card about the raise: the count while it is not closed and the raise is marked.</summary>
@@ -100,11 +146,11 @@ public sealed partial class RemoteController
         await Turn(() =>
         {
             if (_raisePending) RaiseGrantsOnce();
-            // German like every host message the interface shows; English in src/ui/src/locales/en-host.ts.
-            if (_raisePending) throw new InvalidOperationException("Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.");
+            if (_raisePending) throw new InvalidOperationException(RaisePendingMessage);
             Save(Config with { DeviceDefaults = normalized });
             return Task.CompletedTask;
         }).ConfigureAwait(false);
+        AnnounceRaise();
         Raise();
         return normalized;
     }
