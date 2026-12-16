@@ -161,7 +161,8 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   starten** (jede Art gespeicherter Shortcut-Kachel, eigene Widgets, Spiele, Musik-Apps, Steam), **PC-Aktionen**
   (Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten, Herunterfahren), **PC-Steuerung**
   (Monitorhelligkeit, Nicht stören, Energiesparplan, OLED-Schutz, Küchentimer, Fenster nach vorne holen), **Discord
-  bedienen** (Mikrofon, Ton, Kanal verlassen oder einem Lieblingskanal beitreten) und **KI-Freigaben** (Anfragen von
+  bedienen** (Mikrofon, Ton, eine Person im Gespräch nur für den PC stummschalten, Kanal verlassen oder einem
+  Lieblingskanal beitreten) und **KI-Freigaben** (Anfragen von
   Claude Code und Codex annehmen oder ablehnen). Ohne **Bedienen** sieht ein Gerät nur zu (**Nur ansehen**). Starts,
   PC-Aktionen, PC-Steuerung (Helligkeitsregler und der Knopf **Eine Minute mehr** des Timers gebündelt innerhalb von
   30 Sekunden), Discord-Aktionen und Antworten auf KI-Anfragen zeigen eine Windows-Mitteilung mit dem Gerätenamen;

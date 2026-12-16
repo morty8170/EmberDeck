@@ -178,8 +178,10 @@ above).
 **On a phone or tablet** (optional [phone and tablet display](phone-and-tablet.md#rights-and-privacy)): with the data
 area **Discord voice channel** the Discord card shows the voice channel, and with the right **Control Discord**
 (**Discord bedienen**) it switches the PC's microphone and sound, leaves the call and joins a voice channel you saved
-as a favourite on the PC (press and hold a voice channel in the PC's Discord widget). Each action shows a notification
-on the PC.
+as a favourite on the PC (press and hold a voice channel in the PC's Discord widget). On a phone you tap the people
+themselves: yourself to mute the PC's microphone, another person to mute them for you on the PC (Discord's local mute;
+the others still hear them), and after leaving, **Rejoin** (**Wieder beitreten**) joins the same call again within 60
+seconds ([direct controls](phone-and-tablet.md#direct-controls)). Each action shows a notification on the PC.
 
 ### Streams on the panel
 

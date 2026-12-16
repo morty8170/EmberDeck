@@ -132,6 +132,10 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   rights, hiding a widget and removing a device. The host's phone server runs only on the loopback address through a
   test switch that exists in Debug builds only; no firewall rule, no LAN address. The normal `Test-UI.ps1` run skips
   this test. It does not replace a test on real phones and tablets ([BUGS.md](../BUGS.md)).
+- **Phone page in WebKit (opt-in)**: `npx playwright test e2e/webkit-phone.spec.ts` (in `src/ui`, after
+  `npm run build`) checks the phone page in WebKit at iPhone and iPad sizes as a Home Screen web app against a built-in
+  demo PC: pairing, every widget live, no app bridge, safe areas. It needs no network and uses demo data only; without
+  Playwright's WebKit (`npx playwright install webkit`) it is skipped.
 - After a successful run, `Test-UI.ps1`, `Test-Installer.ps1` and a complete `Test-Fit.ps1` record which code they
   tested (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than
   the changelog, documentation, "what's new", version numbers and files that run provably does not test (listed per run
@@ -208,11 +212,16 @@ The tools go to `-Sdk`, `EMBERDECK_ANDROID_SDK` or the folder `EmberDeck-android
 installed system-wide. `Test-AndroidApp.ps1` needs the Android emulator with its AVD (`EmberDeck_Pixel_API35` by
 default); it starts a Debug host of this working copy with a temporary data folder, installs the debug APK, pairs it
 over the emulated cable and checks full screen, keep-awake, orientation, cable out and back, the cable proof against a
-program that took the port over, and that another app cannot pass addresses to the app. Without an emulator it says
-"SKIPPED" and exits with code 2, never with a silent pass. Release builds (`Build-Apk.ps1 -Release`, called by
-`scripts/Build.ps1`) need the release signing key, which only exists on the release PC
-([docs/RELEASE.md](RELEASE.md#android-app)). Raise `versionCode` in `android/version.properties` whenever `android/`
-changes for a release.
+program that took the port over, and that another app cannot pass addresses to the app. It also takes a landscape
+picture, checks the widgets' states and, with `-Wifi`, that the Wi-Fi page reaches the dashboard with the key from the
+app. `-UseHostCommands` runs EmberDeck's own USB way instead of a loopback test: the Debug host needs
+`android\EmberDeck.apk` beside it and is built with `-p:AndroidApkSha256=…`, `-p:AndroidAppVersionCode=…` and
+`-p:AndroidAppVersionName=…`; the bench confirms the host's pairing window through UI Automation, and steps 8 to 10
+run only without it. `-UseHostCommands -Wifi` exits with code 2, because the host's Wi-Fi listener needs a Windows Firewall
+rule that the bench never adds. Without an emulator it says "SKIPPED" and exits with code 2, never with a silent pass.
+Release builds (`Build-Apk.ps1 -Release`, called by `scripts/Build.ps1`) need the release signing key, which only exists
+on the release PC ([docs/RELEASE.md](RELEASE.md#android-app)). Raise `versionCode` in `android/version.properties`
+whenever `android/` changes for a release.
 
 ### Host smoke test
 
