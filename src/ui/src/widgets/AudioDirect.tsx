@@ -12,7 +12,7 @@
 // Every value is a real slider (arrow, page, Home and End keys) and every symbol a real button with its name. Changing
 // needs the tier "Bedienen" (useMayControl): without it a touch shows the way to it and sends nothing. The device
 // centre's preview shows the controls but never sends.
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Headphones, LockKeyhole, Mic, MicOff, SlidersVertical, Volume2, VolumeX } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
@@ -232,8 +232,10 @@ export function MicDirect() {
     onTap: () => {
       if (!mic) return;
       if (!mayControl) { toast(controlHint); return; }
-      setFlip(!muted);
+      // The preview sends nothing, so nothing would ever take a flip back: it shows the PC's state only (as the Discord
+      // reference does).
       if (!sends()) return;
+      setFlip(!muted);
       void Promise.all(micMuteCalls(mics.devices, !muted).map((args) => run("audio.set", args)))
         .then((results) => { if (results.some((result) => result === undefined)) setFlip(null); });
     },
@@ -246,13 +248,30 @@ export function MicDirect() {
 
 /* ---------- Audio devices ---------- */
 
-/** One output or microphone: a tap makes it the Windows default (all roles). */
-function DeviceButton({ device, pending, onPick }: { device: AudioDevice; pending: string; onPick: (device: AudioDevice) => void }) {
+/** A switch the PC never answers (the link dropped) frees the devices again after this long (ms), with the state the PC
+ * last pushed. */
+export const PICK_TIMEOUT_MS = 5000;
+
+/** Arrow keys (and Home/End) inside a radio group move the focus between its radios, wrapping round. The focus only:
+ * each switch changes the Windows default device, so Space or Enter switches, not the arrow. */
+function radioKeys(event: KeyboardEvent<HTMLElement>) {
+  const radios = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)')];
+  const at = radios.indexOf(document.activeElement as HTMLElement);
+  const step = ({ ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 } as Record<string, number>)[event.key];
+  const next = step ? (at < 0 ? 0 : (at + step + radios.length) % radios.length) : event.key === "Home" ? 0 : event.key === "End" ? radios.length - 1 : -1;
+  if (next < 0 || !radios.length) return;
+  event.preventDefault();
+  radios[next].focus();
+}
+
+/** One output or microphone: a tap makes it the Windows default (all roles). `tabbable`: the group's one place in the
+ * tab order (the checked radio, else the first). */
+function DeviceButton({ device, pending, tabbable, onPick }: { device: AudioDevice; pending: string; tabbable: boolean; onPick: (device: AudioDevice) => void }) {
   const active = device.active || pending === device.id;
   const { main } = deviceNameParts(device.name);
   const Icon = device.flow === "Capture" ? Mic : /(head|kopf|ear)/i.test(device.name) ? Headphones : Volume2;
   return <button type="button" role="radio" aria-checked={active} className={`audio-direct-device${active ? " active" : ""}`} disabled={!!pending}
-    aria-label={device.name} title={device.name} onClick={() => onPick(device)}>
+    tabIndex={tabbable ? 0 : -1} aria-label={device.name} title={device.name} onClick={() => onPick(device)}>
     <Icon size={18} aria-hidden="true" /><span className="audio-direct-name">{main}</span>
     {active && <span className="status-dot" aria-hidden="true" />}
   </button>;
@@ -272,17 +291,30 @@ export function AudioDevicesDirect() {
   const inputs = audio?.devices.filter((d) => d.flow === "Capture") ?? [];
   const all = [...outputs, ...inputs];
   const { shown, hidden } = useFitCount(list, DEVICE_TILE, DEVICE_GAP, all.length);
+  // The switch under way: its answer or PICK_TIMEOUT_MS ends it, whichever comes first (a later answer of an older one
+  // changes nothing).
+  const turn = useRef(0);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const pick = async (device: AudioDevice) => {
     if (device.active) return;
     if (!mayControl) { toast(controlHint); return; }
     if (!sends()) return;
+    const mine = ++turn.current;
+    const done = () => { if (turn.current === mine) { turn.current++; window.clearTimeout(timer.current); setPending(""); } };
     setPending(device.id);
-    try { await run("audio.default", { deviceId: device.id }); } finally { setPending(""); }
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(done, PICK_TIMEOUT_MS);
+    try { await run("audio.default", { deviceId: device.id }); } finally { done(); }
   };
   if (!all.length) return <p className="muted">{t("Kein Ausgabegerät gefunden.")}</p>;
-  const group = (devices: AudioDevice[], label: string) => devices.length > 0 && <div className="audio-direct-group" role="radiogroup" aria-label={label}>
-    {devices.map((device) => <DeviceButton key={device.id} device={device} pending={pending} onPick={(d) => void pick(d)} />)}
-  </div>;
+  const group = (devices: AudioDevice[], label: string) => {
+    if (!devices.length) return false;
+    const checked = Math.max(0, devices.findIndex((d) => d.active || pending === d.id));
+    return <div className="audio-direct-group" role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
+      {devices.map((device, i) => <DeviceButton key={device.id} device={device} pending={pending} tabbable={i === checked} onPick={(d) => void pick(d)} />)}
+    </div>;
+  };
   // On the card the outputs first, then the microphones; each kind stays its own radio group (laid out in one grid).
   const onCard = all.slice(0, shown);
   return <>

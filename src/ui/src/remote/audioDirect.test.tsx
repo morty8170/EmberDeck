@@ -22,6 +22,7 @@ import type { DeviceLayout, Snapshot, Widget, WidgetKind } from "../types";
 import { RefusalTextContext } from "../widgetContext";
 import { WidgetContent } from "../widgets";
 import { forgetHintsForTests } from "../widgets/direct/OnceHint";
+import { PICK_TIMEOUT_MS } from "../widgets/AudioDirect";
 
 const OUT = "hOUTPUT000000000a", HEAD = "hHEADSET00000000c", MIC = "hMICROPHONE00000b";
 const snapshot = (): Snapshot => normalizeSnapshot({
@@ -223,6 +224,13 @@ describe("the microphone switch with the direct controls on a phone", () => {
     await click(getByRole("button", "Mikro stumm"));
     expect(sets()).toEqual([]);
   });
+
+  it("flips nothing in the preview: it sends nothing, so nothing would ever take the flip back (review L9x, 1)", async () => {
+    await show("micmute", { role: "preview" });
+    await click(getByRole("button", "Mikro stumm"));
+    expect(getByRole("button", "Mikro stumm").getAttribute("aria-pressed")).toBe("false");
+    expect(sets()).toEqual([]);
+  });
 });
 
 describe("the audio devices with the direct controls on a phone", () => {
@@ -251,6 +259,63 @@ describe("the audio devices with the direct controls on a phone", () => {
     await show("audiodevices", { width: 280, height: 200, role: "preview" });
     await click(getByRole("radio", "Kopfhörer (Demo Headset)"));
     expect(defaults()).toEqual([]);
+  });
+
+  it("frees the devices again when the PC never answers a switch (review L9x, 2)", async () => {
+    await show("audiodevices", { width: 280, height: 200 });
+    fakeDeck.actions.run.mockImplementation(async () => new Promise(() => undefined));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await click(getByRole("radio", "Kopfhörer (Demo Headset)"));
+      expect(defaults()).toEqual([{ deviceId: HEAD }]);
+      expect(getByRole("radio", "Monitor (Demo Display)").hasAttribute("disabled")).toBe(true);
+      await act(async () => { vi.advanceTimersByTime(PICK_TIMEOUT_MS + 10); });
+      // Usable again, with the state the PC last pushed: the speakers still the default.
+      expect(getByRole("radio", "Monitor (Demo Display)").hasAttribute("disabled")).toBe(false);
+      expect(getByRole("radio", "Lautsprecher (Testgerät)").getAttribute("aria-checked")).toBe("true");
+      expect(getByRole("radio", "Kopfhörer (Demo Headset)").getAttribute("aria-checked")).toBe("false");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("moves between the devices of a group with the arrow keys; only the checked one is in the tab order (review L9x, 3)", async () => {
+    await show("audiodevices", { width: 280, height: 200 });
+    const outputs = getByRole("radiogroup", "Ausgabegerät");
+    const radios = () => [...outputs.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(radios().map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+    radios()[0].focus();
+    await key(document.activeElement!, "ArrowDown");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Kopfhörer (Demo Headset)");
+    await key(document.activeElement!, "End");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Monitor (Demo Display)");
+    await key(document.activeElement!, "ArrowRight");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Lautsprecher (Testgerät)");
+    await key(document.activeElement!, "ArrowUp");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Monitor (Demo Display)");
+    // Moving the focus switches nothing (each switch changes the Windows default device); Space/Enter do.
+    expect(defaults()).toEqual([]);
+    // The microphones are a group of their own.
+    expect(getByRole("radiogroup", "Mikrofon").querySelectorAll('[role="radio"]')).toHaveLength(1);
+  });
+});
+
+describe("the audio devices with the normal controls on a device (review L9x, 4)", () => {
+  it("checks the right before switching: “Nur ansehen” names the way and sends nothing", async () => {
+    await show("audiodevices", { form: "tablet", width: 400, height: 300, tier: "view" });
+    expect(card().dataset.controlStyle).toBe("normal");
+    await click(getByRole("radio", "Kopfhörer (Demo Headset)"));
+    expect(defaults()).toEqual([]);
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(controlHint);
+  });
+
+  it("switches with “Bedienen”, and on the PC's panel as before", async () => {
+    await show("audiodevices", { form: "tablet", width: 400, height: 300 });
+    await click(getByRole("radio", "Kopfhörer (Demo Headset)"));
+    expect(defaults()).toEqual([{ deviceId: HEAD }]);
+    cleanup();
+    await show("audiodevices", { role: "panel" });
+    await click(getByRole("radio", "Monitor (Demo Display)"));
+    expect(defaults()).toEqual([{ deviceId: "hMONITOR00000000d" }]);
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 });
 
