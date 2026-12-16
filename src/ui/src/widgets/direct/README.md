@@ -107,11 +107,18 @@ tablets with the buttons; the measured card is the safety net in every mode.
    `useOnceHint(id, direct && allowed)` and put `<HintChip>` into a slot the card already has, normally the head line's
    subline or count, which the chip replaces while it is due. The chip is a button (44 px through the head line, the
    full sentence as its name, its text may end with "…") and closes the hint for good; call `dismissHint(id)` when the
-   gesture was used:
+   gesture was used. The chip is its own control even inside a gesture surface (e.g. a title line that opens the
+   sheet on tap): its press, hold and tap stop at the chip, so tapping it closes the hint and never plays, opens or
+   holds the surface around it. Example (media: the artist line under the title is the slot; the title line is a tap
+   surface that opens the sheet):
 
    ```tsx
    const hint = useOnceHint("media-cover", direct && allowed);
-   {hint.visible ? <HintChip text={t("Tippe auf das Cover zum Abspielen.")} onDismiss={hint.dismiss} /> : <small>{artist}</small>}
+   const title = useDirectGesture({ onTap: openSheet, label: t("Warteschlange und mehr") });
+   <div className="media-title" {...title.surface}>
+     <strong>{song}</strong>
+     {hint.visible ? <HintChip text={t("Tippe auf das Cover zum Abspielen.")} onDismiss={hint.dismiss} /> : <small>{artist}</small>}
+   </div>
    ```
 
 ## The reference: the own Discord avatar mutes the microphone
