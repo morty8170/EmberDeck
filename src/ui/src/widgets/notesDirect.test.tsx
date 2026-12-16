@@ -96,6 +96,20 @@ describe("notes", () => {
     expect(document.querySelector(".notes-direct")).toBeNull();
     expect(readOnlyBox()?.disabled).toBe(true);
   });
+
+  it("never open the editor on a device, also with the normal look (a tap on the text)", async () => {
+    for (const role of ["remote", "preview"] as const) {
+      await show(notesWidget(), { role, form: "tablet", width: 420, height: 260 });
+      await click(document.querySelector(".note-read")!);
+      expect(queryByRole("dialog")).toBeNull();
+      expect(document.querySelector("textarea")).toBeNull();
+      cleanup();
+    }
+    // The PC's panel still writes there.
+    await show(notesWidget(), { role: "panel", width: 420, height: 260 });
+    await click(document.querySelector(".note-read")!);
+    expect(document.querySelector("textarea")).not.toBeNull();
+  });
 });
 
 describe("checklists", () => {
@@ -121,12 +135,36 @@ describe("checklists", () => {
 
   it("say that ticking is done on the PC instead of changing a list a device cannot save", async () => {
     await show(checklist(), { role: "remote" });
+    const said = () => document.querySelector<HTMLElement>(".check-direct-said");
+    // A live region that is there before anything is said (screen readers announce changes of an existing one).
+    expect(said()?.getAttribute("role")).toBe("status");
+    expect(said()?.textContent).toBe("");
     const row = getByRole("checkbox", "Fahrrad putzen");
     expect(row.getAttribute("aria-readonly")).toBe("true");
     await click(row);
     expect(row.getAttribute("aria-checked")).toBe("false");
     expect(fakeDeck.actions.update).not.toHaveBeenCalled();
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Abhaken geht nur am PC.");
+    expect(said()?.textContent).toBe("Abhaken geht nur am PC.");
+    // In the sheet (a modal: the card is hidden from screen readers then) it has its own.
+    await click(getByRole("button", "3 weitere anzeigen"));
+    const inSheet = sheet()!.querySelector<HTMLElement>(".check-direct-said")!;
+    expect(inSheet.getAttribute("role")).toBe("status");
+    await click(getByRole("checkbox", "Kuchen backen", sheet()!));
+    // Said again: every second time with a no-break space at its end, so the region changes and is read once more.
+    expect(inSheet.textContent).toBe("Abhaken geht nur am PC. ");
+  });
+
+  it("show the one entry a card has room for, \"+N\" beside it", async () => {
+    await show(checklist(), { role: "remote", height: 44 });
+    expect(allByRole("checkbox").map((r) => r.textContent)).toEqual(["Rasen mähen"]);
+    expect(getByRole("button", "4 weitere anzeigen")).not.toBeNull();
+  });
+
+  it("draw no entries before the list is measured (no whole list for a frame)", async () => {
+    await show(checklist(), { role: "remote", height: 0 });
+    expect(allByRole("checkbox")).toEqual([]);
+    expect(queryByRole("button", /weitere anzeigen/)).toBeNull();
   });
 
   it("leave done entries out on the card when the PC hides them", async () => {

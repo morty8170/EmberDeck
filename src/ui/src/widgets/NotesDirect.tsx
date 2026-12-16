@@ -75,36 +75,60 @@ function EntryRow({ text, done, onTap }: { text: string; done: boolean; onTap: (
   </button>;
 }
 
+/** Which entries a list of `height` px shows: whole rows in one column, the last place for "+N" when not all fit; none
+ * before it is measured (no whole list for a frame); with room for one row only, the first entry with "+N" beside it
+ * (never a lone "+N" where an entry fits). */
+export function checklistFit(height: number, count: number): { shown: number; hidden: number; beside: boolean } {
+  if (!(height > 0)) return { shown: 0, hidden: 0, beside: false };
+  const fit = fitCount({ width: 1, height }, { width: 1, height: ROW }, GAP, count);
+  if (fit.capacity === 1 && count > 1) return { shown: 1, hidden: count - 1, beside: true };
+  return { shown: fit.shown, hidden: fit.hidden, beside: false };
+}
+
+/** A polite live region that exists before anything is said (screen readers announce changes of an existing region; the
+ * toast's own region appears with its message). `text` ends with a no-break space on every second time, so the same
+ * sentence is said again. */
+const Said = ({ text }: { text: string }) => <span className="sr-only check-direct-said" role="status" aria-live="polite">{text}</span>;
+
 /** The entries that fit whole, the rest behind "+N". `showDone`: the PC's „Erledigte Aufgaben anzeigen“ (the card only;
  * the sheet lists every entry). */
 export function ChecklistDirect({ list, showDone }: { list: Checklist; showDone: boolean }) {
   useReleaseReadOnly();
   const { toast } = useDeckActions();
   const [open, setOpen] = useState(false);
+  // What a tap said, and where (the card, or the sheet, which hides the card from screen readers while it is open).
+  const [said, setSaid] = useState<{ n: number; where: "card" | "sheet" } | null>(null);
   const listRef = useRef<HTMLUListElement>(null), moreRef = useRef<HTMLButtonElement>(null);
   const box = useElementSize(listRef);
   const items = list.items.filter((item) => showDone || !item.done);
-  // One column of whole rows; the last place for "+N" when not all fit.
-  const { shown, hidden } = fitCount({ width: 1, height: box.height }, { width: 1, height: ROW }, GAP, items.length);
+  const { shown, hidden, beside } = checklistFit(box.height, items.length);
   const { done, total } = progressOf(list.items);
-  const onPc = () => toast(t("Abhaken geht nur am PC."));
+  const sentence = t("Abhaken geht nur am PC.");
+  const onPc = (where: "card" | "sheet") => () => { toast(sentence); setSaid((before) => ({ n: (before?.n ?? 0) + 1, where })); };
+  const saidIn = (where: "card" | "sheet") => said?.where === where ? sentence + (said.n % 2 === 0 ? " " : "") : "";
   const title = list.title || t("Liste");
+  const more = hidden > 0 && <PlusChip ref={moreRef} count={hidden} onOpen={() => setOpen(true)} />;
+  const row = (item: Checklist["items"][number], where: "card" | "sheet") => <EntryRow text={item.text} done={item.done} onTap={onPc(where)} />;
   return <>
     <div className="check-direct-head">
       <strong>{title}</strong>
       {total > 0 && <span aria-label={t("{done} von {total} erledigt", { done, total })}>{done}/{total}</span>}
     </div>
     <ul ref={listRef} className="check-direct-list">
-      {items.slice(0, shown).map((item) => <li key={item.id}><EntryRow text={item.text} done={item.done} onTap={onPc} /></li>)}
-      {hidden > 0 && <li><PlusChip ref={moreRef} count={hidden} onOpen={() => setOpen(true)} /></li>}
+      {beside ? <li className="check-direct-line">{row(items[0], "card")}{more}</li> : <>
+        {items.slice(0, shown).map((item) => <li key={item.id}>{row(item, "card")}</li>)}
+        {more && <li>{more}</li>}
+      </>}
       {!items.length && <li className="check-direct-none">{total ? t("Alles erledigt.") : t("Noch keine Aufgaben.")}</li>}
     </ul>
+    <Said text={saidIn("card")} />
     {open && <WidgetSheet title={title} subtitle={t("{done} von {total} erledigt", { done, total })} icon={<ListChecks size={20} />} returnFocus={moreRef}
       onClose={() => setOpen(false)}>
       <ul className="check-direct-list in-sheet">
-        {list.items.map((item) => <li key={item.id}><EntryRow text={item.text} done={item.done} onTap={onPc} /></li>)}
+        {list.items.map((item) => <li key={item.id}>{row(item, "sheet")}</li>)}
       </ul>
-      <p className="muted check-direct-note">{t("Abhaken geht nur am PC.")}</p>
+      <p className="muted check-direct-note">{sentence}</p>
+      <Said text={saidIn("sheet")} />
     </WidgetSheet>}
   </>;
 }

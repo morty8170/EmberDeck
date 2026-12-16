@@ -9,6 +9,7 @@ import { formatSelection, limits, moveItem, newId, parseNote, progressOf, toggle
 import { useDebounced, useElementSize, useStoredState, useWidgetEdit } from "./featureHooks";
 import { t } from "./i18n";
 import { lazyPart } from "./lazyPart";
+import { hostRole } from "./transport";
 import { useControlStyle } from "./widgets/direct/controlStyle";
 
 /** What the normal views need in a card on a device (CSS px at text size 1, the cards' own "small" limits below); a
@@ -111,6 +112,10 @@ export function NotesWidget({ widget }: { widget: Widget }) {
   const remove = (id: string) => { const rest = notes.filter((n) => n.id !== id); change(rest); flush(); setActive(rest[0]?.id ?? ""); setEditing(false); };
   const done = () => { flush(); setEditing(false); };
   const sizeClass = `note-size-${widget.config.noteSize ?? "m"}${widget.config.notePaper ? " note-paper" : ""}`;
+  // Only the PC's panel writes notes: a phone, a tablet and the preview never open the editor (it lies outside the
+  // device's read-only box, and nothing typed there could be saved).
+  const writes = hostRole() === "panel";
+  const open = () => { if (writes) setEditing(true); };
   // The same root element in both views (one <div>), so the size above keeps following it.
   if (direct && note) return <div ref={root} className="notes-direct"><NotesDirect notes={notes} active={note} sizeClass={sizeClass} /></div>;
   return <div ref={root} className={`notes-widget ${sizeClass} ${small ? "small" : ""}`}>
@@ -121,14 +126,14 @@ export function NotesWidget({ widget }: { widget: Widget }) {
       </div>}
       {/* The text is no button (its ticks are controls of their own): a tap on it still opens the editor, keyboard and
           screen reader use the pencil. */}
-      <div className="note-read" onClick={() => setEditing(true)}>
+      <div className="note-read" onClick={open}>
         {small && <strong className="note-small-title">{note.title}</strong>}
         {note.text.trim() ? <NoteView text={note.text} onToggle={(i) => updateNote({ ...note, text: toggleNoteCheck(note.text, i), updated: Date.now() })} />
           : <p className="muted note-placeholder"><Pencil size={15} /> {t("Tippen zum Schreiben")}</p>}
       </div>
-      <button className="icon-button small note-edit" aria-label={t("{title} bearbeiten", { title: note.title || t("Notiz") })} onClick={() => setEditing(true)}><Pencil size={17} /></button>
+      <button className="icon-button small note-edit" aria-label={t("{title} bearbeiten", { title: note.title || t("Notiz") })} onClick={open}><Pencil size={17} /></button>
       {/* Writing happens in a large editor over the whole screen, not squeezed into the card. */}
-      {editing && <Dialog wide className="note-dialog" title={note.title || t("Notiz")} subtitle={t("Speichert von selbst")} icon={<StickyNote size={22} />} onClose={done}>
+      {editing && writes && <Dialog wide className="note-dialog" title={note.title || t("Notiz")} subtitle={t("Speichert von selbst")} icon={<StickyNote size={22} />} onClose={done}>
         {notes.length > 1 && <div className="notes-tabs note-dialog-tabs" role="tablist" aria-label={t("Notizen")}>
           {notes.map((n) => <button key={n.id} role="tab" aria-selected={n.id === note.id} className={n.id === note.id ? "active" : ""} onClick={() => { flush(); setActive(n.id); }}>{n.title || t("Ohne Überschrift")}</button>)}
         </div>}

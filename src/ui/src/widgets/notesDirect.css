@@ -28,6 +28,10 @@
 .check-direct-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
 .check-direct-list.in-sheet { overflow: visible; }
 .check-direct-list > li { flex: none; min-width: 0; }
+/* Room for one row only: the first entry and "+N" beside it. */
+.check-direct-list > li.check-direct-line { display: flex; gap: 4px; }
+.check-direct-line > .check-direct-item { flex: 1 1 auto; min-width: 0; }
+.check-direct-line > .plus-chip { flex: none; }
 .check-direct-item { width: 100%; min-height: 44px; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 10px; text-align: left;
   border-radius: 12px; background: #2a252b; border: 1px solid #51464e; color: inherit; }
 .check-direct-list.in-sheet .check-direct-item { height: auto; padding-block: 8px; }
