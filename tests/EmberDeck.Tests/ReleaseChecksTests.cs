@@ -145,6 +145,44 @@ public sealed class ReleaseChecksTests
         Assert.True(certificate < script.IndexOf("Step \"1/5 Version", StringComparison.Ordinal), "the certificate check comes before the version is set");
     }
 
+    /// <summary>The emulator test never passes silently: exit code 2 (no emulator) blocks unless -SkipAndroidE2E gives a
+    /// reason; the logic tests cannot be skipped; a build without the APK blocks.</summary>
+    [Fact]
+    public void Android_tests_and_the_apk_block_a_release_instead_of_passing_silently()
+    {
+        Assert.True(Run("(Test-AndroidLogicRun 0).ok").GetValue<bool>());
+        Assert.False(Run("(Test-AndroidLogicRun 1).ok").GetValue<bool>());
+        Assert.True(Run("(Test-AndroidE2ERun 0 $null).ok").GetValue<bool>());
+        var noEmulator = Run("Test-AndroidE2ERun 2 $null");
+        Assert.False(noEmulator["ok"]!.GetValue<bool>());
+        Assert.Contains("-SkipAndroidE2E", noEmulator["message"]!.GetValue<string>());
+        Assert.False(Run("(Test-AndroidE2ERun 1 $null).ok").GetValue<bool>());
+        var skipped = Run("Test-AndroidE2ERun 2 'no emulator, tested on a real phone'");
+        Assert.True(skipped["ok"]!.GetValue<bool>());
+        Assert.True(skipped["skipped"]!.GetValue<bool>());
+        Assert.Contains("real phone", skipped["message"]!.GetValue<string>());
+        Assert.False(Run("(Test-AndroidE2ERun 2 '  ').ok").GetValue<bool>()); // a reason is required
+        Assert.True(Run("(Test-AndroidApkBuilt $true 'artifacts/android/EmberDeck.apk').ok").GetValue<bool>());
+        Assert.False(Run("(Test-AndroidApkBuilt $false 'artifacts/android/EmberDeck.apk').ok").GetValue<bool>());
+    }
+
+    [Fact]
+    public void Prepare_release_runs_the_four_android_checks_also_in_a_dry_run_and_the_tools_install_the_toolchain()
+    {
+        var script = Repository.Read("scripts/release/Prepare-Release.ps1");
+        var step = script.IndexOf("Step '3b/5", StringComparison.Ordinal);
+        Assert.True(step > script.IndexOf("Step '3/5", StringComparison.Ordinal) && step < script.IndexOf("Step '4/5", StringComparison.Ordinal));
+        var section = script[step..script.IndexOf("Step '4/5", StringComparison.Ordinal)];
+        foreach (var part in new[] { "Test-AndroidApkBuilt", "Test-AndroidLogic.ps1", "Test-AndroidApp.ps1", "Test-AndroidE2ERun" }) Assert.Contains(part, section);
+        Assert.DoesNotContain("-not $DryRun) { Write-Warning", section);
+        Assert.Contains("[string]$SkipAndroidE2E", script);
+        Assert.Contains("Install-AndroidToolchain.ps1", Repository.Read("scripts/release/Install-ReleaseTools.ps1"));
+        var workflow = Repository.Read(".github/workflows/build.yml");
+        Assert.Contains("Test-AndroidLogic.ps1", workflow);
+        Assert.Contains("Build-Apk.ps1 -Debug", workflow);
+        Assert.DoesNotContain("continue-on-error", workflow);
+    }
+
     private static JsonNode Run(string expression) => RunOrNull(expression) ?? throw new Xunit.Sdk.XunitException($"no result: {expression}");
 
     private static JsonNode? RunOrNull(string expression)

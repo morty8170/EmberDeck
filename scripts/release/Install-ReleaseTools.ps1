@@ -8,7 +8,9 @@
 # dated builds after a while; if the ffmpeg URL is gone, pin the newest dated "autobuild-*" release the same way.
 # Nothing here uploads project data. Scanners (gitleaks, TruffleHog, OSV, syft, Semgrep) come from
 # scripts/security/Install-SecurityTools.ps1.
-#   -Only gh,lychee   install a subset      -Force   reinstall
+# The Android toolchain for the app (JDK, SDK, emulator; every release ships the APK) comes from
+# scripts/android/Install-AndroidToolchain.ps1, which this script calls last (it does its own checks and pins).
+#   -Only gh,lychee   install a subset (name "android" for the toolchain)      -Force   reinstall
 param([string[]]$Only, [switch]$Force)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -54,4 +56,10 @@ foreach ($pin in $pins) {
         Remove-Item $file -Force -ErrorAction SilentlyContinue
         Remove-Item $unpack -Recurse -Force -ErrorAction SilentlyContinue
     }
+}
+
+# Android toolchain (the release always builds and tests the app).
+if (-not $Only -or $Only -contains 'android') {
+    & (Join-Path $PSScriptRoot '..\android\Install-AndroidToolchain.ps1')
+    if ($LASTEXITCODE) { throw 'Android toolchain installation failed.' }
 }
