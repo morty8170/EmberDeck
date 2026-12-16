@@ -15,8 +15,10 @@
 // own dynamic imports – except the lazy parts a phone never loads (notOnPhoneParts below, ruling R36): the budget
 // measures what a phone really loads.
 
-/** Bytes allowed at start: about 10 % above the build of December 2026 (JS 1,428,577, CSS 474,308). */
-export const startBudget = { js: 1_570_000, css: 525_000 };
+/** Bytes allowed at start: about 10 % above the build of December 2026 (JS 1,428,577, CSS 474,308). JS +1,000 (lane
+ * L4's review round: the device editor's minimum for GridStack, the layout form, the measured phone minimums; measured
+ * 1,570,207) – to be measured again when the lanes are merged. */
+export const startBudget = { js: 1_571_000, css: 525_000 };
 /** The phone page: the panel's interface plus pairing, connection screens and the socket protocol (HMAC). About 10 %
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
  * over the home network, once per visit. CSS +500 (lane L4's review round: the strip's island slot, cut text kept for
