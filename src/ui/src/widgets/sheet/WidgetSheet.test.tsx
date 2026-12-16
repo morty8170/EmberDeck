@@ -1,0 +1,219 @@
+// WidgetSheet (lane L9a): the one place a phone's or tablet's widget may scroll ("+N" opens it, E8). From the bottom on
+// a phone, a side panel on a tablet held across; a modal dialog that keeps Tab inside, closes with Escape, the close
+// button, a tap beside it, the phone's back (browser history, and the Android app's "emberdeck-back" event), and gives
+// the focus back to what opened it. Its taps never reach the card under it; its layer lies below the dialogs; it keeps to
+// the safe area and the text size and moves only without "reduce motion".
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act, useRef, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cssRules } from "../../test/cssRules";
+import { cleanup, click, getByRole, queryByRole, render } from "../../test/dom";
+import { setTransport, type HostRole } from "../../transport";
+import { SHEET_BACK_EVENT, sheetPlacement, WidgetSheet } from "./WidgetSheet";
+
+const roles: Record<HostRole, string> = { panel: "webview", remote: "socket", preview: "preview" };
+const asRole = (role: HostRole) => setTransport({ kind: roles[role] as never, send: () => undefined, onMessage: () => undefined, ready: () => true,
+  onState: (fn) => { fn("open"); return () => undefined; } }, role);
+
+let onCardClick = vi.fn();
+let closed = vi.fn();
+/** A card with a "+5" button that opens the sheet with five entries (each a button) inside the page's root (.app). */
+function Card() {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  return <div className="card" onClick={onCardClick} onTouchStart={onCardClick} onPointerDown={onCardClick}>
+    <button ref={opener} onClick={() => setOpen(true)}>+5</button>
+    {open && <WidgetSheet title="Im Sprachkanal" subtitle="7 Personen" onClose={() => { closed(); setOpen(false); }}>
+      <ul>{["Alex", "Bea", "Cem", "Dana", "Eli"].map((name) => <li key={name}><button>{name}</button></li>)}</ul>
+    </WidgetSheet>}
+  </div>;
+}
+async function openSheet() {
+  const app = document.createElement("div");
+  app.className = "app";
+  document.body.append(app);
+  // The card lives in the page's root like the real dashboard: the rendered host moves into .app.
+  app.append(await render(<Card />));
+  const plus = getByRole("button", "+5");
+  plus.focus();
+  await click(plus);
+  return { app, plus, sheet: () => queryByRole("dialog", "Im Sprachkanal") };
+}
+const key = (value: string, shift = false) => act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: value, shiftKey: shift, bubbles: true, cancelable: true })); });
+const css = cssRules(readFileSync(join(__dirname, "sheet.css"), "utf8"));
+const rule = (selector: string, context?: string) => css.find((r) => r.selector === selector && (context === undefined ? r.context.length === 0 : r.context.some((c) => c.includes(context))));
+const decl = (selector: string, prop: string, context?: string) => rule(selector, context)?.declarations.find((d) => d.prop === prop)?.value;
+
+beforeEach(() => { onCardClick = vi.fn(); closed = vi.fn(); asRole("panel"); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); asRole("panel"); });
+
+describe("WidgetSheet", () => {
+  it("is a modal dialog named by its title, drawn in the page's root, with the focus inside", async () => {
+    const { app, sheet } = await openSheet();
+    const dialog = sheet()!;
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(app.querySelector(".widget-sheet-backdrop")).not.toBeNull();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(dialog.querySelector(".widget-sheet-subtitle")?.textContent).toBe("7 Personen");
+    expect(getByRole("button", "Schließen", dialog)).toBeTruthy();
+  });
+
+  it("closes with Escape and gives the focus back to the button that opened it", async () => {
+    const { plus, sheet } = await openSheet();
+    await key("Escape");
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(sheet()).toBeNull();
+    expect(document.activeElement).toBe(plus);
+  });
+
+  it("keeps Tab inside: from the last entry back to the first stop", async () => {
+    const { sheet } = await openSheet();
+    const buttons = [...sheet()!.querySelectorAll<HTMLElement>("button")];
+    // happy-dom lays nothing out: every stop counts as shown.
+    for (const b of buttons) Object.defineProperty(b, "offsetParent", { configurable: true, get: () => document.body });
+    buttons.at(-1)!.focus();
+    await key("Tab");
+    expect(document.activeElement).toBe(buttons[0]);
+    await key("Tab", true);
+    expect(document.activeElement).toBe(buttons.at(-1));
+  });
+
+  it("closes with its button and with a tap beside it, not with a tap inside; no tap reaches the card under it", async () => {
+    const { sheet } = await openSheet();
+    onCardClick.mockClear();
+    await click(getByRole("button", "Eli", sheet()!));
+    await act(async () => { sheet()!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); sheet()!.dispatchEvent(new TouchEvent("touchstart", { bubbles: true })); });
+    expect(onCardClick).not.toHaveBeenCalled();
+    expect(closed).not.toHaveBeenCalled();
+    await click(getByRole("button", "Schließen", sheet()!));
+    expect(closed).toHaveBeenCalledTimes(1);
+    // A tap beside it, after the first moment (the second tap of a double tap on "+5" must not close it at once).
+    const now = vi.spyOn(performance, "now");
+    now.mockReturnValue(1_000);
+    await click(getByRole("button", "+5"));
+    onCardClick.mockClear();
+    const backdrop = () => document.querySelector<HTMLElement>(".widget-sheet-backdrop")!;
+    await act(async () => { backdrop().dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    expect(closed).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(2_000);
+    await act(async () => { backdrop().dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    expect(closed).toHaveBeenCalledTimes(2);
+    expect(onCardClick).not.toHaveBeenCalled();
+  });
+
+  it("comes from the bottom on a phone (also turned) and is a side panel on a tablet held across", () => {
+    expect(sheetPlacement(390, 844)).toBe("bottom");
+    expect(sheetPlacement(844, 390)).toBe("bottom");
+    expect(sheetPlacement(820, 1180)).toBe("bottom");
+    expect(sheetPlacement(1180, 820)).toBe("side");
+    expect(sheetPlacement(1280, 800)).toBe("side");
+  });
+
+  it("follows the device when it is turned", async () => {
+    const size = (w: number, h: number) => { Object.defineProperty(window, "innerWidth", { configurable: true, value: w }); Object.defineProperty(window, "innerHeight", { configurable: true, value: h }); };
+    const before = [window.innerWidth, window.innerHeight];
+    try {
+      size(820, 1180);
+      await openSheet();
+      const placed = () => document.querySelector<HTMLElement>(".widget-sheet-backdrop")!.dataset.placement;
+      expect(placed()).toBe("bottom");
+      size(1180, 820);
+      await act(async () => { window.dispatchEvent(new Event("resize")); });
+      expect(placed()).toBe("side");
+    } finally { size(before[0], before[1]); }
+  });
+
+  it("closes with the phone's back: one history entry while open, taken back when closed otherwise", async () => {
+    asRole("remote");
+    vi.useFakeTimers();
+    const push = vi.spyOn(history, "pushState");
+    const back = vi.spyOn(history, "back").mockImplementation(() => undefined);
+    const { sheet } = await openSheet();
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(push).toHaveBeenCalledTimes(1);
+    const token = (push.mock.calls[0][0] as { emberdeckSheet?: string }).emberdeckSheet;
+    expect(token).toBeTruthy();
+    // Back: the browser leaves the sheet's entry.
+    history.replaceState(null, "");
+    await act(async () => { window.dispatchEvent(new PopStateEvent("popstate", { state: null })); });
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(sheet()).toBeNull();
+    expect(back).not.toHaveBeenCalled();
+    // Opened again and closed with its button: its entry goes again.
+    await click(getByRole("button", "+5"));
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(push).toHaveBeenCalledTimes(2);
+    await click(getByRole("button", "Schließen", sheet()!));
+    expect(back).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("adds no history entry on the PC's panel or in the device centre's preview", async () => {
+    for (const role of ["panel", "preview"] as const) {
+      asRole(role);
+      vi.useFakeTimers();
+      const push = vi.spyOn(history, "pushState");
+      await openSheet();
+      await act(async () => { vi.advanceTimersByTime(5); });
+      expect([role, push.mock.calls.length]).toEqual([role, 0]);
+      vi.useRealTimers();
+      cleanup();
+      push.mockRestore();
+    }
+  });
+
+  it("answers the Android app's back (the event it dispatches) and says it handled it", async () => {
+    asRole("remote");
+    await openSheet();
+    vi.spyOn(history, "back").mockImplementation(() => undefined);
+    const event = new Event(SHEET_BACK_EVENT, { cancelable: true });
+    await act(async () => { window.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(true);
+    expect(closed).toHaveBeenCalledTimes(1);
+    // Nothing open: the app goes on with its own back (the event stays unhandled).
+    const again = new Event(SHEET_BACK_EVENT, { cancelable: true });
+    window.dispatchEvent(again);
+    expect(again.defaultPrevented).toBe(false);
+  });
+});
+
+describe("WidgetSheet styles", () => {
+  it("lies below the dialogs (its own token) and above the hints", () => {
+    const base = cssRules(readFileSync(join(__dirname, "..", "..", "styles", "base.css"), "utf8")).find((r) => r.selector === ":root")!.declarations;
+    const layer = (name: string) => Number(base.find((d) => d.prop === name)?.value);
+    expect(layer("--z-sheet")).toBeGreaterThan(layer("--z-hint"));
+    expect(layer("--z-sheet")).toBeLessThan(layer("--z-dialog"));
+    expect(decl(".widget-sheet-backdrop", "z-index")).toBe("var(--z-sheet)");
+  });
+
+  it("scrolls only in its body, kept inside (no scroll chaining to the page)", () => {
+    expect(decl(".widget-sheet-body", "overflow-y")).toBe("auto");
+    expect(decl(".widget-sheet-body", "overscroll-behavior")).toBe("contain");
+    expect(decl(".widget-sheet-body", "touch-action")).toBe("pan-y");
+    const scrollers = css.filter((r) => r.declarations.some((d) => /^overflow/.test(d.prop) && /auto|scroll/.test(d.value)));
+    expect(scrollers.map((r) => r.selector)).toEqual([".widget-sheet-body"]);
+  });
+
+  it("keeps to the safe area and the text size, with a finger-sized close button", () => {
+    expect(decl(".widget-sheet[data-placement=\"bottom\"]", "padding-bottom")).toContain("--safe-bottom");
+    expect(decl(".widget-sheet[data-placement=\"side\"]", "padding-right")).toContain("--safe-right");
+    expect(decl(".widget-sheet[data-placement=\"side\"]", "padding-top")).toContain("--safe-top");
+    expect(decl(".widget-sheet-title", "font-size")).toContain("var(--font-scale)");
+    expect(decl(".widget-sheet-close", "min-width")).toBe("44px");
+    expect(decl(".widget-sheet-close", "min-height")).toBe("44px");
+  });
+
+  it("moves only without „reduce motion“ (the system's and EmberDeck's own)", () => {
+    const animated = css.filter((r) => r.declarations.some((d) => d.prop === "animation" || d.prop === "animation-name"));
+    expect(animated.length).toBeGreaterThan(0);
+    for (const r of animated) {
+      expect(r.context).toContain("@media (prefers-reduced-motion: no-preference)");
+      expect(r.selector).toContain(".app:not(.reduce-motion)");
+    }
+  });
+
+  it("uses nothing Chromium-only (Safari 17 on iPhone and iPad)", () => {
+    expect(css.flatMap((r) => r.declarations.map((d) => d.prop)).filter((p) => p.startsWith("-webkit-") || p.startsWith("-ms-"))).toEqual([]);
+  });
+});
