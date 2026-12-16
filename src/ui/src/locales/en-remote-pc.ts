@@ -12,6 +12,12 @@ export const enRemotePc: Record<string, string> = {
   "Höchstens 8 Geräte-Layouts sind möglich. Ein ungenutztes Layout lässt sich hier löschen.": "At most 8 device layouts are possible. An unused layout can be deleted here.",
   "Ungenutzte Layouts für Handys": "Unused layouts for phones",
   "Ungenutzte Layouts für Tablets": "Unused layouts for tablets",
+  // ---- „Audio-Insel“ of a device (devices/IslandChoice.tsx, lane L10); its label, „An“ and „Aus“ are in en.ts ----
+  "Wie am PC": "Same as the PC",
+  "Folgt der Einstellung „Audio-Insel“ am PC, gerade an.": "Follows the “Audio island” setting on the PC, currently on.",
+  "Folgt der Einstellung „Audio-Insel“ am PC, gerade aus.": "Follows the “Audio island” setting on the PC, currently off.",
+  "Oben in der Mitte, was am PC läuft. Die Zeile dafür bleibt frei, damit die Karten nicht springen.": "What is playing on the PC, at the top centre. Its row stays free so the cards do not jump.",
+  "Keine Insel und keine Zeile dafür: Die Karten beginnen weiter oben.": "No island and no row for it: the cards start higher up.",
   // ---- Live preview (preview/) ----
   "In der Vorschau nicht verfügbar.": "Not available in the preview.",
   "Live-Vorschau ({width} × {height})": "Live preview ({width} × {height})",

@@ -19,6 +19,7 @@ import { useRadioGroup } from "../radioGroup";
 import { defaultStandby } from "../remote/Standby";
 import type { DeviceLayout, Orientation } from "../types";
 import { ControlModeChoice } from "./ControlModeChoice";
+import { IslandChoice } from "./IslandChoice";
 import { CustomLayoutPart } from "./CustomLayoutPart";
 import { devicesUsing, withHidden, type DeviceEdit } from "./deviceLayoutEdit";
 import { formLabel } from "./labels";
@@ -216,6 +217,7 @@ export function DevicePanel({ device, status, take, edit, editor }: {
         options={[["auto", t("Automatisch")], ["portrait", t("Hochformat")], ["landscape", t("Querformat")]]}
         onChange={(orientation) => changeLayout((l) => { l.orientation = orientation; })} />
       <ControlModeChoice layout={shown} onChange={(mode) => changeLayout((l) => { l.controlMode = mode; })} />
+      <IslandChoice layout={shown} audioIsland={profile.settings.audioIsland} onChange={(island) => changeLayout((l) => { l.island = island; })} />
       <Toggle label={t("Automatische Ansichten")} detail={t("Wechselt wie am PC zu Spiel, Medien oder Standby. Aus: immer Start.")}
         checked={shown.autoViews !== false} onChange={(autoViews) => changeLayout((l) => { l.autoViews = autoViews; })} />
       {pages.length > 1 && <ChoiceChips<number> label={t("Startseite")} value={Math.min(shown.startPage ?? 0, pages.length - 1)}
