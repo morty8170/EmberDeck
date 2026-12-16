@@ -31,8 +31,8 @@ import type { DeviceEditor } from "./useDeviceLayoutEditor";
 
 const saverMinutes = [1, 5, 10, 15, 30, 60];
 
-/** `tour`: a data-tour name for the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts); `anchor`: the heading
- * the jump bar goes to. */
+/** `tour`: a data-tour name for the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts) and the what's-new tour
+ * (onboarding/newsTour.ts); `anchor`: the heading the jump bar goes to. */
 function Section({ title, tour, children, anchor }: { title: string; tour?: string; children: ReactNode; anchor?: RefObject<HTMLHeadingElement | null> }) {
   const id = useId();
   return <section className="device-section" aria-labelledby={id} data-tour={tour}>
@@ -210,7 +210,7 @@ export function DevicePanel({ device, status, take, edit, editor }: {
         onToggle={(id, hide) => changeLayout((l) => { l.hidden = withHidden(l.hidden, id, hide); })} />
       : <p className="muted">{t("Dieses Layout hat eigene Seiten. Ausblenden gilt nur für automatische Layouts.")}</p>}
 
-    <Section title={t("Anzeige")} anchor={anchors.display}>
+    <Section title={t("Anzeige")} tour="device-display" anchor={anchors.display}>
       <Stepper label={t("Textgröße")} value={Math.round(deviceFontScale(shown) * 100)} min={Math.round(minFontScale * 100)} max={Math.round(maxFontScale * 100)} step={10} unit="%"
         onChange={(value) => { if (value !== undefined) changeLayout((l) => { l.fontScale = value / 100; }); }} />
       <ChoiceChips<Orientation> label={t("Ausrichtung")} value={shown.orientation ?? "auto"}

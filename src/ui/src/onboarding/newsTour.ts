@@ -66,9 +66,23 @@ const tours: Record<string, TourStep[]> = {
     { enter: "start", target: '[data-widget-kind="media"]', title: msg("Visualizer im Media-Widget"), text: msg("Das Media-Widget kann das Live-Spektrum hinter Titel und Tasten zeigen: als Säulen, Linie, Blöcke oder Welle. Die Medien-Seite stellst du unter Feste Seiten ein.") },
     later,
   ],
+  // 0.31: the Android app (USB assistant in the settings area Handy & Tablet), everything allowed by default (a device's
+  // "Rechte" in the device centre) and the direct controls ("Bedienung" and "Audio-Insel" under the device's "Anzeige").
+  // "Rechte" and "Anzeige" exist only for a paired device; without one the centre's side panel is highlighted and the
+  // card says what is there once one is paired (`fallbackText`, like the chapter "Handy & Tablet" in tourChapters.ts).
+  "0.31.0": [
+    { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("EmberDeck-App für Android"), text: msg("Unter Handy & Tablet → „Per USB (Android)“ richtet der USB-Assistent jetzt die EmberDeck-App ein: das Dashboard im Vollbild, ohne Browserleisten, gleich gekoppelt. Installiert und aktualisiert wird sie nur per USB-Kabel.") },
+    { enter: "devices", target: '[data-tour="device-rights"]', fallback: '[data-tour="device-settings"]', title: msg("Standardmäßig alles erlaubt"),
+      text: msg("Handys und Tablets dürfen jetzt standardmäßig alles, einmalig auch die schon gekoppelten. Hier unter „Rechte“ schaltest du für jedes Gerät ab, was es nicht braucht. Die WLAN-Verbindung ist unverschlüsselt."),
+      fallbackText: msg("Handys und Tablets dürfen jetzt standardmäßig alles. Ist ein Gerät gekoppelt, schaltest du in dieser Spalte unter „Rechte“ ab, was es nicht braucht. Die WLAN-Verbindung ist unverschlüsselt.") },
+    { enter: "devices", target: '[data-tour="device-display"]', fallback: '[data-tour="device-settings"]', title: msg("Der Inhalt ist der Knopf"),
+      text: msg("Auf dem Handy bedienst du eine Karte direkt: Cover antippen, auf einer Lampe ziehen, den Ring des Timers drehen; „+N“ öffnet ein Blatt mit dem Rest. Unter „Anzeige“ wählst du je Gerät die „Bedienung“ und ob es die Audio-Insel zeigt."),
+      fallbackText: msg("Auf dem Handy bedienst du eine Karte direkt: Cover antippen, auf einer Lampe ziehen, den Ring des Timers drehen; „+N“ öffnet ein Blatt mit dem Rest. Ist ein Gerät gekoppelt, wählst du in dieser Spalte unter „Anzeige“ seine „Bedienung“ und die Audio-Insel.") },
+    later,
+  ],
 };
 // Once per step object: the closing step is shared, and a second call would wrap an already translated text.
-for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text"]);
+for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text", "fallbackText"]);
 // 0.25.1 fixes the end of the 0.25.0 tour (its card could end up off screen); it shows the whole 0.25 tour again, also
 // to people who saw the 0.25.0 notes. The same step objects: an update across both versions shows each step once.
 tours["0.25.1"] = tours["0.25.0"];
