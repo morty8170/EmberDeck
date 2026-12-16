@@ -57,7 +57,50 @@ final class BackPressTest {
         expect(back.unhandled(now) == BackPress.Step.HINT, "then the hint");
         expect(back.ask(now + 300) == 0, "still passed by");
         expect(back.unhandled(now + 300) == BackPress.Step.EXIT, "so a second press closes the app");
-        expect(back.ask(now + 5_000) != 0, "after a pause the page is asked again");
+    }
+
+    void testSlowPressesEscapeATrappingPageAsWell() {
+        // Review INT2 M1: a page that always says "taken", pressed once every 2.5 s without touching the screen.
+        BackPress back = new BackPress();
+        long now = 10_000;
+        for (int i = 0; i < BackPress.MAX_PAGE_STREAK; i++, now += 2_500) {
+            back.answer(back.ask(now), "true", now);
+        }
+        expect(back.ask(now) == 0, "no time resets the streak: still passed by");
+        expect(back.unhandled(now) == BackPress.Step.HINT, "the hint");
+        now += 2_500;
+        expect(back.ask(now) == 0, "passed by again");
+        expect(back.unhandled(now) == BackPress.Step.EXIT, "while passed by, the next press closes however slow it is");
+    }
+
+    void testATouchBetweenPressesLetsThePageAnswerAgain() {
+        // Normal use: a sheet opened with a tap, closed with back, again and again.
+        BackPress back = new BackPress();
+        long now = 10_000;
+        for (int i = 0; i < 10; i++, now += 1_000) {
+            back.interacted();
+            int n = back.ask(now);
+            expect(n != 0, "press " + i + " goes to the page");
+            expect(back.answer(n, "true", now) == BackPress.Step.NONE, "and the page closes its sheet");
+        }
+    }
+
+    void testALateYesDisarmsTheExit() {
+        // Review INT2 M2: the page answers "true" after the timeout already showed the hint.
+        BackPress back = new BackPress();
+        int first = back.ask(10_000);
+        expect(back.answer(first, null, 10_000 + BackPress.ANSWER_MS) == BackPress.Step.HINT, "no answer in time: the hint");
+        expect(back.answer(first, "true", 10_000 + BackPress.ANSWER_MS + 200) == BackPress.Step.NONE, "late yes: the sheet closed");
+        // The next press is not the second of an exit: the page is asked, and without a sheet it is only the hint again.
+        int second = back.ask(11_500);
+        expect(second != 0, "the page is asked");
+        expect(back.answer(second, "false", 11_510) == BackPress.Step.HINT, "a hint, not closing the app");
+        // A late "false" changes nothing.
+        BackPress other = new BackPress();
+        int n = other.ask(10_000);
+        other.answer(n, null, 10_000 + BackPress.ANSWER_MS);
+        expect(other.answer(n, "false", 10_000 + BackPress.ANSWER_MS + 100) == BackPress.Step.NONE, "late no is ignored");
+        expect(other.answer(other.ask(11_000), "false", 11_000) == BackPress.Step.EXIT, "so the next press within 2 s closes");
     }
 
     void testTheScriptDispatchesTheCancelableEventOfThePage() {

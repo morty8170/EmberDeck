@@ -18,7 +18,9 @@ import { useDemand } from "../featureHooks";
 import { approvalArmMs, approvalClickAllowed } from "../approvalGuard";
 import { revealHidden, secondTapMs } from "../externalApproval";
 import { t } from "../i18n";
+import { registerOverlay } from "../overlayStack";
 import { hostRole } from "../transport";
+import { APP_BACK_EVENT } from "./appBack";
 import type { AgentState, Widget } from "../types";
 import type { AgentCounts } from "./deviceData";
 import { useDeviceRequests, type ApprovalChoice, type ApprovalKind, type DeviceRequest } from "./deviceInbox";
@@ -50,10 +52,18 @@ const atThePc = new Set<ApprovalKind>(["write", "edit", "notebook", "files", "to
 const longer = (text: string | null | undefined, max: number) => !!text && (/[\r\n\t\v\f]/.test(text) || /\s{3,}/.test(text) || text.length > max);
 
 /** The whole text of a request in a sheet above the page (it may scroll; the card never does). The focus stays inside
- * it (Tab and Shift+Tab go round, focus that leaves comes back) and returns to `returnTo` when it closes. */
+ * it (Tab and Shift+Tab go round, focus that leaves comes back) and returns to `returnTo` when it closes. A modal layer
+ * of the overlay stack (a dialog below never takes its Escape); the Android app's back closes it (appBack.ts), so the
+ * app never quits while a request is being read. */
 function WholeText({ request, onClose, returnTo }: { request: DeviceRequest; onClose: () => void; returnTo: RefObject<HTMLButtonElement | null> }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const unregister = box.current ? registerOverlay(box.current) : () => undefined;
+    const appBack = (event: Event) => { if (event.defaultPrevented) return; event.preventDefault(); onClose(); };
+    window.addEventListener(APP_BACK_EVENT, appBack);
+    return () => { window.removeEventListener(APP_BACK_EVENT, appBack); unregister(); };
+  }, [onClose]);
   useEffect(() => {
     const back = returnTo.current;
     close.current?.focus();
