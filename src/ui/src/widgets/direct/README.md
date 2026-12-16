@@ -14,12 +14,13 @@ direct variant. Each changed widget keeps a test "panel unchanged" and one per l
 | --- | --- | --- |
 | `controlStyle.ts` | `controlStyle(role, deviceForm, setting, cardSize, needsForNormal)` | The pure decision `"normal" \| "direct"` (table in the file). |
 | | `useControlStyle(widgetKind, ref, minNormalSize)` | Measures the widget's card and decides again on resize, turning, text size and setting changes. Marks the card `data-control-style` / `data-control-kind` on a device. |
+| | `useControlStyleInfo(widgetKind, ref, minNormalSize) → { style, size }` | The same, plus the measured card box (null on the panel and before the first measurement). |
 | | `controlModeOf(layout)`, `ROOMY_PHONE_CARD`, types `ControlStyle`, `CardSize`, `DeviceForm` | Helpers. |
 | `useDirectGesture.ts` | `useDirectGesture({ onTap, onLongPress, onSwipe, drag, label, disabled, longPressMs })` | Tap, long press, drag along one axis, swipe; returns `surface`, `button`, `slider` props plus `dragging`, `dragValue`. |
 | | `TAP_SLOP`, `SWIPE_MIN`, `LONG_PRESS_MS`, `stepValue` | Constants and the step rounding. |
 | `OnceHint.tsx` | `useOnceHint(id, enabled?) → { visible, dismiss }`, `<HintChip text onDismiss />`, `dismissHint(id)`, `hintSeen(id)`, `hintKey(id)` | A one-time hint per device in a slot the widget already has (never an overlay); the chip itself closes it, `dismissHint` after the gesture was used. |
 | `../sheet/WidgetSheet.tsx` | `<WidgetSheet title subtitle? icon? headerExtra? returnFocus? onClose>` | The sheet: bottom on a phone, side panel on a tablet held across; focus trap, Escape, back, focus return. |
-| | `sheetPlacement(width, height)`, `SHEET_BACK_EVENT` | Placement rule and the Android app's back event. |
+| | `sheetPlacement(width, height)`, `SHEET_BACK_EVENT`, `useInSheet()` | Placement rule, the Android app's back event, and whether a part is inside a sheet (drag axis). |
 
 The device setting „Bedienung“ (`DeviceLayout.controlMode`: `"auto"` default, `"direct"`, `"buttons"`) is stored in
 the device's layout, chosen in the device centre under „Anzeige“ and read by `useControlStyle`. Phones start direct,
@@ -27,8 +28,9 @@ tablets with the buttons; the measured card is the safety net in every mode.
 
 ## How a widget adopts it
 
-1. **Decide.** Give the widget a constant with what its normal controls need in a card (CSS px at `--font-scale` 1,
-   measured with the phone fit bench) and call the hook with any element inside the card:
+1. **Decide.** Give the widget a constant with what its normal controls need in a card and call the hook with any
+   element inside the card that the same component renders (it may appear later; the hook looks for it after every
+   render of that component):
 
    ```tsx
    export const mediaNormalSize = { width: 280, height: 150 } as const;
@@ -36,10 +38,22 @@ tablets with the buttons; the measured card is the safety net in every mode.
    const direct = useControlStyle("media", root, mediaNormalSize) === "direct";
    ```
 
+   **Size unit:** the whole card box – `clientWidth × clientHeight` of the card (`.grid-stack-item-content`), its
+   padding and title line included – in CSS px at `--font-scale` 1. On a device `--font-scale` is the layout's text
+   size × the automatic text scale × 1.06 (`shell/theme.ts`); the hook multiplies your constant by the card's
+   `--font-scale`. Measure the smallest card that still shows the normal controls without cutting or scrolling (phone
+   fit bench), note its box and the page's `--font-scale` *s*, and enter box ÷ *s*.
+
 2. **Render both levels.** `"normal"` is exactly what the widget shows today (on the panel it is always that).
    `"direct"` makes the content the control. Keep the direct part out of the panel's start: put it in its own file
    and load it with `lazyPart(..., { frame: () => null })` while the normal content stays in place (see
    `VoiceGrid` in `../Discord.tsx`).
+
+   **CSS:** scope direct-only rules by the card's mark, `.grid-stack-item-content[data-control-style="direct"] …`,
+   and never let a compact stage hide the normal buttons while the card says `[data-control-style="normal"]`: lane
+   L4's container-query stages and fit levels (`remote/fitLevel.ts`) must exclude
+   `[data-control-style="normal"]` from rules that hide controls (or hide them only under `[data-control-style="direct"]`),
+   otherwise the hook shows "normal" and the stylesheet takes the buttons away.
 
 3. **Gestures with their accessible way.** Spread `surface` on the touched element and `button` (tap) or `slider`
    (dragged value) on a real control. Every long press also needs a visible or screen-reader button for the same
@@ -65,6 +79,19 @@ tablets with the buttons; the measured card is the safety net in every mode.
    sideways; moving the other way first leaves the touch to the page or the sheet. Sideways gestures carry
    `data-direct-sideways`, so the page swipe passes them by; surfaces with a long press carry `data-direct-hold`, so
    the phone page's rim hold (device sheet, 600 ms within 28 px of the edge) leaves them to their own long press.
+
+   **One hook per surface.** Each gesture surface has its own `useDirectGesture`; never spread one hook's `surface`
+   on two elements. A surface inside another one's (an avatar on a swipeable card) takes the touches, taps and long
+   presses that start on it and the outer one leaves them alone (each event acts once, innermost first) – so a drag of
+   the outer surface cannot start on the inner one.
+
+   **drag + onSwipe:** with a vertical value, moving sideways first is the swipe (e.g. a cover: volume up and down,
+   next title sideways; touch-action `none`). With a horizontal value the drag takes sideways and the swipe never
+   comes – give that widget previous/next buttons instead.
+
+   **Values in a sheet go sideways.** The sheet's body scrolls up and down, so a vertical drag there would fight the
+   scrolling. Decision: rows inside a sheet use `axis: "x"`; a card (never scrolls) may use `"y"`. `useInSheet()` says
+   where a part is: `drag: { axis: useInSheet() ? "x" : "y", … }` (draw the fill to match).
 
 4. **"+N" and the sheet.** What does not fit the card becomes a "+N" button (44 px) that opens `WidgetSheet` with
    everything; the same gestures apply inside. Pass `returnFocus` (Safari does not focus a tapped button). Render the
