@@ -311,6 +311,8 @@ export type Commands = {
     /** A phone or tablet with "Discord bedienen" (lane L8b, remote/DiscordControls.tsx): the PC's saved favourites, each
      * with a handle as `id` for "join". The panel reads its favourites from the profile. */
     | { args: { action: "favorites" }; result: { channels: DiscordFavorite[] } }
+    /** "userMute" from a phone or tablet too (lane L9d, widgets/DiscordCallDirect.tsx): `id` the person's handle, only a
+     * person of the PC's call, never the PC's own user. */
     | { args: { action: "inputVolume" | "outputVolume"; value: number } | { action: "userVolume"; id: string; value: number } | { action: "userMute"; id: string; mute: boolean }; result: unknown };
   "discord.configure": { args: { clientId: string; clientSecret: string } | { remove: true }; result: DiscordAppStatus };
   "games.configure": { args: { apiKey: string } | { remove: true }; result: GamesStatus };

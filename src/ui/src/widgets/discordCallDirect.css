@@ -1,0 +1,40 @@
+/* Discord's direct controls on a device (DiscordCallDirect.tsx, lane L9d): the head line holds the sound switch and the
+   small red leave button top right (44 px targets, the head grows to them – it replaces the row of buttons), the people
+   are the switches, "+N" opens the sheet. Outside a call the round microphone and sound switches and the favourites as
+   chips in one row. Nothing wraps or scrolls on the card; only the sheet scrolls. Solid surfaces, no glass. */
+.remote-call[data-direct] .remote-call-head { min-height: 44px; }
+.direct-call-actions { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-inline-start: auto; }
+.direct-call-actions > button, .direct-leave { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0;
+  border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.direct-sound[aria-pressed="true"] { color: #ff5a4f; }
+.direct-leave-dot { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #e5484d; color: #fff; }
+.direct-leave:active .direct-leave-dot { background: #c93b40; }
+.direct-call-actions > button:focus-visible, .direct-leave:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.widget-sheet-head .direct-leave { margin-inline-end: 4px; }
+
+/* "+N" in the people's grid: in the last place, the size of a tile. */
+.direct-more { display: grid; place-items: center; min-width: var(--avatar); min-height: var(--avatar); }
+
+/* The sheet: everyone as a row; the whole row is the switch. */
+.direct-people, .direct-chip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.direct-person-row > button { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 4px 8px; border: 0; border-radius: 12px;
+  background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; --avatar: 40px; }
+.direct-person-row > button:active { background: var(--line); }
+.direct-person-row > button[aria-pressed="true"] .direct-person-name { color: var(--muted); }
+.direct-person-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(15px * var(--font-scale, 1)); }
+
+/* Outside a call: the round switches, then the chips that fit (flex row, one line). */
+.direct-idle { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.direct-idle-switches { flex: none; display: flex; gap: 6px; }
+.direct-round { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--line, rgb(255 255 255 / .12));
+  background: rgb(255 255 255 / .06); color: inherit; cursor: pointer; }
+.direct-round[aria-pressed="true"] { background: color-mix(in srgb, #ff5a4f 22%, transparent); border-color: color-mix(in srgb, #ff5a4f 45%, transparent); }
+.direct-chips { flex: 1 1 0; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow: hidden; }
+.direct-chips > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(13px * var(--font-scale, 1)); }
+.direct-chip { flex: none; width: 124px; height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 22px;
+  border: 1px solid var(--line, rgb(255 255 255 / .12)); background: rgb(255 255 255 / .06); color: inherit; font: inherit; font-size: calc(14px * var(--font-scale, 1)); cursor: pointer; }
+.direct-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.direct-chip > svg { flex: none; color: #f0b232; }
+.direct-chip-row > .direct-chip { width: 100%; }
+/* The read-only "Mikro: … / Ton: …" lines would say what the round switches show. */
+.discord-idle:has(.direct-idle) .discord-idle-state { display: none; }
