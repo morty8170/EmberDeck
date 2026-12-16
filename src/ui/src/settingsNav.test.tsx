@@ -20,7 +20,7 @@ vi.mock("./DeckContext", () => {
 });
 
 import { defaultProfile } from "./profile";
-import { SettingsDialog } from "./dialogs";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { forgetSettingsPlace } from "./dialogs/settingsPlace";
 
 const snapshot = (): Snapshot => ({

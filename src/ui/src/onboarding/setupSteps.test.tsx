@@ -35,9 +35,13 @@ import { type } from "../test/dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+/** The setup's stylesheets: setup.css loads at start (the setup's layer while it loads, tour, hint cards), setup-steps.css
+ * with the setup itself (Setup.tsx, bundleBudget.ts). */
+const setupCss = () => readFileSync(join(__dirname, "setup.css"), "utf8") + "\n" + readFileSync(join(__dirname, "setup-steps.css"), "utf8");
+
 /** Layer rules taken from the real stylesheets (component tests load no CSS), with the z-index scale resolved. */
 function realLayers(selectors: string[]): string {
-  const css = readStyles() + readFileSync(join(__dirname, "setup.css"), "utf8");
+  const css = readStyles() + setupCss();
   const scale = new Map([...css.matchAll(/--z-([\w-]+):\s*(\d+)/g)].map((m) => [m[1], m[2]]));
   return selectors.map((selector) => {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -219,7 +223,7 @@ describe("other steps", () => {
   it("stack the template cards so each takes its content's height", () => {
     // As grid rows the cards were sized too low (measured in Edge: 76 px for 88 px of content), so the description of
     // the recommended template ran over the card's edge.
-    const rule = readFileSync(join(__dirname, "setup.css"), "utf8").match(/\n\.preset-list \{([^}]*)\}/)?.[1] ?? "";
+    const rule = setupCss().match(/\n\.preset-list \{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toContain("display: flex");
     expect(rule).toContain("flex-direction: column");
   });
@@ -376,7 +380,7 @@ describe("connections step", () => {
       expect(card.firstElementChild?.tagName).toBe("H3");
       expect(card.querySelector(":scope > h3 > svg")).not.toBeNull();
     }
-    const rules = cssRules(readFileSync(join(__dirname, "setup.css"), "utf8"));
+    const rules = cssRules(setupCss());
     const declared = (prop: string, value: string) => rules.filter((r) => r.selector.includes("connections-grid") && r.declarations.some((d) => d.prop === prop && d.value === value));
     // Two columns where there is room (the step's own width, so it holds on 800 × 480 and 1280 × 720 alike) …
     expect(declared("grid-template-columns", "repeat(2, minmax(0, 1fr))").some((r) => r.context.some((c) => c.startsWith("@container")))).toBe(true);

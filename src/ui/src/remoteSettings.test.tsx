@@ -20,7 +20,7 @@ vi.mock("./remote/remoteApi", async (original) => ({
 import { fakeDeck } from "./test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, type } from "./test/dom";
 import { emptySnapshot } from "./snapshotStore";
-import { SettingsDialog } from "./dialogs";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { openDeviceCenterEvent, openPairingEvent } from "./devices/openDeviceCenter";
 import { useRemoteOpen } from "./shell/useHostEvents";
 import type { DeviceDefaults, RemoteDeviceInfo, RemoteScopeName, RemoteStatus, RemoteUsageName } from "./commands";
