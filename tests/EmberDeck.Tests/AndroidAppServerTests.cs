@@ -254,8 +254,10 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         Assert.Equal("ready", ready!["t"]!.GetValue<string>());
         Assert.Equal("app 1.0.0 · WebView 124", ClientOf(server));
         Assert.Equal("app 1.0.0 · WebView 124", Assert.Single(_hub.Sessions).Device.LastClient);
-        // Kept in memory only: the device's record is not written by a hello.
-        Assert.Null(_devices.Find(DeviceId)!.LastClient);
+        // The record keeps it too, through the store's own sign-in write (RemoteDeviceStore.Touch with the client,
+        // integration B2), so it survives a restart of EmberDeck.
+        Assert.Equal("app 1.0.0 · WebView 124", _devices.Find(DeviceId)!.LastClient);
+        Assert.Equal("app 1.0.0 · WebView 124", new RemoteDeviceStore(Path.Combine(_dir, RemoteDeviceStore.FileName)).Find(DeviceId)!.LastClient);
         await Leave(link);
 
         // Anything else in it never gets through: only letters, digits, spaces, . · - and at most 40 characters.
@@ -297,7 +299,7 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         // The HTTP way keeps it the same.
         Assert.Equal(200, (await HttpSignIn(LanHost(server), AppClient.DeepClone())).Status);
         Assert.Equal("app 1.0.0 · WebView 124", ClientOf(server));
-        Assert.Null(_devices.Find(DeviceId)!.LastClient);
+        Assert.Equal("app 1.0.0 · WebView 124", _devices.Find(DeviceId)!.LastClient);
     }
 
     [Fact]
@@ -310,10 +312,15 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
         var stored = _devices.Find(DeviceId)!;
         Assert.True(_devices.Update(stored with { Tier = RemoteTier.Control, Scopes = RemoteScopes.All, PcControl = true }));
         await Task.WhenAll(sign);
+        // The sign-ins wrote the hello's line with the store's own atomic write (integration B2): only the line and the
+        // last sign-in change, so the rights the PC set meanwhile stay.
+        var signed = _devices.Find(DeviceId)!;
+        Assert.Equal((RemoteTier.Control, RemoteScopes.All, true), (signed.Tier, signed.Scopes, signed.PcControl));
+        Assert.Equal("app 1.0.0 · WebView 124", signed.LastClient);
         foreach (var _ in Enumerable.Range(0, 3)) await HttpSignIn(UsbHost(server), null);
         var after = _devices.Find(DeviceId)!;
         Assert.Equal((RemoteTier.Control, RemoteScopes.All, true), (after.Tier, after.Scopes, after.PcControl));
-        // The record never carries the hello's line; the server's memory does.
+        // A browser said nothing: no app line, in the record and in the server's memory.
         Assert.Null(after.LastClient);
         Assert.True(server.Clients.TryGet(DeviceId, out var last));
         Assert.Null(last);

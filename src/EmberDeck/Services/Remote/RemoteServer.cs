@@ -1002,7 +1002,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
         private async Task<RemoteDevice?> AuthAsync(JsonObject frame)
         {
             AuthResult result;
-            try { result = _auth.Authenticate(frame, server._devices, DateTimeOffset.UtcNow, _viewport); }
+            try { result = _auth.Authenticate(frame, server._devices, DateTimeOffset.UtcNow, _viewport, _client); }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or CryptographicException)
             {
                 // The device list cannot be read or written right now: no revoke code, the device tries again.

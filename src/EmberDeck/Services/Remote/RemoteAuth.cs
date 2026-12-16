@@ -100,7 +100,17 @@ public sealed class RemoteAuth
     /// every store step succeeded: when the store throws (file not writable or readable), the exception propagates and
     /// the connection stays signed out (fail closed).
     /// </summary>
-    public AuthResult Authenticate(JsonNode? message, RemoteDeviceStore store, DateTimeOffset now, Viewport? viewport = null)
+    public AuthResult Authenticate(JsonNode? message, RemoteDeviceStore store, DateTimeOffset now, Viewport? viewport = null) =>
+        Authenticate(message, store, now, viewport, keepClient: true, client: null);
+
+    /// <summary>As <see cref="Authenticate(JsonNode?, RemoteDeviceStore, DateTimeOffset, Viewport?)"/>, and the same store
+    /// write keeps what the device's hello said it runs as (<paramref name="client"/>, RemoteServer.ReadClient; null: a
+    /// browser). Only the sign-in fields of the current record change (RemoteDeviceStore.Touch), so a change of the
+    /// device's rights made on the PC meanwhile is never written back over. Display and diagnosis only, never rights.</summary>
+    public AuthResult Authenticate(JsonNode? message, RemoteDeviceStore store, DateTimeOffset now, Viewport? viewport, string? client) =>
+        Authenticate(message, store, now, viewport, keepClient: false, client);
+
+    private AuthResult Authenticate(JsonNode? message, RemoteDeviceStore store, DateTimeOffset now, Viewport? viewport, bool keepClient, string? client)
     {
         ArgumentNullException.ThrowIfNull(store);
         lock (_gate)
@@ -118,7 +128,8 @@ public sealed class RemoteAuth
             RemoteDevice seen;
             try
             {
-                store.Touch(id, now, viewport);
+                if (keepClient) store.Touch(id, now, viewport);
+                else store.Touch(id, now, viewport, client);
                 seen = store.Find(id) ?? device;
             }
             catch

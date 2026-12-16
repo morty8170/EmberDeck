@@ -117,9 +117,10 @@ public sealed partial class RemoteServer
     /// <summary>What each device's last hello said about the app, in memory (shared with the controller, which shows it).</summary>
     public RemoteClients Clients { get; init; } = new();
 
-    /// <summary>Keeps what the device's hello said about the app in <see cref="Clients"/> – never in the device's record:
-    /// a sign-in writes no record, so a change of the device's rights made on the PC meanwhile is never written back over
-    /// (review I2; the store's own call for it comes with lane L5a). The session's copy of the record carries the line.</summary>
+    /// <summary>Keeps what the device's hello said about the app in <see cref="Clients"/> too (the record got it from the
+    /// sign-in's own atomic store write, RemoteAuth.Authenticate with the client: integration B2, so it survives a
+    /// restart; a rights change made on the PC meanwhile is never written back over, review I2). The session's copy of
+    /// the record carries the line.</summary>
     private RemoteDevice RememberClient(RemoteDevice device, string? client)
     {
         Clients.Set(device.Id, client);
@@ -434,7 +435,7 @@ public sealed partial class RemoteServer
         if (pending == null) { await RefuseAsync(response, StatusCodes.Status401Unauthorized, RemoteCloseCodes.SignInTimeout).ConfigureAwait(false); return; }
 
         AuthResult result;
-        try { result = pending.Auth.Authenticate(frame, _devices, DateTimeOffset.UtcNow, pending.Viewport); }
+        try { result = pending.Auth.Authenticate(frame, _devices, DateTimeOffset.UtcNow, pending.Viewport, pending.Client); }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or CryptographicException)
         {
             // The device list cannot be read or written right now: no revoke code, the device tries again.
