@@ -43,13 +43,16 @@ tablets with the buttons; the measured card is the safety net in every mode.
 
 3. **Gestures with their accessible way.** Spread `surface` on the touched element and `button` (tap) or `slider`
    (dragged value) on a real control. Every long press also needs a visible or screen-reader button for the same
-   action, every swipe real "previous/next" buttons:
+   action, every swipe real "previous/next" buttons. A tap-only control is one element (`{...g.surface}
+   {...g.button}` on a `<button>`). A control with a value and a tap (the lamp) never puts a `<button>` inside the
+   `role="slider"` element: `surface` goes on a role-less wrapper, the slider and the button are siblings in it:
 
    ```tsx
    const g = useDirectGesture({ onTap: toggle, onLongPress: openDetails, label: t("Schreibtischlampe schalten"),
      drag: { axis: "y", value, min: 0, max: 100, step: 1, label: t("Helligkeit Schreibtischlampe"),
        valueText: (v) => t("{v} Prozent", { v }), onChange: preview, onCommit: send } });
-   <div className="lamp" {...g.surface} {...g.slider} style={{ ...g.surface.style, "--fill": `${g.dragValue ?? value}%` }}>
+   <div className="lamp" {...g.surface} style={{ ...g.surface.style, "--fill": `${g.dragValue ?? value}%` }}>
+     <div className="lamp-level" {...g.slider} />
      <button {...g.button} aria-pressed={on}>…</button>
    </div>
    ```

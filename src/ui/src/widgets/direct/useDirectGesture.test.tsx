@@ -91,14 +91,25 @@ describe("tap", () => {
     expect((tile() as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("acts once when the surface and its real button are nested (a lamp tile with its switch inside)", async () => {
+  it("acts once with the lamp pattern: surface on a role-less tile, the slider and the switch as siblings inside", async () => {
     function Lamp() {
       const g = useDirectGesture({ onTap: spies.onTap, onLongPress: spies.onLongPress, label: "Lampe schalten",
         drag: { axis: "y", value: 40, min: 0, max: 100, label: "Helligkeit", onChange: spies.onChange } });
-      return <div className="tile" {...g.surface} {...g.slider}><button {...g.button}>An/Aus</button></div>;
+      return <div className="tile" {...g.surface}>
+        <div className="lamp-level" {...g.slider} />
+        <button {...g.button}>An/Aus</button>
+      </div>;
     }
     await render(<Lamp />);
+    // Never a button inside a slider (an interactive element inside another's role); the tile itself has no role.
+    expect(document.querySelector('[role="slider"] button')).toBeNull();
+    expect(tile().getAttribute("role")).toBeNull();
+    expect(getByRole("slider", "Helligkeit").parentElement).toBe(tile());
     const button = getByRole("button", "Lampe schalten");
+    expect(button.parentElement).toBe(tile());
+    // The slider's keys work on its own element inside the surface.
+    await act(async () => { getByRole("slider", "Helligkeit").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); });
+    expect(spies.onChange).toHaveBeenLastCalledWith(41);
     await act(async () => { button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
     await act(async () => { button.click(); });
     expect(spies.onTap).toHaveBeenCalledTimes(2);
