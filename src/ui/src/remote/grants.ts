@@ -26,6 +26,8 @@ export const scopeLabels: Record<Scope, string> = {
 
 /** The grants of their own in the device centre's "Rechte" (both need the tier "Bedienen"). */
 export const grantLabels = { haScripts: msg("Home-Assistant-Skripte"), pcActions: msg("PC-Aktionen") } as const;
+/** The right of the Discord buttons (rights model of the Android app plan; lane L8b names it for a refused button). */
+const discordControlLabel = msg("Discord bedienen");
 
 /** The host's commands of the tiers "Bedienen" and "Programme starten" (RemoteCommands.cs; remoteContract.test.ts
  * compares both lists with it): a refused one names the right it needs. */
@@ -41,7 +43,6 @@ export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "c
 export const pcOnlyReasons: Partial<Record<WidgetKind, string>> = {
   timer: msg("Der Küchentimer läuft und klingelt am PC."),
   windows: msg("Der Fensterwechsler holt Fenster am PC nach vorne."),
-  custom: msg("Eigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten."),
   controls: msg("Helligkeit, OLED-Schutz und „Nicht stören“ gehören zum PC."),
   oled: msg("Der OLED-Schutz schaltet nur Monitore des PCs schwarz."),
   dnd: msg("„Nicht stören“ gilt für die Mitteilungen am PC."),
@@ -87,6 +88,8 @@ function commandScopes(method: string): Scope[] {
 /** The way for a command the host refused with "Für dieses Gerät nicht freigegeben.". */
 export function commandWay(method: string, state: LinkState | null): GrantWay {
   if (method === "power.action") return rightsWay(state, grantLabels.pcActions);
+  // The Discord buttons need the right of their own (lane L8b), then the voice channel's data area.
+  if (method === "discord.action" && state?.discordControl !== true) return rightsWay(state, discordControlLabel);
   if (launchCommands.has(method) && !launchGranted(state)) return rightsWay(state, tierLabels.launch);
   if (controlCommands.has(method) && !canControl(state)) return { section: "rights", items: [tierLabels.control] };
   const missing = commandScopes(method).filter((scope) => !(state?.scopes ?? []).includes(scope));

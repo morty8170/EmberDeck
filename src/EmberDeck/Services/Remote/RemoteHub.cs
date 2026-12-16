@@ -190,10 +190,10 @@ public sealed class RemoteHub
     }
 
     /// <summary>The host sends the Home Assistant controls every display watches; a device gets those its own dashboard
-    /// shows (and the calendars), as in its "init": RemoteDashboard.HaEntities of its layout, kept on the session for its
-    /// projection. UI thread.</summary>
+    /// shows (and the calendars), as in its "init": RemoteDashboard.HaShown of its layout (built widgets' values too), kept
+    /// on the session for its projection. UI thread.</summary>
     private static void OwnHaEntities(RemoteSession session, JsonNode? profile) =>
-        session.SetHaEntities(RemoteDashboard.HaEntities(profile, session.LayoutId));
+        session.SetHaEntities(RemoteDashboard.HaShown(profile, session.LayoutId));
 
     /// <summary>Keys the host pushed between two updates: each device gets what it may see of them ("patch"), nothing when
     /// that is nothing or unchanged, and nothing before its first snapshot (the host's next update carries the pushed

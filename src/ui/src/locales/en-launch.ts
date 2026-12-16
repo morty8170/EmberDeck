@@ -14,6 +14,13 @@ export const enLaunch: Record<string, string> = {
   "Anwenden": "Apply",
   "Schaltet „{label}“ in Home Assistant.": "Switches “{label}” in Home Assistant.",
   "Am PC ist festgelegt, dass vorher gefragt wird. Der PC zeigt danach eine Mitteilung.": "The PC is set to ask first. The PC then shows a notification.",
+  // The PC’s own question on the device (ruling R20) and the started message (the ellipsis bound to its word).
+  "Aktion ausführen?": "Run action?",
+  "Aktionskette ausführen?": "Run action chain?",
+  "Bitte prüfe, was gestartet wird. Nur ausführen, wenn du Programm und Argumente kennst.": "Please check what will be started. Only run it if you know the program and its arguments.",
+  "Schaltet etwas in Home Assistant.": "Switches something in Home Assistant.",
+  "{title} wird gestartet …": "Starting {title} …",
+  "Discord bedienen": "Control Discord",
   // The Discord buttons with "Discord bedienen" (remote/DiscordControls.tsx).
   "Discord am PC bedienen": "Control Discord on the PC",
   "Favoriten zum Beitreten merkst du am PC im Discord-Widget (lange auf einen Sprachkanal drücken).": "Save favourites to join in the Discord widget on the PC (press and hold a voice channel).",

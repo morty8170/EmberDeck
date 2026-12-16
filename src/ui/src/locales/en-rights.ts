@@ -17,7 +17,6 @@ export const enRights: Record<string, string> = {
   // ---- Why a widget stays on the PC ----
   "Der Küchentimer läuft und klingelt am PC.": "The kitchen timer runs and rings on the PC.",
   "Der Fensterwechsler holt Fenster am PC nach vorne.": "The window switcher brings windows to the front on the PC.",
-  "Eigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.": "Custom widgets stay on the PC: they can contain addresses, programs and key combinations.",
   "Helligkeit, OLED-Schutz und „Nicht stören“ gehören zum PC.": "Brightness, OLED protection and “Do not disturb” belong to the PC.",
   "Der OLED-Schutz schaltet nur Monitore des PCs schwarz.": "OLED protection only blacks out the PC's monitors.",
   "„Nicht stören“ gilt für die Mitteilungen am PC.": "“Do not disturb” applies to the notifications on the PC.",

@@ -17,6 +17,7 @@ import { WidgetContent } from "../widgets";
 import { deviceNameParts } from "../widgets/Audio";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { DiscordControls } from "./DiscordControls";
+import { commandWay, refusedText } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
@@ -161,6 +162,21 @@ describe("Discord buttons with the right “Discord bedienen” (lane L8b)", () 
     await controls(signedIn);
     await click(getByRole("button", "Mikro stumm"));
     expect(calls()).toEqual([]);
+  });
+
+  it("hide the idle card's read-only microphone and sound lines once the buttons show them", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "discordControls.css"), "utf8"));
+    const hide = rules.find((r) => r.selector.includes(".discord-idle-state"));
+    expect(hide?.declarations).toContainEqual({ prop: "display", value: "none", important: false });
+    expect(hide?.selector).toContain(".discord-controls");
+  });
+
+  it("name the right “Discord bedienen” for a refused button, then the voice channel's data area", () => {
+    const state = (discordControl: boolean, scopes: string[]) => ({ tier: "control", name: "Demo-Pixel", discordControl, scopes } as unknown as LinkState);
+    expect(commandWay("discord.action", state(false, ["discordVoice"]))).toEqual({ section: "rights", items: ["Discord bedienen"] });
+    expect(commandWay("discord.action", state(true, []))).toEqual({ section: "scopes", items: ["Discord-Sprachkanal"] });
+    expect(refusedText(state(false, ["discordVoice"]), commandWay("discord.action", state(false, ["discordVoice"]))))
+      .toBe("Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Demo-Pixel“ → Rechte → Discord bedienen freigeben.");
   });
 
   it("give every button a finger's size, without Chromium-only styles (Safari on iPhone and iPad)", () => {

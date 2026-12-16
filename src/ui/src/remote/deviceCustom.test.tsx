@@ -83,7 +83,7 @@ describe("built widgets on a device", () => {
     await click(getByRole("button", "Tasten"));
     expect(asked()).toEqual([{ method: "custom.run", args: { widget: "w-custom", block: "b1" } }]);
     await answer({ result: true });
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Tasten wird gestartet …");
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Tasten wird gestartet …");
     // A value with a hold action only: Enter runs it as the hold ("long").
     await key(getByRole("button", /^Licht/), "Enter");
     expect(asked().at(-1)).toEqual({ method: "custom.run", args: { widget: "w-custom", block: "b2", long: true } });
@@ -99,13 +99,23 @@ describe("built widgets on a device", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await onPhone("custom", "launch");
     await click(getByRole("button", "Aus"));
-    await answer({ result: { ask: { label: "Aus", kind: "power", action: "shutdown" } } });
+    await answer({ result: { ask: { label: "Aus", kind: "power", action: "shutdown", token: "tok-3" } } });
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Herunterfahren?");
     await act(async () => { vi.advanceTimersByTime(1000); });
     await click(getByRole("button", "Herunterfahren"));
-    expect(asked().at(-1)).toEqual({ method: "custom.run", args: { widget: "w-custom", block: "b3", confirmed: true } });
+    expect(asked().at(-1)).toEqual({ method: "custom.run", args: { widget: "w-custom", block: "b3", confirmed: true, token: "tok-3" } });
     await answer({ result: true });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("sends one action per block while it is on its way (a double tap runs once)", async () => {
+    await onPhone("custom", "launch");
+    await click(getByRole("button", "Tasten"));
+    await click(getByRole("button", "Tasten"));
+    expect(asked()).toHaveLength(1);
+    await answer({ result: true });
+    await click(getByRole("button", "Tasten"));
+    expect(asked()).toHaveLength(2);
   });
 
   it("says a refusal of one block without hiding the widget", async () => {
@@ -166,7 +176,7 @@ describe("music apps on a device", () => {
     await click(getByRole("button", "Weiterhören"));
     expect(sent.at(-1)).toMatchObject({ method: "media.resume", args: {} });
     await answer({ result: true });
-    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Demo Music wird gestartet …");
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Demo Music wird gestartet …");
     await click(getByRole("button", "Demo Music öffnen"));
     expect(sent.at(-1)).toMatchObject({ method: "media.launch", args: { id: "demo-music" } });
     expect(document.querySelector(".media-rest strong")?.textContent).toBe("Keine Wiedergabe");

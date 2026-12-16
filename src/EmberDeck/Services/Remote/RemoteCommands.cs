@@ -365,7 +365,7 @@ public sealed partial class RemoteCommandTable
         var saved = _savedProfile();
         var profile = saved is JsonObject ? RemoteProjection.Profile(saved, caller.Scopes, caller.Handles, imageBase, caller.Device.LayoutId) : null;
         var snapshot = RemoteProjection.Snapshot(_hooks.Snapshot(), caller.Scopes, caller.Handles, imageBase);
-        RemoteDashboard.KeepHaControls(snapshot, RemoteDashboard.HaEntities(saved, caller.Device.LayoutId));
+        RemoteDashboard.KeepHaControls(snapshot, RemoteDashboard.HaShown(saved, caller.Device.LayoutId));
         return new JsonObject
         {
             ["profile"] = profile,
@@ -391,7 +391,7 @@ public sealed partial class RemoteCommandTable
     private Task<JsonNode?> Watch(Call c)
     {
         var asked = c.Args["entities"] switch { null => new JsonArray(), JsonArray list => list, _ => throw Arg.Invalid("entities") };
-        var shown = RemoteDashboard.HaEntities(_savedProfile(), c.LayoutId);
+        var shown = RemoteDashboard.HaShown(_savedProfile(), c.LayoutId);
         _hooks.Watch(c.Holder, asked.Select(Text).OfType<string>().Where(shown.Contains).Distinct(StringComparer.Ordinal).ToList());
         return Done(true);
     }
@@ -790,16 +790,21 @@ public static partial class RemoteDashboard
             .ToList();
     }
 
-    /// <summary>The Home Assistant entities the dashboard's widgets show: the home switches' "haEntities" and the Home
-    /// Assistant values of built widgets, also inside a formula (as the panel's hostInterest.ts haEntitiesInUse; lane L8b).
-    /// Only valid entity ids.</summary>
+    /// <summary>The Home Assistant entities a device may switch ("ha.toggle", "ha.call"; still each under the domain rules):
+    /// the home switches' "haEntities" of its dashboard. Only valid entity ids. A built widget's switch blocks run through
+    /// "custom.run" (Launch); what a built widget only shows is in <see cref="HaShown"/>, never here (review L8b).</summary>
     public static IReadOnlySet<string> HaEntities(JsonNode? profile, string? layoutId) =>
-        Widgets(profile, layoutId)
-            .SelectMany(widget => ((widget["config"] as JsonObject)?["haEntities"] as JsonArray ?? []).Select(Text)
-                .Concat(BuiltWidgetEntities((widget["config"] as JsonObject)?["custom"])))
-            .OfType<string>()
-            .Where(entity => entity.Length <= 255 && EntityPattern().IsMatch(entity))
-            .ToHashSet(StringComparer.Ordinal);
+        Valid(Widgets(profile, layoutId).SelectMany(widget => ((widget["config"] as JsonObject)?["haEntities"] as JsonArray ?? []).Select(Text)));
+
+    /// <summary>The Home Assistant entities the dashboard shows: <see cref="HaEntities"/> and the values built widgets
+    /// display, also inside a formula (as the panel's hostInterest.ts haEntitiesInUse; lane L8b). For what a device sees
+    /// and watches ("ha.watch", haControls), never for switching.</summary>
+    public static IReadOnlySet<string> HaShown(JsonNode? profile, string? layoutId) =>
+        Valid(Widgets(profile, layoutId).SelectMany(widget => ((widget["config"] as JsonObject)?["haEntities"] as JsonArray ?? []).Select(Text)
+            .Concat(BuiltWidgetEntities((widget["config"] as JsonObject)?["custom"]))));
+
+    private static HashSet<string> Valid(IEnumerable<string?> entities) =>
+        entities.OfType<string>().Where(entity => entity.Length <= 255 && EntityPattern().IsMatch(entity)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The entities of a built widget's Home Assistant values (a formula's variables two levels deep, as the
     /// builder allows).</summary>
@@ -828,6 +833,7 @@ public static partial class RemoteDashboard
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
+    /// <summary>A Home Assistant entity id ("domain.object"); also for built widgets' blocks (RemoteCommands.Launch.cs).</summary>
     [GeneratedRegex(@"^[a-z_]+\.[a-z0-9_]+$")]
-    private static partial Regex EntityPattern();
+    internal static partial Regex EntityPattern();
 }

@@ -91,9 +91,13 @@ export interface DiscordFavorite { id: string; name: string; guildName: string }
 /** What a phone or tablet asks about before a start the PC marked "Vor dem Ausführen bestätigen" (imported entries are
  * marked; RemoteCommands.Launch.cs, lane L8b): the kind of tile or action, never a target. */
 export type DeviceAskKind = "app" | "folder" | "url" | "hotkey" | "script" | "system" | "chain" | "ha" | "power" | "audio";
-/** The host's answer instead of a start: the device asks, then sends the same ids again with `confirmed: true`. `steps`
- * with "chain", `action` (a PC action's id) with "power". */
-export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; steps?: number; action?: string } }
+/** One line of the question as the PC's own question shows it (LaunchConfirmation.Rows, in the host's words): `exact`
+ * a path, arguments or an address (hidden and direction characters already as [U+XXXX]); `small` text from the profile. */
+export interface DeviceAskRow { label: string; value: string; exact: boolean; small: boolean }
+/** The host's answer instead of a start: the device asks with the PC's rows (ruling R20), then sends the same ids again
+ * with `confirmed: true` and the single-use `token` (valid about a minute, for this session and this unchanged entry).
+ * `steps` with "chain", `action` (a PC action's id) with "power"; no rows for a PC action. */
+export interface DeviceAsk { ask: { label: string; kind: DeviceAskKind; steps?: number; action?: string; rows?: DeviceAskRow[]; token: string } }
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
 export type HaFineAction = "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
@@ -219,11 +223,11 @@ export type Commands = {
    * the saved profile. The panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and
    * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile marked "Vor dem Ausführen bestätigen"
    * answers a device with a question (DeviceAsk) until it sends the id again with `confirmed`. */
-  "shortcut.start": { args: { id: string; confirmed?: boolean }; result: true | DeviceAsk };
+  "shortcut.start": { args: { id: string; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
   /** A block of a built widget by widget and block id (`long`: its hold action): phones and tablets with "Programme
    * starten" (lane L8b, widgets/DeviceBlocks.tsx); the host takes the action from the saved profile and checks each
    * kind's own data area and right. The panel's built widgets run their blocks themselves (the host refuses it there). */
-  "custom.run": { args: { widget: string; block: string; long?: boolean; confirmed?: boolean }; result: true | DeviceAsk };
+  "custom.run": { args: { widget: string; block: string; long?: boolean; confirmed?: boolean; token?: string }; result: true | DeviceAsk };
   // ---- AI agents and approvals ----
   "codex.connect": { args: None; result: AgentState };
   /** The session id. */

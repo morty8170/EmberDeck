@@ -5,7 +5,8 @@
 // RefusalTextContext). A later start of that tile that works takes the mark away again. Any other error (the PC is
 // locked) is said once per tap. A start the PC marked "Vor dem Ausführen bestätigen" (lane L8b) answers with a question
 // instead: `question` holds it until the person answers on the device (DeviceAsk.tsx), and only "yes" sends the same ids
-// again with `confirmed`. The device center's preview shows the tiles but never sends a start (only a phone does).
+// again with the question's single-use token. One start per tile at a time: a double tap sends once. The device center's
+// preview shows the tiles but never sends a start (only a phone does).
 import { useCallback, useContext, useRef, useState } from "react";
 import type { DeviceAsk } from "../commands";
 import { useDeckActions } from "../DeckContext";
@@ -16,11 +17,14 @@ import { RefusalTextContext, refusalOf } from "../widgetContext";
 /** The host's answer is a question (a start marked to ask first), not a start. */
 export const isQuestion = (value: unknown): value is DeviceAsk => {
   const ask = (value as Partial<DeviceAsk> | null)?.ask;
-  return !!ask && typeof ask === "object" && typeof ask.label === "string" && typeof ask.kind === "string";
+  return !!ask && typeof ask === "object" && typeof ask.label === "string" && typeof ask.kind === "string" && typeof ask.token === "string";
 };
 
-/** Sends the start; `confirmed` is true only after the person said yes on the device. */
-export type StartSend = (confirmed: boolean) => Promise<unknown>;
+/** "… wird gestartet …" with the ellipsis bound to the word before it (no line that holds only "…"). */
+export const startedText = (title: string) => t("{title} wird gestartet …", { title });
+
+/** Sends the start; `token` is the question's, only after the person said yes on the device. */
+export type StartSend = (token: string | null) => Promise<unknown>;
 type Pending = { ask: DeviceAsk["ask"]; id: string; label: string; send: StartSend; method: string; quiet: boolean };
 
 export function useDeviceStart() {
@@ -32,14 +36,18 @@ export function useDeviceStart() {
   const setRefused = useCallback((next: ReadonlyMap<string, string>) => { current.current = next; setRefusedState(next); }, []);
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
+  /** Tiles whose start is on its way: a second tap meanwhile sends nothing. */
+  const running = useRef(new Set<string>());
   /** One try; a question opens the dialog instead of a message. `quiet`: no "wird gestartet" (a switch, not a start). */
-  const attempt = useCallback(async (id: string, label: string, send: StartSend, method: string, quiet: boolean, confirmed: boolean) => {
+  const attempt = useCallback(async (id: string, label: string, send: StartSend, method: string, quiet: boolean, token: string | null) => {
+    if (running.current.has(id)) return;
+    running.current.add(id);
     try {
-      const result = await send(confirmed);
-      if (isQuestion(result)) { if (!confirmed) setPending({ ask: result.ask, id, label, send, method, quiet }); return; }
+      const result = await send(token);
+      if (isQuestion(result)) { if (!token) setPending({ ask: result.ask, id, label, send, method, quiet }); return; }
       if (current.current.has(id)) { const next = new Map(current.current); next.delete(id); setRefused(next); }
       setNotice("");
-      if (!quiet) toast(t("{title} wird gestartet …", { title: label }));
+      if (!quiet) toast(startedText(label));
     } catch (error) {
       const text = error instanceof Error ? error.message : "";
       const refusal = refusalOf(text);
@@ -54,20 +62,22 @@ export function useDeviceStart() {
           : pcOnly ? t("{name}: Nur am PC möglich.", { name: label }) : t("{name}: Für dieses Gerät nicht freigegeben.", { name: label }));
         // The way once per tile, visibly too (the tile itself only has room for the short reason).
         if (way && fresh) toast(way);
-      } else toast(text || t("Aktion fehlgeschlagen."));
+      } else toast(text ? t(text) : t("Aktion fehlgeschlagen."));
+    } finally {
+      running.current.delete(id);
     }
   }, [toast, refusalText, setRefused]);
   /** `method`: the host command `send` runs, for the way to its right. `quiet`: a switch (Home Assistant, a PC action)
    * that says nothing when it worked. */
   const start = useCallback(async (id: string, label: string, send: StartSend, method = "shortcut.start", quiet = false) => {
     if (hostRole() !== "remote") return;
-    await attempt(id, label, send, method, quiet, false);
+    await attempt(id, label, send, method, quiet, null);
   }, [attempt]);
-  /** The person's answer to the question: only "yes" sends again, with `confirmed`. */
+  /** The person's answer to the question: only "yes" sends again, with the question's token. */
   const answer = useCallback((yes: boolean) => {
     const asked = pending;
     setPending(null);
-    if (yes && asked) void attempt(asked.id, asked.label, asked.send, asked.method, asked.quiet, true);
+    if (yes && asked) void attempt(asked.id, asked.label, asked.send, asked.method, asked.quiet, asked.ask.token);
   }, [pending, attempt]);
   return { refused, notice, start, question: pending?.ask ?? null, answer };
 }

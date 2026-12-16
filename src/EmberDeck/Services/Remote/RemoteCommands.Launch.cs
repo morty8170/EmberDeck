@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Security.Cryptography;
 
 namespace EmberDeck.Services.Remote;
 
@@ -12,11 +13,14 @@ namespace EmberDeck.Services.Remote;
 // A device sends ids only: the PC takes type, target, arguments, start folder, script, keys and steps from its saved
 // profile, whatever else the command carries. What the PC itself would ask about (scripts, keys, chains, arguments,
 // another start folder) runs from a device without the PC's question – the person stands at the device, nobody may be at
-// the PC – through RemoteHostHooks.RunSaved; a tile marked "Vor dem Ausführen bestätigen" (imported tiles are marked)
-// asks on the device instead: the answer is a question ({"ask":{label, kind}}, never a target), and the device sends the
-// same ids again with "confirmed": true. Every start shows a notice on the PC; nothing starts while Windows is locked
-// (RunAsync). The launcher's own rules stay: only drive paths for programs, scripts and start folders, only http(s)
-// pages, network folders never from a device (their address is checked by a look on the PC, T2).
+// the PC – through RemoteHostHooks.RunSaved. A tile marked "Vor dem Ausführen bestätigen" (imported tiles are marked)
+// asks on the device instead (ruling R20): the answer is a question with the same rows the PC's own question shows
+// (LaunchConfirmation.Rows: kind, program, arguments, start folder, address, steps, origin – hidden and direction
+// characters as [U+XXXX]) and a single-use token; only the same ids again with "confirmed": true and that token, from
+// the same session, within a minute and for the unchanged entry, start it. Every start shows its notice on the PC before
+// it runs; nothing starts while Windows is locked (RunAsync). The launcher's own rules stay: only drive paths for
+// programs, scripts and start folders, only http(s) pages, network folders never from a device (their address is
+// checked by a look on the PC, T2).
 public sealed partial class RemoteCommandTable
 {
     static partial void RegisterLaunch(Dictionary<string, Entry> entries)
@@ -46,7 +50,7 @@ public sealed partial class RemoteCommandTable
         var saved = _savedProfile();
         if (!RemoteDashboard.Widgets(saved, c.LayoutId).Any(w => Text(w["kind"]) == "shortcuts")) throw RemoteRefused.NotGranted();
         var shortcut = LauncherService.SavedShortcut(saved, id) ?? throw RemoteRefused.NotGranted();
-        return await StartSaved(c, "shortcut.start", DeviceStart(shortcut) ?? throw RemoteRefused.PcOnly());
+        return await StartSaved(c, "shortcut.start", "shortcut:" + id, DeviceStart(shortcut) ?? throw RemoteRefused.PcOnly());
     }
 
     /// <summary>A saved entry rebuilt from the fields the launcher reads, each of the type it expects, or null: a kind
@@ -94,33 +98,90 @@ public sealed partial class RemoteCommandTable
     private static bool Marked(JsonObject start) =>
         Flag(start["confirm"]) == true || (start["steps"] as JsonArray ?? []).Any(step => Flag(step?["confirm"]) == true);
 
-    /// <summary>What the device shows in its question: the tile's label and kind ("chain" with the number of steps), never
-    /// a target.</summary>
-    private static JsonObject Question(JsonObject start)
+    /// <summary>The question for a saved entry: its label and kind ("chain" with the number of steps) and the rows the
+    /// PC's own question shows (<see cref="LaunchConfirmation.Rows"/>, audio profiles by their saved name).</summary>
+    private JsonObject StartQuestion(JsonObject start)
     {
         var ask = new JsonObject { ["label"] = Text(start["label"]) ?? "" };
         if (start["steps"] is JsonArray steps) { ask["kind"] = "chain"; ask["steps"] = steps.Count; }
         else ask["kind"] = Text(start["type"]);
-        return new JsonObject { ["ask"] = ask };
+        ask["rows"] = Rows(LaunchConfirmation.Rows(start, AudioProfileName));
+        return ask;
     }
+
+    private static JsonArray Rows(IEnumerable<LaunchConfirmation.Row> rows) =>
+        new(rows.Select(row => (JsonNode)new JsonObject { ["label"] = row.Label, ["value"] = row.Value, ["exact"] = row.Exact, ["small"] = row.Small }).ToArray());
+
+    private string? AudioProfileName(string id) => Text(SavedAudioProfile(id)?["name"]);
+
+    private JsonObject? SavedAudioProfile(string? id) =>
+        (Field(Field(_savedProfile(), "settings"), "audioProfiles") as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(p => id != null && Text(p["id"]) == id);
 
     /// <summary>Starts a rebuilt saved entry for a device: a Windows setting like "system.open"; what the PC starts without
     /// asking through its own "shortcut.run"; anything else only through <see cref="RemoteHostHooks.RunSaved"/> (without
-    /// it, it stays on the PC, before any question). A marked entry answers with the question until the device confirms.
-    /// The notice on the PC names the tile.</summary>
-    private async Task<JsonNode?> StartSaved(Call c, string method, JsonObject start)
+    /// it, it stays on the PC, before any question). A chain with an audio profile step needs the data area Medien, like
+    /// a built widget's audio block. A marked entry answers with the question until the device confirms it with its
+    /// token (<see cref="Confirmed"/>, `key`: the tile or block). The notice on the PC names the tile and goes out before
+    /// anything runs.</summary>
+    private async Task<JsonNode?> StartSaved(Call c, string method, string key, JsonObject start)
     {
         var chain = start.ContainsKey("steps");
         var system = !chain && Text(start["type"]) == "system";
         var quiet = !chain && !system && !LauncherService.RequiresConfirmation(start);
         if (!system && !quiet && _hooks.RunSaved is null) throw RemoteRefused.PcOnly();
-        if (Marked(start) && !Arg.Flag(c.Args, "confirmed")) return Question(start);
-        var label = Text(start["label"]);
-        if (system) return Started(c, method, label, await Host("system.open", new() { ["name"] = Text(start["target"]) }));
-        if (quiet) return Started(c, method, label, await Host("shortcut.run", start));
+        if ((start["steps"] as JsonArray ?? []).Any(step => Text(step?["type"]) == "audio")) Needs(c, RemoteScopes.Media);
+        if (Marked(start) && !Confirmed(c, key, start)) return Ask(c, key, start, StartQuestion(start));
+        _hooks.Launched?.Invoke(c.Caller, method, Text(start["label"]));
+        if (system) return await Host("system.open", new() { ["name"] = Text(start["target"]) });
+        if (quiet) return await Host("shortcut.run", start);
         await _hooks.RunSaved!(start);
-        return Started(c, method, label, true);
+        return true;
     }
+
+    /* ---------------- the device's question (ruling R20) ---------------- */
+
+    /// <summary>A question handed out: for this session, this tile or block and this entry (its hash), until then.</summary>
+    private sealed record PendingAsk(string Session, string Key, string Hash, DateTimeOffset Until);
+    private readonly Dictionary<string, PendingAsk> _asks = new(StringComparer.Ordinal);
+    /// <summary>How long a question can be answered.</summary>
+    internal static readonly TimeSpan AskValid = TimeSpan.FromSeconds(60);
+    /// <summary>At most this many open questions (the oldest goes first).</summary>
+    private const int MaxAsks = 32;
+    /// <summary>The time the questions are measured in (a fake in the tests).</summary>
+    internal Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.UtcNow;
+
+    /// <summary>The answer instead of a start: the question with a new single-use token (128 random bits) that holds for
+    /// this session, <paramref name="key"/> and exactly <paramref name="entry"/> for <see cref="AskValid"/>.</summary>
+    private JsonObject Ask(Call c, string key, JsonNode entry, JsonObject ask)
+    {
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var now = Clock();
+        lock (_asks)
+        {
+            foreach (var gone in _asks.Where(a => a.Value.Until < now).Select(a => a.Key).ToList()) _asks.Remove(gone);
+            if (_asks.Count >= MaxAsks) _asks.Remove(_asks.MinBy(a => a.Value.Until).Key);
+            _asks[token] = new PendingAsk(c.Caller.SessionId, key, EntryHash(entry), now + AskValid);
+        }
+        ask["token"] = token;
+        return new JsonObject { ["ask"] = ask };
+    }
+
+    /// <summary>Whether the device answered a question with "confirmed": false without it; with it only for a token this
+    /// table handed out, unused, to the same session, for the same tile or block and the unchanged entry, in time – the
+    /// token is used up by any try. Anything else is refused (German like every host text a device gets). A compromised
+    /// paired device can still confirm: the question protects the person at the device, the right protects the PC.</summary>
+    private bool Confirmed(Call c, string key, JsonNode entry)
+    {
+        if (!Arg.Flag(c.Args, "confirmed")) return false;
+        var token = Arg.OptStr(c.Args, "token");
+        PendingAsk? asked = null;
+        lock (_asks) if (token != null && _asks.Remove(token, out var found)) asked = found;
+        if (asked == null || asked.Session != c.Caller.SessionId || asked.Key != key || asked.Until < Clock() || asked.Hash != EntryHash(entry))
+            throw new InvalidOperationException("Die Rückfrage gilt nicht mehr. Bitte noch einmal tippen.");
+        return true;
+    }
+
+    private static string EntryHash(JsonNode entry) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(entry.ToJsonString())));
 
     /* ---------------- built widgets ---------------- */
 
@@ -151,41 +212,44 @@ public sealed partial class RemoteCommandTable
         var block = (Field(Config(widget)["custom"], "blocks") as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(b => Text(b["id"]) == blockId) ?? throw RemoteRefused.NotGranted();
         var action = block[hold ? "longAction" : "action"] as JsonObject ?? throw RemoteRefused.NotGranted();
         var label = Text(block["label"]) ?? "";
-        var confirmed = Arg.Flag(c.Args, "confirmed");
+        var key = $"custom:{Text(widget["id"])}/{blockId}/{(hold ? "long" : "tap")}";
         switch (Text(action["kind"]))
         {
             case "shortcut":
                 var shortcut = LauncherService.SavedShortcut(_savedProfile(), Text(action["id"]) ?? "") ?? throw RemoteRefused.NotGranted();
-                return await StartSaved(c, "custom.run", DeviceStart(shortcut) ?? throw RemoteRefused.PcOnly());
+                return await StartSaved(c, "custom.run", key, DeviceStart(shortcut) ?? throw RemoteRefused.PcOnly());
             case "url":
                 if (Text(action["url"]) is not { Length: > 0 and <= 2000 } url || !Uri.TryCreate(url, UriKind.Absolute, out var page) || page.Scheme is not ("http" or "https")) throw RemoteRefused.PcOnly();
                 var open = new JsonObject { ["id"] = "builder-url", ["label"] = label.Length > 0 ? label : Loc.T("Webseite", "Web page"), ["type"] = "url", ["target"] = url };
                 if (Flag(action["confirm"]) == true) open["confirm"] = true;
-                return await StartSaved(c, "custom.run", open);
+                return await StartSaved(c, "custom.run", key, open);
             case "ha":
                 var entity = BlockEntity(c, Text(action["entity"]));
-                if (Flag(action["confirm"]) == true && !confirmed) return Ask(label.Length > 0 ? label : entity, "ha");
+                var toggle = new JsonObject { ["kind"] = "ha", ["entity"] = entity, ["confirm"] = Flag(action["confirm"]) == true };
+                if (Flag(action["confirm"]) == true && !Confirmed(c, key, toggle))
+                    return Ask(c, key, toggle, new JsonObject { ["label"] = label.Length > 0 ? label : entity, ["kind"] = "ha", ["rows"] = Rows(HaRows(entity, label)) });
                 return await Host("ha.toggle", new() { ["entity"] = entity });
             case "power":
-                return await BlockPcAction(c, Text(action["action"]) ?? "", label, confirmed);
+                return await BlockPcAction(c, key, Text(action["action"]) ?? "", label);
             case "audio":
                 Needs(c, RemoteScopes.Media);
-                var profile = (Field(Field(_savedProfile(), "settings"), "audioProfiles") as JsonArray ?? []).OfType<JsonObject>()
-                    .FirstOrDefault(p => Text(p["id"]) is { } id && id == Text(action["profile"])) ?? throw RemoteRefused.NotGranted();
+                var profile = SavedAudioProfile(Text(action["profile"])) ?? throw RemoteRefused.NotGranted();
                 await Host("audio.profile", (JsonObject)profile.DeepClone());
                 return true;
             case "deck":
-                return await DeckAction(c, Text(action["action"]) ?? "", label, confirmed);
+                return await DeckAction(c, key, Text(action["action"]) ?? "", label);
             default:
                 throw RemoteRefused.PcOnly();
         }
     }
 
-    private static JsonObject Ask(string label, string kind, string? action = null)
+    /// <summary>The rows of an imported Home Assistant block's question, as the PC's question would show them.</summary>
+    private static IEnumerable<LaunchConfirmation.Row> HaRows(string entity, string label)
     {
-        var ask = new JsonObject { ["label"] = label, ["kind"] = kind };
-        if (action != null) ask["action"] = action;
-        return new JsonObject { ["ask"] = ask };
+        yield return new(Loc.T("Art", "Kind"), Loc.T("Home Assistant schalten", "Switch Home Assistant"), Exact: false);
+        yield return new(Loc.T("Entität", "Entity"), LaunchConfirmation.Visible(entity));
+        if (label.Length > 0) yield return new(Loc.T("Beschriftung (vom Profil)", "Label (from the profile)"), LaunchConfirmation.Visible(label.Length > 80 ? label[..80] + "…" : label), Exact: false, Small: true);
+        yield return new(Loc.T("Herkunft", "Origin"), Loc.T("Aus einem importierten Profil (noch nicht bestätigt)", "From an imported profile (not confirmed yet)"), Exact: false);
     }
 
     /// <summary>The device holds every data area of <paramref name="needed"/>, else "nicht freigegeben".</summary>
@@ -199,7 +263,7 @@ public sealed partial class RemoteCommandTable
     private static string BlockEntity(Call c, string? entity)
     {
         Needs(c, RemoteScopes.HomeAssistant);
-        if (entity is not { Length: > 2 and <= 255 } || entity.IndexOf('.') is <= 0) throw RemoteRefused.PcOnly();
+        if (entity is not { Length: <= 255 } || !RemoteDashboard.EntityPattern().IsMatch(entity)) throw RemoteRefused.PcOnly();
         var domain = Domain(entity);
         if (HaScriptDomains.Contains(domain)) return c.Caller.Device.HaScripts ? entity : throw RemoteRefused.NotGranted();
         return HaToggleDomains.Contains(domain) ? entity : throw RemoteRefused.PcOnly();
@@ -207,16 +271,18 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>A PC action of a block: the rules of "power.action" (<see cref="RunPcAction"/>: the grant "PC-Aktionen",
     /// what Windows offers where the session is, the notice first), asked first on the device like in its widget.</summary>
-    private async Task<JsonNode?> BlockPcAction(Call c, string action, string label, bool confirmed)
+    private async Task<JsonNode?> BlockPcAction(Call c, string key, string action, string label)
     {
         if (!c.Caller.Device.PcActions) throw RemoteRefused.NotGranted();
         if (!PcActions.Contains(action)) throw RemoteRefused.PcOnly();
-        if (AskingPcActions.Contains(action) && !confirmed) return Ask(label, "power", action);
+        var entry = new JsonObject { ["kind"] = "power", ["action"] = action };
+        if (AskingPcActions.Contains(action) && !Confirmed(c, key, entry))
+            return Ask(c, key, entry, new JsonObject { ["label"] = label, ["kind"] = "power", ["action"] = action });
         return await RunPcAction(new Call(c.Caller, new JsonObject { ["action"] = action }));
     }
 
     /// <summary>One of the builder's own actions (hotkeys.ts) that a device may run, as the command of its widget.</summary>
-    private async Task<JsonNode?> DeckAction(Call c, string action, string label, bool confirmed)
+    private async Task<JsonNode?> DeckAction(Call c, string key, string action, string label)
     {
         if (DeckMedia.TryGetValue(action, out var media))
         {
@@ -237,9 +303,9 @@ public sealed partial class RemoteCommandTable
             case "discordDeafen":
                 return await RunDiscord(c, action == "discordMute" ? "mute" : "deafen", null);
             case "lock":
-                return await BlockPcAction(c, "lock", label, confirmed);
+                return await BlockPcAction(c, key, "lock", label);
             case "displayOff":
-                return await BlockPcAction(c, "displayoff", label, confirmed);
+                return await BlockPcAction(c, key, "displayoff", label);
             default:
                 throw RemoteRefused.PcOnly();
         }
@@ -294,14 +360,16 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>"Discord bedienen" (Grant.DiscordControl, at least "Bedienen"): the host's Discord switches over, so this
     /// may turn the PC's microphone on (the user's decision for this right). With the data area of the voice channel,
-    /// never while Windows is locked, the notice on the PC before it runs; the device gets "true", never Discord's
-    /// answer.</summary>
+    /// never while Windows is locked, never without the notice on the PC (a table without
+    /// <see cref="RemoteHostHooks.DiscordAction"/> keeps Discord on the PC), the notice before it runs; the device gets
+    /// "true", never Discord's answer. The only place that calls the host's "discord.action" (remoteContract.test.ts).</summary>
     private async Task<JsonNode?> RunDiscord(Call c, string action, string? channel)
     {
         if (c.Caller.Tier < RemoteTier.Control || !c.Caller.Device.DiscordControl) throw RemoteRefused.NotGranted();
         Needs(c, RemoteScopes.DiscordVoice);
+        if (_hooks.DiscordAction is not { } notice) throw RemoteRefused.PcOnly();
         if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
-        _hooks.DiscordAction?.Invoke(c.Caller, action);
+        notice(c.Caller, action);
         var args = new JsonObject { ["action"] = action };
         if (channel != null) args["id"] = channel;
         await Host("discord.action", args);

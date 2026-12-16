@@ -90,7 +90,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
           aria-describedby={refused.has(shortcut.id) ? `${noteId}-${index}` : undefined}
           data-refused={refused.has(shortcut.id) || undefined}
           onClick={() =>
-            void (device ? start(shortcut.id, shortcut.label, (confirmed) => startShortcut(shortcut.id, confirmed)) : run(
+            void (device ? start(shortcut.id, shortcut.label, (token) => startShortcut(shortcut.id, token)) : run(
               shortcut.type === "system" ? "system.open" : "shortcut.run",
               shortcut.type === "system" ? { name: shortcut.target } : shortcut,
             ))
