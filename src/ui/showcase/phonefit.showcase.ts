@@ -798,9 +798,11 @@ const normalEntries: Entry[] = [...entries,
   { label: "controls:2", kind: "controls", config: { controlTiles: ["volume", "mic"] } },
   { label: "controls:6", kind: "controls", config: { controlTiles: ["volume", "oled", "mic", "dnd", "powerplan", "brightness"] } },
   { label: "controls:8", kind: "controls", config: { controlTiles: ["volume", "oled", "mic", "dnd", "lock", "sleep", "powerplan", "brightness"] } }];
-interface CardState { style: string | null; width: number; height: number; scale: number; controls: string[]; lists: number[] }
-/** One card's level, box, --font-scale, the controls it shows outside its paged lists (role and name, numbers left out)
- * and how many entries each paged list shows (runs in the frame; self-contained). */
+interface Control { sig: string; width: number; height: number; text: boolean }
+interface CardState { style: string | null; width: number; height: number; scale: number; controls: Control[]; items: string[]; lists: number[] }
+/** One card's level, box, --font-scale, the controls it shows outside its paged lists (role and name with numbers left
+ * out, size, whether its own text shows; "+N" and page buttons left out: they come and go with the room) and how many
+ * entries each paged list shows (runs in the frame; self-contained). */
 function cardState(id: string): CardState | null {
   const item = document.querySelector<HTMLElement>(`.grid-stack-item[gs-id="${id}"]`);
   const card = item?.querySelector<HTMLElement>(".grid-stack-item-content");
@@ -814,23 +816,66 @@ function cardState(id: string): CardState | null {
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1;
   };
+  /** A control's own text shows whole: drawn, and not shortened by a box of the control that clips it (an ellipsis
+   * leaves "M…" of "Mikro stumm", which names nothing). */
+  const textShows = (el: Element) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim() || !node.parentElement || !visible(node.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if (![...range.getClientRects()].some((r) => r.width > 1 && r.height > 1)) continue;
+      let whole = true;
+      for (let p: HTMLElement | null = node.parentElement; p && whole; p = p === el ? null : p.parentElement) {
+        const s = getComputedStyle(p);
+        if (/(hidden|clip)/.test(s.overflowX + s.overflowY) && (p.scrollWidth > p.clientWidth + 1 || p.scrollHeight > p.clientHeight + 1)) whole = false;
+      }
+      if (whole) return true;
+    }
+    return false;
+  };
   const controls = [...card.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=button], [role=slider], [role=switch], [role=checkbox], [role=radio], [role=tab]")]
-    .filter((el) => !el.closest("[data-device-list], .remote-more, .page-dots, .widget-drag-handle") && visible(el))
-    .map((el) => `${el.getAttribute("role") ?? el.tagName.toLowerCase()}:${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\d+([.,:]\d+)*/g, "#").slice(0, 48)}`);
+    .filter((el) => !el.closest("[data-device-list], .remote-more, .page-dots, .widget-drag-handle, .plus-chip, .mix-more, .audio-devices-more") && visible(el))
+    .map((el) => {
+      const r = el.getBoundingClientRect();
+      return { sig: `${el.getAttribute("role") ?? el.tagName.toLowerCase()}:${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\d+([.,:]\d+)*/g, "#").slice(0, 48)}`,
+        width: Math.round(r.width), height: Math.round(r.height), text: textShows(el) };
+    });
+  // What the card shows besides its controls: its texts (outside paged lists and the title row; text a screen reader skips
+  // is a visual alternate – a short and a full form – whose named picture counts instead) and its named pictures.
+  const norm = (s: string) => s.trim().replace(/\s+/g, " ").replace(/\d+([.,:]\d+)*/g, "#").slice(0, 40);
+  const items: string[] = [];
+  const skip = "[data-device-list], .widget-drag-handle, [aria-hidden='true']";
+  const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const parent = node.parentElement;
+    if (!node.textContent?.trim() || !parent || parent.closest(skip) || parent.closest("svg") || !visible(parent)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    if ([...range.getClientRects()].some((r) => r.width > 1 && r.height > 1)) items.push(`text:${norm(node.textContent)}`);
+  }
+  // (A picture by its role's name; a photo by its presence alone – a picture frame changes its photo while measured.)
+  for (const el of card.querySelectorAll<HTMLElement>("[role=img][aria-label], img[alt]:not([alt=''])"))
+    if (!el.closest("[data-device-list], .widget-drag-handle") && visible(el)) items.push(el.matches("[role=img]") ? `img:${norm(el.getAttribute("aria-label") ?? "")}` : "img");
   const lists = [...card.querySelectorAll<HTMLElement>("[data-device-list]")].filter(visible)
     .map((list) => [...list.children].filter((c) => !c.hasAttribute("data-device-hidden") && visible(c)).length);
   return { style: card.dataset.controlStyle ?? null, width: card.clientWidth, height: card.clientHeight,
-    scale: parseFloat(getComputedStyle(card).getPropertyValue("--font-scale")) || 1, controls, lists };
+    scale: parseFloat(getComputedStyle(card).getPropertyValue("--font-scale")) || 1, controls, items, lists };
 }
 
 /** The normal controls' size of every widget with direct controls (widgets/direct/README.md step 1): each kind alone on
  * a phone page as one card over the whole raster, on the app's screen, text size 1.0, every right. First the widget's
  * own decision with „Knöpfe wie am PC“ shows where its constant lies today (the smallest frame at which it still shows
  * the normal controls); the controls it shows there are the reference. Then, with the normal controls forced at any size
- * (data-control-normal, controlStyle.ts), the frame shrinks – height at a wide frame, width at a high one, then both
- * together – while the card has no finding of the fit check (cut, scroll, smallest level), still shows every reference
- * control and each paged list at least two entries (or all it had). Result normal-sizes.json: per entry the old and the
- * measured card box and box ÷ --font-scale, the values of the *NormalSize constants. */
+ * (data-control-normal, controlStyle.ts), the frame shrinks from there – height, width, then both together (or first
+ * grows until the card passes, when today's constant is too small) – while the card has no finding of the fit check
+ * (cut, scroll, smallest level), still shows every reference control at a finger's size (44 px, or its reference size if
+ * smaller) with its text where the reference showed it, every text and named picture of the reference card (the normal
+ * look whole: a player's title, the people of a call), and each paged list at least two entries (or all it had). A
+ * read-only card (no controls: info tiles, reading widgets) takes the roomy card as its reference – every value it can
+ * show (readOnlyDirectParts.ts infoNormalSize) – and shrinks from there.
+ * Result normal-sizes.json: per entry the old and the measured card box and box ÷ --font-scale, the values of the
+ * *NormalSize constants, and normal-<entry>.png, the smallest card. */
 test("normal sizes", async () => {
   test.skip(!normalSearch);
   test.setTimeout(4 * 60 * 60_000);
@@ -869,28 +914,53 @@ test("normal sizes", async () => {
     const refW = first.state.style === "normal" ? await smallest(100, roomy.width, (w) => normalAt(w, roomy.height)) ?? roomy.width : roomy.width;
     const ref = await probe(refId, refW, refH);
     const old = ref.state!;
-    // 2. The smallest card that shows those controls whole, with the normal controls forced.
+    // 2. The smallest card that still shows those controls whole, with the normal controls forced: each one present, a
+    // finger's size (or as large as on the reference card, if smaller there), its text shown if it showed there.
     const minId = `pf-normal-${n}-min`;
     await configure(entry, minId, true);
-    const reference = [...old.controls], lists = [...old.lists];
+    // A read-only card (no controls in its normal look: info tiles, reading widgets) needs every value it can show
+    // (readOnlyDirectParts.ts infoNormalSize): its reference is the roomy card, and the search starts there.
+    const readOnly = old.controls.length === 0;
+    const basis = readOnly ? (await probe(minId, roomy.width, roomy.height)).state ?? old : old;
+    const reference = basis.controls, items = basis.items, lists = [...basis.lists];
     const failures = new Map<string, string>();
     const passes = async (w: number, h: number) => {
       const p = await probe(minId, w, h);
-      const left = [...reference];
-      for (const c of p.state?.controls ?? []) { const i = left.indexOf(c); if (i >= 0) left.splice(i, 1); }
+      const left = [...(p.state?.controls ?? [])];
+      const missing: string[] = [];
+      for (const want of reference) {
+        const i = left.findIndex((c) => c.sig === want.sig);
+        if (i < 0) { missing.push(`control hidden: ${want.sig}`); continue; }
+        const got = left.splice(i, 1)[0];
+        if (got.width < Math.min(44, want.width) - 1 || got.height < Math.min(44, want.height) - 1) missing.push(`control small: ${want.sig} ${got.width}x${got.height}`);
+        if (want.text && !got.text) missing.push(`control text hidden: ${want.sig}`);
+      }
+      const shownItems = [...(p.state?.items ?? [])];
+      for (const want of items) {
+        const i = shownItems.indexOf(want);
+        if (i < 0) missing.push(`hidden: ${want}`); else shownItems.splice(i, 1);
+      }
       const short = lists.findIndex((count, i) => (p.state?.lists[i] ?? 0) < Math.min(2, count));
-      const why = [...p.found.map((f) => `${f.problem}: ${f.detail}`), ...left.map((c) => `control hidden: ${c}`), ...(short >= 0 ? [`list ${short + 1} shows ${p.state?.lists[short] ?? 0}`] : [])];
+      const why = [...p.found.map((f) => `${f.problem}: ${f.detail}`), ...missing, ...(short >= 0 ? [`list ${short + 1} shows ${p.state?.lists[short] ?? 0}`] : [])];
       failures.set(`${w}x${h}`, why.join("; "));
       return why.length === 0;
     };
-    const minH = await smallest(100, roomy.height, (h) => passes(roomy.width, h));
-    const minW = await smallest(100, roomy.width, (w) => passes(w, roomy.height));
-    let at: { w: number; h: number } | null = minH && minW ? { w: minW, h: minH } : null;
-    // Both small together may still cut: grow the side whose step passes first, else both.
-    for (let step = 0; at && step < 40 && !await passes(at.w, at.h); step++) {
-      if (at.h + 8 <= roomy.height && await passes(at.w, at.h + 8)) { at = { w: at.w, h: at.h + 8 }; break; }
-      if (at.w + 8 <= roomy.width && await passes(at.w + 8, at.h)) { at = { w: at.w + 8, h: at.h }; break; }
-      at = { w: Math.min(roomy.width, at.w + 8), h: Math.min(roomy.height, at.h + 8) };
+    // From the reference card: down when it passes, else up first (today's constant too small) until it does.
+    let start: { w: number; h: number } | null = readOnly ? { w: roomy.width, h: roomy.height } : { w: refW, h: refH };
+    for (let step = 0; start && !await passes(start.w, start.h); step++) {
+      if (step >= 40 || (start.w >= roomy.width && start.h >= roomy.height)) { start = null; break; }
+      if (start.h + 8 <= roomy.height && await passes(start.w, start.h + 8)) { start = { w: start.w, h: start.h + 8 }; break; }
+      if (start.w + 8 <= roomy.width && await passes(start.w + 8, start.h)) { start = { w: start.w + 8, h: start.h }; break; }
+      start = { w: Math.min(roomy.width, start.w + 8), h: Math.min(roomy.height, start.h + 8) };
+    }
+    const minH = start && await smallest(100, start.h, (h) => passes(start!.w, h));
+    const minW = start && await smallest(100, start.w, (w) => passes(w, start!.h));
+    let at: { w: number; h: number } | null = start && minH && minW ? { w: minW, h: minH } : null;
+    // Both small together may still cut: grow the side whose step passes first, else both (never past the start).
+    for (let step = 0; at && start && step < 40 && !await passes(at.w, at.h); step++) {
+      if (at.h + 8 <= start.h && await passes(at.w, at.h + 8)) { at = { w: at.w, h: at.h + 8 }; break; }
+      if (at.w + 8 <= start.w && await passes(at.w + 8, at.h)) { at = { w: at.w + 8, h: at.h }; break; }
+      at = { w: Math.min(start.w, at.w + 8), h: Math.min(start.h, at.h + 8) };
     }
     const fin = at ? await probe(minId, at.w, at.h) : null;
     const box = fin?.state;
@@ -900,7 +970,7 @@ test("normal sizes", async () => {
     result[entry.label] = { kind: entry.kind, direct: true, scale: box?.scale ?? old.scale,
       old: { box: { width: old.width, height: old.height }, ...scaled(old), normalAtRoomy: first.state.style === "normal" },
       measured: box ? { frame: at, box: { width: box.width, height: box.height }, ...scaled(box) } : null,
-      reference, lists, roomyFails: minH === null || minW === null ? failures.get(`${roomy.width}x${roomy.height}`) : undefined };
+      readOnly, reference, items, lists, fails: start ? undefined : failures.get(readOnly ? `${roomy.width}x${roomy.height}` : `${refW}x${refH}`) };
     console.log(`normal ${entry.label}: old ${JSON.stringify((result[entry.label] as any).old)} measured ${JSON.stringify((result[entry.label] as any).measured)}`);
   }
   await frame.evaluate(() => document.documentElement.removeAttribute("data-control-normal"));
