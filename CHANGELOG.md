@@ -76,10 +76,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   the PC (press and hold a voice channel in the PC's Discord widget). With the direct controls, tap another person to
   mute them for you on the PC (Discord's local mute: the others still hear them; tap again to hear them) and tap
   yourself to mute the PC's microphone; the head line has the sound switch and a small red button to leave, and the
-  notice after leaving offers **Rejoin** (*Wieder beitreten*), which the card keeps as a chip for about a minute. Outside
-  a call the favourites are chips to join (a failed read of them says so). Tablets and roomy cards keep the buttons
-  **Mute mic** (*Mikro stumm*), **Deafen** (*Ton aus*) and **Leave call** (*Gespräch verlassen*). Each action shows the notification **Discord from a device** (*Discord vom Gerät*) on
-  the PC.
+  notice after leaving offers **Rejoin** (*Wieder beitreten*), which the card keeps as a chip for about a minute.
+  Outside a call the favourites are chips to join (a failed read of them says so). Tablets and roomy cards keep the
+  buttons **Mute mic** (*Mikro stumm*), **Deafen** (*Ton aus*) and **Leave call** (*Gespräch verlassen*). Each action
+  shows the notification **Discord from a device** (*Discord vom Gerät*) on the PC.
 - **Notifications, Steam friends, usage limits and AI approvals on a phone:** with the data area **Notifications**
   (*Mitteilungen*) the notifications widget works on a device (title, text and source, read-only; texts with a path, an
   address or a token and every picture stay on the PC). **Steam friends** (optional, own Steam Web API key) shows who is
@@ -234,9 +234,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   EmberDeck's cable rule ended meanwhile without unplugging (USB mode off, EmberDeck closed) and another app took the
   port, that app could plant its own key (threat model T32). The key lives only in the app's own storage, never in the
   page's storage; nothing of the app is backed up or moved to another phone. The app loads nothing but the PC's own
-  page, refuses every service worker, and Safe Browsing lookups and WebView metrics are off. Its own screens let the display go off: **PC not
-  reachable** (*PC nicht erreichbar*) keeps it on for 3 minutes, then the phone's screen timeout applies (a tap wakes it
-  and the app connects again); the set-up screen and **Android System WebView is too old** never keep it on.
+  page, refuses every service worker, and Safe Browsing lookups and WebView metrics are off. Its own screens let the
+  display go off: **PC not reachable** (*PC nicht erreichbar*) keeps it on for 3 minutes, then the phone's screen
+  timeout applies (a tap wakes it and the app connects again); the set-up screen and **Android System WebView is too
+  old** never keep it on.
 - **The USB forwarding listens on the phone itself only:** EmberDeck's `adb reverse` rule now listens on the phone's own
   `127.0.0.1`, so while the cable is in, other devices in the phone's Wi-Fi can no longer reach EmberDeck through the
   phone (before, they could, and could use up EmberDeck's limits for pairing attempts and the app's cable check; paired
