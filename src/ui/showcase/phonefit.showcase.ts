@@ -929,8 +929,10 @@ test("normal sizes", async () => {
     const basis = readOnly ? (await probe(minId, roomy.width, roomy.height)).state ?? old : old;
     const reference = basis.controls, items = basis.items, lists = [...basis.lists];
     const failures = new Map<string, string>();
-    const passes = async (w: number, h: number) => {
+    /** `fitOnly`: only the fit check's findings (a larger card may show another, fuller look of the same controls). */
+    const passes = async (w: number, h: number, fitOnly = false) => {
       const p = await probe(minId, w, h);
+      if (fitOnly) { failures.set(`${w}x${h}`, p.found.map((f) => `${f.problem}: ${f.detail}`).join("; ")); return p.found.length === 0; }
       const left = [...(p.state?.controls ?? [])];
       const missing: string[] = [];
       for (const want of reference) {
@@ -966,6 +968,20 @@ test("normal sizes", async () => {
       if (at.h + 8 <= start.h && await passes(at.w, at.h + 8)) { at = { w: at.w, h: at.h + 8 }; break; }
       if (at.w + 8 <= start.w && await passes(at.w + 8, at.h)) { at = { w: at.w + 8, h: at.h }; break; }
       at = { w: Math.min(start.w, at.w + 8), h: Math.min(start.h, at.h + 8) };
+    }
+    // Larger cards must work too: a phone shows the normal controls from 1.5 times the constant on (controlStyle.ts
+    // ROOMY_PHONE_CARD), and some normal looks switch to a fuller layout on larger cards that needs the smallest level.
+    // Each larger probe that fails becomes the new smallest card, until all of them pass.
+    for (let round = 0; at && round < 12; round++) {
+      const larger = [[1.5, 1], [1, 1.5], [1.5, 1.5], [2, 2]].map(([fw, fh]) => ({ w: Math.min(roomy.width, Math.round(at!.w * fw / 4) * 4), h: Math.min(roomy.height, Math.round(at!.h * fh / 4) * 4) }))
+        .concat([{ w: roomy.width, h: roomy.height }]);
+      let failed: { w: number; h: number } | null = null;
+      for (const p of larger) if ((p.w !== at.w || p.h !== at.h) && !await passes(p.w, p.h, true)) { failed = p; break; }
+      if (!failed) break;
+      at = { w: Math.max(at.w, failed.w), h: Math.max(at.h, failed.h) };
+      // The failing size itself does not pass: one step beyond it, both ways, until it does.
+      for (let step = 0; step < 40 && !await passes(at.w, at.h, true) && (at.w < roomy.width || at.h < roomy.height); step++)
+        at = { w: Math.min(roomy.width, at.w + 8), h: Math.min(roomy.height, at.h + 8) };
     }
     const fin = at ? await probe(minId, at.w, at.h) : null;
     const box = fin?.state;
