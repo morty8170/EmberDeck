@@ -51,6 +51,16 @@ export interface CardSize { width: number; height: number }
  * normal controls on a phone (the brief's "a very large phone card may be normal"). */
 export const ROOMY_PHONE_CARD = 1.5;
 
+/** The zoom a smaller level of a device card's body draws `el` with (remote.css: .widget-body[data-fit="z70"] and so
+ * on), else 1. A widget that counts what fits (PlusChip.tsx useFitCount, the mixer's strips) counts in screen px with it,
+ * so every level shows the same count: in its own larger CSS px a level that shows more entries fits and stays the
+ * level, though the full level would fit with fewer (phone fit bench, fit fix FF4). */
+export function levelZoom(el: HTMLElement): number {
+  if (!el.closest('.widget-body[data-fit^="z"]')) return 1;
+  const screen = el.getBoundingClientRect().width;
+  return el.offsetWidth > 0 && screen > 0 ? screen / el.offsetWidth : 1;
+}
+
 /** The layout's „Bedienung“; anything unknown (a device's profile is the host's projection, never repaired there) is
  * "auto". */
 export function controlModeOf(layout: { controlMode?: unknown } | null | undefined): ControlMode {

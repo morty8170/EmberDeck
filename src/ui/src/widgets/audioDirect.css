@@ -4,11 +4,11 @@
 
 /* ---------- A channel: a tile on the card (fill from below), a row in the sheet (fill from the left) ---------- */
 .mix-tiles { list-style: none; margin: 0; padding: 0; height: 100%; min-height: 0; overflow: hidden; display: grid; gap: 8px;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 64px), 1fr)); grid-auto-rows: minmax(96px, 1fr); align-items: stretch; }
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 64px), 1fr)); grid-auto-rows: minmax(min(100%, 96px), 1fr); align-items: stretch; }
 .mix-tiles > li { min-width: 0; min-height: 0; display: flex; }
 .mix-tiles > .mix-tiles-more { align-items: center; justify-content: center; }
 /* One place only: the last tile and "+N" share it (PlusChip.tsx). */
-.mix-tiles > .mix-tiles-last { gap: 6px; align-items: stretch; }
+.mix-tiles > .mix-tiles-last { gap: 6px; align-items: stretch; grid-column: 1 / -1; }
 .mix-tiles-last > .plus-chip { flex: none; align-self: center; }
 .mixer-board.mixer-direct { gap: 0; }
 
@@ -28,6 +28,10 @@
 .mix-tile-badge { position: absolute; right: -2px; bottom: -2px; padding: 2px; border-radius: 50%; background: var(--surface); color: var(--muted); }
 .mix-tile-name { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
   font-size: calc(12px * var(--font-scale)); line-height: 1.2; color: var(--muted); }
+/* A flat card's tiles (lower than 96 px; a phone turned in a browser): the name yields before the 44 px mute button
+   (the symbol, the tooltip and the accessible names stay). */
+.mix-tiles > li { container: mix-tile / size; }
+@container mix-tile (max-height: 95px) { .mix-tile { padding: 4px; } .mix-tile-name { display: none; } .mix-tile-value { top: 3px; } }
 
 /* In the sheet: one row per channel, the fill from the left, the symbol at the start, the value at the end. */
 .mix-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }

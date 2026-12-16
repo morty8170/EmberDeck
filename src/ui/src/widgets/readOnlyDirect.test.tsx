@@ -345,6 +345,28 @@ describe("the buttons over the network and weather cards (fix round 1)", () => {
     expect(parseFloat(rule(".net-ping-row", "padding-right") ?? "0")).toBeGreaterThanOrEqual(20);
   });
 
+  it("network: in a narrow card the values and their unit get smaller with the box instead of reaching under the chevron (fit fix FF4)", async () => {
+    // Phone fit bench: rate boxes of about 60 px ("chevron on '1.9'", at text 1.4 on "Mbit/s"). The longer value's
+    // characters go to the stylesheet (34 Mbit/s and 2.5 Mbit/s: 3), which keeps value and unit inside the box's text room.
+    await card(widget("network"), { role: "remote" });
+    expect(document.querySelector<HTMLElement>(".net-rates")!.style.getPropertyValue("--rate-chars")).toBe("3");
+    const rules = cssRules(readFileSync(join(__dirname, "../remote/remote.css"), "utf8"));
+    // (Only with the direct controls, which set the length: .net-rates.direct.)
+    expect(document.querySelector(".net-rates")!.classList.contains("direct")).toBe(true);
+    const narrow = (box: string) => rules.find((r) => r.context.some((c) => /deck-widget \(max-width: 300px\)/.test(c))
+      && r.selector.includes(".net-rates.direct") && r.selector.endsWith(box))?.declarations.find((d) => d.prop === "font-size")?.value ?? "";
+    expect(narrow("strong")).toMatch(/^min\(.*var\(--rate-chars\)/);
+    expect(narrow("small")).toMatch(/min\(/);
+    // A wide but flat card (440 × 159 at text 1.4): the label's word yields, its arrow stays (the box's name says it).
+    const flatLabel = rules.find((r) => r.context.some((c) => /deck-widget \(max-height: 170px\)/.test(c)) && r.selector === ".net-rates.direct .net-rate-label");
+    expect(flatLabel?.declarations).toContainEqual({ prop: "font-size", value: "0", important: false });
+    cleanup();
+    // The PC's panel keeps its look: no length on its card.
+    await card(widget("network"), { role: "panel" });
+    expect(document.querySelector<HTMLElement>(".net-rates")!.style.getPropertyValue("--rate-chars")).toBe("");
+    expect(document.querySelector(".net-rates")!.className).toBe("net-rates");
+  });
+
   it("the device page's stylesheet shows a press and the keyboard focus on them", () => {
     const css = readFileSync(join(__dirname, "../remote/remote.css"), "utf8");
     expect(css).toMatch(/\.info-cover:active\s*\{[^}]*background/);

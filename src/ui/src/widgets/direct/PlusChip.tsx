@@ -4,7 +4,8 @@
 // API
 //   fitCount(content, itemSize, gap, count): { shown, hidden, capacity }     pure
 //   useFitCount(containerRef, itemSize, gap, count): { shown, hidden, capacity }
-//     Measures the CONTENT box of the container (clientWidth/clientHeight minus its padding) and says how many entries
+//     Measures the CONTENT box of the container (clientWidth/clientHeight minus its padding; on a smaller level of a
+//     device card's body in screen px, levelZoom, so every level counts the same) and says how many entries
 //     of `itemSize` (CSS px, with `gap` px between them, across and down) fit. When not all fit, the last place belongs
 //     to "+N": shown = places − 1, hidden = count − shown. A container narrower than one entry still has one column (the
 //     entry shrinks to the width – let it, e.g. grid `minmax(min(100%, <width>), 1fr)`); with only one place the entry
@@ -21,7 +22,7 @@
 //   {open && <WidgetSheet title={…} returnFocus={moreRef} onClose={() => setOpen(false)}>…everyone…</WidgetSheet>}
 import { useLayoutEffect, useState, type Ref, type RefObject } from "react";
 import { t } from "../../i18n";
-import type { CardSize } from "./controlStyle";
+import { levelZoom, type CardSize } from "./controlStyle";
 import "./plusChip.css";
 
 export interface FitCount { shown: number; hidden: number; capacity: number }
@@ -43,7 +44,8 @@ export function fitCount(content: CardSize, itemSize: CardSize, gap: number, cou
 const contentBox = (el: HTMLElement): CardSize => {
   const s = getComputedStyle(el);
   const px = (v: string) => parseFloat(v) || 0;
-  return { width: el.clientWidth - px(s.paddingLeft) - px(s.paddingRight), height: el.clientHeight - px(s.paddingTop) - px(s.paddingBottom) };
+  const zoom = levelZoom(el);
+  return { width: (el.clientWidth - px(s.paddingLeft) - px(s.paddingRight)) * zoom, height: (el.clientHeight - px(s.paddingTop) - px(s.paddingBottom)) * zoom };
 };
 
 export function useFitCount(containerRef: RefObject<HTMLElement | null>, itemSize: CardSize, gap: number, count: number): FitCount {

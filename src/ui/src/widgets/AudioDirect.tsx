@@ -38,6 +38,8 @@ const SEND_MS = 140;
 /** One mixer tile on the card and the gap between tiles (audioDirect.css .mix-tiles). */
 export const MIX_TILE = { width: 64, height: 96 } as const;
 export const MIX_GAP = 8;
+/** A flat tile in a card lower than one tile (below 96 px the name yields, audioDirect.css): value and mute button. */
+export const MIX_FLAT_TILE = { width: 64, height: 72 } as const;
 /** One audio device on the card (audioDirect.css .audio-direct-list). */
 export const DEVICE_TILE = { width: 132, height: 52 } as const;
 export const DEVICE_GAP = 8;
@@ -134,7 +136,10 @@ export function MixerDirect({ widget }: { widget: Widget }) {
   const list = useRef<HTMLUListElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const { capacity, hidden: overflow } = useFitCount(list, MIX_TILE, MIX_GAP, channels.length);
+  // A card lower than one tile (a phone turned in a browser) counts flat tiles (fit fix FF4).
+  const roomy = useFitCount(list, MIX_TILE, MIX_GAP, channels.length);
+  const flat = useFitCount(list, MIX_FLAT_TILE, MIX_GAP, channels.length);
+  const { capacity, hidden: overflow } = roomy.capacity > 0 || flat.capacity === 0 ? roomy : flat;
   const visible = overflow > 0 ? visibleMixerChannels(channels, capacity) : channels;
   const hidden = channels.length - visible.length;
   const chip = hidden > 0 && <PlusChip ref={more} count={hidden} onOpen={() => setOpen(true)} />;

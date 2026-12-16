@@ -3,9 +3,12 @@
 // long press lists them all, the PC actions keep their question and what does not fit a card becomes "+N" with a sheet.
 // The PC's panel is unchanged, a tablet card with room keeps the normal controls, a tablet card too small switches
 // (safety net), the rights are checked before anything is sent and the preview never sends. Invented data.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+import { cssRules } from "../test/cssRules";
 import { newDeviceLayout } from "../deviceLayouts";
 import { defaultProfile } from "../profile";
 import type { LinkState, RemoteLink } from "./remoteLink";
@@ -299,6 +302,27 @@ describe("the PC actions with the direct controls", () => {
     // The question lies over the sheet; nothing is sent before it is answered.
     expect(getByRole("dialog", "Neu starten?")).toBeTruthy();
     expect(sent("power.action")).toEqual([]);
+  });
+
+  it("show finger-high tiles in a flat card instead of \"+6\" alone (fit fix FF4)", async () => {
+    // Phone fit bench: a PC actions card 776 × 56 px (a phone turned in a browser) showed only "+6" at zoom .7 – no row of
+    // 64 px places fits 44 px. A box lower than one place gets rows of 44 px (icons; the names stay the tiles' names).
+    await show(widget("power"), { width: 776, height: 44 });
+    expect(document.querySelectorAll(".direct-tiles .deck-tile")).toHaveLength(6);
+    expect(queryByRole("button", /weitere anzeigen/)).toBeNull();
+    cleanup();
+    // Narrow and flat: one tile beside "+5".
+    await show(widget("power"), { width: 107, height: 44 });
+    expect(document.querySelectorAll(".direct-tiles .deck-tile")).toHaveLength(1);
+    expect(getByRole("button", "5 weitere anzeigen")).toBeTruthy();
+    // The flat card's body gives its padding to the tiles (the device's flat-card rule took 20 px of the 56).
+    const rules = cssRules(readFileSync(join(__dirname, "../widgets/pcControlDirect.css"), "utf8"));
+    const flat = rules.filter((r) => r.context.some((c) => /deck-widget \(max-height: 72px\)/.test(c)));
+    const body = flat.find((r) => r.selector.replace(/\s+/g, "").includes(".widget-body:has(>.direct-tiles)"));
+    expect(body?.declarations).toContainEqual({ prop: "padding", value: "0", important: false });
+    // It outweighs remote.css's flat-card padding (.app[data-role=device] … .grid-stack-item:not([data-widget-kind=clock]) .widget-body).
+    expect(body?.selector).toMatch(/^\.app\[data-role="device"\] \.grid-stack:not\(\.editing\) \.grid-stack-item\[data-widget-kind\] /);
+    expect(flat.find((r) => r.selector.endsWith(".direct-fit"))?.declarations).toContainEqual({ prop: "padding", value: "6px", important: false });
   });
 
   it("keep the group on a tablet card with room, and switch a too small tablet card (safety net)", async () => {
