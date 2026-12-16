@@ -579,14 +579,14 @@ screen, or the PC: the USB assistant and **Not working?**):
 | `E-APP-INSTALL-TIMEOUT` | PC | The phone gave no confirmation within 2 minutes. | Turn the screen on, confirm the question on the phone and install again. |
 | `E-APP-INSTALL-FAILED` | PC | Android did not install the app and gave no closer reason (also when the phone has a newer app than this EmberDeck). | Check the cable and try again, otherwise connect in the browser. |
 | `E-APP-UNREACHABLE` | App screen, PC | The app got no answer over the cable or the Wi-Fi. | Is EmberDeck running? Check the cable and the USB forwarding, and whether phone and PC are on the same Wi-Fi. |
-| `E-APP-CABLE-PROOF` | App screen | Something answered on the USB cable that could not prove to be EmberDeck on this PC (or the PC no longer knows this device). | Plug the cable in again, or open the app from EmberDeck with **Open and pair**. |
-| `E-APP-HTTP` | App screen | EmberDeck on the PC refused the page for this phone (with the HTTP status). | See [Error codes](#error-codes) and **Not working?** on the PC. |
+| `E-APP-CABLE-PROOF` | App screen, PC | Something answered on the USB cable that could not prove to be EmberDeck on this PC (or the PC no longer knows this device). | Plug the cable in again, or open the app from EmberDeck with **Open and pair**. |
+| `E-APP-HTTP` | App screen, PC | EmberDeck on the PC refused the page for this phone (with the HTTP status). | See [Error codes](#error-codes) and **Not working?** on the PC. |
 | `E-APP-WEBVIEW-OLD` | App screen, PC | The phone's Android System WebView is older than 122. | Update **Android System WebView** (and Chrome) in the Play Store (**Open Play Store**), then open the app again. |
 | `E-APP-RENDERER` | PC | The app's display crashed; the app started it again by itself (no screen of its own). | Close the app and open it again; if it happens again, update the Android System WebView. |
-| `E-APP-NO-PC` | PC | The app has no address of a PC. The app itself shows **Connect to your PC** without a code. | Start the app with **Open and pair** in the USB assistant. |
 
-The PC's **Not working?** lists the codes the app reports and the installation codes; `E-APP-CABLE-PROOF` and
-`E-APP-HTTP` are shown on the phone itself.
+The PC's **Not working?** knows every code of this table with its steps: a code read off the phone can be picked under
+**Error message with a code**, and the PC names the installation codes itself. Without a PC address the app shows
+**Connect to your PC** (no code).
 
 ## Android over USB
 

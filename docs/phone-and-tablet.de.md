@@ -383,7 +383,7 @@ gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem Update](#rechte-nac
   der Mitte dieses Streifens; antippen zeigt den Titel und mit **Bedienen** Wiedergabe, Pause und Titelsprung. Der
   Streifen behält seine Zeile überall, wo die Insel erscheinen kann, auch solange nichts läuft, damit die Karten nie
   springen, wenn Musik startet oder endet. Er klappt nur weg (der Punkt sitzt dann in der oberen Ecke), wo keine Insel
-  erscheinen kann und sonst nichts in ihm steht: mit ausgeschalteter Audio-Insel (**Einstellungen → Aussehen →
+  erscheinen kann und sonst nichts in ihm steht: mit ausgeschalteter Audio-Insel (**Einstellungen → Darstellung →
   Audio-Insel**, gilt für das Panel und jedes Gerät) oder auf Seiten und Ansichten, die sie nie zeigen (die Ansichten
   Medien, Standby, Entwicklung und Discord, eine Start-Seite mit dem Medien-Widget). Für mehr Platz in der
   EmberDeck-App am Kabel die Audio-Insel ausschalten.
@@ -573,14 +573,14 @@ klappt nicht?**):
 | `E-APP-INSTALL-TIMEOUT` | PC | Am Handy kam binnen 2 Minuten keine Bestätigung. | Display einschalten, die Abfrage am Handy bestätigen und erneut installieren. |
 | `E-APP-INSTALL-FAILED` | PC | Android hat die App nicht installiert und keinen genaueren Grund genannt (auch, wenn das Handy eine neuere App hat als dieses EmberDeck). | Kabel prüfen und erneut versuchen, sonst im Browser verbinden. |
 | `E-APP-UNREACHABLE` | App-Bildschirm, PC | Die App bekam weder über das Kabel noch über das WLAN eine Antwort. | Läuft EmberDeck? Kabel und USB-Weiterleitung prüfen, und ob Handy und PC im selben WLAN sind. |
-| `E-APP-CABLE-PROOF` | App-Bildschirm | Am USB-Kabel hat etwas geantwortet, das sich nicht als EmberDeck auf diesem PC ausweisen konnte (oder der PC kennt dieses Gerät nicht mehr). | Kabel neu verbinden, oder die App über EmberDeck mit **Öffnen und koppeln** öffnen. |
-| `E-APP-HTTP` | App-Bildschirm | EmberDeck auf dem PC hat die Seite für dieses Handy abgelehnt (mit dem HTTP-Status). | Siehe [Fehlercodes](#fehlercodes) und **Es klappt nicht?** am PC. |
+| `E-APP-CABLE-PROOF` | App-Bildschirm, PC | Am USB-Kabel hat etwas geantwortet, das sich nicht als EmberDeck auf diesem PC ausweisen konnte (oder der PC kennt dieses Gerät nicht mehr). | Kabel neu verbinden, oder die App über EmberDeck mit **Öffnen und koppeln** öffnen. |
+| `E-APP-HTTP` | App-Bildschirm, PC | EmberDeck auf dem PC hat die Seite für dieses Handy abgelehnt (mit dem HTTP-Status). | Siehe [Fehlercodes](#fehlercodes) und **Es klappt nicht?** am PC. |
 | `E-APP-WEBVIEW-OLD` | App-Bildschirm, PC | Das Android System WebView des Handys ist älter als 122. | Im Play Store **Android System WebView** (und Chrome) aktualisieren (**Play Store öffnen**), dann die App neu öffnen. |
 | `E-APP-RENDERER` | PC | Die Anzeige der App ist abgestürzt; die App hat sie von selbst neu gestartet (ohne eigenen Bildschirm). | Die App schließen und neu öffnen; kommt es wieder vor, das Android System WebView aktualisieren. |
-| `E-APP-NO-PC` | PC | Der App fehlt die Adresse eines PCs. Die App selbst zeigt **Mit dem PC verbinden** ohne Code. | Die App über **Öffnen und koppeln** im USB-Assistenten starten. |
 
-**Es klappt nicht?** am PC kennt die Codes, die die App meldet, und die Installationscodes; `E-APP-CABLE-PROOF` und
-`E-APP-HTTP` zeigt das Handy selbst.
+**Es klappt nicht?** am PC kennt jeden Code dieser Tabelle mit seinen Schritten: einen am Handy abgelesenen Code unter
+**Fehlermeldung mit Code** wählen; die Installationscodes nennt der PC selbst. Ohne PC-Adresse zeigt die App
+**Mit dem PC verbinden** (ohne Code).
 
 ## Android per USB
 
