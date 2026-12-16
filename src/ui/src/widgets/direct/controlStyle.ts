@@ -18,12 +18,17 @@
 //   controlStyle(role, deviceForm, setting, cardSize, needsForNormal): "normal" | "direct"   pure decision
 //   controlModeOf(layout): ControlMode                       the layout's setting, unknown values read as "auto"
 //   useControlStyle(widgetKind, ref, minNormalSize): "normal" | "direct"
-//     ref: any element inside the widget's card; the card is its .grid-stack-item-content (or .mode-card). The hook
+//   useControlStyleInfo(widgetKind, ref, minNormalSize): { style, size }    size: the measured card box or null
+//     ref: any element inside the widget's card, rendered by the component that calls the hook (it may appear later:
+//     the hook looks for it after every render); the card is its .grid-stack-item-content (or .mode-card). The hook
 //     measures that card (ResizeObserver), listens to window resize/orientationchange and to the text size (--font-scale
 //     in the style of the page's root, .app), reads the device's form and setting from the shown device layout
 //     (deviceLayouts.ts shownDeviceLayout) and decides again on every change – no reload. On the panel it measures
 //     nothing and returns "normal". On a device it marks the card with data-control-style="normal|direct" and
 //     data-control-kind="<widgetKind>" (for stylesheets, the phone fit bench and tests).
+//   Size unit: the card box as clientWidth × clientHeight of the card (its padding and title line included), in CSS px
+//     at --font-scale 1. On a device --font-scale = layout text size × automatic text scale × 1.06 (shell/theme.ts); the
+//     hook multiplies minNormalSize by the card's --font-scale, so a value measured at scale s is entered divided by s.
 //
 // Example (widgets/direct/README.md):
 //   const discordNormalSize = { width: 300, height: 170 };
@@ -76,7 +81,9 @@ const cardOf = (el: HTMLElement | null): HTMLElement | null =>
 
 interface Measured extends CardSize { scale: number }
 
-export function useControlStyle(widgetKind: WidgetKind, ref: RefObject<HTMLElement | null>, minNormalSize: CardSize): ControlStyle {
+/** The style and the measured card box (CSS px, clientWidth × clientHeight of the card: its padding and title included;
+ * null on the panel and before the first measurement), e.g. for a widget that also counts what fits ("+N"). */
+export function useControlStyleInfo(widgetKind: WidgetKind, ref: RefObject<HTMLElement | null>, minNormalSize: CardSize): { style: ControlStyle; size: CardSize | null } {
   const role = hostRole();
   const profile = useProfile();
   // The assigned layout carries the form; only a device without one asks its own (no media query on every render).
@@ -84,11 +91,17 @@ export function useControlStyle(widgetKind: WidgetKind, ref: RefObject<HTMLEleme
   const [measured, setMeasured] = useState<Measured | null>(null);
   // The text size of the device's layout and of the panel's settings: a change measures again (the card stays).
   const textKey = `${layout?.fontScale ?? ""}|${profile.settings.fontScale}`;
-
+  // The card of the element given: looked for after every render, so an element that appears later (a body shown once
+  // its data is there) is found as soon as this component renders it.
+  const [card, setCard] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (role === "panel") return;
-    const card = cardOf(ref.current);
-    if (!card) return;
+    const found = cardOf(ref.current);
+    setCard((before) => (before === found ? before : found));
+  });
+
+  useLayoutEffect(() => {
+    if (role === "panel" || !card) return;
     const measure = () => {
       const scale = parseFloat(getComputedStyle(card).getPropertyValue("--font-scale")) || 1;
       const next = { width: card.clientWidth, height: card.clientHeight, scale };
@@ -113,7 +126,7 @@ export function useControlStyle(widgetKind: WidgetKind, ref: RefObject<HTMLEleme
       cleanups.push(() => text.disconnect());
     }
     return () => { for (const clean of cleanups) clean(); };
-  }, [role, ref, textKey]);
+  }, [role, card, textKey]);
 
   const scale = measured?.scale ?? 1;
   const style = role === "panel" ? "normal"
@@ -121,16 +134,18 @@ export function useControlStyle(widgetKind: WidgetKind, ref: RefObject<HTMLEleme
 
   // The card says which style it shows (stylesheets, the phone fit bench, tests); never on the panel.
   useLayoutEffect(() => {
-    if (role === "panel") return;
-    const card = cardOf(ref.current);
-    if (!card) return;
+    if (role === "panel" || !card) return;
     card.dataset.controlStyle = style;
     card.dataset.controlKind = widgetKind;
     return () => {
       if (card.dataset.controlStyle === style) delete card.dataset.controlStyle;
       if (card.dataset.controlKind === widgetKind) delete card.dataset.controlKind;
     };
-  }, [role, ref, style, widgetKind]);
+  }, [role, card, style, widgetKind]);
 
-  return style;
+  return { style, size: role === "panel" || !card || !measured ? null : { width: measured.width, height: measured.height } };
+}
+
+export function useControlStyle(widgetKind: WidgetKind, ref: RefObject<HTMLElement | null>, minNormalSize: CardSize): ControlStyle {
+  return useControlStyleInfo(widgetKind, ref, minNormalSize).style;
 }

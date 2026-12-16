@@ -3,16 +3,16 @@
 // „Bedienung“ can say otherwise, and the card's measured size is the safety net. The hook follows the card's size, the
 // text size and the setting without a reload. happy-dom does not inherit custom properties into getComputedStyle, so the
 // text size (--font-scale) is set on the card itself in these tests; a browser inherits it from the page's root.
-import { act, useRef } from "react";
+import { act, useRef, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../DeckContext", async (original) => ({ ...(await original()), ...(await import("../../test/fakeDeck")).fakeDeckHooks }));
 import { newDeviceLayout } from "../../deviceLayouts";
 import { defaultProfile } from "../../profile";
 import { fakeDeck } from "../../test/fakeDeck";
 import { cleanup } from "../../test/dom";
-import { setTransport, type HostRole } from "../../transport";
+import { asRole } from "../../test/roles";
 import type { ControlMode, DeviceLayout, Profile } from "../../types";
-import { controlModeOf, controlStyle, ROOMY_PHONE_CARD, useControlStyle, type CardSize } from "./controlStyle";
+import { controlModeOf, controlStyle, ROOMY_PHONE_CARD, useControlStyle, useControlStyleInfo, type CardSize } from "./controlStyle";
 
 const need: CardSize = { width: 300, height: 170 };
 const fits: CardSize = { width: 300, height: 170 };
@@ -85,10 +85,6 @@ class FakeResizeObserver {
   disconnect() { this.targets.clear(); }
   static fire(el: Element) { for (const o of FakeResizeObserver.all) if (o.targets.has(el)) o.callback(); }
 }
-const roles: Record<HostRole, string> = { panel: "webview", remote: "socket", preview: "preview" };
-const asRole = (role: HostRole) => setTransport({ kind: roles[role] as never, send: () => undefined, onMessage: () => undefined, ready: () => true,
-  onState: (fn) => { fn("open"); return () => undefined; } }, role);
-
 const seen: string[] = [];
 function Probe() {
   const ref = useRef<HTMLDivElement>(null);
@@ -96,8 +92,17 @@ function Probe() {
   seen.push(style);
   return <div ref={ref} className="probe" data-style={style} />;
 }
+/** The element the hook is given appears only later (a widget that shows its body once its data is there). */
+let reveal: () => void = () => undefined;
+function LateProbe() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  reveal = () => setShown(true);
+  const { style, size } = useControlStyleInfo("discord", ref, need);
+  return <>{shown && <div ref={ref} className="probe" data-style={style} data-size={size ? `${size.width}x${size.height}` : "none"} />}</>;
+}
 /** A card (the grid's content box) of `size` with the probe inside, in the page's root (.app). */
-async function renderCard(size: CardSize, scale = 1) {
+async function renderCard(size: CardSize, scale = 1, Inner: () => ReactNode = Probe) {
   const app = document.createElement("div");
   app.className = "app";
   const card = document.createElement("div");
@@ -108,7 +113,7 @@ async function renderCard(size: CardSize, scale = 1) {
   const { createRoot } = await import("react-dom/client");
   const root = createRoot(card);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  await act(async () => { root.render(<Probe />); });
+  await act(async () => { root.render(<Inner />); });
   return { app, card, root, style: () => card.querySelector<HTMLElement>(".probe")!.dataset.style };
 }
 function setSize(card: HTMLElement, size: CardSize, scale: number) {
@@ -129,6 +134,21 @@ describe("useControlStyle (the hook)", () => {
     vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); asRole("panel"); });
+
+  it("measures as soon as its element appears (rendered later), and tells the measured card box", async () => {
+    asRole("remote");
+    fakeDeck.reset({ profile: profileWith({ form: "tablet" }) });
+    const { card, root } = await renderCard({ width: 280, height: 240 }, 1, LateProbe);
+    expect(card.querySelector(".probe")).toBeNull();
+    expect(card.dataset.controlStyle).toBeUndefined();
+    await act(async () => { reveal(); });
+    // Without a measurement a tablet would start with the buttons; measured, the card is too small for them.
+    const probe = card.querySelector<HTMLElement>(".probe")!;
+    expect(probe.dataset.style).toBe("direct");
+    expect(probe.dataset.size).toBe("280x240");
+    expect(card.dataset.controlStyle).toBe("direct");
+    act(() => root.unmount());
+  });
 
   it("panel: the normal controls, nothing measured, the card left as it is", async () => {
     asRole("panel");
