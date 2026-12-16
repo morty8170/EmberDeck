@@ -149,6 +149,11 @@ public sealed partial class RemoteServer
         return ready;
     }
 
+    /// <summary>The MAC of a close frame on the HTTP stream: base64url of Hmac(Ks, "close", code) with the session key
+    /// (the page: protocol.ts closeMac).</summary>
+    internal static string CloseMac(byte[] sessionKey, int code) =>
+        RemoteCrypto.B64Url(RemoteCrypto.Hmac(sessionKey, "close", code.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
     private static JsonObject ReadyFields(RemoteDevice device, RemoteSession session) => new()
     {
         ["t"] = "ready",
@@ -811,7 +816,9 @@ public sealed partial class RemoteServer
         }
 
         /// <summary>The session's close: the close frame with the code as the stream's last frame, if one is attached,
-        /// within <see cref="CloseSend"/>. Never throws.</summary>
+        /// within <see cref="CloseSend"/>. Signed with the session key (<see cref="CloseMac"/>), so the device lets its key
+        /// go only for a close of this session's PC – a frame put into the stream by anything else does not prove it
+        /// (integration review M-1). Never throws.</summary>
         public async Task CloseAsync(int code)
         {
             Attachment? stream;
@@ -823,7 +830,13 @@ public sealed partial class RemoteServer
             }
             if (stream == null) return;
             using var timeout = new CancellationTokenSource(CloseSend);
-            var frame = DataFrame(new JsonObject { ["t"] = "close", ["code"] = code }.ToJsonString());
+            var close = new JsonObject { ["t"] = "close", ["code"] = code };
+            if (Auth.SessionKey is { } ks)
+            {
+                try { close["mac"] = CloseMac(ks, code); }
+                finally { CryptographicOperations.ZeroMemory(ks); }
+            }
+            var frame = DataFrame(close.ToJsonString());
             if (await stream.WriteAsync(frame, timeout.Token, last: true).ConfigureAwait(false) != WriteResult.Written) stream.End();
         }
 

@@ -1,7 +1,7 @@
 // The HTTP fallback of the phone page: sign-in, the event stream, commands one at a time, the host's close codes, a
 // lost stream, and the switch from a stuck WebSocket (and back on the next return to the front).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authMac, commandMac, fromB64u, readyMac, sessionKey } from "./protocol";
+import { authMac, closeMac, commandMac, fromB64u, readyMac, sessionKey } from "./protocol";
 import vector from "./protocol-vector-v1.json";
 import type { TransportState } from "../transportTypes";
 import type { SocketLike } from "./socketTransport";
@@ -324,15 +324,23 @@ describe("http transport", () => {
     expect(states.at(-1)).toBe("unpaired");
     expect(gone).toEqual([[4401, false]]);
 
-    // The real PC: the session opens; its stream's 4403 afterwards may let the key go.
-    const real = new FakeHost();
-    const forgot: [number | undefined, boolean | undefined][] = [];
-    start(real, { onUnpaired: (code?: number, forget?: boolean) => forgot.push([code, forget]) });
-    await settle();
-    expect(real.paths()).toContain("/api/stream");
-    real.lastStream().push(frame({ t: "close", code: 4403 }));
-    await settle();
-    expect(forgot).toEqual([[4403, true]]);
+    // The real PC: the session opens; its stream's 4403 lets the key go only when signed with the session key (review
+    // M-1) – a close frame put into the stream unsigned, or signed for another code, ends the session but keeps the key.
+    const sessionOf = (h: FakeHost) => sessionKey(K, vector.nonceS, [...h.seen].reverse().find((x) => x.path === "/api/auth")!.body.nonceC as string);
+    for (const [close, forget] of [
+      [(h: FakeHost) => ({ t: "close", code: 4403 }), false],
+      [(h: FakeHost) => ({ t: "close", code: 4403, mac: closeMac(sessionOf(h), 4401) }), false],
+      [(h: FakeHost) => ({ t: "close", code: 4403, mac: closeMac(sessionOf(h), 4403) }), true],
+    ] as const) {
+      const real = new FakeHost();
+      const forgot: [number | undefined, boolean | undefined][] = [];
+      start(real, { onUnpaired: (code?: number, f?: boolean) => forgot.push([code, f]) });
+      await settle();
+      expect(real.paths()).toContain("/api/stream");
+      real.lastStream().push(frame(close(real)));
+      await settle();
+      expect(forgot).toEqual([[4403, forget]]);
+    }
   });
 
   it("a refused sign-in carries the close code: 4401 is unpaired, 4408 tries again", async () => {

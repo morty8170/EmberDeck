@@ -10,7 +10,7 @@ import { msg } from "../i18n";
 import { timeoutFor } from "../layoutRules";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
-import { authMac, b64u, commandMac, fromB64u, randomBytes, readyMac, sameMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { authMac, b64u, closeMac, commandMac, fromB64u, randomBytes, readyMac, sameMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
 import { backoffMs, buildVersion, socketTransport, type ReadyInfo, type SocketCredentials, type SocketOptions, type SocketTransport } from "./socketTransport";
 
@@ -340,8 +340,14 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
       case "pong": clearTimeout(pongTimer); if (open) setState("open"); return;
       case "identify":
       case "bye": options.onControl?.(f as { t: string }); return; // a bye is followed by the close frame with its code
-      // The stream belongs to a session the host opened after proving itself (signIn checks the ready MAC).
-      case "close": onClose(typeof f.code === "number" ? f.code : 1006, true); return;
+      // A close proves the PC only with its MAC over the code, signed with this session's key (a frame put into the
+      // stream by anything else is a close, but no reason to forget the key).
+      case "close": {
+        const code = typeof f.code === "number" ? f.code : 1006;
+        const s = session;
+        onClose(code, !!s && typeof f.code === "number" && sameMac(f.mac, closeMac(s.Ks, code)));
+        return;
+      }
       case undefined: if (open) messageHandler(f); return; // {id,result,error} / {event,data}
       default: return;
     }

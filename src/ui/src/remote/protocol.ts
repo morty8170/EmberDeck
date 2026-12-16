@@ -54,6 +54,9 @@ export function sameMac(given: unknown, expected: string | null | undefined): bo
 }
 export const sessionKey = (K: Uint8Array, nonceS: string, nonceC: string) => hmacParts(K, "sess", nonceS, nonceC);
 export const commandMac = (Ks: Uint8Array, seq: number, method: string, a: string) => b64u(hmacParts(Ks, seq, method, a));
+/** The host's close frame on the HTTP stream, signed with the session key (RemoteServer.Http.cs CloseMac): only such a
+ * close may let the device forget its key (integration review M-1). */
+export const closeMac = (Ks: Uint8Array, code: number) => b64u(hmacParts(Ks, "close", code));
 
 /** The six digits both screens show while pairing: first 4 bytes of Hmac(S,"cmp",nonceS,nonceC), big-endian, mod 10^6. */
 export function compareCode(S: Uint8Array, nonceS: string, nonceC: string): string {

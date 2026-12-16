@@ -2035,6 +2035,8 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(new[] { "bye", "close" }, frames.Select(f => f["t"]!.GetValue<string>()));
         Assert.Equal("revoked", frames[0]["reason"]!.GetValue<string>());
         Assert.Equal(RemoteCloseCodes.Revoked, frames[1]["code"]!.GetValue<int>());
+        // Signed with the session key: only this session's PC can say it on the stream (integration review M-1).
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(signedIn.SessionKey, "close", "4403")), frames[1]["mac"]!.GetValue<string>());
         await Eventually(() => _hub.Count == 0, "revoked session removed");
 
         var again = await HttpSignIn(server);
@@ -2044,6 +2046,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(new[] { "bye", "close" }, frames.Select(f => f["t"]!.GetValue<string>()));
         Assert.Equal("update", frames[0]["reason"]!.GetValue<string>());
         Assert.Equal(RemoteCloseCodes.Shutdown, frames[1]["code"]!.GetValue<int>());
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(again.SessionKey, "close", "4503")), frames[1]["mac"]!.GetValue<string>());
         await Eventually(() => _hub.Count == 0, "hub empty after the stop");
     }
 
