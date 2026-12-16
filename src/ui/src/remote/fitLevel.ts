@@ -64,6 +64,8 @@ const pageOf = new WeakMap<HTMLElement, number>();
 export interface ListFit { list: HTMLElement; more: number; pages: number; at: number; bottom: number; left: number; right: number }
 /** Parts that fit their entries themselves (the audio devices' pages, the mixer's "+N"): left alone. */
 const ownPaging = ".audio-devices-widget, .mixer-board.fit";
+/** Lists that turn pages although the phone page clips them from the start (remote.css): the shortcut tiles. */
+const pagedOnDevice = ".shortcut-grid";
 
 /**
  * Fits every list in `body` (a widget's body on a device): a list that would scroll (overflow auto/scroll, kept as
@@ -76,7 +78,7 @@ export function fitLists(body: HTMLElement, skip: Element | null, step?: HTMLEle
     if (skip?.contains(el) || el.closest(ownPaging)) continue;
     if (el.dataset.deviceList === undefined) {
       const s = getComputedStyle(el);
-      if (/(auto|scroll)/.test(s.overflowY)) el.dataset.deviceList = "y";
+      if (/(auto|scroll)/.test(s.overflowY) || el.matches(pagedOnDevice)) el.dataset.deviceList = "y";
       else if (/(auto|scroll)/.test(s.overflowX)) el.dataset.deviceList = "x";
       else continue;
     }

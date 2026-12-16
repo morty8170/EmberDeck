@@ -217,7 +217,8 @@ describe("shortcut tiles keep their names whole on a device", () => {
     expect(rule('.app[data-role="device"] .shortcut-grid.quick-shortcuts.fill')).toEqual(expect.arrayContaining([
       { prop: "grid-template-columns", value: "repeat(auto-fit, minmax(64px, 1fr))", important: false },
       { prop: "grid-auto-rows", value: "minmax(min-content, 1fr)", important: false },
-      { prop: "overflow-y", value: "auto", important: false }]));
+      // Clipped, never a scroll box: the tiles turn pages (fitLevel.ts fitLists).
+      { prop: "overflow-y", value: "hidden", important: false }]));
     expect(rule('.app[data-role="device"] .shortcut-button[data-icon-only] > span')).toEqual(expect.arrayContaining([
       { prop: "position", value: "absolute", important: false }, { prop: "visibility", value: "hidden", important: false },
       { prop: "max-width", value: "none", important: false }]));

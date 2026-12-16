@@ -248,7 +248,6 @@ describe("shortcut tiles on a phone", () => {
   const saved: Record<string, PropertyDescriptor | undefined> = {};
   const rect = (top: number, left: number, height: number, width: number) =>
     ({ top, left, bottom: top + height, right: left + width, height, width, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
-  let realStyle: typeof getComputedStyle;
   beforeAll(() => {
     for (const name of ["clientHeight", "clientWidth"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
     saved.rect = Object.getOwnPropertyDescriptor(Element.prototype, "getBoundingClientRect");
@@ -262,13 +261,8 @@ describe("shortcut tiles on a phone", () => {
       }
       return rect(0, 0, 0, 0);
     } });
-    realStyle = window.getComputedStyle;
-    // The panel's stylesheet lets the tile grid scroll (remote.css), which happy-dom does not read.
-    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => {
-      const style = realStyle(el);
-      return new Proxy(style, { get: (target, key) => key === "overflowY" && el.classList.contains("shortcut-grid") && !(el as HTMLElement).dataset.deviceList
-        ? "auto" : Reflect.get(target, key) }) as CSSStyleDeclaration;
-    });
+    // The tile grid is clipped from the start on a device (remote.css) and pages as a known list (fitLevel.ts
+    // pagedOnDevice), not because it scrolls.
   });
   afterAll(() => {
     for (const name of ["clientHeight", "clientWidth"]) if (saved[name]) Object.defineProperty(HTMLElement.prototype, name, saved[name]!);
@@ -315,6 +309,8 @@ describe("shortcut tiles on a phone", () => {
     expect(visible()).toEqual(["Kachel 1", "Kachel 2", "Kachel 3", "Kachel 4"]);
     const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
     expect(rules.find((r) => r.selector.includes("[data-device-list][data-device-list]"))?.declarations).toContainEqual({ prop: "overflow", value: "hidden", important: false });
+    // Never a scroll box, not even before the first fitting.
+    expect(rules.find((r) => r.selector.endsWith(".shortcut-grid.quick-shortcuts.fill"))?.declarations).toContainEqual({ prop: "overflow-y", value: "hidden", important: false });
     // Entries of other pages are hidden whole (a text still cut at the smallest level only for the eye, above).
     expect(rules.find((r) => r.selector.endsWith("[data-device-hidden]"))?.declarations).toContainEqual({ prop: "visibility", value: "hidden", important: false });
   });

@@ -109,12 +109,13 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   color: #e9dfe2; font-size: calc(var(--avatar) * .36); font-weight: 650; }
 /* Notes and lists on a device: readable, not editable. */
 .remote-readonly { display: contents; margin: 0; padding: 0; border: 0; min-width: 0; }
-/* Shortcut tiles (tier Launch): no "Alle" dialog on a device, the tiles scroll; a tile the PC starts only itself says so
+/* Shortcut tiles (tier Launch): no "Alle" dialog on a device, the tiles turn pages with dots under them (fitLevel.ts
+   fitLists; never a scroll box, not even before the first fitting); a tile the PC starts only itself says so
    calmly ("Nur am PC möglich."). Two columns already on a half-width phone card, as many as the tiles need on a wide
    one (auto-fit: no empty columns on a tablet); a row is never lower than its tile, so nothing is cut off at the bottom.
    A name that does not fit on its line is hidden and the tile shows its icon alone (Shortcuts.tsx iconOnlyTiles; the
    name stays the button's name and tooltip). The hidden name keeps its own width there, so it is measured again. */
-.app[data-role="device"] .shortcut-grid.quick-shortcuts.fill { overflow-y: auto; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+.app[data-role="device"] .shortcut-grid.quick-shortcuts.fill { overflow-y: hidden; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
   grid-auto-rows: minmax(min-content, 1fr); }
 .app[data-role="device"] .shortcut-grid.quick-shortcuts.fill > .shortcut-button { position: relative; min-height: 60px; overflow: hidden; }
 .app[data-role="device"] .shortcut-button[data-icon-only] > span { position: absolute; left: 0; top: 0; max-width: none; visibility: hidden; pointer-events: none; }
