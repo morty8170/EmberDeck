@@ -86,8 +86,8 @@ function useFontScale(ref: RefObject<HTMLElement | null>): number {
 const clampLevel = (level: number) => Math.max(0, Math.min(100, level));
 
 /** The tiles of one card, "+N" for the rest, and the sheet of one value or of everything. */
-export function InfoTiles({ kind, title, icon, tiles, note, extra }:
-  { kind: string; title: string; icon: ReactNode; tiles: InfoTile[]; note?: string | null; extra?: ReactNode }) {
+export function InfoTiles({ kind, title, icon, tiles, note, onNote, extra }:
+  { kind: string; title: string; icon: ReactNode; tiles: InfoTile[]; note?: string | null; onNote?: () => void; extra?: ReactNode }) {
   const list = useRef<HTMLUListElement>(null);
   const scale = useFontScale(list);
   const { shown, hidden } = useFitCount(list, { width: INFO_TILE.width * scale, height: INFO_TILE.height * scale }, GAP, tiles.length);
@@ -97,7 +97,9 @@ export function InfoTiles({ kind, title, icon, tiles, note, extra }:
   const more = useRef<HTMLButtonElement>(null);
   const one = open && open !== "*" ? tiles.find((tile) => tile.id === open) : undefined;
   return <div className={`info-direct info-${kind}`}>
-    {note && <small className="info-note" role="status" title={note}>{note}</small>}
+    {/* A failure or old data, whole (it wraps, never cut); with a way to its help where the card has one. */}
+    {note && (onNote ? <button type="button" className="info-note" onClick={onNote}>{note} · {t("Details")}</button>
+      : <small className="info-note" role="status">{note}</small>)}
     <ul ref={list} className="info-tiles">
       {tiles.slice(0, shown).map((tile) => <li key={tile.id}>
         <button type="button" className={`info-tile ${tile.tone ?? ""}`} data-tile={tile.id} aria-haspopup="dialog"
@@ -155,9 +157,11 @@ const whole = (value: number) => value.toLocaleString(locale(), { maximumFractio
 const sensorValue = (sensor: Sensor) => sensor.value === null ? "—"
   : sensor.value.toLocaleString(locale(), { maximumFractionDigits: sensor.unit === "%" ? 0 : 1 });
 
-export function SensorsDirect({ sensors, snapshot, samples, warning, hardwareNames, note }: {
+/** `stale`: the PC's values are older than 10 s (every tile says "Veraltet"); `onNote`: the way to the failure's help (the
+ * normal look's "Details"). */
+export function SensorsDirect({ sensors, snapshot, samples, warning, hardwareNames, note, stale = false, onNote }: {
   sensors: Sensor[]; snapshot: Pick<Snapshot, "sensors" | "hardwareNames">; samples: Record<string, number[]>;
-  warning?: number; hardwareNames: boolean; note: string | null;
+  warning?: number; hardwareNames: boolean; note: string | null; stale?: boolean; onNote?: () => void;
 }) {
   const tiles = sensors.map((sensor): InfoTile => {
     const category = sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : mainGpuLoad(sensor) ? "GPU" : null;
@@ -172,10 +176,15 @@ export function SensorsDirect({ sensors, snapshot, samples, warning, hardwareNam
     const warm = sensor.value !== null && warning !== undefined && thresholdUnit(sensor.unit) && sensor.value >= warning;
     const value = sensorValue(sensor);
     const format = (v: number) => `${v.toLocaleString(locale(), { maximumFractionDigits: sensor.unit === "%" ? 0 : 1 })} ${sensor.unit}`.trim();
+    const missing = sensor.value === null;
     return {
-      id: sensor.id, label, title, value, unit: sensor.value === null ? undefined : sensor.unit,
-      level: sensor.unit === "%" && sensor.value !== null ? sensor.value : null,
-      tone: sensor.value === null ? "unavailable" : warm ? "warning" : "",
+      id: sensor.id, label, title, value, unit: missing ? undefined : sensor.unit,
+      level: sensor.unit === "%" && !missing ? sensor.value : null,
+      // A missing value says so; an old one (the read hangs) is marked on every tile, never shown as current.
+      spoken: missing ? t("Nicht verfügbar") : undefined,
+      state: missing ? t("Kein Wert") : stale ? t("Veraltet") : undefined,
+      stateSpoken: missing ? null : undefined,
+      tone: missing ? "unavailable" : stale ? "stale" : warm ? "warning" : "",
       icon: <Icon size={14} strokeWidth={1.8} />,
       detail: <>
         <Big value={value} unit={sensor.value === null ? t("Nicht verfügbar") : sensor.unit} />
@@ -189,7 +198,7 @@ export function SensorsDirect({ sensors, snapshot, samples, warning, hardwareNam
       </>,
     };
   });
-  return <InfoTiles kind="sensors" title={t("Hardware")} icon={<Activity size={20} />} tiles={tiles} note={note} />;
+  return <InfoTiles kind="sensors" title={t("Hardware")} icon={<Activity size={20} />} tiles={tiles} note={note} onNote={onNote} />;
 }
 
 /* ===================================== Network ===================================== */

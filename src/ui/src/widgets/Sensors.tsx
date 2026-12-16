@@ -109,7 +109,8 @@ export function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () =
     const note = sensorError ? t(sensorError) : staleSince !== null
       ? staleSince ? t("Veraltet · Stand {time}", { time: new Date(staleSince).toLocaleTimeString(locale()) }) : t("Veraltet") : null;
     return <div ref={root} className="info-direct-root"><SensorsDirect sensors={sensors} snapshot={snapshot} samples={samples.current}
-      warning={widget.config.warning} hardwareNames={widget.config.hardwareNames ?? true} note={note} /></div>;
+      warning={widget.config.warning} hardwareNames={widget.config.hardwareNames ?? true} note={note} stale={staleSince !== null}
+      onNote={sensorError ? onOpen : undefined} /></div>;
   }
   return (
     <div

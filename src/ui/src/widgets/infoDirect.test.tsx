@@ -209,6 +209,35 @@ describe("batteries with the direct controls on a phone", () => {
   });
 });
 
+describe("hardware values that are old, missing or failing (fix round 1)", () => {
+  const three = { sensorIds: sensors.slice(0, 3).map((s) => s.id) };
+
+  it("marks and names every tile old while the PC's values are stale", async () => {
+    await card(widget("sensors", three), { role: "remote", snap: { sensorsStale: true, sensorsAt: Date.UTC(2026, 11, 16, 9, 30) } as Partial<Snapshot> });
+    expect(tiles()).toHaveLength(3);
+    for (const tile of tiles()) {
+      expect(tile.classList.contains("stale")).toBe(true);
+      expect(stateOf(tile)).toBe("Veraltet");
+      expect(label(tile)).toMatch(/, Veraltet – Details zeigen$/);
+    }
+    expect(cardEl().querySelector(".info-note")?.textContent).toMatch(/^Veraltet · Stand /);
+  });
+
+  it("names a missing value as missing, on the tile and for screen readers", async () => {
+    await card(widget("sensors", { sensorIds: ["/demo/fan/3"] }), { role: "remote" });
+    expect(label(tiles()[0])).toBe("Lüfter 3: Nicht verfügbar – Details zeigen");
+    expect(stateOf(tiles()[0])).toBe("Kein Wert");
+  });
+
+  it("keeps the way to the failure's details, as the normal look has it", async () => {
+    const onOpen = vi.fn();
+    await card(widget("sensors", three), { role: "remote", onOpen, snap: { sensorError: "Die Sensoren antworten nicht." } as Partial<Snapshot> });
+    await click(getByRole("button", "Die Sensoren antworten nicht. · Details"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(sheet()).toBeNull();
+  });
+});
+
 describe("battery devices that are away or report nothing (fix round 1)", () => {
   const batteries = { batteries: { devices: [
     { id: "m", name: "", type: "mouse", connection: "bluetooth", level: 73, charging: false, connected: false, source: "Bluetooth" },
