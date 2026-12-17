@@ -713,6 +713,15 @@ function Keep-ScreenOn {
     return [bool]($block -match 'fl=[^\r\n]*KEEP_SCREEN_ON')
 }
 
+# The app window's own screen brightness (dumpsys window: "sbrt=0.15"), $null when the window leaves it to the system.
+function Window-Brightness {
+    $window = Adb @('shell', 'dumpsys', 'window', 'windows') -Quiet
+    $block = [regex]::Match($window, "(?s)Window #\d+ Window\{[^}]*$([regex]::Escape($AndroidPackage))/[^}]*\}.*?(?=Window #\d+ Window\{|\z)").Value
+    $m = [regex]::Match($block, '(?:sbrt|screenBrightness|brightness)=(-?[0-9.]+)')
+    if ($m.Success) { return [double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) }
+    return $null
+}
+
 function Back { Adb @('shell', 'input', 'keyevent', 'KEYCODE_BACK') -Quiet | Out-Null }
 
 function Wait-Dashboard([int]$seconds) { Wait-Page { param($s) $s -and $s.dashboard -and $s.origin -like 'http://127.0.0.1:*' -and $s.keyForPage } $seconds '127.0.0.1' }
@@ -1144,6 +1153,27 @@ try {
         Page 'window.EmberDeckApp.setOrientation("auto"); true' '127.0.0.1' | Out-Null
         Start-Sleep -Seconds 3
     } catch { Check 'Querformat über setOrientation' $false $_.Exception.Message }
+    # 0.31.1 (H1): the page's night dimming is a ceiling; the phone's own brightness slider ends it at once.
+    $systemBrightness = (Adb @('shell', 'settings', 'get', 'system', 'screen_brightness') -Quiet).Trim()
+    try {
+        Adb @('shell', 'settings', 'put', 'system', 'screen_brightness', '150') -Quiet | Out-Null
+        Page 'window.EmberDeckApp.setBrightness(0.15); true' '127.0.0.1' | Out-Null
+        Start-Sleep -Seconds 2
+        $dimmed = Window-Brightness
+        Check 'Nachtabdunkelung: Fenster bei 0,15 (Obergrenze unter der Systemhelligkeit 150/255)' ($null -ne $dimmed -and [Math]::Abs($dimmed - 0.15) -lt 0.01) "Fenster $dimmed"
+        Shot 'brightness-dimmed'
+        Adb @('shell', 'settings', 'put', 'system', 'screen_brightness', '230') -Quiet | Out-Null
+        Start-Sleep -Seconds 3
+        $after = Window-Brightness
+        Check 'Handy-Regler bewegt: die Abdunkelung endet, die Helligkeit des Handys gilt (kein Fenster-Wert)' ($null -eq $after -or $after -lt 0) "Fenster $after"
+        Adb @('shell', 'settings', 'put', 'system', 'screen_brightness', '20') -Quiet | Out-Null
+        Page 'window.EmberDeckApp.setBrightness(0.15); true' '127.0.0.1' | Out-Null
+        Start-Sleep -Seconds 2
+        $dark = Window-Brightness
+        Check 'Dunkleres Handy wird nicht aufgehellt (Obergrenze: min(0,15, System 20/255))' ($null -eq $dark -or $dark -lt 0.12) "Fenster $dark"
+    } catch { Check 'Nachtabdunkelung und Handy-Regler' $false $_.Exception.Message }
+    try { Page 'window.EmberDeckApp.setBrightness(-1); true' '127.0.0.1' | Out-Null } catch { }
+    if ($systemBrightness -match '^\d+$') { Adb @('shell', 'settings', 'put', 'system', 'screen_brightness', $systemBrightness) -Quiet | Out-Null }
     # The pairing launch's page stores the key in the app itself (credentials.ts; never in the page's own storage since
     # integration B7, so only an old page leaves a copy there). Reading it back proves the cable with it, so with
     # -FakeProof the pass-through must know the key first (the real host knows it from the pairing itself).
