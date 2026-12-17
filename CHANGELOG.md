@@ -19,7 +19,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 - **Android app: the phone's own brightness works again at night.** **Dim at night** held the screen at a fixed 15 %
   and ignored the phone's brightness slider. The dimming is now a ceiling (never brighter than the phone is set to),
-  and moving the phone's slider ends it at once.
+  and moving the phone's slider ends it at once. This needs app version 1.0.1: EmberDeck installs it the next time the
+  phone is on the USB cable (with **Update the app automatically** on, the default); updates never come over the Wi-Fi.
 - **Spotify on small music cards of phones and tablets:** the liked-songs heart, the next titles and the Spotify library in
   the title's sheet were missing when the first check of the Spotify account failed (the link was not open yet) or the
   player's id reached the device only as a handle. The check is repeated until the account answers, and the app's name

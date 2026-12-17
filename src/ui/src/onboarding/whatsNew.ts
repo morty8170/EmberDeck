@@ -12,6 +12,42 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.31.1", [
+    "Android-App: Die Helligkeit des Handys funktioniert nachts wieder. „Nacht abdunkeln“ ist jetzt standardmäßig aus, einmalig auch auf schon gekoppelten Geräten.",
+    "Kleine Musikkarten auf Handy und Tablet haben einen „⋯“-Knopf neben dem Titel: Warteschlange, Lieblingssongs und Spotify-Bibliothek (optional).",
+    "Die Hardware-Karte zeigt auf Geräten wieder Auslastungsbalken und Temperaturen, kein falsches „nicht normal beendet“ nach dem Herunterfahren mehr, und die Audiogerät-Karte hat keinen Scrollbalken mehr.",
+  ], [
+    "Android app: the phone's brightness works again at night. “Dim at night” is now off by default, once also on devices already paired.",
+    "Small music cards on phones and tablets have a “⋯” button beside the title: queue, liked songs and the Spotify library (optional).",
+    "The hardware card shows load bars and temperatures on devices again, no false “did not end normally” after shutting down, and the audio device card has no scroll bar any more.",
+  ], {
+    de: {
+      changed: [
+        "Handys und Tablets: „Nacht abdunkeln“ ist jetzt standardmäßig aus, mit diesem Update einmalig auch auf schon gekoppelten Geräten (es senkte den Bildschirm jede Nacht von selbst auf 15 %). Einschalten unter Geräte & Layouts › Gerät › Standby › Nacht abdunkeln; wieder eingeschaltet bleibt es an.",
+        "Kleine Musikkarten auf Handy und Tablet haben neben dem Titel einen sichtbaren „⋯“-Knopf, der das Blatt mit Warteschlange, Lieblingssongs und Spotify-Bibliothek öffnet (Spotify optional); ein Tipp auf den Titel geht weiter. Der einmalige Hinweis zeigt jetzt darauf. Das Panel am PC bleibt gleich.",
+      ],
+      fixed: [
+        "Android-App: Die eigene Helligkeit des Handys funktioniert nachts wieder. „Nacht abdunkeln“ hielt den Bildschirm fest auf 15 % und überging den Helligkeitsregler des Handys. Jetzt ist die Abdunklung eine Obergrenze (nie heller als am Handy eingestellt), und den Regler des Handys zu bewegen beendet sie sofort. Dafür braucht es die App-Version 1.0.1: EmberDeck installiert sie, sobald das Handy das nächste Mal am USB-Kabel hängt (mit „App automatisch aktualisieren“, standardmäßig an); über das WLAN kommen nie Updates.",
+        "Spotify auf kleinen Musikkarten von Handy und Tablet: Herz, nächste Titel und Spotify-Bibliothek fehlten im Blatt, wenn die erste Prüfung des Spotify-Kontos scheiterte oder die Kennung des Players nur als Handle ankam. Die Prüfung wird wiederholt, bis das Konto antwortet, und auch der App-Name erkennt Spotify.",
+        "Die Hardware-Karte auf Handy und Tablet zeigt CPU, RAM und GPU wieder mit Auslastungsbalken (oder Verläufen) und Temperaturen wie am PC; 0.31.0 hatte daraus Kacheln gemacht. Auf einer kleinen Karte stuft die Handy-Seite dieselbe Ansicht kleiner, statt abzuschneiden oder zu scrollen; veraltete und fehlgeschlagene Werte bleiben sichtbar.",
+        "Kein „EmberDeck wurde nicht normal beendet“ mehr nach normalem Herunterfahren, Neustarten oder Abmelden. Windows konnte EmberDeck beenden, bevor es fertig geschlossen hatte. Echte Abstürze und Hänger werden weiter gemeldet.",
+        "Die Audiogerät-Karte zeigt mit zwei oder mehr Ausgängen keinen Scrollbalken mehr; die Liste scrollt weiter mit Mausrad, Finger und Tastatur.",
+      ],
+    },
+    en: {
+      changed: [
+        "Phones and tablets: “Dim at night” is now off by default, with this update once also on devices already paired (it lowered the screen to 15 % every night on its own). Switch it on under Devices & layouts › device › Standby › Dim at night; once switched on again, it stays on.",
+        "Small music cards on phones and tablets have a visible “⋯” button beside the title that opens the sheet with the queue, liked songs and the Spotify library (Spotify optional); tapping the title still works. The one-time hint now points to it. The PC's panel is unchanged.",
+      ],
+      fixed: [
+        "Android app: the phone's own brightness works again at night. “Dim at night” held the screen at a fixed 15 % and ignored the phone's brightness slider. The dimming is now a ceiling (never brighter than the phone is set to), and moving the phone's slider ends it at once. This needs app version 1.0.1: EmberDeck installs it the next time the phone is on the USB cable (with “Update the app automatically” on, the default); updates never come over the Wi-Fi.",
+        "Spotify on small music cards of phones and tablets: the heart, the next titles and the Spotify library were missing in the sheet when the first check of the Spotify account failed or the player's id arrived only as a handle. The check is repeated until the account answers, and the app's name also identifies Spotify.",
+        "The hardware card on phones and tablets shows CPU, RAM and GPU again with load bars (or graphs) and temperatures, as on the PC; 0.31.0 had turned them into tiles. On a small card the phone page steps the same look down instead of cutting or scrolling it; stale and failed readings stay visible.",
+        "No more “EmberDeck did not end normally” after a normal Windows shutdown, restart or sign-out. Windows could end EmberDeck before it had finished closing. Real crashes and hangs are still reported.",
+        "The audio device card no longer shows a scroll bar with two or more outputs; the list still scrolls by wheel, touch and keyboard.",
+      ],
+    },
+  }),
   release("0.31.0", [
     "Neu für Android: Die EmberDeck-App zeigt das Dashboard im Vollbild, ohne Browserleisten. EmberDeck installiert sie per USB-Kabel und öffnet sie gleich gekoppelt; auch Updates kommen nur per Kabel. Bisher nur im Android-Emulator getestet.",
     "Auf dem Handy ist der Inhalt der Knopf (auf Tablets wählbar unter „Bedienung“): Cover antippen spielt oder pausiert, ein Tipp auf eine Person im Discord-Gespräch (optional) schaltet sie nur für dich stumm, und „+N“ öffnet ein Blatt mit dem Rest.",
