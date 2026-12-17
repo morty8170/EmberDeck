@@ -16,9 +16,9 @@
 <p align="center">
   <a href="../../releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe"><img src="docs/assets/download-en.png" width="300" alt="Download EmberDeck for Windows"></a>
   <br>
-  For Windows 10 and 11 (64-bit) · <a href="../../releases/latest">Release notes and all files</a>
+  Not code-signed yet: if Windows SmartScreen warns, choose <b>More info → Run anyway</b>.
   <br>
-  Not code-signed yet: if SmartScreen warns, choose <b>More info → Run anyway</b>.
+  For Windows 10 and 11 (64-bit) · <a href="../../releases/latest">Release notes and all files</a>
 </p>
 
 <p align="center">

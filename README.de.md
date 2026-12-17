@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe"><img src="docs/assets/download-de.png" width="340" alt="EmberDeck für Windows herunterladen"></a>
+  <a href="../../releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe"><img src="docs/assets/download-en.png" width="300" alt="Download EmberDeck for Windows (EmberDeck für Windows herunterladen)"></a>
+  <br>
+  Noch nicht signiert: Warnt Windows SmartScreen, <b>Weitere Informationen → Trotzdem ausführen</b> wählen.
   <br>
   Für Windows 10 und 11 (64 Bit) · <a href="../../releases/latest">Versionshinweise und alle Dateien</a>
-  <br>
-  Noch nicht signiert: Warnt SmartScreen, <b>Weitere Informationen → Trotzdem ausführen</b> wählen.
 </p>
 
 <p align="center">
@@ -178,7 +178,7 @@ nicht. Voraussetzungen, Rechte und alle Grenzen:
 **Voraussetzungen:** Windows 10 ab Version 2004 oder Windows 11, 64 Bit (x64). Das Setup prüft die Microsoft Edge
 WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; Maus und Tastatur funktionieren überall.
 
-1. Oben auf **Für Windows herunterladen** klicken: Das Setup wird sofort heruntergeladen. Es liegt auch im
+1. Oben auf **Download for Windows** (Für Windows herunterladen) klicken: Das Setup wird sofort heruntergeladen. Es liegt auch im
    [aktuellen Release](../../releases/latest), zusammen mit den Versionshinweisen.
 2. Starten. Oben rechts wählt **Deutsch | English** die Sprache. **Für alle Benutzer** beibehalten: Windows fragt
    einmal nach Adminrechten, danach misst ein kleiner
