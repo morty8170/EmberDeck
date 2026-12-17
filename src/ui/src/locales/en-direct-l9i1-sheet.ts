@@ -15,8 +15,6 @@ export const enDirectL9i1Sheet: Record<string, string> = {
   "Der Verlauf füllt sich, solange die Karte zu sehen ist.": "The history fills up while the card is shown.",
   "Verlauf: Tiefstwert {min}, Höchstwert {max}": "History: lowest {min}, highest {max}",
   "Verlauf der letzten {n} Messungen": "History of the last {n} readings",
-  "Seit dem Start": "Since the start",
-  "Temperatur seit dem Start": "Temperature since the start",
   // Network: the ping's details.
   "Verbindung": "Connection",
   "Ping (Internet)": "Ping (internet)",

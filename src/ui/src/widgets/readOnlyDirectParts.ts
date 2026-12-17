@@ -5,7 +5,6 @@ import { lazyPart } from "../lazyPart";
 import { pendingSheetFrame } from "./InfoCover";
 
 const load = () => import("./ReadOnlyDirect");
-export const SensorsDirect = lazyPart(() => load().then((m) => m.SensorsDirect));
 export const StorageDirect = lazyPart(() => load().then((m) => m.StorageDirect));
 export const BatteriesDirect = lazyPart(() => load().then((m) => m.BatteriesDirect));
 // The network and weather cards keep their normal look (it fits a half phone card); their values open these sheets. A
@@ -17,7 +16,6 @@ export const WeatherSheet = lazyPart(() => load().then((m) => m.WeatherSheet), {
  * a phone card smaller than 1.5 times this and a tablet card smaller than this show the direct controls. Measured on the
  * phone fit bench (Test-Fit.ps1 -Target phone -NormalSizes): the smallest card that shows every value of a roomy card. */
 export const infoNormalSize = {
-  sensors: { width: 451, height: 100 },
   weather: { width: 248, height: 285 },
   network: { width: 285, height: 146 },
   storage: { width: 104, height: 236 },

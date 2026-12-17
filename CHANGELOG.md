@@ -21,6 +21,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   the title's sheet were missing when the first check of the Spotify account failed (the link was not open yet) or the
   player's id reached the device only as a handle. The check is repeated until the account answers, and the app's name
   also identifies Spotify.
+- **Hardware card on phones and tablets** shows CPU, RAM and GPU again with their load bars (or graphs) and
+  temperatures, as on the PC; 0.31.0 had turned them into tiles. On a small card the phone page steps the same look
+  down to smaller levels instead of cutting or scrolling it; stale and failed readings stay visible.
 
 ## [0.31.0] - 2026-12-16
 

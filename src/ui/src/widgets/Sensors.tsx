@@ -12,8 +12,6 @@ import type { Sensor, Widget } from "../types";
 import { locale, t } from "../i18n";
 import { num } from "../numberFormat";
 import { Empty } from "./Basics";
-import { useControlStyle } from "./direct/controlStyle";
-import { infoNormalSize, SensorsDirect } from "./readOnlyDirectParts";
 
 function Sparkline({ values }: { values: number[] }) {
   if (values.length < 2) return <div className="sparkline-placeholder" />;
@@ -67,9 +65,9 @@ export function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () =
   const [sensors, setSensors] = useState<Sensor[]>([]);
   const last = useRef(0);
   const samples = useRef<Record<string, number[]>>({});
-  // On a phone (or a tablet card too small for the rows) every value is a tile, its large history on a tap (lane L9i1).
+  // The rows (load bars or graphs, temperatures) are the card on every device as on the PC; the phone page steps them down
+  // through its fit levels (remote/fitLevel.ts). They were tiles on a device in 0.31.0, which hid them (0.31.1).
   const root = useRef<HTMLDivElement>(null);
-  const direct = useControlStyle("sensors", root, infoNormalSize.sensors) === "direct";
   useEffect(() => {
     if (!sensorDisplayDue(Date.now() - last.current, widget.config.pollSeconds))
       return;
@@ -105,13 +103,6 @@ export function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () =
         detail={t("Keine simulierten Messwerte.")}
       />
     );
-  if (direct) {
-    const note = sensorError ? t(sensorError) : staleSince !== null
-      ? staleSince ? t("Veraltet · Stand {time}", { time: new Date(staleSince).toLocaleTimeString(locale()) }) : t("Veraltet") : null;
-    return <div ref={root} className="info-direct-root"><SensorsDirect sensors={sensors} snapshot={snapshot} samples={samples.current}
-      warning={widget.config.warning} hardwareNames={widget.config.hardwareNames ?? true} note={note} stale={staleSince !== null}
-      onNote={sensorError ? onOpen : undefined} /></div>;
-  }
   return (
     <div
       ref={root}
