@@ -11,6 +11,7 @@ accept = ["200..=299", "429"]
 exclude = [
   # Repository-relative links (releases, issues, actions, discussions, advisories) only exist on github.com.
   '/releases/latest',
+  '/releases/download/',
   '/issues/new',
   '/issues$',
   '/actions/workflows/',

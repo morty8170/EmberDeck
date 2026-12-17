@@ -1,5 +1,5 @@
 # Checks for Prepare-Release.ps1 that only look at git numbers and file texts (dot-sourced; tested by
-# tests/EmberDeck.Tests/ReleaseChecksTests.cs): the what's-new tour and the Android app's version.
+# tests/EmberDeck.Tests/ReleaseChecksTests.cs): the what's-new tour, the Android app's version and the download button.
 
 # A visible interface change: stylesheets, components and the dock, grid, layout and preset code of the interface.
 # Not translations, "what's new", the what's-new tour itself or tests.
@@ -126,4 +126,15 @@ function Get-AndroidGateCarry([string]$RecordText, [string]$CurrentTree) {
     $lines = "android=$($values['android'])`n"
     if ($values['android'] -eq 'e2e-skipped') { $lines += "androidE2ESkipReason=$($values['androidE2ESkipReason'])`n" }
     [pscustomobject]@{ ok = $true; android = $values['android']; lines = $lines; message = 'Android result carried over' }
+}
+
+# The "Download for Windows" button (README.md, README.de.md, docs/getting-started.md) starts the download at once. The
+# fixed address releases/latest/download/EmberDeck-Setup.exe works only once the newest PUBLISHED release carries that
+# file; until then the button points at one release's versioned setup (releases/download/v<x>/EmberDeck-Setup-<x>.exe,
+# which stays valid because published releases are immutable). The switch happens as soon as the last tag's
+# Publish-Release.ps1 ($LastTagPublishScript; empty when there is none) refuses a release without EmberDeck-Setup.exe,
+# i.e. the published release has it - never earlier, so the button never leads to a 404 while a draft waits.
+function Update-DownloadLink([string]$Text, [string]$LastTagPublishScript) {
+    if ("$LastTagPublishScript" -notmatch 'EmberDeck-Setup\.exe missing in') { return $Text }
+    [regex]::Replace($Text, 'releases/download/v\d+\.\d+\.\d+/EmberDeck-Setup-\d+\.\d+\.\d+\.exe', 'releases/latest/download/EmberDeck-Setup.exe')
 }

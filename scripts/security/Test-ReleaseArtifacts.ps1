@@ -31,7 +31,9 @@ try {
     # of each setup (two files of about 90 MB) and reading the Authenticode signature of every program file.
     $privacyScript = Join-Path $PSScriptRoot 'Test-Privacy.ps1'
     $setupJobs = @(if ($Release -and (Test-Path $Release)) {
-        foreach ($setup in Get-ChildItem $Release -Filter '*.exe') { Start-Job -ScriptBlock { param($script, $path) & $script -Paths $path -Binary } -ArgumentList $privacyScript, $setup.FullName }
+        # EmberDeck-Setup.exe (download button) must be a byte-identical copy of the versioned setup (checked below),
+        # so scanning the versioned file covers it.
+        foreach ($setup in Get-ChildItem $Release -Filter '*.exe' | Where-Object Name -ne 'EmberDeck-Setup.exe') { Start-Job -ScriptBlock { param($script, $path) & $script -Paths $path -Binary } -ArgumentList $privacyScript, $setup.FullName }
     })
     $binaryPaths = @(Get-ChildItem $pub -Recurse -File -Include *.exe, *.dll | ForEach-Object FullName)
     if ($CpuPublish) { $binaryPaths += @(Get-ChildItem (Resolve-Path $CpuPublish).Path -Recurse -File -Include *.exe, *.dll | ForEach-Object FullName) }
@@ -127,8 +129,16 @@ try {
     foreach ($p in $privacy) { $problems.Add("Persönliche Kennung in Release-Datei: $($p.file.Substring($pub.Length + 1)) ($($p.rule), $($p.masked))") }
     if ($Release -and (Test-Path $Release)) {
         # Release folder: exactly the published deliverables, nothing else.
-        $releaseAllowed = '^EmberDeck-Setup-\d+\.\d+\.\d+(-test)?(-silent)?\.exe$', '^EmberDeck-\d+\.\d+\.\d+(-test)?(-cpu-sensor)?-sbom\.cdx\.json$', '^CHANGELOG\.md$', '^SHA256SUMS\.txt$', '^SHA256SUMS\.txt\.sig$'
+        $releaseAllowed = '^EmberDeck-Setup\.exe$', '^EmberDeck-Setup-\d+\.\d+\.\d+(-test)?(-silent)?\.exe$', '^EmberDeck-\d+\.\d+\.\d+(-test)?(-cpu-sensor)?-sbom\.cdx\.json$', '^CHANGELOG\.md$', '^SHA256SUMS\.txt$', '^SHA256SUMS\.txt\.sig$'
         foreach ($f in Get-ChildItem $Release -Recurse -File) { if (-not ($releaseAllowed | Where-Object { $f.Name -match $_ }) -or $f.DirectoryName -ne (Resolve-Path $Release).Path) { $problems.Add("Nicht erlaubte Datei im Release-Ordner: $($f.Name)") } }
+        # The fixed-name copy for the README's download button: exactly the versioned setup, byte for byte.
+        $fixedSetup = Join-Path $Release 'EmberDeck-Setup.exe'
+        if (Test-Path -LiteralPath $fixedSetup) {
+            $versionedSetup = @(Get-ChildItem $Release -File | Where-Object Name -match '^EmberDeck-Setup-\d+\.\d+\.\d+(-test)?\.exe$')
+            if ($versionedSetup.Count -ne 1 -or (Get-FileHash -Algorithm SHA256 -LiteralPath $fixedSetup).Hash -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $versionedSetup[0].FullName).Hash) {
+                $problems.Add('EmberDeck-Setup.exe ist keine exakte Kopie von EmberDeck-Setup-<version>.exe')
+            }
+        }
         # The setups' binary privacy scan runs in the background (collected below).
         $texts = Get-ChildItem $Release -File | Where-Object Extension -in '.json', '.md', '.txt'
         $privacy = & (Join-Path $PSScriptRoot 'Test-Privacy.ps1') -Paths ($texts.FullName)

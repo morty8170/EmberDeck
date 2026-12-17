@@ -32,17 +32,23 @@ if ($LASTEXITCODE) { throw 'GitHub CLI is not signed in. The maintainer runs: gh
 $tag = "v$Version"
 
 if ($MakePublic) {
-    $json = Invoke-Native { & $gh release view $tag --json isDraft,assets --jq '{draft: .isDraft, files: (.assets | length)}' }
+    # Plain JSON, read here: Windows PowerShell 5.1 strips the double quotes of a jq string literal on the command line.
+    $json = Invoke-Native { & $gh release view $tag --json isDraft,assets }
     if ($LASTEXITCODE) { throw "No release $tag found on GitHub ($($json -join ' '))." }
-    $state = $json | ConvertFrom-Json
-    if (-not $state.draft) { Write-Host "$tag is already published."; exit 0 }
-    if ($state.files -lt 5) { throw "Draft $tag has only $($state.files) files; expected installer, silent installer, SBOMs, checksums and signature." }
+    $state = ($json -join "`n") | ConvertFrom-Json
+    $assetNames = @($state.assets | ForEach-Object { $_.name })
+    if (-not $state.isDraft) { Write-Host "$tag is already published."; exit 0 }
+    if ($assetNames.Count -lt 5) { throw "Draft $tag has only $($assetNames.Count) files; expected installer, silent installer, SBOMs, checksums and signature." }
+    if ($assetNames -notcontains 'EmberDeck-Setup.exe') { throw "Draft $tag has no EmberDeck-Setup.exe: the README's download button (releases/latest/download/EmberDeck-Setup.exe) would lead to a 404." }
     $publishArgs = @('release', 'edit', $tag, '--draft=false')
     if (-not $PreRelease) { $publishArgs += '--latest' }
     $out = Invoke-Native { & $gh @publishArgs }
     if ($LASTEXITCODE) { throw "Publishing the draft failed: $($out -join ' ')" }
     $null = Invoke-Native { git fetch origin --tags }
     Write-Host "Published $tag (GitHub created the tag)." -ForegroundColor Green
+    if ([IO.File]::ReadAllText((Join-Path $root 'README.md')) -match 'releases/download/v\d') {
+        Write-Host 'Note: the README download button still points at a versioned setup. Prepare-Release.ps1 switches it to releases/latest/download/EmberDeck-Setup.exe with the next version (ReleaseChecks.ps1, Update-DownloadLink).'
+    }
     exit 0
 }
 
@@ -79,7 +85,13 @@ foreach ($kind in 'ui', 'installer') {
     if ($LASTEXITCODE) { $problems += "test record ($kind): $($result -join ' ')" } else { Write-Host "OK  $($result -join ' ')" }
 }
 $files = @(Get-ChildItem $release -File -ErrorAction SilentlyContinue)
-if (-not ($files | Where-Object Name -eq "EmberDeck-Setup-$Version.exe")) { $problems += "installer missing in $release" }
+$versionedSetup = $files | Where-Object Name -eq "EmberDeck-Setup-$Version.exe"
+if (-not $versionedSetup) { $problems += "installer missing in $release" }
+# The README's "Download for Windows" button links releases/latest/download/EmberDeck-Setup.exe: without this exact
+# file (a copy of the versioned installer, made by scripts/Build.ps1 -Installer) it leads to a 404.
+$fixedSetup = $files | Where-Object Name -eq 'EmberDeck-Setup.exe'
+if (-not $fixedSetup) { $problems += "EmberDeck-Setup.exe missing in $release (download button; rebuild with scripts/Build.ps1 -Installer)" }
+elseif ($versionedSetup -and (Get-FileHash -Algorithm SHA256 $fixedSetup.FullName).Hash -ne (Get-FileHash -Algorithm SHA256 $versionedSetup.FullName).Hash) { $problems += 'EmberDeck-Setup.exe differs from the versioned installer' }
 $sums = Join-Path $release 'SHA256SUMS.txt'
 if (Test-Path $sums) {
     foreach ($line in Get-Content $sums) {
@@ -98,7 +110,7 @@ if ($problems) { $problems | ForEach-Object { Write-Host "BLOCKED  $_" -Foregrou
 # ---------- push the branch, create the draft ----------
 $out = Invoke-Native { git push origin $branch }
 if ($LASTEXITCODE) { throw "Pushing the branch failed (the pre-push security gate may have blocked it): $($out -join ' ')" }
-$upload = @($files | Where-Object { $_.Name -match "^EmberDeck-(Setup-)?$([regex]::Escape($Version))" -or $_.Name -in 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig', 'CHANGELOG.md' } | ForEach-Object FullName)
+$upload = @($files | Where-Object { $_.Name -match "^EmberDeck-(Setup-)?$([regex]::Escape($Version))" -or $_.Name -in 'EmberDeck-Setup.exe', 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig', 'CHANGELOG.md' } | ForEach-Object FullName)
 $ghArgs = @('release', 'create', $tag, '--draft', '--target', $head, '--title', "EmberDeck $Version", '--notes-file', $notes)
 if ($PreRelease) { $ghArgs += '--prerelease' }
 $out = Invoke-Native { & $gh @ghArgs @upload }

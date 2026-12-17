@@ -168,6 +168,10 @@ try {
         $setup = Join-Path $release "EmberDeck-Setup-$version$suffix.exe"
         Copy-Item -LiteralPath (Join-Path $projectRoot "artifacts/setup-build$suffix/EmberDeck-Setup.exe") -Destination $setup
         Sign-File $setup
+        # The README's "Download for Windows" button links releases/latest/download/EmberDeck-Setup.exe, which GitHub
+        # only forwards to the newest release while the file name stays the same: a byte-identical copy without the
+        # version (real releases only; Publish-Release.ps1 refuses a release without it).
+        if (-not $TestBuild) { Copy-Item -LiteralPath $setup -Destination (Join-Path $release 'EmberDeck-Setup.exe') }
         Copy-Item -LiteralPath $engine -Destination (Join-Path $release "EmberDeck-Setup-$version$suffix-silent.exe")
         Copy-Item -LiteralPath 'CHANGELOG.md' -Destination $release
         # SBOM (CycloneDX) of the program folder. Scanned as "." with a fixed source name, so no local path ends up in it.

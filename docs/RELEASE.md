@@ -34,7 +34,18 @@
 4. Nur nach ausdrücklicher Freigabe: `scripts/release/Publish-Release.ps1 -Version <x.y.z> -Approved` → Branch und Tag
    pushen und **Entwurf** auf GitHub mit allen Dateien anlegen. Der Tag `v<x.y.z>` entsteht erst beim Veröffentlichen;
    ein Entwurf lässt sich also löschen und neu anlegen. Veröffentlicht wird als normales „latest“-Release (auch vor 1.0,
-   damit der Download-Link `releases/latest` funktioniert); `-PreRelease` nur für echte Vorabversionen.
+   damit `releases/latest` und der Direktlink des README-Buttons `releases/latest/download/EmberDeck-Setup.exe`
+   funktionieren); `-PreRelease` nur für echte Vorabversionen. `Publish-Release.ps1` verweigert ein Release (und
+   `-MakePublic` einen Entwurf) ohne `EmberDeck-Setup.exe`, sonst führt der Button ins Leere (404).
+
+**Download-Button „Download for Windows“** (README.md, README.de.md, docs/getting-started.md): startet den Download
+sofort. Veröffentlichte Releases sind unveränderlich (GitHub „immutable releases“), deshalb ließ sich `EmberDeck-Setup.exe`
+an 0.31.1 nicht nachreichen; bis ein veröffentlichtes Release die Datei trägt, zeigt der Button auf
+`releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe` (bleibt gültig). `Prepare-Release.ps1` stellt in Schritt 1
+automatisch auf `releases/latest/download/EmberDeck-Setup.exe` um, sobald das `Publish-Release.ps1` des letzten Tags
+Releases ohne die Datei verweigert, also das veröffentlichte Vorgänger-Release sie hat (`Update-DownloadLink` in
+`ReleaseChecks.ps1`). Früher umzustellen hieße: Zwischen Push und Veröffentlichen zeigt der Button auf ein Release ohne
+die Datei (404).
 5. Entwurf auf GitHub ansehen; nur nach erneuter Freigabe: `... -Approved -MakePublic`.
 
 **Manueller Rauchtest Android per USB** (vor dem ersten Release mit der Handy- und Tablet-Anzeige und wenn sich
@@ -120,6 +131,7 @@ Der Workflow `build.yml` baut bei Tags `v*` zusätzlich eine unabhängige Gegenp
 | Datei in `artifacts/release/<version>/` | Zweck |
 | --- | --- |
 | `EmberDeck-Setup-<version>.exe` | Installer für Menschen: gebrandete Oberfläche (WPF, .NET Framework 4.8, auf jedem Windows 10/11 vorhanden), enthält die Inno-Engine, startet EmberDeck danach ohne Adminrechte in die Einrichtung. |
+| `EmberDeck-Setup.exe` | Byte-gleiche Kopie von `EmberDeck-Setup-<version>.exe` mit festem Namen. Der Button „Download for Windows“ in beiden READMEs zeigt auf `releases/latest/download/EmberDeck-Setup.exe`, damit der Download sofort startet; GitHub leitet diese Adresse nur bei gleichbleibendem Dateinamen auf das neueste Release um. Nur in echten Releases (nicht `-TestBuild`). |
 | `EmberDeck-Setup-<version>-silent.exe` | Die Inno-Setup-Engine allein, für stille Installationen und IT (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`, `/DIR=`, `/TASKS=desktopicon,autostart`, `/LOG=`; für Handy und Tablet `/REMOTE=1` und `/DEVICERIGHTS=control,launch,haScripts,pcActions,pcControl,discord,approvals,data` bzw. `view`, nur bei einer Neuinstallation; der Wert landet in `HKCU` des Kontos, das die Engine ausführt – erhöht von einem anderen Administrator gestartet also in dessen Registry, und EmberDeck des Nutzers startet mit allen Rechten, BUGS.md). |
 | `EmberDeck-<version>-sbom.cdx.json` | Software-Stückliste (CycloneDX) des Programmordners, erzeugt mit syft. |
 | `SHA256SUMS.txt` | Prüfsummen aller Dateien. Prüfen: `Get-FileHash -Algorithm SHA256 <Datei>`. |

@@ -6,6 +6,14 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- **Download for Windows in the README starts the download right away** instead of opening the release page, where
+  many visitors did not find the right file. A short line under the button says what to do when SmartScreen warns
+  (the setup is not code-signed yet) and links the release notes with all files. Releases now also carry
+  `EmberDeck-Setup.exe`, the same installer under a fixed name; once a published release has it, the button always
+  fetches the newest version.
+
 ## [0.31.1] - 2026-12-17
 
 ### Changed

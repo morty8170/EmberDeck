@@ -29,9 +29,10 @@ direct way to the fix for several of them.
 EmberDeck's setup is not code-signed yet. Code-signing certificates cost money every year, and Windows SmartScreen
 warns about every program that is new and unsigned, whether it is safe or not.
 
-1. Make sure the file comes from this repository's **Releases** page.
-2. Compare its checksum with `SHA256SUMS.txt` from the same release:
-   `Get-FileHash -Algorithm SHA256 .\EmberDeck-Setup-<version>.exe`
+1. Make sure the file comes from this repository: the **Download for Windows** button or the **Releases** page.
+2. Compare its checksum with the line for `EmberDeck-Setup-<version>.exe` in `SHA256SUMS.txt` from the same release
+   (`EmberDeck-Setup.exe` is the same file under a fixed name):
+   `Get-FileHash -Algorithm SHA256 .\EmberDeck-Setup*.exe`
 3. In the SmartScreen window choose **More info** → **Run anyway**.
 
 Please do not turn SmartScreen or your antivirus off.

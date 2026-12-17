@@ -181,6 +181,14 @@ for ($i = 0; $i -lt [Math]::Min(15, $lock.Count); $i++) { if ($lock[$i] -match '
 Write-Text 'src/ui/package-lock.json' ($lock -join "`n")
 git add -- src/EmberDeck/EmberDeck.csproj src/ui/package.json src/ui/package-lock.json
 Write-Host "$current -> $Version"
+# Download button: from a versioned setup to releases/latest/download/EmberDeck-Setup.exe once the last published release
+# carries that file (ReleaseChecks.ps1, Update-DownloadLink).
+$lastPublishScript = if ($lastTag -and (git ls-tree --name-only $lastTag -- scripts/release/Publish-Release.ps1)) { (git show "${lastTag}:scripts/release/Publish-Release.ps1") -join "`n" } else { '' }
+foreach ($doc in 'README.md', 'README.de.md', 'docs/getting-started.md') {
+    $text = Read-Text $doc
+    $linked = Update-DownloadLink $text $lastPublishScript
+    if ($linked -ne $text) { Write-Text $doc $linked; git add -- $doc; Write-Host "Download button in ${doc}: releases/latest/download/EmberDeck-Setup.exe" }
+}
 
 Step '2/5 Changelog and "what is new"'
 $log = Read-Text 'CHANGELOG.md'

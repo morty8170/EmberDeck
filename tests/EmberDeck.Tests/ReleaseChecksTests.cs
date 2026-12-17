@@ -191,6 +191,21 @@ public sealed class ReleaseChecksTests
         Assert.Contains("Get-AndroidGateCarry", Repository.Read("scripts/release/Prepare-Release.ps1"));
     }
 
+    /// <summary>The download button switches to releases/latest/download/EmberDeck-Setup.exe only once the last tag's
+    /// Publish-Release.ps1 refuses releases without that file (so the published release has it); until then the versioned
+    /// link stays, and nothing else in the text changes.</summary>
+    [Fact]
+    public void The_download_button_switches_to_the_fixed_address_only_after_a_release_carries_the_file()
+    {
+        const string text = "a <a href=\"../../releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe\"> b [x](../../../releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe) c ../../releases/latest";
+        Assert.Equal(text, Run($"Update-DownloadLink '{text}' ''")!.GetValue<string>());
+        Assert.Equal(text, Run($"Update-DownloadLink '{text}' 'if (-not $versionedSetup) {{ $problems += \"installer missing\" }}'")!.GetValue<string>());
+        var switched = Run($"Update-DownloadLink '{text}' '$problems += \"EmberDeck-Setup.exe missing in $release\"'")!.GetValue<string>();
+        Assert.Equal(text.Replace("releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe", "releases/latest/download/EmberDeck-Setup.exe"), switched);
+        Assert.Contains("EmberDeck-Setup.exe missing in", Repository.Read("scripts/release/Publish-Release.ps1"));
+        Assert.Contains("Update-DownloadLink $text $lastPublishScript", Repository.Read("scripts/release/Prepare-Release.ps1"));
+    }
+
     /// <summary>The gate record is what Publish-Release.ps1 trusts. It may only exist after the gate AND every Android
     /// check passed: parsed structurally (AST), the one call that writes it (besides -RecordGate) comes after each throw
     /// of step 3b and outside the gate block, and an older record is removed before anything runs.</summary>

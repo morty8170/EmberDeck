@@ -19,15 +19,18 @@ tools, Git or a GitHub account.
 
 ## 1. Download
 
-1. Open the [latest release](../../../releases/latest).
-2. Under **Assets**, download `EmberDeck-Setup-<version>.exe`.
-3. Optional but recommended: check that the download is intact. Open PowerShell in your Downloads folder and run
+1. Download the setup:
+   - **Quickest:** [download the setup](../../../releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe) (the same as
+     the **Download for Windows** button on the start page). The download starts at once.
+   - Or open the [latest release](../../../releases/latest) with the release notes and, under **Assets**, download
+     `EmberDeck-Setup-<version>.exe`. `EmberDeck-Setup.exe`, if listed, is the same file under a fixed name.
+2. Optional but recommended: check that the download is intact. Open PowerShell in your Downloads folder and run
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\EmberDeck-Setup-<version>.exe
+   Get-FileHash -Algorithm SHA256 .\EmberDeck-Setup*.exe
    ```
 
-   The result must match the line for that file in `SHA256SUMS.txt` from the same release.
+   The result must match the line for `EmberDeck-Setup-<version>.exe` in `SHA256SUMS.txt` from the same release.
 
 Other files in a release: a silent installer for the in-app updater and automated setups, the signature of the checksum list (`SHA256SUMS.txt.sig`), a software
 bill of materials (`*.cdx.json`) and the changelog.

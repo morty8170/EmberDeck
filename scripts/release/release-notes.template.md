@@ -9,6 +9,7 @@
 | File | What it is |
 | --- | --- |
 | **`EmberDeck-Setup-{{VERSION}}.exe`** | **The installer – start here.** Installs for all users (recommended) or just for you. |
+| `EmberDeck-Setup.exe` | The same installer under a fixed name: the **Download for Windows** button in the README always fetches this file from the latest release. |
 | `EmberDeck-Setup-{{VERSION}}-silent.exe` | The same installation without the setup window: used by EmberDeck's automatic updates and for scripted installs (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`). You do not need to download it. |
 | `EmberDeck-{{VERSION}}-sbom.cdx.json`, `EmberDeck-{{VERSION}}-cpu-sensor-sbom.cdx.json` | Software bills of materials (CycloneDX). |
 | `SHA256SUMS.txt` | SHA-256 checksums of all files. |
@@ -20,7 +21,7 @@ Edge WebView2 Runtime if it is missing. A touchscreen is optional.
 
 ## Install or update
 
-1. Download `EmberDeck-Setup-{{VERSION}}.exe`.
+1. Download `EmberDeck-Setup-{{VERSION}}.exe` (or `EmberDeck-Setup.exe`, the same file).
 2. Optional: verify it in PowerShell with `Get-FileHash -Algorithm SHA256 .\EmberDeck-Setup-{{VERSION}}.exe` and
    compare with the checksum below.
 3. Run it. The setup is **not code-signed**, so your browser may call it uncommon and Windows SmartScreen shows

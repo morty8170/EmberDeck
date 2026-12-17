@@ -14,7 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="docs/assets/download-en.png" width="300" alt="Download EmberDeck for Windows"></a>
+  <a href="../../releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe"><img src="docs/assets/download-en.png" width="300" alt="Download EmberDeck for Windows"></a>
+  <br>
+  For Windows 10 and 11 (64-bit) · <a href="../../releases/latest">Release notes and all files</a>
+  <br>
+  Not code-signed yet: if SmartScreen warns, choose <b>More info → Run anyway</b>.
 </p>
 
 <p align="center">
@@ -171,7 +175,8 @@ Requirements, rights and all limits: [Phone and tablet display](docs/phone-and-t
 **Requirements:** Windows 10 version 2004 or later, or Windows 11, 64-bit (x64). The setup checks for the Microsoft
 Edge WebView2 Runtime and offers to install it. A touchscreen is optional; mouse and keyboard work everywhere.
 
-1. Download `EmberDeck-Setup-<version>.exe` from the [latest release](../../releases/latest).
+1. Click **Download for Windows** at the top of this page: the setup downloads right away. It is also in the
+   [latest release](../../releases/latest), together with the release notes.
 2. Run it. **Deutsch | English** at the top right picks the language. Keep **For all users**: Windows asks once for
    administrator rights, and a small EmberDeck service then measures FPS and, on Intel and AMD Ryzen processors, the CPU
    temperature. For the temperature the setup also downloads the signed PawnIO driver from its official source if it
