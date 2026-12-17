@@ -59,7 +59,9 @@ async function card({ role, form = "phone", tier = "control", width = 320, heigh
 const cardBox = () => document.querySelector<HTMLElement>(".grid-stack-item-content")!;
 const cover = () => document.querySelector<HTMLButtonElement>(".media-direct-cover");
 const runs = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "media.control").map(([, args]) => args);
-const hintText = "Tippe aufs Cover für Play/Pause, wische zum Titelwechsel.";
+const hintText = "Tippe auf ⋯ für Lieblingssongs und Bibliothek, aufs Cover zum Abspielen.";
+/** The visible way to the sheet beside the title (0.31.1: the title tap alone was not discoverable). */
+const moreName = "Mehr: Warteschlange, Lieblingssongs, Bibliothek";
 /** The title button's name keeps what it shows: title and artist (fix round 1). */
 const titleName = "Slow Ember, Demo Band – Warteschlange und mehr";
 const noPlay = "Der Player bietet gerade kein Abspielen oder Pausieren.";
@@ -87,6 +89,7 @@ describe("media on the PC's panel", () => {
     expect(cover()).toBeNull();
     expect(cardBox().dataset.controlStyle).toBeUndefined();
     expect(document.querySelector(".hint-chip")).toBeNull();
+    expect(queryByRole("button", moreName)).toBeNull();
     expect(getByRole("button", "Pause").classList.contains("play-button")).toBe(true);
   });
 });
@@ -322,6 +325,35 @@ describe("media direct controls, review fix round 1", () => {
     // Narrow but tall enough: a row of their own under cover and title, visible.
     const shown = rules.filter((r) => narrow(r) && r.context.some((c) => c.includes("min-height")) && r.selector.includes(".media-direct-skips"));
     expect(shown.some((r) => r.declarations.some((d) => d.prop === "clip-path" && d.value === "none"))).toBe(true);
+  });
+});
+
+describe("media direct controls, the visible menu button (0.31.1)", () => {
+  it("opens the same sheet from a visible button beside the title, and the title tap still works", async () => {
+    setSpotifyStatus({ connected: true, redirectUri: "", signingIn: false });
+    await card({ role: "remote", media: track({ source: "Spotify.exe" }) });
+    const more = getByRole("button", moreName);
+    expect(more.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(more.closest(".media-direct-text")).not.toBeNull();
+    await click(more);
+    const sheet = getByRole("dialog", "Slow Ember");
+    expect(queryByRole("button", "Spotify-Bibliothek öffnen", sheet)).not.toBeNull();
+    expect(queryByRole("button", "Zu Lieblingssongs hinzufügen", sheet)).not.toBeNull();
+    // Opening the sheet sends nothing by itself.
+    expect(runs()).toEqual([]);
+    await click(getByRole("button", "Schließen", sheet));
+    await click(getByRole("button", titleName));
+    expect(queryByRole("dialog", "Slow Ember")).not.toBeNull();
+  });
+
+  it("keeps the button as high and wide as a finger and lets the title end with an ellipsis beside it", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "mediaDirect.css"), "utf8"));
+    const decl = (selector: string, prop: string) => rules.filter((r) => r.context.length === 0 && r.selector.includes(selector))
+      .flatMap((r) => r.declarations).filter((d) => d.prop === prop).map((d) => d.value);
+    expect(decl(".media-direct-more", "min-width")).toContain("44px");
+    expect(decl(".media-direct-more", "min-height")).toContain("44px");
+    expect(decl(".media-direct-more", "flex")).toContain("0 0 auto");
+    expect(decl(".media-direct-title", "min-width")).toContain("0");
   });
 });
 

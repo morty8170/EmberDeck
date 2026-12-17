@@ -33,8 +33,8 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * symbols; measured 560,266). CSS +500 (phone fit fixes FF3: prices, GitHub and news rows on small cards; measured
  * 560,885). CSS +500 (phone fit fixes FF1: the timer dial's time and the clock's digits in flat cards; measured
  * 561,142). CSS +1,000 (phone fit fixes FF4: home switches, mixer, network and PC actions in flat cards; measured
- * 562,278). */
-export const remoteBudget = { js: 1_700_000, css: 562_500 };
+ * 562,278). CSS +1,000 (0.31.1: the media card's visible "⋯" button to its sheet beside the title; measured 563,011). */
+export const remoteBudget = { js: 1_700_000, css: 563_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

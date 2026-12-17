@@ -11,6 +11,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Phones and tablets: Dim at night is now off by default**, also on existing devices once with this update (it had
   lowered the screen to 15 % every night on its own). Switch it on under **Devices & layouts → device → Standby → Dim
   at night** (**Geräte & Layouts → Gerät → Standby → Nacht abdunkeln**); once switched on again, it stays on.
+- **Small music cards on phones and tablets have a visible "⋯" button** beside the title that opens the sheet with the
+  queue, liked songs and the Spotify library (Spotify optional); tapping the title still works. The one-time hint now
+  points to it. The PC's panel is unchanged.
 
 ### Fixed
 

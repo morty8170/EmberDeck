@@ -5,7 +5,7 @@
 //   normal play button does).
 // - Swipe over the card (also starting on the cover or the title) = next/previous title; the real "Vorheriger Titel" and
 //   "Nächster Titel" buttons stay beside it for keyboard and screen readers (visually tucked away on narrow cards).
-// - Tap the title = a sheet with what the player really offers: album and app, the timeline (only with seek), shuffle and
+// - Tap the title or the "⋯" button beside it (0.31.1: the visible way, the title tap alone was not found) = a sheet with what the player really offers: album and app, the timeline (only with seek), shuffle and
 //   repeat (only where offered), previous/play/next, and with Spotify (connected account, Spotify playing) the heart,
 //   the next titles and the Spotify library (queue, playlists, devices = the output device). Windows' media session gives
 //   no volume or output device of its own; those are the mixer's and the audio devices' widgets (own rights).
@@ -17,7 +17,7 @@
 // line until the cover is tapped or a swipe was used; the title button's name keeps title and artist. Loaded only where
 // it is used (Media.tsx lazyPart), so the panel never loads it.
 import { useContext, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { Music2, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward } from "lucide-react";
+import { Ellipsis, Music2, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import type { MediaAction } from "../commands";
 import { useDeckActions } from "../DeckContext";
 import { msg, t } from "../i18n";
@@ -36,6 +36,8 @@ import "./mediaDirect.css";
 
 /** The one-time hint of these controls. */
 export const MEDIA_COVER_HINT = "media-cover";
+/** The name of the visible button beside the title that opens the sheet. */
+const MORE = msg("Mehr: Warteschlange, Lieblingssongs, Bibliothek");
 /** Why the cover does nothing: the player offers no play/pause (its name, tooltip and the message of a tap). */
 const NO_PLAY = msg("Der Player bietet gerade kein Abspielen oder Pausieren.");
 
@@ -59,7 +61,9 @@ export function MediaDirect({ media, raw, control, spotify, visualizer, tint, na
   const { run, toast } = useDeckActions();
   const refusal = useContext(RefusalTextContext);
   const [open, setOpen] = useState(false);
-  const titleButton = useRef<HTMLButtonElement>(null);
+  // The button that opened the sheet (title or "⋯") gets the focus back when it closes.
+  const opener = useRef<HTMLElement | null>(null);
+  const openSheet = (event: { currentTarget: HTMLElement }) => { opener.current = event.currentTarget; setOpen(true); };
   const hint = useOnceHint(MEDIA_COVER_HINT, allowed);
   const noPlayId = useId();
   const offered = media.controls;
@@ -102,13 +106,17 @@ export function MediaDirect({ media, raw, control, spotify, visualizer, tint, na
       </button>
       {!offered?.play && <span id={noPlayId} hidden>{t(NO_PLAY)}</span>}
       <div className="media-direct-text">
-        <button ref={titleButton} type="button" className="media-direct-title" aria-haspopup="dialog"
-          aria-label={artist ? t("{title}, {artist} – Warteschlange und mehr", { title, artist }) : t("{title} – Warteschlange und mehr", { title })}
-          title={title} onClick={() => setOpen(true)}>
-          <strong>{title}</strong>
-          {!hint.visible && <small className="media-direct-artist">{artist}</small>}
-        </button>
-        {hint.visible && <HintChip text={t("Tippe aufs Cover für Play/Pause, wische zum Titelwechsel.")} onDismiss={hint.dismiss} />}
+        <div className="media-direct-head">
+          <button type="button" className="media-direct-title" aria-haspopup="dialog"
+            aria-label={artist ? t("{title}, {artist} – Warteschlange und mehr", { title, artist }) : t("{title} – Warteschlange und mehr", { title })}
+            title={title} onClick={openSheet}>
+            <strong>{title}</strong>
+            {!hint.visible && <small className="media-direct-artist">{artist}</small>}
+          </button>
+          <button type="button" className="icon-button media-direct-more" aria-haspopup="dialog" aria-label={t(MORE)} title={t(MORE)}
+            onClick={openSheet}><Ellipsis size={20} aria-hidden="true" /></button>
+        </div>
+        {hint.visible && <HintChip text={t("Tippe auf ⋯ für Lieblingssongs und Bibliothek, aufs Cover zum Abspielen.")} onDismiss={hint.dismiss} />}
       </div>
       <div className="media-direct-skips">
         <button type="button" className="icon-button media-direct-skip" disabled={!offered?.previous} aria-label={t("Vorheriger Titel")} onClick={() => skip(-1)}><SkipBack size={22} /></button>
@@ -116,7 +124,7 @@ export function MediaDirect({ media, raw, control, spotify, visualizer, tint, na
       </div>
     </div>
     {open && <MediaSheet media={media} raw={raw} title={title} act={act} skip={skip} seek={seek} spotify={spotify}
-      maySpotify={() => may(false, "spotify.act")} returnFocus={titleButton} onClose={() => setOpen(false)} />}
+      maySpotify={() => may(false, "spotify.act")} returnFocus={opener} onClose={() => setOpen(false)} />}
   </>;
 }
 
