@@ -6,6 +6,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-17
+
 ### Changed
 
 - **Phones and tablets: Dim at night is now off by default**, also on existing devices once with this update (it had
@@ -1163,7 +1165,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.31.1...HEAD
+[0.31.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.31.1
 [0.31.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.31.0
 [0.30.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.30.0
 [0.29.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.29.0
