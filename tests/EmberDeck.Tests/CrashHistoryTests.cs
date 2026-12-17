@@ -141,6 +141,42 @@ public sealed class CrashHistoryTests
         Assert.False(EmberDeck.MainWindow.UncleanByPowerLoss(empty with { PowerLoss = true, AppHangs = 1 }));
     }
 
+    [Fact]
+    public void A_normal_shutdown_or_restart_of_Windows_is_told_apart()
+    {
+        // User32 1074 (a program or the user started the shutdown/restart, also with Fast Startup), EventLog 6006 and
+        // Kernel-General 13 (the system went down normally). Wininit's own event 13 is something else.
+        var initiated = Event("User32", 1074, At.AddHours(1), """<Data Name="param1">C:\Windows\Explorer.EXE (DESK)</Data><Data Name="param7">DESK\canary-folder</Data>""");
+        var stopped = Event("EventLog", 6006, At.AddHours(1).AddSeconds(20), "");
+        var kernel = Event("Microsoft-Windows-Kernel-General", 13, At.AddHours(1).AddSeconds(26), "");
+        Assert.Equal([CrashKind.Shutdown, CrashKind.Shutdown, CrashKind.Shutdown], new[] { initiated, stopped, kernel }.Select(Parse).Select(e => e!.Value.Kind));
+        Assert.Null(Parse(Event("Microsoft-Windows-Wininit", 13, At, "")));
+        Assert.Null(Parse(Event("User32", 1075, At, "")));
+        var facts = Summarize(new[] { initiated, stopped, kernel }.Select(Parse).OfType<CrashEvent>().ToList(), At, unclean: true);
+        Assert.Equal((true, false, 0, (DateTimeOffset?)null), (facts.Shutdown, facts.PowerLoss, facts.AppCrashes, facts.LastAt));
+        Assert.DoesNotContain(Canary, JsonSerializer.Serialize(facts));
+        // Only the window counts: a shutdown before the run started says nothing about how it ended.
+        Assert.False(Summarize(new[] { initiated }.Select(Parse).OfType<CrashEvent>().ToList(), At.AddHours(2), unclean: true).Shutdown);
+    }
+
+    [Fact]
+    public void After_a_normal_shutdown_without_a_crash_or_hang_no_hint_follows()
+    {
+        var empty = Empty(true);
+        Assert.True(EmberDeck.MainWindow.UncleanByShutdown(empty with { Shutdown = true }));
+        Assert.False(EmberDeck.MainWindow.UncleanByShutdown(empty));
+        // A real crash, hang or .NET error of EmberDeck in that run is still reported.
+        Assert.False(EmberDeck.MainWindow.UncleanByShutdown(empty with { Shutdown = true, AppCrashes = 1 }));
+        Assert.False(EmberDeck.MainWindow.UncleanByShutdown(empty with { Shutdown = true, AppHangs = 1 }));
+        Assert.False(EmberDeck.MainWindow.UncleanByShutdown(empty with { Shutdown = true, RuntimeErrors = 1 }));
+        // Windows also went down hard in that window: the calm power-loss note stays.
+        Assert.False(EmberDeck.MainWindow.UncleanByShutdown(empty with { Shutdown = true, PowerLoss = true }));
+        // The notice checks the shutdown before it adds anything.
+        var notice = Repository.Read("src/EmberDeck/MainWindow.Context.cs");
+        var body = notice[notice.IndexOf("private async Task NoticeUncleanExitAsync()", StringComparison.Ordinal)..];
+        Assert.True(body.IndexOf("UncleanByShutdown(facts)", StringComparison.Ordinal) is var check and >= 0 && check < body.IndexOf("_notifications.Add(", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("EmberDeck.exe", "emberdeck")]
     [InlineData("EmberDeck.dll", "emberdeck")]
@@ -195,6 +231,11 @@ public sealed class CrashHistoryTests
         Assert.Contains("timediff(@SystemTime) <= 3601000", asked[0].Query);
         Assert.Contains("EventID=41", asked[1].Query);
         Assert.Contains("@Name='EventLog'", asked[1].Query);
+        Assert.Contains("@Name='User32'", asked[1].Query);
+        Assert.Contains("@Name='Microsoft-Windows-Kernel-General'", asked[1].Query);
+        Assert.Contains("EventID=1074", asked[1].Query);
+        Assert.Contains("EventID=6006", asked[1].Query);
+        Assert.Contains("EventID=13", asked[1].Query);
         Assert.Equal((1, true, false), (facts.AppCrashes, facts.PowerLoss, facts.LastRunUnclean));
     }
 

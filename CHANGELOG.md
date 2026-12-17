@@ -24,6 +24,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Hardware card on phones and tablets** shows CPU, RAM and GPU again with their load bars (or graphs) and
   temperatures, as on the PC; 0.31.0 had turned them into tiles. On a small card the phone page steps the same look
   down to smaller levels instead of cutting or scrolling it; stale and failed readings stay visible.
+- **No more "EmberDeck wurde nicht normal beendet" ("EmberDeck did not end normally") after a normal Windows
+  shutdown, restart or sign-out.** Windows could end EmberDeck before it had finished closing, so the next start
+  reported an unexpected end. EmberDeck now notes the normal end as soon as Windows announces it, and a normal
+  shutdown recorded by Windows after the last run no longer counts as one. Real crashes and hangs are still reported.
 
 ## [0.31.0] - 2026-12-16
 

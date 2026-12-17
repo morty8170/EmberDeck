@@ -53,6 +53,7 @@ public sealed class CloseFlushTests
         Assert.Contains("_closeFlush.Begin(", source);
         Assert.Contains("Emit(\"flush\", null);", source);
         Assert.Contains("{ \"profile.flushed\", _ => Flushed() },", source);
-        Assert.Contains("if (message == QueryEndSession) { handled = true; Dispatcher.BeginInvoke(() => Emit(\"flush\", null));", source);
+        // (The run marker goes first, see ReportContextTests.The_session_end_clears_the_marker_before_anything_slow.)
+        Assert.Contains("if (message == QueryEndSession) { RunMarker.SessionEnding(); handled = true; Dispatcher.BeginInvoke(() => Emit(\"flush\", null));", source);
     }
 }

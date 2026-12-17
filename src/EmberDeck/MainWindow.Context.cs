@@ -24,6 +24,9 @@ public partial class MainWindow
         var since = RunMarker.Previous?.Started is { } started && started < DateTimeOffset.UtcNow ? started : DateTimeOffset.UtcNow.AddHours(-24);
         var facts = await Task.Run(() => CrashHistory.Read(since));
         if (_closed) return;
+        // Safety net: Windows shut down or restarted normally after that run and EmberDeck left no crash or hang there,
+        // so the run ended with Windows (the marker was not cleared in time). No hint for that.
+        if (UncleanByShutdown(facts)) { Breadcrumbs.Add("start", "unclean", "shutdown"); return; }
         var powerLoss = UncleanByPowerLoss(facts);
         Breadcrumbs.Add("start", "unclean", powerLoss ? "power-loss" : facts.AppCrashes + facts.RuntimeErrors > 0 ? "crash" : facts.AppHangs > 0 ? "hang" : "unknown");
         Try("unclean-exit", () => _notifications.Add("unclean-exit:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "EmberDeck", "EmberDeck wurde nicht normal beendet",
@@ -35,4 +38,8 @@ public partial class MainWindow
     /// <summary>The unclean end came from Windows going down (power cut, hard switch-off), not from EmberDeck: a power
     /// loss in the window and no crash, hang or .NET error of EmberDeck there.</summary>
     internal static bool UncleanByPowerLoss(CrashFacts facts) => facts.PowerLoss && facts.AppCrashes + facts.AppHangs + facts.RuntimeErrors == 0;
+
+    /// <summary>The unclean end came from a normal Windows shutdown or restart: one in the window, no power loss there
+    /// and no crash, hang or .NET error of EmberDeck.</summary>
+    internal static bool UncleanByShutdown(CrashFacts facts) => facts.Shutdown && !facts.PowerLoss && facts.AppCrashes + facts.AppHangs + facts.RuntimeErrors == 0;
 }

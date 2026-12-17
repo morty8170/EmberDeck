@@ -139,6 +139,10 @@ public partial class App : Application
         if (checks > 1) Log.Warn("autostart", new InvalidOperationException("Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen."));
         return false;
     }
+    /// <summary>Windows shuts down, restarts or signs out (WM_QUERYENDSESSION, also seen without a window): the run
+    /// marker goes before anything else, so a process Windows ends before OnExit does not count as an unexpected end.
+    /// MainWindow.SessionHook does the same and sets it again when the end is cancelled.</summary>
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e) { RunMarker.SessionEnding(); base.OnSessionEnding(e); }
     protected override void OnExit(ExitEventArgs e) { HangWatchdog.Stop(); if (_marked) RunMarker.End(); _instance?.Dispose(); base.OnExit(e); }
     /// <summary>The previous run of this data folder ended without OnExit (crash, power cut, ended in the task manager).</summary>
     public static bool LastRunUnclean { get; private set; }

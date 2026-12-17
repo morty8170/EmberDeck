@@ -16,8 +16,9 @@ public partial class MainWindow
     {
         const int QueryEndSession = 0x0011, EndSession = 0x0016, DpiChanged = 0x02E0, DisplayChange = 0x007E;
         // Windows signs out, restarts or an installer closes apps: the window is closed right after WM_ENDSESSION, with
-        // no time to wait. The interface saves what it still holds back already now (see CloseFlush).
-        if (message == QueryEndSession) { handled = true; Dispatcher.BeginInvoke(() => Emit("flush", null)); return new IntPtr(1); }
+        // no time to wait. The run marker goes first (Windows may end the process before the close is done; it would
+        // count as an unexpected end), then the interface saves what it still holds back (see CloseFlush).
+        if (message == QueryEndSession) { RunMarker.SessionEnding(); handled = true; Dispatcher.BeginInvoke(() => Emit("flush", null)); return new IntPtr(1); }
         // New scaling or resolution: check the full-screen bounds right away (after WPF has handled the message), not
         // only with the next update.
         if (message is DpiChanged or DisplayChange) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => KeepOnPanel());
@@ -29,8 +30,11 @@ public partial class MainWindow
         }
         if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
         if (message == WindowFrame.WmSysCommand && SystemCommand(WindowFrame.SysCommand(wParam))) { handled = true; return IntPtr.Zero; }
+        // A forced end sends WM_ENDSESSION without the query; false means another program cancelled it.
+        if (message == EndSession && wParam == IntPtr.Zero) RunMarker.SessionContinues();
         if (message == EndSession && wParam != IntPtr.Zero)
         {
+            RunMarker.SessionEnding();
             handled = true;
             Dispatcher.BeginInvoke(() => { Close(); Application.Current.Shutdown(); });
         }

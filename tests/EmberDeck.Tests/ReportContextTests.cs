@@ -263,6 +263,48 @@ public sealed class ReportContextTests
     }
 
     [Fact]
+    public void Windows_ending_the_session_clears_the_run_marker_and_a_cancelled_end_sets_it_again()
+    {
+        RunMarker.End();
+        Assert.False(RunMarker.Begin("AB12", new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero), "0.26.0"));
+        // Shut down, restart or sign out: the marker goes at once, so the next start sees a normal end even when Windows
+        // ends the process before the window has closed.
+        RunMarker.SessionEnding();
+        RunMarker.SessionEnding(); // WM_QUERYENDSESSION and WM_ENDSESSION both announce it
+        Assert.False(RunMarker.Begin("CD34", new DateTimeOffset(2026, 12, 13, 9, 0, 0, TimeSpan.Zero), "0.26.1"));
+        // Another program cancelled the end (WM_ENDSESSION false): EmberDeck keeps running and a later crash counts again.
+        RunMarker.SessionEnding();
+        RunMarker.SessionContinues();
+        Assert.True(RunMarker.Begin("EF56", new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero), "0.26.1"));
+        Assert.Equal(new RunMarker.Run("CD34", new DateTimeOffset(2026, 12, 13, 9, 0, 0, TimeSpan.Zero), "0.26.1"), RunMarker.Previous);
+        // Without a session end announced nothing is written back; after a normal end neither.
+        RunMarker.SessionContinues();
+        RunMarker.End();
+        RunMarker.SessionContinues();
+        Assert.False(RunMarker.Begin("AB12", new DateTimeOffset(2026, 12, 13, 11, 0, 0, TimeSpan.Zero), "0.26.1"));
+        RunMarker.End();
+    }
+
+    [Fact]
+    public void The_session_end_clears_the_marker_before_anything_slow()
+    {
+        // The window message hook: on WM_QUERYENDSESSION and WM_ENDSESSION the marker goes first, synchronously,
+        // before the interface is asked to save and before the (slow) close is queued.
+        var window = Repository.Read("src/EmberDeck/MainWindow.Window.cs").Replace("\r\n", "\n");
+        var hook = window[window.IndexOf("private IntPtr SessionHook(", StringComparison.Ordinal)..];
+        hook = hook[..hook.IndexOf("\n    }", StringComparison.Ordinal)];
+        var query = hook[hook.IndexOf("if (message == QueryEndSession)", StringComparison.Ordinal)..];
+        Assert.True(query.IndexOf("RunMarker.SessionEnding();", StringComparison.Ordinal) is var cleared and >= 0 && cleared < query.IndexOf("Dispatcher.BeginInvoke", StringComparison.Ordinal));
+        var end = hook[hook.IndexOf("if (message == EndSession",StringComparison.Ordinal)..];
+        Assert.True(end.IndexOf("RunMarker.SessionEnding();", StringComparison.Ordinal) is var ended and >= 0 && ended < end.IndexOf("Dispatcher.BeginInvoke", StringComparison.Ordinal));
+        Assert.Contains("RunMarker.SessionContinues();", end, StringComparison.Ordinal);
+        // The application's own announcement (also without a window handle) does the same.
+        var app = Repository.Read("src/EmberDeck/App.xaml.cs");
+        var session = app[app.IndexOf("protected override void OnSessionEnding(", StringComparison.Ordinal)..];
+        Assert.True(session.IndexOf("RunMarker.SessionEnding();", StringComparison.Ordinal) is var first and >= 0 && first < session.IndexOf("base.OnSessionEnding(", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_update_pace_is_kept_as_a_token()
     {
         Assert.Equal("shown", HostSchedule.Pace(false, false));

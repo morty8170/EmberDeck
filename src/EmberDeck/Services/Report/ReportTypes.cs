@@ -40,7 +40,9 @@ internal sealed record CrashFacts(
     string? ExceptionCode,
     /// <summary>.NET exception type name (pattern-checked type identifier) or null.</summary>
     string? ExceptionType,
-    DateTimeOffset? LastAt);
+    DateTimeOffset? LastAt,
+    /// <summary>Windows shut down or restarted normally in that window (User32 1074, EventLog 6006, Kernel-General 13).</summary>
+    bool Shutdown = false);
 
 /// <summary>Counted crashes of the embedded browser (WebView2 ProcessFailed) in this session.</summary>
 internal sealed record ProcessFailureCounts(int Gpu, int Renderer, int Browser, int Utility, int Unresponsive, string? LastKind, string? LastReason, DateTimeOffset? LastAt);

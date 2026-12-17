@@ -17,14 +17,52 @@ public static class RunMarker
     public static bool Begin() => Begin(Log.Session, DateTimeOffset.UtcNow, AppInfo.Version);
     internal static bool Begin(string session, DateTimeOffset started, string version)
     {
-        try
+        lock (Gate)
         {
-            var path = MarkerPath;
-            Previous = File.Exists(path) ? Parse(Read(path), File.GetLastWriteTimeUtc(path)) : null;
-            File.WriteAllText(path, JsonSerializer.Serialize(new { sid = session, started, version, pid = Environment.ProcessId }));
-            return Previous != null;
+            _content = null; _sessionEnding = false;
+            try
+            {
+                var path = MarkerPath;
+                Previous = File.Exists(path) ? Parse(Read(path), File.GetLastWriteTimeUtc(path)) : null;
+                var content = JsonSerializer.Serialize(new { sid = session, started, version, pid = Environment.ProcessId });
+                File.WriteAllText(path, content);
+                _content = content;
+                return Previous != null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static readonly object Gate = new();
+    /// <summary>This run's marker content while it is set (to write it back after a cancelled session end).</summary>
+    private static string? _content;
+    private static bool _sessionEnding;
+
+    /// <summary>Windows announces the end of the session (shut down, restart, sign out, also with Fast Startup; an
+    /// installer through the Restart Manager): the marker goes right away. Windows may end the process any time after
+    /// WM_ENDSESSION, long before the window has closed and OnExit ran; that left the marker behind and the next start
+    /// reported an unexpected end after every normal shutdown. Called on the window thread, only a file delete.</summary>
+    public static void SessionEnding()
+    {
+        lock (Gate)
+        {
+            if (_content == null || _sessionEnding) return;
+            _sessionEnding = true;
+            try { File.Delete(MarkerPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
+        }
+    }
+
+    /// <summary>The announced end was cancelled (another program refused, WM_ENDSESSION false): EmberDeck keeps running,
+    /// so the marker is set again and a later crash still counts.</summary>
+    public static void SessionContinues()
+    {
+        lock (Gate)
+        {
+            if (_content == null || !_sessionEnding) return;
+            try { File.WriteAllText(MarkerPath, _content); _sessionEnding = false; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
+        }
     }
 
     private static string? Read(string path)
@@ -53,6 +91,7 @@ public static class RunMarker
     }
     public static void End()
     {
+        lock (Gate) { _content = null; _sessionEnding = false; }
         try { File.Delete(MarkerPath); }
         // The next start then wrongly reports that this run did not end normally; the log says why.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
