@@ -26,6 +26,7 @@ const out = path.resolve(process.env.EMBERDECK_SHOWCASE_OUT ?? "../../artifacts/
 const only = process.env.EMBERDECK_SHOWCASE_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
 const scale = Number(process.env.EMBERDECK_SHOWCASE_SCALE ?? "2");
 const bundle = demoBundle();
+bundle.spotifyOn = process.env.EMBERDECK_SHOWCASE_SPOTIFY === "1";
 // Interface language of the pictures (README and docs use English). Labels below come from the app's own catalog,
 // so the selectors match whatever language is shown.
 const lang = process.env.EMBERDECK_SHOWCASE_LANG === "de" ? "de" : "en";
@@ -717,6 +718,88 @@ test("phone direct controls", async () => {
   }
 });
 
+// The Spotify extras in the media card's sheet on a phone (fix 0.31.1): a demo Demo-iPhone with "Bedienen", the media card
+// small (its title opens the sheet) and large, a connected demo Spotify account (the shim's spotifyOn, switched on by
+// EMBERDECK_SHOWCASE_SPOTIFY=1) and Spotify as the playing app. The preview never sends; its library button is opened
+// through the button's own handler, because the preview's gate (SpotifyGate) holds back clicks of a link-less frame.
+const spotifyLargeId = "demo-layout-spotify-large";
+function spotifyLargeLayout(p: Profile): DeviceLayout {
+  const base = pixelLayout(p);
+  const card = (kind: WidgetKind, id: string, portrait: { x: number; y: number; w: number; h: number }, config: Widget["config"] = {}): Widget =>
+    ({ ...newWidget(kind), id, ...portrait, portrait, config });
+  return { ...base, id: spotifyLargeId, name: "Demo-Spotify-gross", pages: [{ id: "demo-spotify-large-page", name: "Home", widgets: [
+    card("media", "demo-spotify-media", { x: 0, y: 0, w: 6, h: 8 }),
+    card("homecontrols", "demo-spotify-home", { x: 0, y: 8, w: 6, h: 4 }, { haEntities: ["light.desk", "light.ceiling", "switch.fan", "scene.evening"] }),
+  ] }] };
+}
+const spotifyScenes = ["phone-spotify-card", "phone-spotify-sheet", "phone-spotify-library", "phone-spotify-large"];
+test("phone spotify sheet", async () => {
+  test.skip(!spotifyScenes.some(wanted), "not selected");
+  if (process.env.EMBERDECK_SHOWCASE_SPOTIFY !== "1") throw new Error("Run with EMBERDECK_SHOWCASE_SPOTIFY=1 (the demo Spotify account).");
+  const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
+  const device = page.locator(".preview-device").first();
+  const frame = page.frameLocator(".preview-device iframe").first();
+  const previewReady = async () => {
+    await expect(device).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
+    await page.waitForTimeout(8000);
+    await page.locator(".preview-device iframe").first().evaluate((el) => el.removeAttribute("inert"));
+  };
+  const cardOf = (kind: WidgetKind) => frame.locator(`.grid-stack-item[data-widget-kind="${kind}"]`).first();
+  const showLayout = async (id: string) => {
+    await native("remote.device.set", { id: "demo-device-iphone", tier: "control", layoutId: id });
+    await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+    await viewport(1920, 1200);
+    await page.getByRole("radio", { name: /^Demo-iPhone,/ }).click();
+    await previewReady();
+    await expect(cardOf("media").locator('[data-control-style="direct"]')).toHaveCount(1, { timeout: 15_000 });
+  };
+  const openSheet = async () => {
+    await cardOf("media").locator(".media-direct-title").click();
+    await expect(frame.getByRole("dialog").last()).toBeVisible({ timeout: 10_000 });
+    // The heart, "Als Nächstes" and the library button only appear once the demo account has answered.
+    await expect(frame.locator(".media-sheet-heart")).toHaveCount(1, { timeout: 40_000 });
+    await expect(frame.locator(".media-sheet .sp-next-row").first()).toBeVisible({ timeout: 40_000 });
+    await expect(frame.locator(".media-sheet-library")).toHaveCount(1, { timeout: 40_000 });
+    await page.waitForTimeout(900);
+  };
+  await useProfile(demoProfile("balanced", (p) => { p.deviceLayouts = [pixelLayout(p), spotifyLargeLayout(p)]; p.settings.reducedMotion = true; }));
+  await page.waitForTimeout(3000);
+  try {
+    await setRemote({ usage: "devices" });
+    await showLayout(pixelLayoutId);
+    // The Spotify extras need the account to answer first: the card's own retry asks every 30 s, so give it its time.
+    if (wanted("phone-spotify-card")) await shotOf("phone-spotify-card", device);
+    if (["phone-spotify-sheet", "phone-spotify-library"].some(wanted)) {
+      await openSheet();
+      if (wanted("phone-spotify-sheet")) await shotOf("phone-spotify-sheet", device);
+      if (wanted("phone-spotify-library")) {
+        await frame.locator(".media-sheet-library").evaluate((el) => {
+          const key = Object.keys(el).find((k) => k.startsWith("__reactProps"));
+          (el as any)[key!].onClick();
+        });
+        // The dialog sits inside the gate in React's tree too, so its tabs are called the same way.
+        await frame.getByRole("tab", { name: t("Lieblingssongs") }).evaluate((el) => {
+          const key = Object.keys(el).find((k) => k.startsWith("__reactProps"));
+          (el as any)[key!].onClick();
+        });
+        await expect(frame.getByRole("tab", { name: t("Lieblingssongs") })).toHaveAttribute("aria-selected", "true");
+        await expect(frame.locator(".sp-list .sp-row", { hasText: "Cinder Walk" })).toBeVisible({ timeout: 20_000 });
+        await page.waitForTimeout(900);
+        await shotOf("phone-spotify-library", device);
+      }
+    }
+    if (wanted("phone-spotify-large")) {
+      await showLayout(spotifyLargeId);
+      await openSheet();
+      await shotOf("phone-spotify-large", device);
+    }
+  } finally {
+    await viewport(1280, 720).catch(() => undefined);
+    await setRemote({ usage: "panel" }).catch(() => undefined);
+    await page.waitForTimeout(1500);
+  }
+});
 // Help when a phone does not connect: the USB assistant in two states and "Es klappt nicht?" (questions answered, then
 // the steps from the invented diagnosis in demo-data.ts). Demo-Pixel is on the cable again and is being set up anew
 // (left out of the paired devices), its forwarding is active. The next scene's reload starts the demo afresh.

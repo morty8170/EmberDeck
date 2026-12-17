@@ -347,9 +347,36 @@ export const demoDiscordCrowd = () => ({
   joined: ["Kim", "Noa", "Jules", "Mika", "Toni", "Bea"].map((n, i) => ({ nick: n, user: { id: String(1005 + i), username: n.toLowerCase(), global_name: n }, voice_state: { self_mute: i === 2, self_deaf: false } })),
 });
 
+/** An invented, connected Spotify account (own artwork; used only when the capture run switches it on, see shim.ts). */
+export function demoSpotify() {
+  const cover = (i: number) => { const g = games[i % games.length]; return gameArt(g.colors[0], g.colors[1], g.colors[2], g.motif, 512, 512, i + 3); };
+  const track = (i: number, name: string, artists: string, album: string, duration: number) =>
+    ({ uri: `spotify:track:demo${i}`, name, artists, album, cover: i === 0 ? albumCover : cover(i), duration });
+  const current = track(0, "Slow Ember", "Demo Ensemble", "Afterglow Sessions", 238);
+  const next = [track(1, "Paper Lanterns", "Demo Ensemble", "Afterglow Sessions", 201), track(2, "Low Tide Radio", "North Harbor", "Salt and Static", 187),
+    track(3, "Glass Orchard", "The Sample Keys", "Quiet Machines", 224), track(4, "Night Rally", "North Harbor", "Salt and Static", 249)];
+  const liked = [current, ...next, track(5, "Cinder Walk", "Demo Ensemble", "Afterglow Sessions", 213), track(6, "Harbor Lights", "Mira Vale", "Small Hours", 196), track(7, "Static Bloom", "The Sample Keys", "Quiet Machines", 232)];
+  return {
+    user: "Demo", premium: true, current, liked, next,
+    recent: [next[1], next[0], liked[6], liked[5]],
+    playlists: [
+      { uri: "spotify:playlist:demo1", name: "Evening Focus", owner: "Demo", count: 42, cover: cover(2) },
+      { uri: "spotify:playlist:demo2", name: "Road Trip Mix", owner: "Demo", count: 87, cover: cover(4) },
+      { uri: "spotify:playlist:demo3", name: "Late Night Coding", owner: "Demo", count: 64, cover: cover(1) },
+      { uri: "spotify:playlist:demo4", name: "Morning Coffee", owner: "Demo", count: 31, cover: cover(5) },
+    ],
+    devices: [{ id: "demo-dev-pc", name: "Demo-PC", type: "Computer", active: true, volume: 62, restricted: false },
+      { id: "demo-dev-phone", name: "Demo-Pixel", type: "Smartphone", active: false, volume: 40, restricted: false },
+      { id: "demo-dev-speaker", name: "Living room speaker", type: "Speaker", active: false, volume: 35, restricted: false }],
+  };
+}
+
 /** Everything the shim needs, as plain JSON (it runs inside the page). */
 export function demoBundle() {
   return {
+    /** The capture run's switch: the demo shows a connected Spotify account (EMBERDECK_SHOWCASE_SPOTIFY=1). */
+    spotifyOn: false,
+    spotify: demoSpotify(),
     discordCrowd: demoDiscordCrowd(),
     features: demoFeatures(),
     security: demoSecurity(),

@@ -40,6 +40,7 @@ export function installShim(demo: DemoBundle) {
         .map((m: any) => (demo.discordCrowd.localMute.includes(m.user.id) ? { ...m, mute: true } : m));
     }
     if (!state.media) base.media = { available: false };
+    else if (demo.spotifyOn && base.media) { base.media.source = "Spotify"; base.media.appName = "Spotify"; base.media.position = 96 + (state.playing ? t : 0); base.media.positionAt = Date.now(); base.media.playing = state.playing; }
     else if (base.media) { base.media.playing = state.playing; base.media.position = 96 + (state.playing ? t : 0); base.media.positionAt = Date.now(); }
     const out = base.audio.devices.find((d: any) => d.id === "demo-speakers"); out.volume = state.volume; out.mute = state.mute;
     base.audio.devices.find((d: any) => d.id === "demo-mic").mute = state.mic;
@@ -208,8 +209,24 @@ export function installShim(demo: DemoBundle) {
       case "github.createIssue": return null;
       case "steam.friends": return demo.features.friends;
       case "integrations.status": return { github: demo.features.github.rate, markets: { coingecko: true, twelvedata: true }, steam: { key: true, steamId: "76561190000000000", detected: null },
-        spotify: { clientId: null, connected: false, user: null, premium: null, redirectUri: "http://127.0.0.1:43819/callback", signingIn: false }, discordText: { enabled: false } };
-      case "spotify.read": case "spotify.act": case "spotify.signIn": case "integrations.set": case "steam.open": case "discord.openChannel": case "games.install": return null;
+        spotify: { clientId: null, connected: !!demo.spotifyOn, user: demo.spotifyOn ? demo.spotify.user : null, premium: demo.spotifyOn ? true : null, redirectUri: "http://127.0.0.1:43819/callback", signingIn: false }, discordText: { enabled: false } };
+      case "spotify.read": {
+        // A connected demo account only when the capture run asks for it (spotifyOn); otherwise nothing is connected.
+        if (!demo.spotifyOn) return null;
+        const sp = demo.spotify;
+        switch (args?.part) {
+          case "player": return { connected: true, active: true, playing: state.playing, device: sp.devices[0], track: sp.current, liked: true, premium: true, user: sp.user };
+          case "queue": return { connected: true, current: sp.current, items: sp.next };
+          case "liked": return { connected: true, items: sp.liked };
+          case "recent": return { connected: true, items: sp.recent };
+          case "playlists": return { connected: true, items: sp.playlists };
+          case "devices": return { connected: true, items: sp.devices };
+          case "search": return { connected: true, items: [], playlists: [] };
+          default: return { connected: true, items: sp.liked };
+        }
+      }
+      case "spotify.act": return demo.spotifyOn ? true : null;
+      case "spotify.signIn": case "integrations.set": case "steam.open": case "discord.openChannel": case "games.install": return null;
       case "power.plans": return { ...demo.features.powerPlan, active: state.plan };
       case "power.setPlan": state.plan = args?.id ?? state.plan; return { ...demo.features.powerPlan, active: state.plan };
       case "sleep.start": state.sleep = { endsAt: Date.now() + (args?.mode === "track" ? 184 : (args?.minutes ?? 30) * 60) * 1000, total: args?.mode === "track" ? 184 : (args?.minutes ?? 30) * 60, mode: args?.mode ?? "time", fade: args?.fade ?? 60, paused: null }; return snapshot().sleepTimer;
