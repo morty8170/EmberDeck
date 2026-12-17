@@ -205,6 +205,10 @@ describe("Steam friends with the direct controls on a phone", () => {
 });
 
 describe("the calendar with the direct controls on a phone", () => {
+  // A fixed morning: "in one hour" must still be today (between 23:00 and midnight it was "Morgen" and the test failed).
+  // Only the clock is faked; the timers the render waits for stay real.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date(2026, 11, 16, 10, 0)); });
+  afterEach(() => { vi.useRealTimers(); });
   it("opens an appointment's details and keeps the failure note visible", async () => {
     await card("calendar");
     expect(box().dataset.controlStyle).toBe("direct");
