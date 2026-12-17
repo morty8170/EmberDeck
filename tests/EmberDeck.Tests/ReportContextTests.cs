@@ -270,7 +270,8 @@ public sealed class ReportContextTests
         // Shut down, restart or sign out: the marker goes at once, so the next start sees a normal end even when Windows
         // ends the process before the window has closed.
         RunMarker.SessionEnding();
-        RunMarker.SessionEnding(); // WM_QUERYENDSESSION and WM_ENDSESSION both announce it
+        RunMarker.SessionEnding(); // asked twice (the application and the window)
+        RunMarker.SessionEnded();  // WM_ENDSESSION true: the end is certain
         Assert.False(RunMarker.Begin("CD34", new DateTimeOffset(2026, 12, 13, 9, 0, 0, TimeSpan.Zero), "0.26.1"));
         // Another program cancelled the end (WM_ENDSESSION false): EmberDeck keeps running and a later crash counts again.
         RunMarker.SessionEnding();
@@ -286,6 +287,65 @@ public sealed class ReportContextTests
     }
 
     [Fact]
+    public void An_announced_end_that_never_comes_sets_the_marker_again()
+    {
+        static bool Marked() => File.Exists(AppPaths.FilePath("running.marker"));
+        static bool Within(TimeSpan limit, Func<bool> condition)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.Elapsed < limit) { if (condition()) return true; Thread.Sleep(20); }
+            return condition();
+        }
+        // Asked (WPF's own window or the deck window), then cancelled where EmberDeck hears no WM_ENDSESSION false:
+        // after the grace time the marker is back, so a later crash still counts.
+        RunMarker.End();
+        RunMarker.Begin("AB12", new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero), "0.26.0");
+        RunMarker.SessionEnding(TimeSpan.FromMilliseconds(50));
+        Assert.False(Marked());
+        Assert.True(Within(TimeSpan.FromSeconds(5), Marked));
+        Assert.True(RunMarker.Begin("CD34", new DateTimeOffset(2026, 12, 13, 9, 0, 0, TimeSpan.Zero), "0.26.1"));
+        Assert.Equal("AB12", RunMarker.Previous?.Session);
+        // WM_ENDSESSION true came: the end is certain, nothing is written back.
+        RunMarker.SessionEnding(TimeSpan.FromMilliseconds(50));
+        RunMarker.SessionEnded();
+        Assert.False(Within(TimeSpan.FromMilliseconds(400), Marked));
+        // A normal end cancels the grace time too.
+        RunMarker.Begin("EF56", new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero), "0.26.1");
+        RunMarker.SessionEnding(TimeSpan.FromMilliseconds(50));
+        RunMarker.End();
+        Assert.False(Within(TimeSpan.FromMilliseconds(400), Marked));
+    }
+
+    [Fact]
+    public void A_hang_is_noted_in_the_run_marker()
+    {
+        var written = new DateTime(2026, 12, 13, 9, 0, 0, DateTimeKind.Utc);
+        Assert.True(RunMarker.Parse("""{"sid":"AB12","hang":true}""", written).Hang);
+        Assert.False(RunMarker.Parse("""{"sid":"AB12","hang":"yes"}""", written).Hang);
+        Assert.False(RunMarker.Parse("""{"sid":"AB12"}""", written).Hang);
+        RunMarker.End();
+        RunMarker.NoteHang(); // without a marker: nothing is written
+        Assert.False(File.Exists(AppPaths.FilePath("running.marker")));
+        RunMarker.Begin("AB12", new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero), "0.26.0");
+        RunMarker.NoteHang();
+        RunMarker.NoteHang();
+        Assert.True(RunMarker.Begin("CD34", new DateTimeOffset(2026, 12, 13, 9, 0, 0, TimeSpan.Zero), "0.26.1"));
+        Assert.Equal(new RunMarker.Run("AB12", new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero), "0.26.0", Hang: true), RunMarker.Previous);
+        // A hang noted while the session ends stays in the content written back after a cancel.
+        RunMarker.SessionEnding();
+        RunMarker.NoteHang();
+        Assert.False(File.Exists(AppPaths.FilePath("running.marker")));
+        RunMarker.SessionContinues();
+        Assert.True(RunMarker.Begin("EF56", new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero), "0.26.1"));
+        Assert.Equal(("CD34", true), (RunMarker.Previous?.Session, RunMarker.Previous?.Hang));
+        RunMarker.End();
+        // The watchdog notes every hang it reports.
+        var watchdog = Repository.Read("src/EmberDeck/Services/Report/HangWatchdog.cs");
+        var report = watchdog[watchdog.IndexOf("private static void Report()", StringComparison.Ordinal)..];
+        Assert.Contains("RunMarker.NoteHang();", report[..report.IndexOf('}')], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_session_end_clears_the_marker_before_anything_slow()
     {
         // The window message hook: on WM_QUERYENDSESSION and WM_ENDSESSION the marker goes first, synchronously,
@@ -296,7 +356,7 @@ public sealed class ReportContextTests
         var query = hook[hook.IndexOf("if (message == QueryEndSession)", StringComparison.Ordinal)..];
         Assert.True(query.IndexOf("RunMarker.SessionEnding();", StringComparison.Ordinal) is var cleared and >= 0 && cleared < query.IndexOf("Dispatcher.BeginInvoke", StringComparison.Ordinal));
         var end = hook[hook.IndexOf("if (message == EndSession",StringComparison.Ordinal)..];
-        Assert.True(end.IndexOf("RunMarker.SessionEnding();", StringComparison.Ordinal) is var ended and >= 0 && ended < end.IndexOf("Dispatcher.BeginInvoke", StringComparison.Ordinal));
+        Assert.True(end.IndexOf("RunMarker.SessionEnded();", StringComparison.Ordinal) is var ended and >= 0 && ended < end.IndexOf("Dispatcher.BeginInvoke", StringComparison.Ordinal));
         Assert.Contains("RunMarker.SessionContinues();", end, StringComparison.Ordinal);
         // The application's own announcement (also without a window handle) does the same.
         var app = Repository.Read("src/EmberDeck/App.xaml.cs");

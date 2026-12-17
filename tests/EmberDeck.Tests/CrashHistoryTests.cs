@@ -152,11 +152,20 @@ public sealed class CrashHistoryTests
         Assert.Equal([CrashKind.Shutdown, CrashKind.Shutdown, CrashKind.Shutdown], new[] { initiated, stopped, kernel }.Select(Parse).Select(e => e!.Value.Kind));
         Assert.Null(Parse(Event("Microsoft-Windows-Wininit", 13, At, "")));
         Assert.Null(Parse(Event("User32", 1075, At, "")));
-        var facts = Summarize(new[] { initiated, stopped, kernel }.Select(Parse).OfType<CrashEvent>().ToList(), At, unclean: true);
+        // The next boot (Kernel-General 12; Kernel-Boot 27 also after Fast Startup) proves Windows really went down.
+        var started = Event("Microsoft-Windows-Kernel-General", 12, At.AddHours(1).AddMinutes(2), "");
+        var booted = Event("Microsoft-Windows-Kernel-Boot", 27, At.AddHours(1).AddMinutes(2), """<Data Name="BootType">1</Data>""");
+        Assert.Equal([CrashKind.Boot, CrashKind.Boot], new[] { started, booted }.Select(Parse).Select(e => e!.Value.Kind));
+        List<CrashEvent> Of(params string[] xml) => xml.Select(Parse).OfType<CrashEvent>().ToList();
+        var facts = Summarize(Of(initiated, stopped, kernel, started), At, unclean: true);
         Assert.Equal((true, false, 0, (DateTimeOffset?)null), (facts.Shutdown, facts.PowerLoss, facts.AppCrashes, facts.LastAt));
         Assert.DoesNotContain(Canary, JsonSerializer.Serialize(facts));
+        Assert.True(Summarize(Of(initiated, booted), At, unclean: true).Shutdown);
+        // A shutdown that was only started (1074) and then cancelled, with no boot after it, is no shutdown.
+        Assert.False(Summarize(Of(initiated), At, unclean: true).Shutdown);
+        Assert.False(Summarize(Of(booted, Event("User32", 1074, At.AddHours(3), "")), At, unclean: true).Shutdown);
         // Only the window counts: a shutdown before the run started says nothing about how it ended.
-        Assert.False(Summarize(new[] { initiated }.Select(Parse).OfType<CrashEvent>().ToList(), At.AddHours(2), unclean: true).Shutdown);
+        Assert.False(Summarize(Of(initiated, started), At.AddHours(1).AddMinutes(1), unclean: true).Shutdown);
     }
 
     [Fact]
@@ -171,10 +180,13 @@ public sealed class CrashHistoryTests
         Assert.False(EmberDeck.MainWindow.UncleanByShutdown(empty with { Shutdown = true, RuntimeErrors = 1 }));
         // Windows also went down hard in that window: the calm power-loss note stays.
         Assert.False(EmberDeck.MainWindow.UncleanByShutdown(empty with { Shutdown = true, PowerLoss = true }));
+        // The hang watchdog noted a hang in that run's marker (for example the window froze before Windows asked it):
+        // reported, even when Windows wrote no hang event of its own.
+        Assert.False(EmberDeck.MainWindow.UncleanByShutdown(empty with { Shutdown = true }, hangInRun: true));
         // The notice checks the shutdown before it adds anything.
         var notice = Repository.Read("src/EmberDeck/MainWindow.Context.cs");
         var body = notice[notice.IndexOf("private async Task NoticeUncleanExitAsync()", StringComparison.Ordinal)..];
-        Assert.True(body.IndexOf("UncleanByShutdown(facts)", StringComparison.Ordinal) is var check and >= 0 && check < body.IndexOf("_notifications.Add(", StringComparison.Ordinal));
+        Assert.True(body.IndexOf("UncleanByShutdown(facts, RunMarker.Previous?.Hang == true)", StringComparison.Ordinal) is var check and >= 0 && check < body.IndexOf("_notifications.Add(", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -236,6 +248,9 @@ public sealed class CrashHistoryTests
         Assert.Contains("EventID=1074", asked[1].Query);
         Assert.Contains("EventID=6006", asked[1].Query);
         Assert.Contains("EventID=13", asked[1].Query);
+        Assert.Contains("EventID=12", asked[1].Query);
+        Assert.Contains("@Name='Microsoft-Windows-Kernel-Boot'", asked[1].Query);
+        Assert.Contains("EventID=27", asked[1].Query);
         Assert.Equal((1, true, false), (facts.AppCrashes, facts.PowerLoss, facts.LastRunUnclean));
     }
 

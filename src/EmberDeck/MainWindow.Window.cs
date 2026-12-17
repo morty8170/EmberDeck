@@ -34,7 +34,7 @@ public partial class MainWindow
         if (message == EndSession && wParam == IntPtr.Zero) RunMarker.SessionContinues();
         if (message == EndSession && wParam != IntPtr.Zero)
         {
-            RunMarker.SessionEnding();
+            RunMarker.SessionEnded();
             handled = true;
             Dispatcher.BeginInvoke(() => { Close(); Application.Current.Shutdown(); });
         }

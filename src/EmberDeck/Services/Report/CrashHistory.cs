@@ -8,14 +8,16 @@ namespace EmberDeck.Services.Report;
 /// report, the start after an unclean end; never subscribed). The Application log gives Application Error 1000, Windows
 /// Error Reporting 1001, Application Hang 1002 and .NET Runtime 1026 of EmberDeck.exe (msedgewebview2.exe is not counted:
 /// the same runtime serves other programs); the System log gives Kernel-Power 41 and EventLog 6008 (Windows itself ended
-/// unexpectedly) and User32 1074, EventLog 6006, Kernel-General 13 (Windows shut down or restarted normally). Both logs are readable without admin rights; a refused or missing log reads as nothing. Of an event
-/// only the faulting module's allowlisted class, the exception code and a pattern-checked .NET exception type are kept:
+/// unexpectedly), User32 1074, EventLog 6006, Kernel-General 13 (Windows shut down or restarted normally) and
+/// Kernel-General 12, Kernel-Boot 27 (Windows started, also after Fast Startup). A shutdown counts only with a start
+/// after it (1074 is written when a shutdown begins, also one that is cancelled); signing out leaves none of these. Both
+/// logs are readable without admin rights; a refused or missing log reads as nothing. Of an event only the faulting module's allowlisted class, the exception code and a pattern-checked .NET exception type are kept:
 /// never its message, a path (AppPath, ModulePath, report files) or a program name.</summary>
 internal static partial class CrashHistory
 {
     /// <summary>The whole read gives up after this long (both logs) and reports nothing.</summary>
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(2);
-    internal const int MaxApplicationEvents = 200, MaxSystemEvents = 20;
+    internal const int MaxApplicationEvents = 200, MaxSystemEvents = 40;
     /// <summary>A report of Windows Error Reporting within this time of an Application Error (or Hang) event is the same
     /// crash, reported twice.</summary>
     internal static readonly TimeSpan SameCrash = TimeSpan.FromMinutes(2);
@@ -46,13 +48,14 @@ internal static partial class CrashHistory
         // timediff counts back from the moment of the query; one second more covers the time the query takes.
         var window = Math.Max(1000, (long)(now - from).TotalMilliseconds + 1000).ToString(CultureInfo.InvariantCulture);
         var application = $"*[System[Provider[@Name='Application Error' or @Name='Windows Error Reporting' or @Name='Application Hang' or @Name='.NET Runtime'] and (EventID=1000 or EventID=1001 or EventID=1002 or EventID=1026) and TimeCreated[timediff(@SystemTime) <= {window}]]]";
-        var system = $"*[System[Provider[@Name='Microsoft-Windows-Kernel-Power' or @Name='EventLog' or @Name='User32' or @Name='Microsoft-Windows-Kernel-General'] and (EventID=41 or EventID=6008 or EventID=1074 or EventID=6006 or EventID=13) and TimeCreated[timediff(@SystemTime) <= {window}]]]";
+        var system = "*[System[Provider[@Name='Microsoft-Windows-Kernel-Power' or @Name='EventLog' or @Name='User32' or @Name='Microsoft-Windows-Kernel-General' or @Name='Microsoft-Windows-Kernel-Boot']"
+            + $" and (EventID=41 or EventID=6008 or EventID=1074 or EventID=6006 or EventID=13 or EventID=12 or EventID=27) and TimeCreated[timediff(@SystemTime) <= {window}]]]";
         var events = read("Application", application, MaxApplicationEvents).Concat(read("System", system, MaxSystemEvents))
             .Select(Parse).OfType<CrashEvent>().ToList();
         return Summarize(events, from, unclean);
     }
 
-    internal enum CrashKind { Crash, Hang, Runtime, ReportedCrash, ReportedHang, PowerLoss, Shutdown }
+    internal enum CrashKind { Crash, Hang, Runtime, ReportedCrash, ReportedHang, PowerLoss, Shutdown, Boot }
 
     /// <summary>One event as far as it matters here: its kind and time, the faulting module's class, the exception code
     /// and the .NET exception type. Nothing else of the event survives the parser.</summary>
@@ -68,11 +71,13 @@ internal static partial class CrashHistory
         var crashes = events.Where(e => e.Kind == CrashKind.Crash || (e.Kind == CrashKind.ReportedCrash && !Near(e, CrashKind.Crash))).ToList();
         var hangs = events.Count(e => e.Kind == CrashKind.Hang || (e.Kind == CrashKind.ReportedHang && !Near(e, CrashKind.Hang)));
         var runtime = events.Where(e => e.Kind == CrashKind.Runtime).ToList();
-        var ours = events.Where(e => e.Kind is not (CrashKind.PowerLoss or CrashKind.Shutdown)).ToList();
+        var ours = events.Where(e => e.Kind is not (CrashKind.PowerLoss or CrashKind.Shutdown or CrashKind.Boot)).ToList();
+        // A shutdown that Windows went through: a start of Windows follows it (a cancelled one has none).
+        var shutdown = events.Any(s => s.Kind == CrashKind.Shutdown && events.Any(b => b.Kind == CrashKind.Boot && b.At > s.At));
         var faulting = crashes.Where(e => e.ModuleClass != null || e.ExceptionCode != null).OrderBy(e => e.At).LastOrDefault();
         var type = runtime.Where(e => e.ExceptionType != null).OrderBy(e => e.At).LastOrDefault().ExceptionType;
         return new CrashFacts(unclean, events.Any(e => e.Kind == CrashKind.PowerLoss), crashes.Count, hangs, runtime.Count,
-            faulting.ModuleClass, faulting.ExceptionCode, type, ours.Count == 0 ? null : ours.Max(e => e.At), events.Any(e => e.Kind == CrashKind.Shutdown));
+            faulting.ModuleClass, faulting.ExceptionCode, type, ours.Count == 0 ? null : ours.Max(e => e.At), shutdown);
     }
 
     /// <summary>Reads one event (XML as wevtapi renders it). Null for events of other programs, other providers and
@@ -133,6 +138,10 @@ internal static partial class CrashHistory
                 case ("EventLog", 6006):
                 case ("Microsoft-Windows-Kernel-General", 13):
                     return new CrashEvent(CrashKind.Shutdown, at);
+                // Windows started (Kernel-Boot 27 also after Fast Startup).
+                case ("Microsoft-Windows-Kernel-General", 12):
+                case ("Microsoft-Windows-Kernel-Boot", 27):
+                    return new CrashEvent(CrashKind.Boot, at);
                 default:
                     return null;
             }

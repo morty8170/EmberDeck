@@ -25,8 +25,9 @@ public partial class MainWindow
         var facts = await Task.Run(() => CrashHistory.Read(since));
         if (_closed) return;
         // Safety net: Windows shut down or restarted normally after that run and EmberDeck left no crash or hang there,
-        // so the run ended with Windows (the marker was not cleared in time). No hint for that.
-        if (UncleanByShutdown(facts)) { Breadcrumbs.Add("start", "unclean", "shutdown"); return; }
+        // so the run ended with Windows (the marker was not cleared in time). No hint for that. A hang the watchdog noted
+        // in the marker still counts (Windows often writes no hang event when it ends a frozen program at shutdown).
+        if (UncleanByShutdown(facts, RunMarker.Previous?.Hang == true)) { Breadcrumbs.Add("start", "unclean", "shutdown"); return; }
         var powerLoss = UncleanByPowerLoss(facts);
         Breadcrumbs.Add("start", "unclean", powerLoss ? "power-loss" : facts.AppCrashes + facts.RuntimeErrors > 0 ? "crash" : facts.AppHangs > 0 ? "hang" : "unknown");
         Try("unclean-exit", () => _notifications.Add("unclean-exit:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "EmberDeck", "EmberDeck wurde nicht normal beendet",
@@ -40,6 +41,8 @@ public partial class MainWindow
     internal static bool UncleanByPowerLoss(CrashFacts facts) => facts.PowerLoss && facts.AppCrashes + facts.AppHangs + facts.RuntimeErrors == 0;
 
     /// <summary>The unclean end came from a normal Windows shutdown or restart: one in the window, no power loss there
-    /// and no crash, hang or .NET error of EmberDeck.</summary>
-    internal static bool UncleanByShutdown(CrashFacts facts) => facts.Shutdown && !facts.PowerLoss && facts.AppCrashes + facts.AppHangs + facts.RuntimeErrors == 0;
+    /// and no crash, hang (Windows' or the watchdog's, <paramref name="hangInRun"/>) or .NET error of EmberDeck.
+    /// Signing out leaves no such event; it relies on the marker being cleared at the session end.</summary>
+    internal static bool UncleanByShutdown(CrashFacts facts, bool hangInRun = false) =>
+        facts.Shutdown && !hangInRun && !facts.PowerLoss && facts.AppCrashes + facts.AppHangs + facts.RuntimeErrors == 0;
 }

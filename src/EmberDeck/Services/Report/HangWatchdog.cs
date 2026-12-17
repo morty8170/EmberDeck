@@ -68,6 +68,7 @@ internal static class HangWatchdog
     {
         Log.Warn("ui-hang", new TimeoutException(), "no answer >= 5 s");
         Breadcrumbs.Add("ui", "hang");
+        RunMarker.NoteHang(); // the next start reports it even after a normal Windows shutdown
     }
 
     private static void PowerChanged(object sender, PowerModeChangedEventArgs e)

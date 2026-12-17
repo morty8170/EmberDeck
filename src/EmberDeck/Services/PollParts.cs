@@ -2,13 +2,14 @@ namespace EmberDeck.Services;
 
 /// <summary>A file in the data folder while EmberDeck runs. Still there at the next start means the last run did not
 /// end normally (crash, power cut, ended in the task manager). It holds the run's session id (as on its log lines),
-/// start time (UTC) and version, so the next start knows which session ended and since when to look for what Windows
+/// start time (UTC), version and whether a hang was seen, so the next start knows which session ended and since when to look for what Windows
 /// recorded about it (CrashHistory).</summary>
 public static class RunMarker
 {
     /// <summary>A run as its marker describes it. Fields a marker of an older version lacks are null; the start then
-    /// falls back to the time the marker was written (at the start of that run).</summary>
-    internal sealed record Run(string? Session, DateTimeOffset? Started, string? Version);
+    /// falls back to the time the marker was written (at the start of that run).
+    /// Hang: the hang watchdog reported a hang in that run (NoteHang).</summary>
+    internal sealed record Run(string? Session, DateTimeOffset? Started, string? Version, bool Hang = false);
     private static string MarkerPath => AppPaths.FilePath("running.marker");
     /// <summary>The run that did not end normally (set by <see cref="Begin()"/>), or null after a normal end.</summary>
     internal static Run? Previous { get; private set; }
@@ -19,14 +20,14 @@ public static class RunMarker
     {
         lock (Gate)
         {
-            _content = null; _sessionEnding = false;
+            Reset();
             try
             {
                 var path = MarkerPath;
                 Previous = File.Exists(path) ? Parse(Read(path), File.GetLastWriteTimeUtc(path)) : null;
-                var content = JsonSerializer.Serialize(new { sid = session, started, version, pid = Environment.ProcessId });
-                File.WriteAllText(path, content);
-                _content = content;
+                var run = new Run(session, started, version);
+                File.WriteAllText(path, Content(run));
+                _run = run;
                 return Previous != null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
@@ -34,33 +35,80 @@ public static class RunMarker
     }
 
     private static readonly object Gate = new();
-    /// <summary>This run's marker content while it is set (to write it back after a cancelled session end).</summary>
-    private static string? _content;
+    /// <summary>This run while its marker is set (to write it back after a cancelled session end, or with a hang).</summary>
+    private static Run? _run;
     private static bool _sessionEnding;
+    /// <summary>Sets the marker again when the announced end did not come (see SessionEnding).</summary>
+    private static System.Threading.Timer? _rearm;
+    /// <summary>How long an announced session end may take before EmberDeck counts it as cancelled.</summary>
+    internal static readonly TimeSpan RearmAfter = TimeSpan.FromSeconds(60);
+
+    private static string Content(Run run) => run.Hang
+        ? JsonSerializer.Serialize(new { sid = run.Session, started = run.Started, version = run.Version, pid = Environment.ProcessId, hang = true })
+        : JsonSerializer.Serialize(new { sid = run.Session, started = run.Started, version = run.Version, pid = Environment.ProcessId });
+
+    private static void Reset() { _run = null; _sessionEnding = false; _rearm?.Dispose(); _rearm = null; }
 
     /// <summary>Windows announces the end of the session (shut down, restart, sign out, also with Fast Startup; an
     /// installer through the Restart Manager): the marker goes right away. Windows may end the process any time after
     /// WM_ENDSESSION, long before the window has closed and OnExit ran; that left the marker behind and the next start
-    /// reported an unexpected end after every normal shutdown. Called on the window thread, only a file delete.</summary>
-    public static void SessionEnding()
+    /// reported an unexpected end after every normal shutdown. Called on the window thread, only a file delete. Not every
+    /// cancel reaches EmberDeck (WPF asks on its own window, which hears no WM_ENDSESSION false): without
+    /// <see cref="SessionEnded"/> within <see cref="RearmAfter"/> the marker is set again.</summary>
+    public static void SessionEnding() => SessionEnding(RearmAfter);
+    internal static void SessionEnding(TimeSpan rearmAfter)
     {
         lock (Gate)
         {
-            if (_content == null || _sessionEnding) return;
+            if (_run == null || _sessionEnding) return;
             _sessionEnding = true;
+            _rearm?.Dispose();
+            System.Threading.Timer? timer = null;
+            // The callback waits for this lock, so it always sees its own timer; an older one does nothing.
+            timer = _rearm = new System.Threading.Timer(_ => { lock (Gate) if (_rearm == timer) SessionContinues(); }, null, rearmAfter, Timeout.InfiniteTimeSpan);
             try { File.Delete(MarkerPath); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
         }
     }
 
-    /// <summary>The announced end was cancelled (another program refused, WM_ENDSESSION false): EmberDeck keeps running,
-    /// so the marker is set again and a later crash still counts.</summary>
+    /// <summary>WM_ENDSESSION true: the session ends for certain (also a forced end without the query). The marker goes
+    /// if it is still there, and nothing sets it again.</summary>
+    public static void SessionEnded()
+    {
+        lock (Gate)
+        {
+            if (_run == null) return;
+            _sessionEnding = true;
+            _rearm?.Dispose(); _rearm = null;
+            try { File.Delete(MarkerPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
+        }
+    }
+
+    /// <summary>The announced end was cancelled (another program refused, WM_ENDSESSION false, or the grace time ran out):
+    /// EmberDeck keeps running, so the marker is set again and a later crash still counts.</summary>
     public static void SessionContinues()
     {
         lock (Gate)
         {
-            if (_content == null || !_sessionEnding) return;
-            try { File.WriteAllText(MarkerPath, _content); _sessionEnding = false; }
+            _rearm?.Dispose(); _rearm = null;
+            if (_run == null || !_sessionEnding) return;
+            try { File.WriteAllText(MarkerPath, Content(_run)); _sessionEnding = false; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
+        }
+    }
+
+    /// <summary>The hang watchdog reported a hang: the marker says so, so the next start reports an unclean end of this
+    /// run even when Windows shut down normally afterwards and wrote no hang event (CrashHistory's shutdown check).
+    /// Written once per run; while the session ends only remembered.</summary>
+    public static void NoteHang()
+    {
+        lock (Gate)
+        {
+            if (_run == null || _run.Hang) return;
+            _run = _run with { Hang = true };
+            if (_sessionEnding) return;
+            try { File.WriteAllText(MarkerPath, Content(_run)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
         }
     }
@@ -85,13 +133,14 @@ public static class RunMarker
             var session = Text("sid") is { Length: 4 } sid && sid.All(char.IsAsciiHexDigit) ? sid : null;
             var started = Text("started") is { } stamp && DateTimeOffset.TryParse(stamp, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : fallback.Started;
             var version = Text("version") is { Length: > 0 and <= 20 } v && Report.Breadcrumbs.IsToken(v) ? v : null;
-            return new Run(session, started, version);
+            var hang = marker["hang"] is JsonValue flag && flag.TryGetValue<bool>(out var h) && h;
+            return new Run(session, started, version, hang);
         }
         catch (JsonException) { return fallback; /* a damaged marker still means an unclean end */ }
     }
     public static void End()
     {
-        lock (Gate) { _content = null; _sessionEnding = false; }
+        lock (Gate) Reset();
         try { File.Delete(MarkerPath); }
         // The next start then wrongly reports that this run did not end normally; the log says why.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
