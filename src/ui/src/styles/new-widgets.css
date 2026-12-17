@@ -1,7 +1,10 @@
 /* Widgets added later (audio devices, home controls, network, timer, calendar …), their size fixes, audit fixes,
    the compact settings strip, quick controls. */
 /* ===== New widgets ===== */
-.audio-devices-widget { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+/* The list scrolls (wheel, touch, keyboard, focus) without a visible scroll bar: on a small card two outputs showed one
+   (Discord report). Standard engines and WebView2/Chromium alike. */
+.audio-devices-widget { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: none; }
+.audio-devices-widget::-webkit-scrollbar { display: none; }
 .audio-devices-widget h4 { margin: 6px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; }
 /* A device's name: at most two lines ending with "…" (the button carries the full name as its name and tooltip), broken
    only between words (Audio.tsx nameWords: each word its own box); a single word wider than the card ends with "…"

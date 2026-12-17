@@ -131,3 +131,17 @@ describe("the card on a device", () => {
     expect(rules.filter((r) => r.selector.includes("audio-devices") && r.declarations.some((d) => d.prop.includes("mask")))).toEqual([]);
   });
 });
+
+describe("the card on the panel", () => {
+  // Discord report: two or more outputs on a small card showed a scroll bar. The list still scrolls (wheel, touch,
+  // keyboard, focus), only the bar is hidden – in Firefox/standard engines and in WebView2/Chromium alike.
+  it("scrolls without a visible scroll bar, and lays no fade over the list", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "..", "styles", "new-widgets.css"), "utf8"));
+    const card = rules.find((r) => r.selector === ".audio-devices-widget")!.declarations;
+    expect(card).toContainEqual({ prop: "overflow-y", value: "auto", important: false });
+    expect(card).toContainEqual({ prop: "scrollbar-width", value: "none", important: false });
+    const webkit = rules.find((r) => r.selector === ".audio-devices-widget::-webkit-scrollbar")!.declarations;
+    expect(webkit).toContainEqual({ prop: "display", value: "none", important: false });
+    expect(rules.filter((r) => r.selector.includes("audio-devices") && r.declarations.some((d) => d.prop.includes("mask")))).toEqual([]);
+  });
+});

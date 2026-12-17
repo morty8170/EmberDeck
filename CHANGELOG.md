@@ -28,6 +28,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   shutdown, restart or sign-out.** Windows could end EmberDeck before it had finished closing, so the next start
   reported an unexpected end. EmberDeck now notes the normal end as soon as Windows announces it, and a normal
   shutdown recorded by Windows after the last run no longer counts as one. Real crashes and hangs are still reported.
+- **Audio device card ("Audiogerät") without a scroll bar:** with two or more outputs a small card showed a vertical
+  scroll bar. The list still scrolls by wheel, touch and keyboard; only the bar is hidden.
 
 ## [0.31.0] - 2026-12-16
 
