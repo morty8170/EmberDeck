@@ -208,7 +208,8 @@ ein Hinweis fragt bei jedem Start, bis du installierst. Die Update-Prüfung selb
 - Alles läuft auf deinem PC. Es gibt kein Konto, keinen Cloud-Dienst für deine Daten und keine Werbung. EmberDeck
   sendet nichts an das Projekt, außer du stimmst den anonymen Nutzungszahlen zu: dann eine zufällige Installations-ID
   und die Version, alle 30 Minuten, damit aktive Installationen gezählt werden können. EmberDeck fragt einmal (auf der
-  letzten Seite des Installers, sonst in der App); bis du Ja sagst, wird nichts gesendet. Ändern jederzeit unter
+  letzten Seite des Installers, sonst in der App; 0.33.1 fragt alle, die in 0.33.0 Nein gesagt haben, noch einmal);
+  bis du Ja sagst, wird nichts gesendet. Ändern jederzeit unter
   **Einstellungen → Hilfe & Info → Nutzungszahlen**; die Community-Zahlen bei der Frage werden ohne ID abgerufen
   ([Details](docs/PRIVACY.de.md#anonyme-nutzungszahlen)). Die freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem
   eigenen Netz, standardmäßig aus; die freiwillige EmberDeck-App für Android sammelt nichts und spricht nur mit deinem

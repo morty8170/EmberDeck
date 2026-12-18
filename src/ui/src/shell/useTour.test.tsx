@@ -17,9 +17,9 @@ import { useSetupRerun, useTour } from "./useTour";
 const seen = (version: string) => { const p = defaultProfile(); p.settings.onboarding = { setup: "done", seenVersion: version, tour: { done: ["basics"] } }; return p; };
 let tour: ReturnType<typeof useTour>;
 let leave: ReturnType<typeof vi.fn<() => void>>;
-type Props = { version?: string; ready?: boolean; blocked?: boolean; setupOpen?: boolean; held?: boolean; granted?: boolean };
-function Probe({ version = "0.25.2", ready = true, blocked = false, setupOpen = false, held = false, granted = false }: Props) {
-  tour = useTour({ profile: useProfile(), version, ready, blocked, setupOpen, leave, held, granted });
+type Props = { version?: string; ready?: boolean; blocked?: boolean; setupOpen?: boolean; held?: boolean };
+function Probe({ version = "0.25.2", ready = true, blocked = false, setupOpen = false, held = false }: Props) {
+  tour = useTour({ profile: useProfile(), version, ready, blocked, setupOpen, leave, held });
   return null;
 }
 const onboarding = () => fakeDeck.profile.settings.onboarding;
@@ -57,29 +57,21 @@ describe("useTour: what's new", () => {
     expect(tour.hint).toBe("news");
   });
 
-  it("0.33.1 (stay, the usage numbers in full) comes once for everyone who has not agreed, also after 0.33.0", async () => {
-    fakeDeck.reset({ profile: seen("0.33.0") });
-    await render(<Probe version="0.33.1" />);
-    expect(tour.hint).toBe("news");
-    await act(async () => tour.closeNews());
-    expect(onboarding()?.seenVersion).toBe("0.33.1");
-    cleanup();
-    // Coming straight from 0.32.0 too.
-    fakeDeck.reset({ profile: seen("0.32.0") });
-    await render(<Probe version="0.33.1" />);
-    expect(tour.hint).toBe("news");
-  });
-
-  it("whoever said yes does not get 0.33.1: counted as seen, no card; the next version shows as always", async () => {
-    fakeDeck.reset({ profile: seen("0.33.0") });
-    await render(<Probe version="0.33.1" granted />);
-    expect(tour.hint).toBeNull();
-    expect(onboarding()?.seenVersion).toBe("0.33.1");
-    expect(fakeDeck.actions.run.mock.calls.some(([method]) => method.startsWith("usage."))).toBe(false);
-    cleanup();
-    // An ordinary version (no stay) shows to them as always.
+  it("0.33.1 is quiet: no card after the update (only the question comes), counted as seen, also from 0.32.0", async () => {
+    for (const before of ["0.33.0", "0.32.0"]) {
+      fakeDeck.reset({ profile: seen(before) });
+      await render(<Probe version="0.33.1" />);
+      expect(tour.hint).toBeNull();
+      expect(tour.newsPending).toBe(false);
+      expect(onboarding()?.seenVersion).toBe("0.33.1");
+      cleanup();
+    }
+    // The next ordinary version shows its card as always.
+    const { releaseFor } = await import("../onboarding/whatsNew");
+    expect(releaseFor("0.33.1")?.quiet).toBe(true);
+    expect(releaseFor("0.33.0")?.quiet).toBe(false);
     fakeDeck.reset({ profile: seen("0.25.1") });
-    await render(<Probe granted />);
+    await render(<Probe />);
     expect(tour.hint).toBe("news");
   });
 

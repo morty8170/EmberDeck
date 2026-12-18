@@ -521,7 +521,8 @@ screen** or **Both**.
   (active installations in the last 30 days and how many are online right now; only installations that send usage
   numbers are counted) and **More about privacy**. EmberDeck asks once, on the installer's last page or, without an
   answer there, as a question in the app (**Support EmberDeck**); never during the first-run setup or on phones and
-  tablets. Switching off deletes the ID on this PC and asks the counting service to delete the entry; switching on
+  tablets. 0.33.1 asks once more whoever chose **No, thanks** in 0.33.0 (in the question or on the installer's page),
+  right after the update and without a **New in EmberDeck** card; after that it does not ask again. Switching off deletes the ID on this PC and asks the counting service to delete the entry; switching on
   again makes a new ID. Copies with their own data folder never send. Details:
   [Privacy](PRIVACY.md#anonymous-usage-numbers).
 - After an update a large **New in EmberDeck** (**Neu in EmberDeck**) card in the middle of the deck sums up the
@@ -535,10 +536,6 @@ screen** or **Both**.
   stays in **Help & info**. A thin line along the bottom edge of the card shows the time left (with **Reduce motion**
   it jumps in steps instead of moving). It waits while the pointer or the keyboard focus is on the card and while
   EmberDeck is hidden.
-- Exception: after the update to 0.33.1 the card stays open until you tap **Got it** (**Verstanden**) or **All
-  changes** (**Alle Neuerungen**), or press Escape; a tap beside it does nothing. It explains the anonymous usage
-  numbers in full once, also if you already saw the card of 0.33.0. If you have agreed to the usage numbers, it does
-  not appear and you are not asked again.
 
 What the check sends is described in the [privacy notes](PRIVACY.md#update-check).
 

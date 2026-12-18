@@ -273,6 +273,10 @@ behandelt sie deshalb als personenbezogenes Datum.
 - **0.32.0 hat automatisch mitgezählt,** außer es war abgeschaltet. Das gilt nicht als Zustimmung: Diese
   Installationen werden ebenfalls gefragt, und die Frage sagt, dass bis zur Entscheidung nichts gesendet wird. Hattest
   du die Nutzungszahlen in 0.32.0 abgeschaltet, gilt das als **Nein**, und du wirst nicht noch einmal gefragt.
+- **Noch einmal in 0.33.1** für alle, die in 0.33.0 in der Frage oder auf der Seite des Installers **Nein, danke**
+  gewählt haben: Dieselbe Frage kommt einmal direkt nach dem Update. Vor einem **Ja** wird nichts gesendet, und nach
+  dieser Antwort fragt EmberDeck nicht mehr. Wer zugestimmt oder die Nutzungszahlen in den Einstellungen oder in 0.32.0
+  ausgeschaltet hat, wird nicht gefragt.
 - **Nie** in der Ersteinrichtung, auf Handys und Tablets und in Kopien, die nie senden: portable Kopien, Test- und
   Showcase-Kopien mit `--data-dir`, Debug-Builds.
 - **Später jederzeit** unter **Einstellungen → Hilfe & Info → Nutzungszahlen**: Der Schalter **Anonyme Nutzungszahlen

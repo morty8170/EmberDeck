@@ -183,7 +183,19 @@ public sealed class UsageStats : IDisposable
 
     private string StateName => Granted ? "granted" : _consent.Choice == UsageConsentRecord.Denied || _damaged ? "denied" : "unknown";
 
-    /// <summary>"usage.consent": the decision for the interface. prompt: ask now (not decided, and a copy that can send);
+    /// <summary>The version that asks once more (the maintainer's decision, 2026-12-18): whoever answered "Nein, danke" in
+    /// the question or on the installer's page of an older version (0.33.0) is asked once again from this version on. A
+    /// decline in the settings or from 0.32.0 ("legacy-off") stays respected, and so does every agreement. The new answer
+    /// is written with this app's version, so it is never due again.</summary>
+    internal static readonly Version AskAgainFrom = new(0, 33, 1);
+
+    private static bool Before(string version, Version limit) => !Version.TryParse(version, out var v) || v < limit;
+
+    private bool AskAgain => !_damaged && _consent.Choice == UsageConsentRecord.Denied && (_consent.Source is "prompt" or "setup")
+        && Before(_consent.App, AskAgainFrom) && !Before(_version, AskAgainFrom);
+
+    /// <summary>"usage.consent": the decision for the interface. prompt: ask now (not decided, or the one question again of
+    /// <see cref="AskAgainFrom"/> after an older "Nein, danke"; and a copy that can send);
     /// sends: this copy sends at all (not a test, showcase, portable or Debug copy); previous: counting was on by itself
     /// before (0.32.0), which the question mentions.</summary>
     public JsonObject State()
@@ -198,7 +210,7 @@ public sealed class UsageStats : IDisposable
                 ["at"] = state != "unknown" && _consent.At is { } at ? at.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) : null,
                 ["source"] = state != "unknown" && _consent.Source.Length > 0 ? _consent.Source : null,
                 ["previous"] = state == "unknown" && _consent.PreviouslyOn ? "on" : null,
-                ["prompt"] = state == "unknown" && (allowed || Preview),
+                ["prompt"] = (state == "unknown" || AskAgain) && (allowed || Preview),
                 ["sends"] = allowed,
             };
         }

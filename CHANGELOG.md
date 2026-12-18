@@ -10,14 +10,15 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Changed
 
-- **New in EmberDeck** (**Neu in EmberDeck**) stays open after the update to this version until you tap **Got it**
-  (**Verstanden**) or **All changes** (**Alle Neuerungen**), or press Escape: it no longer closes by itself after 25
-  seconds or by a tap beside it. It shows everything important about the anonymous usage numbers right on the card:
-  only with your consent, what is sent and how often, where to change it, what switching off does, and the community
-  numbers. It comes once, also for whoever already saw the card of 0.33.0; whoever has agreed to the usage numbers
-  does not get it and is not asked again. Later updates close the card by itself after 25 seconds again.
-- After an answer to the question about the usage numbers, **New in EmberDeck** and the other cards wait until the
-  short confirmation at the bottom has gone (7 seconds), so it no longer covers the card's buttons.
+- **The question "Support EmberDeck" comes once more, right after this update.** Whoever chose **No, thanks**
+  (**Nein, danke**) in 0.33.0, in the question or on the installer's page, is asked once again; installations without
+  a decision are asked as before. Nothing is sent before a **Yes**, and after this answer EmberDeck does not ask again.
+  Whoever agreed is not asked (it stays yes), nor is whoever switched the usage numbers off in the settings or in
+  0.32.0.
+- **No "New in EmberDeck" card after this update:** only the question comes. The next version shows its card as
+  always.
+- After an answer to the question, the other cards wait until the short confirmation at the bottom has gone (7
+  seconds), so nothing covers their buttons.
 
 ## [0.33.0] - 2026-12-18
 

@@ -262,6 +262,9 @@ therefore treats it as personal data.
 - **0.32.0 counted automatically** unless it was switched off. That is not taken as consent: those installations are
   asked too, and the question says that nothing is sent until you decide. If you had switched the usage numbers off in
   0.32.0, that counts as **No** and you are not asked again.
+- **Once more in 0.33.1** for whoever chose **No, thanks** in 0.33.0, in the question or on the installer's page: the
+  same question comes once right after the update. Nothing is sent before a **Yes**, and after this answer EmberDeck
+  does not ask again. Whoever agreed, or switched the usage numbers off in the settings or in 0.32.0, is not asked.
 - **Never** in the first-run setup, on phones and tablets, or in copies that never send: portable copies, `--data-dir`
   test and showcase copies, Debug builds.
 - **Any time later** under **Settings → Help & info → Usage numbers** (**Einstellungen → Hilfe & Info →

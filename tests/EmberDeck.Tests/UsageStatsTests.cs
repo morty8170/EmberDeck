@@ -43,11 +43,11 @@ public sealed class UsageStatsTests : IDisposable
     private string IdFile => Path.Combine(_root, UsageConsentFile.IdFileName);
     private string OffFile => Path.Combine(_root, UsageConsentFile.LegacyOffFileName);
 
-    private (UsageStats stats, Recorder http, Recorder community) Setup(bool allowed = true, JsonNode? profile = null, bool load = true)
+    private (UsageStats stats, Recorder http, Recorder community) Setup(bool allowed = true, JsonNode? profile = null, bool load = true, string version = "0.33.0")
     {
         var http = new Recorder();
         var community = new Recorder();
-        var stats = new UsageStats(new HttpClient(http), new HttpClient(community), "0.33.0") { Now = () => _now, Folder = () => _root, Allowed = () => allowed };
+        var stats = new UsageStats(new HttpClient(http), new HttpClient(community), version) { Now = () => _now, Folder = () => _root, Allowed = () => allowed };
         if (load) stats.Load(profile);
         return (stats, http, community);
     }
@@ -250,6 +250,64 @@ public sealed class UsageStatsTests : IDisposable
         // The damaged file stays until the next decision replaces it.
         Assert.Equal("schema=1\nchoice=maybe\n", File.ReadAllText(Consent));
         Assert.Equal("granted", (string)stats.Set("granted", "settings")["state"]!);
+    }
+
+    [Theory]
+    [InlineData("prompt")]
+    [InlineData("setup")]
+    public async Task From_0_33_1_a_no_in_the_question_or_the_installer_of_0_33_0_is_asked_once_more(string source)
+    {
+        UsageConsentFile.Write(Consent, UsageConsentFile.Decision(false, source, DateTime.UtcNow.AddHours(-1), "0.33.0"));
+        // 0.33.0 itself never asks again.
+        Assert.False((bool)Setup().stats.State()["prompt"]!);
+        var (stats, http, _) = Setup(version: "0.33.1");
+        var state = stats.State();
+        Assert.Equal("denied", (string)state["state"]!);
+        Assert.True((bool)state["prompt"]!);
+        Assert.Null(state["previous"]);
+        // Asked, nothing is sent meanwhile, and the new answer ends it for good: also "Nein" again.
+        stats.Tick(); _now += TimeSpan.FromHours(1); stats.Tick();
+        await Task.Delay(50);
+        Assert.Empty(http.Sent);
+        Assert.False((bool)stats.Set("denied", "prompt")["prompt"]!);
+        Assert.Contains("app=0.33.1", File.ReadAllText(Consent));
+        Assert.False((bool)Setup(version: "0.33.1").stats.State()["prompt"]!);
+        Assert.False((bool)Setup(version: "0.34.0").stats.State()["prompt"]!);
+    }
+
+    [Fact]
+    public void From_0_33_1_a_yes_after_asking_again_counts_and_is_never_asked_again()
+    {
+        UsageConsentFile.Write(Consent, UsageConsentFile.Decision(false, "prompt", DateTime.UtcNow.AddHours(-1), "0.33.0"));
+        var (stats, _, _) = Setup(version: "0.33.1");
+        Assert.True((bool)stats.State()["prompt"]!);
+        var state = stats.Set("granted", "prompt");
+        Assert.Equal("granted", (string)state["state"]!);
+        Assert.False((bool)state["prompt"]!);
+        Assert.False((bool)Setup(version: "0.33.1").stats.State()["prompt"]!);
+    }
+
+    [Theory]
+    [InlineData(false, "settings", "0.33.0")]   // switched off in the settings: a choice of its own
+    [InlineData(false, "legacy-off", "0.33.0")] // switched off in 0.32.0
+    [InlineData(false, "prompt", "0.33.1")]     // already answered in 0.33.1
+    [InlineData(true, "prompt", "0.33.0")]      // agreed: stays yes, never asked
+    [InlineData(true, "setup", "0.33.0")]
+    public void From_0_33_1_no_one_else_is_asked_again(bool granted, string source, string app)
+    {
+        UsageConsentFile.Write(Consent, UsageConsentFile.Decision(granted, source, DateTime.UtcNow.AddHours(-1), app));
+        var state = Setup(version: "0.33.1").stats.State();
+        Assert.Equal(granted ? "granted" : "denied", (string)state["state"]!);
+        Assert.False((bool)state["prompt"]!);
+    }
+
+    [Fact]
+    public void Asking_again_needs_a_copy_that_can_send_and_a_readable_file()
+    {
+        UsageConsentFile.Write(Consent, UsageConsentFile.Decision(false, "prompt", DateTime.UtcNow.AddHours(-1), "0.33.0"));
+        Assert.False((bool)Setup(allowed: false, version: "0.33.1").stats.State()["prompt"]!);
+        File.WriteAllText(Consent, "schema=1\nchoice=maybe\n");
+        Assert.False((bool)Setup(version: "0.33.1").stats.State()["prompt"]!);
     }
 
     [Fact]

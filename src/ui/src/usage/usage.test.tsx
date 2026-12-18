@@ -190,13 +190,6 @@ describe("useUsagePrompt", () => {
     await settle();
     expect(prompt.pending).toBe(true);
     expect(prompt.previous).toBe(true);
-    expect(prompt.granted).toBe(false);
-    cleanup();
-    host({ state: consent({ prompt: false, state: "granted" }) });
-    await render(<Probe />);
-    await settle();
-    expect(prompt.pending).toBe(false);
-    expect(prompt.granted).toBe(true);
   });
 
   it("after Ja thanks and invites to the community server; Zum Discord-Server opens it and ends the invitation", async () => {

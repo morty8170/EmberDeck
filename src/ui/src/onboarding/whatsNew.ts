@@ -5,40 +5,36 @@ import { language } from "../i18n";
 
 // `details` (from 0.20.0 on) is the full list for Hilfe & Info, grouped like the changelog: new, changed, fixed.
 export interface ReleaseDetails { added?: string[]; changed?: string[]; fixed?: string[] }
-// `stay` (from 0.33.1 on, rare): the large card "Neu in EmberDeck" after this update does not close by itself and not by
-// a tap beside it, only by its buttons or Escape (onboarding/NewsSpotlight.tsx). For a version whose summary people
-// should read in full once, such as the usage numbers becoming opt-in; every other version keeps the 25 s.
+// `quiet` (from 0.33.1 on, rare): no "Neu in EmberDeck" card after the update to this version, it is only counted as
+// seen and listed in Hilfe & Info (shell/useTour.ts). 0.33.1 only brings the question about the usage numbers once more,
+// and nothing else should pop up.
 export interface Release { version: string; de: string[]; en: string[]; details?: { de: ReleaseDetails; en: ReleaseDetails };
-  stay: boolean; readonly items: string[]; readonly sections: ReleaseDetails | undefined }
-const release = (version: string, de: string[], en: string[], details?: { de: ReleaseDetails; en: ReleaseDetails }, options?: { stay?: boolean }): Release =>
-  ({ version, de, en, details, stay: options?.stay === true, get items() { return language() === "en" ? this.en : this.de; },
+  quiet: boolean; readonly items: string[]; readonly sections: ReleaseDetails | undefined }
+const release = (version: string, de: string[], en: string[], details?: { de: ReleaseDetails; en: ReleaseDetails }, options?: { quiet?: boolean }): Release =>
+  ({ version, de, en, details, quiet: options?.quiet === true, get items() { return language() === "en" ? this.en : this.de; },
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
   release("0.33.1", [
-    "Anonyme Nutzungszahlen gibt es nur mit deiner Zustimmung: EmberDeck fragt dich einmal. Vorher wird nichts gesendet und keine ID erzeugt.",
-    "Gesendet werden nur eine zufällige ID und deine EmberDeck-Version, etwa alle 30 Minuten. Keine Namen, keine Hardware-, Spiel- oder Widget-Daten; EmberDeck speichert keine IP-Adressen.",
-    "Ändern kannst du das jederzeit unter Einstellungen › Hilfe & Info › Nutzungszahlen. Ausschalten wirkt sofort: Die ID wird gelöscht, und der Zähldienst wird gebeten, deinen Eintrag zu löschen.",
-    "Neu: Die Community-Zahlen zeigen, wie viele Installationen in den letzten 30 Tagen aktiv waren und wie viele gerade online sind. Das Anzeigen zählt nichts mit.",
+    "Die Frage „Unterstütze EmberDeck“ kommt nach diesem Update einmal direkt, auch wenn du in 0.33.0 „Nein, danke“ gewählt hast. Wer schon zugestimmt hat, wird nicht gefragt. Danach fragt EmberDeck nicht mehr.",
   ], [
-    "Anonymous usage numbers only with your consent: EmberDeck asks you once. Before that, nothing is sent and no ID is created.",
-    "Only a random ID and your EmberDeck version are sent, about every 30 minutes. No names, no hardware, game or widget data; EmberDeck does not store IP addresses.",
-    "Change it any time under Settings › Help & info › Usage numbers. Switching off takes effect at once: the ID is deleted, and the counting service is asked to delete your entry.",
-    "New: community numbers show how many installations were active in the last 30 days and how many are online right now. Looking at them counts nothing.",
+    "The question “Support EmberDeck” comes once right after this update, also if you chose “No, thanks” in 0.33.0. Whoever has agreed already is not asked. After that EmberDeck does not ask again.",
   ], {
     de: {
       changed: [
-        "„Neu in EmberDeck“ bleibt bei diesem Update offen, bis du „Verstanden“ oder „Alle Neuerungen“ tippst, und zeigt alles Wichtige zu den Nutzungszahlen direkt auf der Karte. Sie kommt einmal, auch wenn du die Karte von 0.33.0 schon gesehen hast; wer zugestimmt hat, bekommt sie nicht und wird nicht erneut gefragt. Spätere Updates schließen die Karte wieder nach 25 Sekunden von selbst.",
-        "Nach deiner Antwort auf die Frage zu den Nutzungszahlen wartet die Karte, bis die kurze Bestätigung unten verschwunden ist, damit sie ihre Knöpfe nicht verdeckt.",
+        "Die Frage zu den anonymen Nutzungszahlen kommt nach dem Update auf 0.33.1 einmal direkt: für alle, die noch nicht entschieden haben, und einmal noch für alle, die in 0.33.0 in der Frage oder im Installer „Nein, danke“ gewählt haben. Wer zugestimmt hat, wird nicht gefragt, und wer die Nutzungszahlen in 0.32.0 oder in den Einstellungen selbst ausgeschaltet hat, auch nicht. Nach dieser Antwort fragt EmberDeck nicht mehr.",
+        "Nach diesem Update kommt keine Karte „Neu in EmberDeck“, nur die Frage.",
+        "Nach einer Antwort auf die Frage warten die anderen Karten, bis die kurze Bestätigung unten verschwunden ist, damit nichts ihre Knöpfe verdeckt.",
       ],
     },
     en: {
       changed: [
-        "“New in EmberDeck” stays open after this update until you tap “Got it” or “All changes”, and shows everything important about the usage numbers right on the card. It comes once, also if you already saw the card of 0.33.0; whoever has agreed does not get it and is not asked again. Later updates close the card by itself after 25 seconds again.",
-        "After your answer to the question about the usage numbers, the card waits until the short confirmation at the bottom has gone, so it does not cover its buttons.",
+        "The question about the anonymous usage numbers comes once right after the update to 0.33.1: for everyone who has not decided yet, and once more for everyone who chose “No, thanks” in 0.33.0, in the question or in the installer. Whoever has agreed is not asked, nor is whoever switched the usage numbers off in 0.32.0 or in the settings. After this answer EmberDeck does not ask again.",
+        "After this update there is no “New in EmberDeck” card, only the question.",
+        "After an answer to the question, the other cards wait until the short confirmation at the bottom has gone, so nothing covers their buttons.",
       ],
     },
-  }, { stay: true }),
+  }, { quiet: true }),
   release("0.33.0", [
     "Anonyme Nutzungszahlen gibt es jetzt nur mit deiner Zustimmung: EmberDeck fragt einmal, und erst nach deinem Ja wird etwas gesendet. Ändern kannst du das jederzeit unter Einstellungen › Hilfe & Info › Nutzungszahlen.",
     "Neu: die Community-Zahlen. Sie zeigen, wie viele Installationen in den letzten 30 Tagen aktiv waren und wie viele gerade online sind.",

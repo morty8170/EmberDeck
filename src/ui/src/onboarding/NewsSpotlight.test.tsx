@@ -127,50 +127,6 @@ describe("NewsCard closes by itself", () => {
 
 });
 
-describe("NewsSpotlight that stays (whatsNew `stay`, 0.33.1: the usage numbers in full)", () => {
-  const card = () => getByRole("region", "Neu in Version 0.33.1");
-  beforeEach(() => {
-    vi.useFakeTimers();
-    const profile = defaultProfile();
-    profile.settings.reducedMotion = false;
-    fakeDeck.reset({ profile });
-  });
-  afterEach(() => { vi.useRealTimers(); });
-
-  it("shows everything about the usage numbers on the card, never closes by itself or by a tap beside it", async () => {
-    const onClose = vi.fn(), onAll = vi.fn();
-    await render(<NewsSpotlight version="0.33.1" tour={false} onClose={onClose} onAll={onAll} onTour={() => undefined} />);
-    const text = card().textContent ?? "";
-    for (const part of ["Zustimmung", "zufällige ID", "alle 30 Minuten", "keine IP-Adressen", "Einstellungen › Hilfe & Info › Nutzungszahlen", "Community-Zahlen"])
-      expect(text).toContain(part);
-    expect(card().classList.contains("news-stay")).toBe(true);
-    expect(card().querySelector(".hint-timer")).toBeNull();
-    expect(card().hasAttribute("aria-describedby")).toBe(false);
-    expect(queryByRole("button", "Mehr ansehen")).toBeNull();
-    await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
-    await click(document.querySelector<HTMLElement>(".hint-backdrop")!);
-    expect(onClose).not.toHaveBeenCalled();
-    await click(getByRole("button", "Alle Neuerungen", card()));
-    expect(onAll).toHaveBeenCalledTimes(1);
-    await click(getByRole("button", "Verstanden", card()));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("Escape still answers it like Verstanden", async () => {
-    const onClose = vi.fn();
-    await render(<NewsSpotlight version="0.33.1" tour={false} onClose={onClose} onAll={() => undefined} onTour={() => undefined} />);
-    await act(async () => { getByRole("button", "Verstanden", card()).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("only 0.33.1 stays: the version before keeps the 25 s", async () => {
-    const { releaseFor } = await import("./whatsNew");
-    expect(releaseFor("0.33.1")?.stay).toBe(true);
-    expect(releaseFor("0.33.0")?.stay).toBe(false);
-    expect(releaseFor("0.25.2")?.stay).toBe(false);
-  });
-});
-
 describe("NewsSpotlight over the deck", () => {
   it("dims the deck behind it; a tap beside the card closes it like Schließen", async () => {
     const onClose = vi.fn();
