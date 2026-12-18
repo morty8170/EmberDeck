@@ -307,7 +307,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // decision. What's new and the cards below wait for it; it waits for the setup, its tour offer and the tour.
   const usagePrompt = useUsagePrompt(ready && !device && !blocked);
   const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); },
-    usage: center.usage, held: usagePrompt.pending || usagePrompt.settling || !usagePrompt.known });
+    usage: center.usage, held: usagePrompt.pending || usagePrompt.settling || !usagePrompt.known, granted: usagePrompt.granted });
   const rerun = useSetupRerun(profile, closeSettings);
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts),
   // nor while what's new waits for its release notes (tour.newsPending, a few ms).

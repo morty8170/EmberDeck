@@ -537,7 +537,8 @@ screen** or **Both**.
   EmberDeck is hidden.
 - Exception: after the update to 0.33.1 the card stays open until you tap **Got it** (**Verstanden**) or **All
   changes** (**Alle Neuerungen**), or press Escape; a tap beside it does nothing. It explains the anonymous usage
-  numbers in full once.
+  numbers in full once, also if you already saw the card of 0.33.0. If you have agreed to the usage numbers, it does
+  not appear and you are not asked again.
 
 What the check sends is described in the [privacy notes](PRIVACY.md#update-check).
 

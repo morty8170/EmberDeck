@@ -6,13 +6,16 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-18
+
 ### Changed
 
 - **New in EmberDeck** (**Neu in EmberDeck**) stays open after the update to this version until you tap **Got it**
   (**Verstanden**) or **All changes** (**Alle Neuerungen**), or press Escape: it no longer closes by itself after 25
   seconds or by a tap beside it. It shows everything important about the anonymous usage numbers right on the card:
   only with your consent, what is sent and how often, where to change it, what switching off does, and the community
-  numbers. Later updates close the card by itself after 25 seconds again.
+  numbers. It comes once, also for whoever already saw the card of 0.33.0; whoever has agreed to the usage numbers
+  does not get it and is not asked again. Later updates close the card by itself after 25 seconds again.
 - After an answer to the question about the usage numbers, **New in EmberDeck** and the other cards wait until the
   short confirmation at the bottom has gone (7 seconds), so it no longer covers the card's buttons.
 
@@ -1264,7 +1267,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.33.1...HEAD
+[0.33.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.33.1
 [0.33.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.33.0
 [0.32.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.32.0
 [0.31.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.31.1

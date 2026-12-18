@@ -59,6 +59,9 @@ export function useUsagePrompt(ready: boolean) {
     /** The thank-you page with the community invitation after "Ja". */
     thanks,
     previous: consent?.previous === "on",
+    /** The usage numbers are agreed to (here, in the settings or before): what's new that explains them once in full
+     * (whatsNew.ts `stay`, 0.33.1) is skipped for them, shell/useTour.ts. */
+    granted: consent?.state === "granted",
     /** An answer of the person; the host records it (and stops at once for "Nein"). */
     choose: async (granted: boolean) => {
       const state = await run("usage.consent.set", { choice: granted ? "granted" : "denied", source: "prompt" });

@@ -28,13 +28,13 @@ export const releases: Release[] = [
   ], {
     de: {
       changed: [
-        "„Neu in EmberDeck“ bleibt bei diesem Update offen, bis du „Verstanden“ oder „Alle Neuerungen“ tippst, und zeigt alles Wichtige zu den Nutzungszahlen direkt auf der Karte. Spätere Updates schließen die Karte wieder nach 25 Sekunden von selbst.",
+        "„Neu in EmberDeck“ bleibt bei diesem Update offen, bis du „Verstanden“ oder „Alle Neuerungen“ tippst, und zeigt alles Wichtige zu den Nutzungszahlen direkt auf der Karte. Sie kommt einmal, auch wenn du die Karte von 0.33.0 schon gesehen hast; wer zugestimmt hat, bekommt sie nicht und wird nicht erneut gefragt. Spätere Updates schließen die Karte wieder nach 25 Sekunden von selbst.",
         "Nach deiner Antwort auf die Frage zu den Nutzungszahlen wartet die Karte, bis die kurze Bestätigung unten verschwunden ist, damit sie ihre Knöpfe nicht verdeckt.",
       ],
     },
     en: {
       changed: [
-        "“New in EmberDeck” stays open after this update until you tap “Got it” or “All changes”, and shows everything important about the usage numbers right on the card. Later updates close the card by itself after 25 seconds again.",
+        "“New in EmberDeck” stays open after this update until you tap “Got it” or “All changes”, and shows everything important about the usage numbers right on the card. It comes once, also if you already saw the card of 0.33.0; whoever has agreed does not get it and is not asked again. Later updates close the card by itself after 25 seconds again.",
         "After your answer to the question about the usage numbers, the card waits until the short confirmation at the bottom has gone, so it does not cover its buttons.",
       ],
     },

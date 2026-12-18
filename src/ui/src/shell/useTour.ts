@@ -15,7 +15,7 @@ import { isNewsRun, setupBackup, tourRunFor, withTourProgress } from "./tourRuns
  * new is offered only when the app gets ready or the version becomes known, never over the setup, the tour or another
  * card; later profile edits do not open it again. `leave` closes dialogs and the settings and leaves the layout editor
  * (before a tour starts and when it ends). `usage`: the PC's (null while unknown); "all chapters that fit" follow it. */
-export function useTour({ profile, version, ready, blocked, setupOpen, leave, usage = null, held = false }: {
+export function useTour({ profile, version, ready, blocked, setupOpen, leave, usage = null, held = false, granted = false }: {
   profile: Profile;
   version: string;
   ready: boolean;
@@ -25,6 +25,9 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
   usage?: Usage | null;
   /** What's new waits (the question about the anonymous usage numbers is due or not known yet, usage/useUsagePrompt.ts). */
   held?: boolean;
+  /** The anonymous usage numbers are agreed to: what's new of a version marked `stay` (it explains them once, in full,
+   * onboarding/whatsNew.ts, 0.33.1) is not shown to them, only counted as seen; the next version shows as always. */
+  granted?: boolean;
 }) {
   const { update, toast } = useDeckActions();
   const store = useSnapshotStore();
@@ -44,9 +47,12 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
       return;
     }
     setNewsPending(false);
-    if (notes.releaseFor(version)) setHint("news");
+    const release = notes.releaseFor(version);
+    if (!release) return;
+    if (release.stay && granted) { update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; }); return; }
+    setHint("news");
   });
-  useEffect(() => { offerNews(); }, [ready, version, setupOpen, notes, held]);
+  useEffect(() => { offerNews(); }, [ready, version, setupOpen, notes, held, granted]);
   const saveTour = (doneIds: string[], resume?: { chapter: string; step: number }) =>
     update((p) => { p.settings.onboarding = withTourProgress(p.settings.onboarding, doneIds, resume); });
   const begin = (run: TourRun) => { leave(); setHint(null); setTourRun(run); };
