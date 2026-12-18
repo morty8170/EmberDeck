@@ -20,7 +20,7 @@ tools, Git or a GitHub account.
 ## 1. Download
 
 1. Download the setup:
-   - **Quickest:** [download the setup](../../../releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe) (the same as
+   - **Quickest:** [download the setup](../../../releases/latest/download/EmberDeck-Setup.exe) (the same as
      the **Download for Windows** button on the start page). The download starts at once.
    - Or open the [latest release](../../../releases/latest) with the release notes and, under **Assets**, download
      `EmberDeck-Setup-<version>.exe`. `EmberDeck-Setup.exe`, if listed, is the same file under a fixed name.

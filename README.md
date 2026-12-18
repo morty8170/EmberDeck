@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/download/v0.31.1/EmberDeck-Setup-0.31.1.exe"><img src="docs/assets/download-en.png" width="300" alt="Download EmberDeck for Windows"></a>
+  <a href="../../releases/latest/download/EmberDeck-Setup.exe"><img src="docs/assets/download-en.png" width="300" alt="Download EmberDeck for Windows"></a>
   <br>
   Not code-signed yet: if Windows SmartScreen warns, choose <b>More info → Run anyway</b>.
   <br>

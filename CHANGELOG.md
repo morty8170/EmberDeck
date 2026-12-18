@@ -6,6 +6,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- **Download for Windows** in both READMEs and the getting-started guide now always fetches the newest setup
+  (`releases/latest/download/EmberDeck-Setup.exe`) instead of a fixed version.
+
 ## [0.32.0] - 2026-12-18
 
 ### Added
