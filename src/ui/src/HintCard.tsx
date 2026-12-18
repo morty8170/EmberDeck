@@ -37,7 +37,7 @@ function useAutoClose(ms: number, paused: boolean, stepped: boolean, onTimeout: 
   return step;
 }
 
-export function HintCard({ label, onDismiss, autoClose, actions, children, className = "", backdrop = false }: {
+export function HintCard({ label, onDismiss, autoClose, actions, children, className = "", backdrop = false, backdropCloses = true }: {
   label: string;
   onDismiss: () => void;
   /** Closes the card by itself (like `onDismiss`) after `ms`; `reducedMotion` is the app's "Bewegung reduzieren". */
@@ -51,6 +51,9 @@ export function HintCard({ label, onDismiss, autoClose, actions, children, class
   /** A dimmed layer over the deck behind the card; a tap on it answers like the quiet button. Still no dialog: the
    * card takes no focus and blocks no update or dialog above it. */
   backdrop?: boolean;
+  /** false: a tap on the dimmed layer does nothing, only the buttons or Escape answer (what's new that stays,
+   * onboarding/whatsNew.ts `stay`), so a stray touch on the panel cannot close it unread. */
+  backdropCloses?: boolean;
 }) {
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -83,7 +86,7 @@ export function HintCard({ label, onDismiss, autoClose, actions, children, class
   </div>;
   if (!backdrop) return card;
   return <>
-    <div className="hint-backdrop" aria-hidden="true" onClick={onDismiss} />
+    <div className="hint-backdrop" aria-hidden="true" onClick={backdropCloses ? onDismiss : undefined} />
     {card}
   </>;
 }

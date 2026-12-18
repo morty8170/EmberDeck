@@ -1562,6 +1562,7 @@ export const en: Record<string, string> = {
   "Verschieben": "Move",
   "Verschneite Tannen unter Polarlicht.": "Snowy firs under the northern lights.",
   "Verschneiter Wald, Polarlicht, Schneefall und Frost auf den Karten.": "Snowy forest, northern lights, snowfall and frost on the cards.",
+  "Verstanden": "Got it",
   "Version": "Version",
   "Version {latest} ist geladen und bereit (installiert: {current}).": "Version {latest} is downloaded and ready (installed: {current}).",
   "Version {latest} ist verfügbar (installiert: {current}).": "Version {latest} is available (installed: {current}).",

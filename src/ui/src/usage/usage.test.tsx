@@ -235,6 +235,21 @@ describe("useUsagePrompt", () => {
     expect(prompt.pending).toBe(false);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith(expect.stringContaining("es wird nichts gesendet"));
   });
+
+  it("holds what's new while the confirmation of the answer is on screen (7 s), so it never covers the card's buttons", async () => {
+    await render(<Probe />);
+    await settle();
+    vi.useFakeTimers();
+    try {
+      await act(async () => { await prompt.choose(false); });
+      expect(prompt.pending).toBe(false);
+      expect(prompt.settling).toBe(true);
+      await act(async () => { vi.advanceTimersByTime(6_900); });
+      expect(prompt.settling).toBe(true);
+      await act(async () => { vi.advanceTimersByTime(200); });
+      expect(prompt.settling).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
 });
 
 describe("UsageSection", () => {

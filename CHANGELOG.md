@@ -6,6 +6,16 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- **New in EmberDeck** (**Neu in EmberDeck**) stays open after the update to this version until you tap **Got it**
+  (**Verstanden**) or **All changes** (**Alle Neuerungen**), or press Escape: it no longer closes by itself after 25
+  seconds or by a tap beside it. It shows everything important about the anonymous usage numbers right on the card:
+  only with your consent, what is sent and how often, where to change it, what switching off does, and the community
+  numbers. Later updates close the card by itself after 25 seconds again.
+- After an answer to the question about the usage numbers, **New in EmberDeck** and the other cards wait until the
+  short confirmation at the bottom has gone (7 seconds), so it no longer covers the card's buttons.
+
 ## [0.33.0] - 2026-12-18
 
 ### Added

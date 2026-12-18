@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { t } from "../i18n";
 import { communityDone } from "../onboarding/community";
+import { toastDuration } from "../toastQueue";
 import type { UsageConsentState } from "../types";
 
 const consentEvent = "emberdeck:usage-consent";
@@ -29,6 +30,14 @@ export function useUsagePrompt(ready: boolean) {
   const [consent, setConsent] = useState<UsageConsentState | null>(null);
   const [known, setKnown] = useState(false);
   const [thanks, setThanks] = useState(false);
+  // The short confirmation of an answer ("Alles klar …") stays 7 s at the bottom; meanwhile what's new and the other
+  // cards wait, so the large card never comes up under it with its buttons covered (0.33.1).
+  const [settling, setSettling] = useState(false);
+  useEffect(() => {
+    if (!settling) return;
+    const timer = window.setTimeout(() => setSettling(false), toastDuration(null));
+    return () => window.clearTimeout(timer);
+  }, [settling]);
   const load = useEffectEvent(() => {
     // A host that cannot be asked counts as known (nothing is due): what's new never waits for it.
     void run("usage.consent", {}, { quiet: true }).then((state) => { if (state) setConsent(state); setKnown(true); }, () => setKnown(true));
@@ -45,6 +54,8 @@ export function useUsagePrompt(ready: boolean) {
     /** The question (or its thank-you page) is due: what's new and the other cards wait for it; App shows it once
      * nothing else is in front. */
     pending: due || thanks,
+    /** The confirmation of an answer is still on screen (7 s): what's new and the other cards wait a little longer. */
+    settling,
     /** The thank-you page with the community invitation after "Ja". */
     thanks,
     previous: consent?.previous === "on",
@@ -55,7 +66,10 @@ export function useUsagePrompt(ready: boolean) {
       const invite = granted && !community?.done && member !== true;
       if (invite) setThanks(true);
       setConsent(state);
-      if (!invite) toast(granted ? t("Danke für deine Unterstützung! {hint}", { hint: settingsHint }) : t("Alles klar, es wird nichts gesendet. {hint}", { hint: settingsHint }));
+      if (!invite) {
+        toast(granted ? t("Danke für deine Unterstützung! {hint}", { hint: settingsHint }) : t("Alles klar, es wird nichts gesendet. {hint}", { hint: settingsHint }));
+        setSettling(true);
+      }
     },
     /** "Zum Discord-Server" on the thank-you page: opens the invite and answers the invitation for good. */
     join: () => {

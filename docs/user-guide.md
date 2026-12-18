@@ -535,6 +535,9 @@ screen** or **Both**.
   stays in **Help & info**. A thin line along the bottom edge of the card shows the time left (with **Reduce motion**
   it jumps in steps instead of moving). It waits while the pointer or the keyboard focus is on the card and while
   EmberDeck is hidden.
+- Exception: after the update to 0.33.1 the card stays open until you tap **Got it** (**Verstanden**) or **All
+  changes** (**Alle Neuerungen**), or press Escape; a tap beside it does nothing. It explains the anonymous usage
+  numbers in full once.
 
 What the check sends is described in the [privacy notes](PRIVACY.md#update-check).
 

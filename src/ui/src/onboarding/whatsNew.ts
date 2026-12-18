@@ -5,13 +5,40 @@ import { language } from "../i18n";
 
 // `details` (from 0.20.0 on) is the full list for Hilfe & Info, grouped like the changelog: new, changed, fixed.
 export interface ReleaseDetails { added?: string[]; changed?: string[]; fixed?: string[] }
+// `stay` (from 0.33.1 on, rare): the large card "Neu in EmberDeck" after this update does not close by itself and not by
+// a tap beside it, only by its buttons or Escape (onboarding/NewsSpotlight.tsx). For a version whose summary people
+// should read in full once, such as the usage numbers becoming opt-in; every other version keeps the 25 s.
 export interface Release { version: string; de: string[]; en: string[]; details?: { de: ReleaseDetails; en: ReleaseDetails };
-  readonly items: string[]; readonly sections: ReleaseDetails | undefined }
-const release = (version: string, de: string[], en: string[], details?: { de: ReleaseDetails; en: ReleaseDetails }): Release =>
-  ({ version, de, en, details, get items() { return language() === "en" ? this.en : this.de; },
+  stay: boolean; readonly items: string[]; readonly sections: ReleaseDetails | undefined }
+const release = (version: string, de: string[], en: string[], details?: { de: ReleaseDetails; en: ReleaseDetails }, options?: { stay?: boolean }): Release =>
+  ({ version, de, en, details, stay: options?.stay === true, get items() { return language() === "en" ? this.en : this.de; },
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.33.1", [
+    "Anonyme Nutzungszahlen gibt es nur mit deiner Zustimmung: EmberDeck fragt dich einmal. Vorher wird nichts gesendet und keine ID erzeugt.",
+    "Gesendet werden nur eine zufällige ID und deine EmberDeck-Version, etwa alle 30 Minuten. Keine Namen, keine Hardware-, Spiel- oder Widget-Daten; EmberDeck speichert keine IP-Adressen.",
+    "Ändern kannst du das jederzeit unter Einstellungen › Hilfe & Info › Nutzungszahlen. Ausschalten wirkt sofort: Die ID wird gelöscht, und der Zähldienst wird gebeten, deinen Eintrag zu löschen.",
+    "Neu: Die Community-Zahlen zeigen, wie viele Installationen in den letzten 30 Tagen aktiv waren und wie viele gerade online sind. Das Anzeigen zählt nichts mit.",
+  ], [
+    "Anonymous usage numbers only with your consent: EmberDeck asks you once. Before that, nothing is sent and no ID is created.",
+    "Only a random ID and your EmberDeck version are sent, about every 30 minutes. No names, no hardware, game or widget data; EmberDeck does not store IP addresses.",
+    "Change it any time under Settings › Help & info › Usage numbers. Switching off takes effect at once: the ID is deleted, and the counting service is asked to delete your entry.",
+    "New: community numbers show how many installations were active in the last 30 days and how many are online right now. Looking at them counts nothing.",
+  ], {
+    de: {
+      changed: [
+        "„Neu in EmberDeck“ bleibt bei diesem Update offen, bis du „Verstanden“ oder „Alle Neuerungen“ tippst, und zeigt alles Wichtige zu den Nutzungszahlen direkt auf der Karte. Spätere Updates schließen die Karte wieder nach 25 Sekunden von selbst.",
+        "Nach deiner Antwort auf die Frage zu den Nutzungszahlen wartet die Karte, bis die kurze Bestätigung unten verschwunden ist, damit sie ihre Knöpfe nicht verdeckt.",
+      ],
+    },
+    en: {
+      changed: [
+        "“New in EmberDeck” stays open after this update until you tap “Got it” or “All changes”, and shows everything important about the usage numbers right on the card. Later updates close the card by itself after 25 seconds again.",
+        "After your answer to the question about the usage numbers, the card waits until the short confirmation at the bottom has gone, so it does not cover its buttons.",
+      ],
+    },
+  }, { stay: true }),
   release("0.33.0", [
     "Anonyme Nutzungszahlen gibt es jetzt nur mit deiner Zustimmung: EmberDeck fragt einmal, und erst nach deinem Ja wird etwas gesendet. Ändern kannst du das jederzeit unter Einstellungen › Hilfe & Info › Nutzungszahlen.",
     "Neu: die Community-Zahlen. Sie zeigen, wie viele Installationen in den letzten 30 Tagen aktiv waren und wie viele gerade online sind.",

@@ -307,7 +307,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // decision. What's new and the cards below wait for it; it waits for the setup, its tour offer and the tour.
   const usagePrompt = useUsagePrompt(ready && !device && !blocked);
   const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); },
-    usage: center.usage, held: usagePrompt.pending || !usagePrompt.known });
+    usage: center.usage, held: usagePrompt.pending || usagePrompt.settling || !usagePrompt.known });
   const rerun = useSetupRerun(profile, closeSettings);
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts),
   // nor while what's new waits for its release notes (tour.newsPending, a few ms).
@@ -318,7 +318,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // over a countdown that would restart EmberDeck under it), in standby or with OLED protection on.
   const consentOpen = usagePrompt.pending && calm && panel === null && !widgetId && !center.pairing && !updates.autoUpdate && !updates.updateNotice
     && mode !== "standby" && !oledActive;
-  const offersCalm = calm && !usagePrompt.pending;
+  const offersCalm = calm && !usagePrompt.pending && !usagePrompt.settling;
   // Once after the update: the Claude limits no longer refresh by themselves (shell/ClaudeLimitsNotice.tsx). It comes
   // before the community invitation, which then waits for another session.
   const limitsNotice = useClaudeLimitsNotice(profile.settings, ready && !blocked && offersCalm && !updates.autoUpdate && !updates.updateNotice);
