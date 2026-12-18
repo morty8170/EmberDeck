@@ -12,9 +12,9 @@ the packages themselves and from [`licenses/`](licenses) in this repository).
 | ASP.NET Core runtime (self-contained; Kestrel serves the optional phone and tablet display in the home network) | 10.0.x, see `global.json` | MIT, with the included third-party notices |
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT |
 | GridStack | 14.1.1 | MIT |
-| @noble/hashes (HMAC-SHA256 of the phone and tablet display) | 2.4.0 | MIT |
+| @noble/hashes (HMAC-SHA256 of the phone and tablet display) | 2.5.0 | MIT |
 | qr (QR code for pairing a phone or tablet, encoder only) | 0.7.2 | MIT or Apache License 2.0 |
-| Lucide React (icons) | 1.88.0 | ISC |
+| Lucide React (icons) | 1.91.0 | ISC |
 | Microsoft.Web.WebView2 (SDK loader) | 1.0.4370.26 | [Microsoft WebView2 SDK licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License) |
 | NAudio | 3.3.0 | MIT |
 | LibreHardwareMonitorLib | 0.9.6 | Mozilla Public License 2.0 |
