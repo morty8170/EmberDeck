@@ -545,6 +545,27 @@ public sealed class UpdateFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task An_unexpected_error_in_the_background_never_leaves_it_loading_and_a_later_success_clears_an_old_message()
+    {
+        var (service, http, _) = Setup();
+        http.Routes[Prefix + InstallerName] = () => throw new NotSupportedException("something unexpected");
+        await service.CheckAsync();
+        await service.PrepareAsync();
+        Assert.Equal("failed", Text(service.Snapshot(), "prepared"));
+        Assert.Equal(1, (int)service.Snapshot()["prepareFailures"]!);
+        // A failed foreground attempt left a message; the background success later removes it.
+        http.Routes[Prefix + InstallerName] = () => throw new HttpRequestException("offline");
+        await service.InstallAsync();
+        Assert.NotNull(Text(service.Snapshot(), "error"));
+        http.Routes[Prefix + InstallerName] = () => Bytes(_installer);
+        _now += TimeSpan.FromHours(1);
+        await service.PrepareAsync();
+        Assert.Equal("ready", Text(service.Snapshot(), "prepared"));
+        Assert.Null(Text(service.Snapshot(), "error"));
+        Assert.Equal(0, (int)service.Snapshot()["prepareFailures"]!);
+    }
+
+    [Fact]
     public async Task A_damaged_background_download_is_thrown_away()
     {
         var (service, http, _) = Setup();

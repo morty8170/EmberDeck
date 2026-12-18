@@ -792,6 +792,8 @@ export interface UpdateState {
   /** The download in the background (0.32): "loading", "ready" (verified installer on disk, installing starts at once) or
    * "failed" (tried again later; "Jetzt aktualisieren" then loads in the foreground). Missing/null: not started. */
   prepared?: "loading" | "ready" | "failed" | null;
+  /** Background attempts that failed in a row (mode "auto" downloads in the foreground only after 3). */
+  prepareFailures?: number;
   /** This copy is installed for the current user only (no Windows confirmation when installing). */
   perUser?: boolean;
 }

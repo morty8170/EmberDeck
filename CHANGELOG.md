@@ -18,14 +18,18 @@ behaviour; a patch version (0.x.y) only fixes things.
   from hardware or account) and the version to a small counter run by the project; no names, paths, widgets, games or
   settings, IP addresses are not stored, entries are deleted after 31 days. On by default and switchable off under
   **Settings → Help & info → Usage numbers** (**Einstellungen → Hilfe & Info → Nutzungszahlen**) and in the setup's
-  summary step. Nothing is sent before the what's-new card or the setup has told you, from portable or test copies
+  summary step; switched off, it stays off on this PC even after a profile switch, a restored backup or an import.
+  Nothing is sent before the what's-new card or the setup has told you, from portable or test copies
   with their own data folder, or from phones, tablets and the Android app. Details in
   [docs/PRIVACY.md](docs/PRIVACY.md#anonymous-usage-numbers).
 
 ### Changed
 
 - **Updates can no longer be switched off.** The update mode **Off** was removed; profiles that had it (or the old
-  "update check off") now use **Manual**. EmberDeck always checks GitHub shortly after start and about every 12 hours.
+  "update check off") now use **Manual**. EmberDeck always checks GitHub shortly after start and about every 12 hours,
+  and downloads a new version (about the size of the setup) by itself also in **Manual**, also on a metered
+  connection. In **Automatic**, a short drop of the connection no longer brings up the full-screen download: it is
+  retried quietly first.
 - **Manual updates remind you at every start.** The notice **Update available** appears once the download is ready
   and comes back at each start of EmberDeck; **Later** hides it only until the next start instead of skipping that
   version for good.

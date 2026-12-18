@@ -173,7 +173,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, us
       <button className="secondary-button" onClick={() => void run("system.open", { name: "app" })}><FolderOpen size={18} />{t("Lizenzen und Programmordner")}</button>
       {app?.touch && <button className="secondary-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button>}
     </div>
-    <p className="muted">{t("EmberDeck sendet keine Nutzungsdaten. Netzwerkzugriffe gibt es nur für eingerichtete Funktionen (Wetter, Home Assistant, Netzwerk-Ping, Spielecover) und für die Update-Prüfung bei GitHub (abschaltbar).")}</p>
+    <p className="muted">{t("Netzwerkzugriffe gibt es nur für eingerichtete Funktionen (Wetter, Home Assistant, Netzwerk-Ping, Spielecover), für Updates von GitHub und für die anonymen Nutzungszahlen (nur eine zufällige ID und die Version, abschaltbar unter Nutzungszahlen).")}</p>
     <button className="link-button" onClick={() => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: [], dismissed: false } }; })}>{t("Tour-Fortschritt zurücksetzen")}</button>
     {app?.canUninstall && <>
       <div className="section-divider" />

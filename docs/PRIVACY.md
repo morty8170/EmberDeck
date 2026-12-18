@@ -42,6 +42,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute), otherwise at most a short technical detail (paths, user name, e-mail addresses and token-like strings removed); no prompts, commands or credentials. At most 20 lines per area and minute (more are only counted); log files older than 14 days are deleted. After a serious error, one line with the last steps of EmberDeck's own work (own names and states only). With **Detailed log for the next session** (Settings → Report a problem) more of EmberDeck's own steps are written, without foreign texts, until that session ends (at most 24 hours); the log then starts a new file at 10 MB instead of 2 MB | Your Windows user profile |
 | `verbose-log.json`, `running.marker` | Until when the detailed log is on; the running session's random number, start time and version (to tell a normal end from an unexpected one at the next start) | Your Windows user profile |
 | `usage-id` | The random installation ID of the [anonymous usage numbers](#anonymous-usage-numbers) (32 hexadecimal characters, not derived from anything); delete it to get a new one | Your Windows user profile |
+| `usage-off` | Only the word "off": the anonymous usage numbers are switched off on this PC (kept outside the profile) | Your Windows user profile |
 | `updates\` | The installer, checksum list and signature of a newer version (downloaded in the background or when you started the update) and `attempt.json` (which version it was meant to install); removed once that version runs, kept for a repair if it did not arrive | Your Windows user profile |
 | `backgrounds\`, `artwork\`, `discord-icons\`, `media-last.json` | Copies of chosen backgrounds (kept as long as any profile, daily backup or kept unreadable profile still uses them, at least 24 hours), game covers, Discord icons, last played track (cache) | Your Windows user profile |
 | `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
@@ -242,7 +243,8 @@ it.
 
 - **What is sent:** about 1 minute after start and then every 10 minutes while EmberDeck runs, one request
   (`POST`) with exactly two fields: a random installation ID and the EmberDeck version. Nothing else: no names, paths,
-  widgets, games, settings or other usage data, no cookies.
+  widgets, games, settings or other usage data, no cookies. Like every EmberDeck request it carries the user agent
+  `EmberDeck/<version> (+https://github.com/morty8170/EmberDeck)`.
 - **The installation ID:** 16 random bytes (32 hexadecimal characters), made once per data folder and stored in the
   file `usage-id` in `%LOCALAPPDATA%\EmberDeck`. It is not derived from your hardware, your Windows account or
   anything else. Delete the file and EmberDeck makes a new ID.
@@ -253,11 +255,14 @@ it.
   the connection's IP address in transit and uses it only briefly for its rate limit against floods.
 - **What it is used for:** counting active installations now, in the last 24 hours, 7 and 30 days, and which versions
   are in use, without counting anyone twice. The totals are only visible to the project team; they are not published.
-- **When nothing is sent:** when the switch is off; before you were told about it (until you closed the what's-new
-  card of the version that brought it, or finished the setup's summary step); in copies with their own data folder
+- **When nothing is sent:** when the switch is off (the choice is kept on this PC outside the profile, so switching
+  profiles, restoring a backup or importing a profile never switches it on again); before you were told about it
+  (until the what's-new card of the version that brought it was shown and closed, by you or by itself after 25
+  seconds, or you finished the setup's summary step); in copies with their own data folder
   (portable copies, `--data-dir` test and showcase copies); in Debug builds. Phones, tablets and the EmberDeck app for
   Android send nothing.
-- **Offline or blocked:** no error is shown; EmberDeck simply tries again 2 minutes later.
+- **Offline or blocked:** no error is shown; EmberDeck simply tries again 2 minutes later (after a refusal by the
+  service only at the regular 10 minutes).
 
 ## Export, diagnostics, deletion
 

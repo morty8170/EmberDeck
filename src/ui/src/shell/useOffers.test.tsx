@@ -108,6 +108,16 @@ describe("useUpdateOffer", () => {
       await act(async () => { fakeDeck.actions.setSnapshot(withUpdate(release({ prepared: "failed" }))); });
       expect([offer.autoUpdate, offer.updateNotice]).toEqual(m === "auto" ? [true, false] : [false, true]);
     }
+    // Mode auto waits for the quiet retries after one or two failed attempts (no install screen for a short drop);
+    // the manual notice does not wait.
+    fakeDeck.reset({ profile: mode("auto"), snapshot: withUpdate(release({ prepared: "failed", prepareFailures: 1 })) });
+    await render(<Probe key="auto-one-failure" />);
+    expect(offer.autoUpdate).toBe(false);
+    await act(async () => { fakeDeck.actions.setSnapshot(withUpdate(release({ prepared: "failed", prepareFailures: 3 }))); });
+    expect(offer.autoUpdate).toBe(true);
+    fakeDeck.reset({ profile: mode("manual"), snapshot: withUpdate(release({ prepared: "failed", prepareFailures: 1 })) });
+    await render(<Probe key="manual-one-failure" />);
+    expect(offer.updateNotice).toBe(true);
     // A copy that cannot install never downloads: its notice (with the link to GitHub) does not wait for it.
     fakeDeck.reset({ profile: mode("manual"), snapshot: withUpdate(release({ canInstall: false, prepared: null })) });
     await render(<Probe />);

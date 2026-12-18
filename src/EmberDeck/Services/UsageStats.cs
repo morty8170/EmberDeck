@@ -34,6 +34,10 @@ public sealed class UsageStats : IDisposable
     // Seams for tests; the app uses the defaults.
     internal Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
     internal Func<string> IdPath { get; init; } = () => AppPaths.FilePath(IdFile);
+    internal Func<string> OffPath { get; init; } = () => AppPaths.FilePath(OffFile);
+    /// <summary>"Aus" is kept per PC in its own file next to the ID, not only in the profile: switching profiles, restoring
+    /// a backup or importing a profile from another PC can therefore never switch it on again.</summary>
+    private const string OffFile = "usage-off";
     internal Func<bool> Allowed { get; init; } = () => BuildAllows && !AppPaths.Isolated;
 
 #if DEBUG
@@ -56,10 +60,25 @@ public sealed class UsageStats : IDisposable
         catch (InvalidOperationException) { return false; }
     }
 
+    /// <summary>Switched off on this PC ("usage.set" with on = false).</summary>
+    public bool SwitchedOff => File.Exists(OffPath());
+
+    /// <summary>"usage.set": on = false writes the marker file (nothing is sent from then on, whatever a profile says);
+    /// on = true removes it. Returns the state on this PC.</summary>
+    public JsonObject Set(bool on)
+    {
+        var path = OffPath();
+        if (on) File.Delete(path);
+        else File.WriteAllText(path, "off");
+        return State();
+    }
+
+    public JsonObject State() => new() { ["on"] = !SwitchedOff };
+
     /// <summary>Called by the regular update: sends when it is time, at most one message at a time.</summary>
     public void Tick(JsonNode? profile)
     {
-        if (!Allowed() || !Enabled(profile)) return;
+        if (!Allowed() || !Enabled(profile) || SwitchedOff) return;
         _nextAt ??= Now() + FirstDelay;
         if (Now() < _nextAt || Interlocked.Exchange(ref _sending, 1) == 1) return;
         SendAsync().Forget("usage-stats");
@@ -73,10 +92,11 @@ public sealed class UsageStats : IDisposable
             using var content = new StringContent(body, Encoding.UTF8, "application/json");
             using var response = await _http.PostAsync(Endpoint, content);
             var ok = response.IsSuccessStatusCode;
-            _nextAt = Now() + (ok ? Interval : Retry);
+            // Sooner again only after a server error; a refusal (rate limit, retired address) never makes it more often.
+            _nextAt = Now() + ((int)response.StatusCode >= 500 ? Retry : Interval);
             return ok;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
             // Offline or blocked by a firewall: no error for the person, simply again later (logged at debug level only).
             Log.Debug("usage-stats", ex.GetType().Name);
@@ -86,15 +106,13 @@ public sealed class UsageStats : IDisposable
         finally { Interlocked.Exchange(ref _sending, 0); }
     }
 
-    /// <summary>The random ID of this data folder (32 hex characters), made on first use. A damaged file is replaced.</summary>
+    /// <summary>The random ID of this data folder (32 hex characters), made on first use. A damaged file is replaced; a
+    /// file that cannot be read right now (an antivirus scan holding it) throws, so this message is skipped instead of
+    /// counting the installation twice under a new ID.</summary>
     internal string Id()
     {
         var path = IdPath();
-        try
-        {
-            if (File.Exists(path) && File.ReadAllText(path).Trim() is { Length: 32 } saved && saved.All(Uri.IsHexDigit)) return saved.ToLowerInvariant();
-        }
-        catch (IOException ex) { Log.Swallow("usage-id", ex); }
+        if (File.Exists(path) && File.ReadAllText(path).Trim() is { Length: 32 } saved && saved.All(Uri.IsHexDigit)) return saved.ToLowerInvariant();
         var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         File.WriteAllText(path, id);
         return id;

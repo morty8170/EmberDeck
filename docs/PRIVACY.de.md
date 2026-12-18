@@ -42,6 +42,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `emberdeck.log` | Fehlertyp, Bereich, Zeit, die Stelle in EmberDecks eigenem Code (bis zu drei Methodennamen, ohne Dateipfade) und bei einem fehlgeschlagenen Befehl dessen Name; eine Stufe, eine zufällige Sitzungsnummer je Programmlauf, eine Startzeile mit Version, Installationsart und Windows-Build sowie die Anzahl von Wiederholungen; bei Fehlern der Oberfläche zusätzlich eine kurze Beschreibung (höchstens 120 Zeichen, ohne Pfade und fremde Adressen, höchstens zehn pro Minute), sonst höchstens ein kurzes technisches Detail (Pfade, Benutzername, E-Mail-Adressen und tokenartige Zeichenfolgen entfernt); keine Prompts, Befehle oder Zugangsdaten. Höchstens 20 Zeilen pro Bereich und Minute (weitere werden nur gezählt); Logdateien, die älter als 14 Tage sind, werden gelöscht. Nach einem schweren Fehler eine Zeile mit den letzten Schritten von EmberDecks eigener Arbeit (nur eigene Namen und Zustände). Mit **Ausführliches Protokoll für die nächste Sitzung** (Einstellungen → Problem melden) schreibt EmberDeck mehr eigene Schritte, ohne fremde Texte, bis diese Sitzung endet (höchstens 24 Stunden); das Log beginnt dann erst bei 10 MB statt 2 MB eine neue Datei | Benutzerprofil |
 | `verbose-log.json`, `running.marker` | Bis wann das ausführliche Protokoll an ist; Zufallsnummer, Startzeit und Version der laufenden Sitzung (damit der nächste Start ein normales von einem unerwarteten Ende unterscheiden kann) | Benutzerprofil |
 | `usage-id` | Die zufällige Installations-ID der [anonymen Nutzungszahlen](#anonyme-nutzungszahlen) (32 Hexadezimalzeichen, aus nichts abgeleitet); löschen ergibt eine neue | Benutzerprofil |
+| `usage-off` | Nur das Wort „off“: Die anonymen Nutzungszahlen sind auf diesem PC abgeschaltet (außerhalb des Profils gespeichert) | Benutzerprofil |
 | `updates\` | Installer, Prüfsummenliste und Signatur einer neueren Version (im Hintergrund geladen oder von dir gestartet) sowie `attempt.json` (welche Version installiert werden sollte); entfernt, sobald diese Version läuft, für eine Reparatur behalten, wenn sie nicht ankam | Benutzerprofil |
 | `backgrounds\`, `backgrounds.json`, `wallpaper-online.json` | Kopien gewählter Hintergrundbilder/-videos (bleiben, solange ein Profil, eine Tagessicherung oder ein aufbewahrtes unlesbares Profil sie nutzt, mindestens 24 Stunden), Pfad des Diashow-Ordners, IDs der Web-Wallpaper mit erlaubtem Online-Zugriff | Benutzerprofil |
 | `artwork\`, `discord-icons\`, `media-last.json` | Spielcover, Discord-Symbole, zuletzt gespielte Medienquelle (Cache) | Benutzerprofil |
@@ -252,7 +253,8 @@ standardmäßig an und jederzeit abschaltbar; der Installer hat dafür keine Opt
 
 - **Was gesendet wird:** etwa 1 Minute nach dem Start und danach alle 10 Minuten, solange EmberDeck läuft, eine Anfrage
   (`POST`) mit genau zwei Feldern: einer zufälligen Installations-ID und der EmberDeck-Version. Sonst nichts: keine
-  Namen, Pfade, Widgets, Spiele, Einstellungen oder anderen Nutzungsdaten, keine Cookies.
+  Namen, Pfade, Widgets, Spiele, Einstellungen oder anderen Nutzungsdaten, keine Cookies. Wie jede Anfrage von
+  EmberDeck trägt sie den User-Agent `EmberDeck/<Version> (+https://github.com/morty8170/EmberDeck)`.
 - **Die Installations-ID:** 16 Zufallsbytes (32 Hexadezimalzeichen), einmal pro Datenordner erzeugt und in der Datei
   `usage-id` in `%LOCALAPPDATA%\EmberDeck` gespeichert. Sie wird nicht aus Hardware, Windows-Konto oder sonst etwas
   abgeleitet. Löschst du die Datei, erzeugt EmberDeck eine neue ID.
@@ -266,11 +268,13 @@ standardmäßig an und jederzeit abschaltbar; der Installer hat dafür keine Opt
 - **Wofür:** zählen, wie viele Installationen jetzt, in den letzten 24 Stunden, 7 und 30 Tagen aktiv sind und welche
   Versionen laufen, ohne jemanden doppelt zu zählen. Die Summen sieht nur das Projektteam; sie werden nicht
   veröffentlicht.
-- **Wann nichts gesendet wird:** wenn der Schalter aus ist; bevor du darüber informiert wurdest (bis du die
-  Neuigkeiten-Karte der Version, die das brachte, geschlossen oder den Zusammenfassungsschritt des Setups
-  abgeschlossen hast); in Kopien mit eigenem Datenordner (portable Kopien, Test- und Showcase-Kopien mit
+- **Wann nichts gesendet wird:** wenn der Schalter aus ist (die Wahl wird auf diesem PC außerhalb des Profils
+  gespeichert; ein Profilwechsel, eine wiederhergestellte Sicherung oder ein Import schaltet sie nie wieder ein); bevor
+  du darüber informiert wurdest (bis die Neuigkeiten-Karte der Version, die das brachte, gezeigt und geschlossen wurde,
+  von dir oder von selbst nach 25 Sekunden, oder du den Zusammenfassungsschritt des Setups abgeschlossen hast); in Kopien mit eigenem Datenordner (portable Kopien, Test- und Showcase-Kopien mit
   `--data-dir`); in Debug-Builds. Handys, Tablets und die EmberDeck-App für Android senden nichts.
-- **Offline oder gesperrt:** keine Fehlermeldung; EmberDeck versucht es einfach 2 Minuten später erneut.
+- **Offline oder gesperrt:** keine Fehlermeldung; EmberDeck versucht es einfach 2 Minuten später erneut (nach einer
+  Ablehnung durch den Dienst erst nach den regulären 10 Minuten).
 
 ## Export, Diagnose, Löschen
 

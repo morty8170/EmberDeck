@@ -11,6 +11,10 @@ export const updateModeOf = (s: Profile["settings"]): UpdateMode =>
  * aktualisieren" loads it in the foreground as before: only then does the update show up by itself. Older hosts without
  * the background download (no `prepared` at all) count as ready. */
 export const updateReady = (u?: UpdateState) => !!u && (u.prepared === undefined || u.prepared === "ready" || u.prepared === "failed");
+/** Background attempts that must fail in a row before mode "auto" downloads in the foreground (with the "installing"
+ * screen); one short drop of the connection only waits for the next quiet attempt (host UpdateService.AutoForegroundAfter). */
+export const autoForegroundAfter = 3;
+const autoReady = (u: UpdateState) => u.prepared !== "failed" ? updateReady(u) : (u.prepareFailures ?? autoForegroundAfter) >= autoForegroundAfter;
 /** Seconds between the notice and the automatic installation. */
 export const autoUpdateDelay = 60;
 /** Mode "auto" installs a release only once it is this old (time to pull a broken release); by hand at once. */
@@ -32,7 +36,7 @@ export const updateFailed = (u?: UpdateState) => !!u?.latest && u.failedVersion 
  * only while someone is at the PC, so the confirmation does not wait unattended with the panel locked.
  */
 export function autoUpdateReady(u: UpdateState | undefined, c: { mode: UpdateMode; game: boolean; laterUntil: number; idleSeconds?: number; now: number }): boolean {
-  if (c.mode !== "auto" || !updateAvailable(u) || !u.canInstall || u.error || c.game || c.now < c.laterUntil || updateFailed(u) || !updateReady(u)) return false;
+  if (c.mode !== "auto" || !updateAvailable(u) || !u.canInstall || u.error || c.game || c.now < c.laterUntil || updateFailed(u) || !autoReady(u)) return false;
   const from = autoUpdateFrom(u);
   if (from === null || c.now < from) return false;
   return u.perUser !== false || (c.idleSeconds !== undefined && c.idleSeconds < autoUpdatePresentSeconds);

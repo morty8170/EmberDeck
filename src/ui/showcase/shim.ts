@@ -183,6 +183,8 @@ export function installShim(demo: DemoBundle) {
         return { on: state.verbose > 0, until: state.verbose || null };
       // Never asks GitHub: the demo shows an up-to-date copy.
       case "update.check": case "update.install": case "update.page": return null;
+      // The demo never sends usage numbers; the switch only shows its default.
+      case "usage.get": case "usage.set": return { on: true };
       // The demo protection state; Windows Security is never opened.
       case "security.check": return snapshot().security;
       case "security.open": return { opened: true };

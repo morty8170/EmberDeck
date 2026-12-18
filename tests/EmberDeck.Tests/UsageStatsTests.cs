@@ -32,7 +32,7 @@ public sealed class UsageStatsTests : IDisposable
     private (UsageStats stats, Recorder http) Setup(bool allowed = true)
     {
         var http = new Recorder();
-        var stats = new UsageStats(new HttpClient(http), "0.32.0") { Now = () => _now, IdPath = () => Path.Combine(_root, "usage-id"), Allowed = () => allowed };
+        var stats = new UsageStats(new HttpClient(http), "0.32.0") { Now = () => _now, IdPath = () => Path.Combine(_root, "usage-id"), OffPath = () => Path.Combine(_root, "usage-off"), Allowed = () => allowed };
         return (stats, http);
     }
 
@@ -102,6 +102,56 @@ public sealed class UsageStatsTests : IDisposable
 #if DEBUG
         Assert.False(UsageStats.BuildAllows);
 #endif
+    }
+
+    [Fact]
+    public async Task Switched_off_on_this_PC_nothing_goes_out_whatever_the_profile_says()
+    {
+        var (pc, http) = Setup();
+        var off = Path.Combine(_root, "usage-off");
+        Assert.True((bool)pc.State()["on"]!);
+        Assert.False((bool)pc.Set(false)["on"]!);
+        Assert.True(File.Exists(off));
+        // A restored backup or an imported profile says true: still nothing.
+        _now += TimeSpan.FromHours(1);
+        pc.Tick(Profile(true));
+        await Task.Delay(50);
+        Assert.Empty(http.Sent);
+        Assert.True((bool)pc.Set(true)["on"]!);
+        Assert.False(File.Exists(off));
+        pc.Tick(Profile(true)); // first tick sets the one-minute wait
+        _now += UsageStats.FirstDelay;
+        pc.Tick(Profile(true));
+        for (var i = 0; i < 50 && http.Sent.Count == 0; i++) await Task.Delay(10);
+        Assert.Single(http.Sent);
+    }
+
+    [Fact]
+    public async Task A_refusal_by_the_server_never_makes_it_send_more_often()
+    {
+        var start = _now;
+        var (stats, http) = Setup();
+        http.Answer = (HttpStatusCode)429;
+        Assert.False(await stats.SendAsync());
+        var profile = Profile(true);
+        _now = start + UsageStats.Retry;
+        stats.Tick(profile);
+        await Task.Delay(50);
+        Assert.Single(http.Sent);
+        _now = start + UsageStats.Interval;
+        stats.Tick(profile);
+        for (var i = 0; i < 50 && http.Sent.Count < 2; i++) await Task.Delay(10);
+        Assert.Equal(2, http.Sent.Count);
+    }
+
+    [Fact]
+    public void An_id_file_that_cannot_be_read_right_now_is_not_replaced()
+    {
+        var (stats, _) = Setup();
+        var first = stats.Id();
+        using (new FileStream(Path.Combine(_root, "usage-id"), FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<IOException>(() => stats.Id());
+        Assert.Equal(first, stats.Id());
     }
 
     [Fact]

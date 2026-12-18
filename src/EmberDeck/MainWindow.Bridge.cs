@@ -171,6 +171,9 @@ public partial class MainWindow
         // before the installer would start (a game may have started during the download).
         { "update.install", async args => await InstallUpdateAsync(Arg.Flag(args, "automatic")) },
         { "update.page", _ => _updates.OpenPage() },
+        // "Anonyme Nutzungszahlen senden": the state on this PC (kept outside the profile, UsageStats).
+        { "usage.get", _ => _usageStats.State() },
+        { "usage.set", args => _usageStats.Set(Arg.Bool(args, "on")) },
         { "app.uninstall", async args => await UninstallAsync(Arg.Flag(args, "deleteData")) },
         { "security.check", async _ => JsonOptions.Node(await _security.RunAsync()) },
         { "security.open", _ => new { opened = WindowsProtection.OpenSmartAppControlSettings() != null } },

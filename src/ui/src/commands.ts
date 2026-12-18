@@ -344,6 +344,10 @@ export type Commands = {
   /** `automatic`: started by the countdown of mode "auto". */
   "update.install": { args: { automatic?: boolean } | undefined; result: UpdateState };
   "update.page": { args: None; result: true };
+  /** "Anonyme Nutzungszahlen senden" on this PC (host UsageStats: kept outside the profile, so a profile switch, a
+   * restored backup or an import never switches it on again). */
+  "usage.get": { args: None; result: { on: boolean } };
+  "usage.set": { args: { on: boolean }; result: { on: boolean } };
   "app.uninstall": { args: { deleteData: boolean }; result: { started: boolean } };
   "security.check": { args: None; result: SecurityReport };
   "security.open": { args: None; result: { opened: boolean } };

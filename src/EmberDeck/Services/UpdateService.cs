@@ -135,8 +135,11 @@ public sealed class UpdateService : IDisposable
         ["status"] = _status, ["current"] = _current, ["latest"] = _latest, ["notes"] = _notes, ["page"] = _page,
         ["error"] = _error, ["checkedAt"] = _checkedAt, ["progress"] = _progress, ["canInstall"] = Installable(),
         ["publishedAt"] = _publishedAt, ["failedVersion"] = _failedVersion, ["deferred"] = _deferred, ["perUser"] = PerUser(),
-        ["prepared"] = _prepared,
+        ["prepared"] = _prepared, ["prepareFailures"] = _failedPrepares,
     };
+    /// <summary>Background attempts that failed in a row before mode "auto" downloads in the foreground (with the
+    /// "installing" screen); until then it waits for the quiet retries. The notice of mode "manual" does not wait.</summary>
+    internal const int AutoForegroundAfter = 3;
 
     // Checking is always on (since 0.32 there is no mode "Aus" any more; settings.updateMode is "auto" or "manual" and
     // decides only what happens with a verified download). Installing in mode "auto" is started by the interface after
@@ -162,17 +165,27 @@ public sealed class UpdateService : IDisposable
             _prepared = "loading"; _progress = 0; Changed?.Invoke();
             var (folder, installer) = await DownloadOrKeptAsync(version, foreground: false);
             await using (await VerifiedAsync(folder, installer, version)) { }
-            _prepared = "ready"; _failedPrepares = 0; _prepareAt = null;
+            // A message of an earlier foreground attempt no longer applies: the verified installer is ready (until then
+            // it held back the automatic countdown until the next check).
+            _prepared = "ready"; _failedPrepares = 0; _prepareAt = null; _error = null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or IOException or UnauthorizedAccessException or CryptographicException or FormatException or InvalidOperationException)
+        catch (ObjectDisposedException) { _prepared = null; return; } // EmberDeck is closing
+        catch (Exception ex)
         {
-            Log.Warn("update-prepare", ex);
+            // Every other error counts as a failed attempt (none may leave "loading" behind, which would block the
+            // notice, the countdown and "Jetzt aktualisieren" until the next start).
+            if (ex is HttpRequestException or TaskCanceledException or UpdateException or IOException) Log.Warn("update-prepare", ex);
+            else Log.Error("update-prepare", ex);
             _prepared = "failed";
             _failedPrepares++;
             var wait = TimeSpan.FromTicks(FirstRetry.Ticks << Math.Min(_failedPrepares - 1, 5));
             _prepareAt = Now() + (wait < Interval ? wait : Interval);
         }
-        finally { _progress = null; _busy.Release(); Changed?.Invoke(); }
+        finally
+        {
+            _progress = null;
+            try { _busy.Release(); Changed?.Invoke(); } catch (ObjectDisposedException) { /* EmberDeck closed during the download: nobody waits for it any more */ }
+        }
     }
 
     public async Task<JsonObject> CheckAsync()
