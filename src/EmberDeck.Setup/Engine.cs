@@ -575,6 +575,21 @@ public static class Engine
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("usage", ex); }
     }
 
+    /// <summary>The thank-you state of the setup opened the Discord invitation: EmberDeck then never invites to the community
+    /// again (AppInfo.TakeInstallerCommunity reads the value once and removes it). Written like the usage choice; a value
+    /// that cannot be written is only logged (the app then invites once more, nothing worse).</summary>
+    public static void SetCommunityJoined() => SetCommunityJoined(Registry.CurrentUser, @"Software\EmberDeck");
+
+    internal static void SetCommunityJoined(RegistryKey root, string keyPath)
+    {
+        try
+        {
+            using var key = root.CreateSubKey(keyPath);
+            key?.SetValue("Community", "joined");
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("community", ex); }
+    }
+
     /// <summary>What phones and tablets may do (token list of DeviceRightsChoice, e.g. "control,launch,data" or "view"), for the
     /// app's first start: it takes the value over once into its device defaults and removes it (AppInfo.TakeInstallerDeviceRights).
     /// Nothing is written for an unknown or empty list (the app then offers everything, as without the page).</summary>

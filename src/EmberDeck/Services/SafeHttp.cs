@@ -26,7 +26,9 @@ public static class SafeHttp
 
     /// <param name="certificate">Own certificate check for this client only (Home Assistant: Windows trust or the one
     /// confirmed fingerprint); null keeps Windows' check.</param>
-    public static HttpClient Create(bool publicOnly, TimeSpan timeout, bool redirects = true, System.Net.Security.RemoteCertificateValidationCallback? certificate = null)
+    /// <param name="cookies">false: the client neither keeps nor sends cookies (the anonymous usage numbers: nothing a
+    /// server answers can link one request to the next).</param>
+    public static HttpClient Create(bool publicOnly, TimeSpan timeout, bool redirects = true, System.Net.Security.RemoteCertificateValidationCallback? certificate = null, bool cookies = true)
     {
         if (TestHandler.Value is { } fake)
         {
@@ -38,6 +40,7 @@ public static class SafeHttp
         {
             AllowAutoRedirect = redirects, MaxAutomaticRedirections = 4, AutomaticDecompression = DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(8),
+            UseCookies = cookies,
         };
         if (publicOnly) GuardPublic(handler);
         if (certificate != null) handler.SslOptions.RemoteCertificateValidationCallback = certificate;

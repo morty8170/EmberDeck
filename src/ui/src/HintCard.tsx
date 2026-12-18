@@ -37,7 +37,7 @@ function useAutoClose(ms: number, paused: boolean, stepped: boolean, onTimeout: 
   return step;
 }
 
-export function HintCard({ label, onDismiss, autoClose, actions, children }: {
+export function HintCard({ label, onDismiss, autoClose, actions, children, className = "", backdrop = false }: {
   label: string;
   onDismiss: () => void;
   /** Closes the card by itself (like `onDismiss`) after `ms`; `reducedMotion` is the app's "Bewegung reduzieren". */
@@ -46,6 +46,11 @@ export function HintCard({ label, onDismiss, autoClose, actions, children }: {
   actions: ReactNode;
   /** Heading and text: the part that scrolls when the window is short. */
   children: ReactNode;
+  /** A variant of the card (the large "Neu in EmberDeck" over the deck: onboarding/NewsSpotlight.tsx). */
+  className?: string;
+  /** A dimmed layer over the deck behind the card; a tap on it answers like the quiet button. Still no dialog: the
+   * card takes no focus and blocks no update or dialog above it. */
+  backdrop?: boolean;
 }) {
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -61,7 +66,7 @@ export function HintCard({ label, onDismiss, autoClose, actions, children }: {
   const stepped = !!autoClose && (autoClose.reducedMotion || systemReduced());
   const step = useAutoClose(autoClose?.ms ?? 0, paused, stepped, onDismiss);
   const descriptionId = useId();
-  return <div className="hint-card" role="region" aria-live="polite" aria-label={label}
+  const card = <div className={`hint-card${className ? ` ${className}` : ""}`} role="region" aria-live="polite" aria-label={label}
     aria-describedby={autoClose ? descriptionId : undefined} data-paused={autoClose && paused ? "" : undefined}
     onPointerEnter={autoClose ? () => setHover(true) : undefined} onPointerLeave={autoClose ? () => setHover(false) : undefined}
     onFocus={autoClose ? () => setFocus(true) : undefined}
@@ -76,4 +81,9 @@ export function HintCard({ label, onDismiss, autoClose, actions, children }: {
       </span>
     </>}
   </div>;
+  if (!backdrop) return card;
+  return <>
+    <div className="hint-backdrop" aria-hidden="true" onClick={onDismiss} />
+    {card}
+  </>;
 }

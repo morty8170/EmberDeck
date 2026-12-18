@@ -56,6 +56,8 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "dialogs/SettingsDialog.tsx", why: "the settings window (shell/PanelDialogs.tsx) with the sections only it shows: a device never opens the settings" },
   { module: "onboarding/HelpPanel.tsx", why: "\"Hilfe & Info\" in the settings window (shell/PanelDialogs.tsx): a device never opens the settings" },
   { module: "onboarding/whatsNew.ts", why: "the release notes (onboarding/releaseNotes.ts): what's new after an update and \"Hilfe & Info\"; a device shows no tour, no hint cards and no settings" },
+  { module: "usage/ConsentDialog.tsx", why: "the one-time question about the anonymous usage numbers: App shows it on the PC only" },
+  { module: "onboarding/NewsSpotlight.tsx", why: "\"Neu in EmberDeck\" as the large card after an update: App shows it on the PC only" },
 ];
 
 /** A chunk's module (Rollup's facadeModuleId, an absolute path) is one of notOnPhoneParts. */

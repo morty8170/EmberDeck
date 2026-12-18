@@ -64,14 +64,17 @@ Tap the magnifier in the title bar of **Settings** and type; typos and other wor
 **Does EmberDeck send data anywhere?**
 Only for the features you use, plus a small network latency check (a ping to `1.1.1.1`, or the **Ping target** you
 choose, every 5 seconds while a ping is on screen), the update check on GitHub about every 12 hours with the download
-of new versions, and, unless you switch them off, the anonymous usage numbers (see below). The complete list is in
+of new versions, and the anonymous usage numbers only if you agreed to them (see below). The complete list is in
 [PRIVACY.md](PRIVACY.md).
 
 **Does EmberDeck collect data?**
-Only anonymous usage numbers, so the project knows how many installations are in use and which versions run: every
-10 minutes EmberDeck sends a random installation ID (stored in the file `usage-id`, not derived from your PC or
-account) and its version, nothing else. No names, paths, widgets, games or settings, and IP addresses are not stored.
-Switch it off under **Settings → Help & info → Usage numbers**. Details:
+Only if you agree. EmberDeck asks once, on the installer's last page or, if it has no answer yet, in the app
+(**Support EmberDeck**); until you say yes, nothing is sent and no ID exists. With your consent it sends anonymous
+usage numbers every 10 minutes, so the project knows how many installations are in use and which versions run: a
+random installation ID (file `usage-id`, not derived from your PC or account) and its version, nothing else. No names,
+paths, widgets, games or settings, and EmberDeck stores no IP addresses. Change your answer any time under
+**Settings → Help & info → Usage numbers**; switching it off deletes the ID and asks the counting service to delete
+the entry. The community numbers in the question are fetched without any ID. Details:
 [anonymous usage numbers](PRIVACY.md#anonymous-usage-numbers).
 
 **Why does Windows warn me about the setup?**

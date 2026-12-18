@@ -113,8 +113,8 @@ describe("schema and saving version", () => {
     old.settings.schema = 2; old.settings.savedBy = "0.26.0"; old.settings.reducedMotion = false;
     old.settings.onboarding = { setup: "done" };
     const migrated = loadSavedProfile(old);
-    expect(profileSchema).toBe(7);
-    expect(migrated.settings.schema).toBe(7);
+    expect(profileSchema).toBe(8);
+    expect(migrated.settings.schema).toBe(8);
     expect(migrated.settings.reducedMotion).toBe(true);
     expect(migrated.settings.onboarding?.claudeLimitsNotice).toBe(true);
     expect(migrated.settings.onboarding?.remoteOffer).toEqual({});
@@ -136,7 +136,7 @@ describe("schema and saving version", () => {
     (old.settings as { updateMode?: string }).updateMode = "off";
     old.settings.updateSkip = "0.31.0";
     const migrated = loadSavedProfile(copy(old));
-    expect(migrated.settings.schema).toBe(7);
+    expect(migrated.settings.schema).toBe(profileSchema);
     expect(migrated.settings.updateMode).toBe("manual");
     expect(migrated.settings.updateSkip).toBeUndefined();
     // "auto" and "manual" stay as they are.
@@ -156,13 +156,25 @@ describe("schema and saving version", () => {
       { id: "b", name: "Tablet", form: "tablet", mode: "auto", hidden: [] },
     ];
     const migrated = loadSavedProfile(copy(old));
-    expect(migrated.settings.schema).toBe(7);
+    expect(migrated.settings.schema).toBe(profileSchema);
     // Only the dimming changes; the other standby choices stay, a layout without its own choice gets the new default.
     expect(migrated.deviceLayouts?.[0].standby).toEqual({ ...standby, dimNight: false });
     expect(migrated.deviceLayouts?.[1].standby).toBeUndefined();
     // Switched on again afterwards: it stays on, a second start changes nothing.
     migrated.deviceLayouts![0].standby!.dimNight = true;
     expect(loadSavedProfile(copy(migrated)).deviceLayouts?.[0].standby?.dimNight).toBe(true);
+  });
+  it("drops the 0.32 usage numbers field once (8), so an imported or restored profile carries nothing about them", () => {
+    // The decision is opt-in and lives on the PC (host UsageStats, usage-consent): a profile never switches it on.
+    for (const value of [true, false]) {
+      const old: Profile = copy(defaultProfile());
+      old.settings.schema = 7; old.settings.usageStats = value;
+      const migrated = loadSavedProfile(copy(old));
+      expect(migrated.settings.schema).toBe(profileSchema);
+      expect("usageStats" in migrated.settings).toBe(false);
+    }
+    // Nothing in a new profile or a migrated one ever writes it again.
+    expect("usageStats" in defaultProfile().settings).toBe(false);
   });
   it("does not migrate a profile from a newer schema backwards", () => {
     const p = copy(defaultProfile());

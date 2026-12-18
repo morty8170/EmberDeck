@@ -337,7 +337,7 @@ export function withMinimumSizes(value: unknown): unknown {
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
  * number) is not migrated backwards. A profile made from the defaults (firstRunProfile) starts at the current number,
  * so its first reload does not run these against choices already made in the setup. */
-export const profileSchema = 7;
+export const profileSchema = 8;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
@@ -361,6 +361,9 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
   // 0.32: updates can no longer be switched off. "Aus" becomes "Manuell" (EmberDeck reminds at every start), and the
   // dismissed version of the old notice goes (the reminder no longer skips versions).
   [7, (profile) => { if (profile.settings.updateMode === "off") profile.settings.updateMode = "manual"; delete profile.settings.updateSkip; }],
+  // The anonymous usage numbers became opt-in: the decision lives on the PC (host UsageStats, file usage-consent). The
+  // 0.32 field goes from every profile, so a profile imported or restored later carries nothing about it.
+  [8, (profile) => { delete profile.settings.usageStats; }],
 ];
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
  * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A

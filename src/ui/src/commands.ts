@@ -36,7 +36,7 @@ import type { WallpaperItem } from "./ThemeSettings";
 import type { Channel, DiscordMessage, Messages, Server } from "./DiscordText";
 import type {
   AgentState, BackgroundMedia, DeviceLayout, Notification, PendingRequest, Place, Profile, SecurityReport, Shortcut, Snapshot,
-  Theme, UpdateState, Weather,
+  Theme, UpdateState, Weather, UsageConsentState, CommunityNumbers,
 } from "./types";
 
 /** No arguments (the bridge sends `{}`). */
@@ -344,10 +344,13 @@ export type Commands = {
   /** `automatic`: started by the countdown of mode "auto". */
   "update.install": { args: { automatic?: boolean } | undefined; result: UpdateState };
   "update.page": { args: None; result: true };
-  /** "Anonyme Nutzungszahlen senden" on this PC (host UsageStats: kept outside the profile, so a profile switch, a
-   * restored backup or an import never switches it on again). */
-  "usage.get": { args: None; result: { on: boolean } };
-  "usage.set": { args: { on: boolean }; result: { on: boolean } };
+  /** "Anonyme Nutzungszahlen" (host UsageStats, opt-in): the decision on this PC (file usage-consent, never the profile,
+   * so a profile switch, a restored backup or an import can never switch it on). */
+  "usage.consent": { args: None; result: UsageConsentState };
+  /** An answer of the person: the one-time question ("prompt") or the settings switch ("settings"). */
+  "usage.consent.set": { args: { choice: "granted" | "denied"; source: "prompt" | "settings" }; result: UsageConsentState };
+  /** The public community numbers (aggregates only, fetched by the host without any ID). */
+  "usage.community": { args: None; result: CommunityNumbers };
   "app.uninstall": { args: { deleteData: boolean }; result: { started: boolean } };
   "security.check": { args: None; result: SecurityReport };
   "security.open": { args: None; result: { opened: boolean } };

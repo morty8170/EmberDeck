@@ -5,6 +5,7 @@
 // en-troubleshoot.ts; bundleBudget.ts); the module that shows such a text imports its catalog (src/i18n.test.ts).
 import { enAgents } from "./en-agents";
 import { enApp } from "./en-app";
+import { enUsage } from "./en-usage";
 import { enData } from "./en-data";
 import { enDirect } from "./en-direct";
 import { enDirectL9i2 } from "./en-direct-l9i2";
@@ -580,8 +581,6 @@ export const en: Record<string, string> = {
   "EmberDeck läuft dann als normales Fenster auf dem Hauptbildschirm.": "EmberDeck then runs as a normal window on the main screen.",
   "EmberDeck läuft jetzt auf diesem Bildschirm.": "EmberDeck now runs on this screen.",
   "EmberDeck erinnert beim nächsten Start wieder an das Update.": "EmberDeck reminds you of the update again at the next start.",
-  "EmberDeck sendet alle 10 Minuten eine zufällige ID und die Versionsnummer, damit gezählt werden kann, wie viele EmberDeck nutzen. Keine Namen, Pfade, Spiele oder Einstellungen; die IP-Adresse wird nicht gespeichert.": "Every 10 minutes EmberDeck sends a random ID and the version number, so the number of people using EmberDeck can be counted. No names, paths, games or settings; the IP address is not stored.",
-  "EmberDeck zählt jetzt anonym, wie viele es nutzen: nur eine zufällige ID und die Version, keine persönlichen Daten. Abschaltbar unter Einstellungen → Hilfe & Info → Nutzungszahlen.": "EmberDeck now counts anonymously how many people use it: only a random ID and the version, no personal data. Switch it off under Settings → Help & info → Usage numbers.",
   "EmberDeck mit Windows starten": "Start EmberDeck with Windows",
   "EmberDeck startet": "EmberDeck is starting",
   "EmberDeck-Aktion": "EmberDeck action",
@@ -1082,7 +1081,7 @@ export const en: Record<string, string> = {
   "Neonsonne, Skyline und laufendes Raster.": "Neon sun, skyline and a moving grid.",
   "Netzwerk": "Network",
   "Netzwerk wird gemessen …": "Measuring network …",
-  "Netzwerkzugriffe gibt es nur für eingerichtete Funktionen (Wetter, Home Assistant, Netzwerk-Ping, Spielecover), für Updates von GitHub und für die anonymen Nutzungszahlen (nur eine zufällige ID und die Version, abschaltbar unter Nutzungszahlen).": "Network access only happens for features you set up (weather, Home Assistant, network ping, game covers), for updates from GitHub and for the anonymous usage numbers (only a random ID and the version; switch them off under Usage numbers).",
+  "Netzwerkzugriffe gibt es nur für eingerichtete Funktionen (Wetter, Home Assistant, Netzwerk-Ping, Spielecover), für Updates von GitHub und – nur wenn du zugestimmt hast – für die anonymen Nutzungszahlen (eine zufällige ID und die Version; einstellbar unter Nutzungszahlen).": "Network access only happens for features you set up (weather, Home Assistant, network ping, game covers), for updates from GitHub and – only if you agreed – for the anonymous usage numbers (a random ID and the version; change it under Usage numbers).",
   "Neu beginnen": "Start over",
   "Neu einrichten": "Set up again",
   "Neu in EmberDeck": "New in EmberDeck",
@@ -2100,6 +2099,8 @@ export const en: Record<string, string> = {
   ...enRights,
   // The Android app (lane L3) and every widget on the phone (lanes L8a–c): own files per lane.
   ...enApp,
+  // The anonymous usage numbers (opt-in question, community statistic, settings).
+  ...enUsage,
   ...enPcControl,
   ...enLaunch,
   ...enData,

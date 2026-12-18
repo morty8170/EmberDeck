@@ -17,9 +17,9 @@ import { useSetupRerun, useTour } from "./useTour";
 const seen = (version: string) => { const p = defaultProfile(); p.settings.onboarding = { setup: "done", seenVersion: version, tour: { done: ["basics"] } }; return p; };
 let tour: ReturnType<typeof useTour>;
 let leave: ReturnType<typeof vi.fn<() => void>>;
-type Props = { version?: string; ready?: boolean; blocked?: boolean; setupOpen?: boolean };
-function Probe({ version = "0.25.2", ready = true, blocked = false, setupOpen = false }: Props) {
-  tour = useTour({ profile: useProfile(), version, ready, blocked, setupOpen, leave });
+type Props = { version?: string; ready?: boolean; blocked?: boolean; setupOpen?: boolean; held?: boolean };
+function Probe({ version = "0.25.2", ready = true, blocked = false, setupOpen = false, held = false }: Props) {
+  tour = useTour({ profile: useProfile(), version, ready, blocked, setupOpen, leave, held });
   return null;
 }
 const onboarding = () => fakeDeck.profile.settings.onboarding;
@@ -42,17 +42,19 @@ describe("useTour: what's new", () => {
     expect(onboarding()?.seenVersion).toBe("0.25.2");
   });
 
-  it("counts its line about the anonymous usage numbers as told when closed, but keeps a switched-off choice", async () => {
+  it("closing it never counts as an answer about the anonymous usage numbers", async () => {
+    await render(<Probe />);
+    await act(async () => tour.closeNews());
     expect(fakeDeck.profile.settings.usageStats).toBeUndefined();
+    expect(fakeDeck.actions.run.mock.calls.some(([method]) => method.startsWith("usage."))).toBe(false);
+  });
+
+  it("waits while the question about the anonymous usage numbers is due, and comes right after it", async () => {
+    await render(<Probe held />);
+    expect(tour.hint).toBeNull();
+    expect(tour.newsPending).toBe(false);
     await render(<Probe />);
-    await act(async () => tour.closeNews());
-    expect(fakeDeck.profile.settings.usageStats).toBe(true);
-    cleanup();
-    const off = seen("0.25.1"); off.settings.usageStats = false;
-    fakeDeck.reset({ profile: off });
-    await render(<Probe />);
-    await act(async () => tour.closeNews());
-    expect(fakeDeck.profile.settings.usageStats).toBe(false);
+    expect(tour.hint).toBe("news");
   });
 
   it("waits for the setup and never comes after a failed start", async () => {

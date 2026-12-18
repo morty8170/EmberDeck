@@ -44,7 +44,8 @@ public partial class MainWindow : Window
     private readonly IconStore _icons = new();
     private readonly WindowService _windows;
     private readonly UpdateService _updates = new();
-    private readonly UsageStats _usageStats = new();
+    // Anonymous usage numbers, opt-in (UsageStats): the decision is read (and migrated from 0.32.0) before the interface loads.
+    private readonly UsageStats _usageStats;
     private readonly SecurityCheck _security = new();
     private readonly PhotoService _photos = new();
     private readonly SleepTimerService _sleep;
@@ -85,6 +86,7 @@ public partial class MainWindow : Window
         _windows = new(_icons);
         _publisher = new((name, data) => { Emit(name, data); FanOut(name, data); }); _bridge = new(Commands(), Respond);
         InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
+        _usageStats = UsageStats.ForArgs(args); _usageStats.Load(_profile);
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
         _media = new(_covers); _music = new(_covers);
         _games.ArtAddress = _gameArt.Address;

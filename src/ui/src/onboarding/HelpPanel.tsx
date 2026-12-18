@@ -19,6 +19,7 @@ import { chaptersFor } from "./tourChapters";
 import { useReleaseNotes } from "./releaseNotes";
 import type { Release } from "./whatsNew";
 import { UpdatesSection } from "./Updates";
+import { UsageSection } from "../usage/UsageSection";
 import { language, locale, t } from "../i18n";
 import { summaryText } from "../security";
 import { useFpsPermit } from "../FpsPermit";
@@ -128,6 +129,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, us
     <WhatsNew version={version} />
     <div className="section-divider" />
     <UpdatesSection />
+    <UsageSection />
     <div className="section-divider" />
     <h3>{t("Verbindungen prüfen")}</h3>
     <div className="help-checks">
@@ -173,7 +175,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, us
       <button className="secondary-button" onClick={() => void run("system.open", { name: "app" })}><FolderOpen size={18} />{t("Lizenzen und Programmordner")}</button>
       {app?.touch && <button className="secondary-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button>}
     </div>
-    <p className="muted">{t("Netzwerkzugriffe gibt es nur für eingerichtete Funktionen (Wetter, Home Assistant, Netzwerk-Ping, Spielecover), für Updates von GitHub und für die anonymen Nutzungszahlen (nur eine zufällige ID und die Version, abschaltbar unter Nutzungszahlen).")}</p>
+    <p className="muted">{t("Netzwerkzugriffe gibt es nur für eingerichtete Funktionen (Wetter, Home Assistant, Netzwerk-Ping, Spielecover), für Updates von GitHub und – nur wenn du zugestimmt hast – für die anonymen Nutzungszahlen (eine zufällige ID und die Version; einstellbar unter Nutzungszahlen).")}</p>
     <button className="link-button" onClick={() => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: [], dismissed: false } }; })}>{t("Tour-Fortschritt zurücksetzen")}</button>
     {app?.canUninstall && <>
       <div className="section-divider" />

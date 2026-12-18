@@ -45,10 +45,12 @@ export const setupUsage = (onboarding: Onboarding | undefined, monitors: number)
 const isUsage = (value: unknown): value is Usage => (usages as readonly unknown[]).includes(value);
 
 /** The choices of a new installation win over the profile once: the update mode always, the usage as the preselection
- * of a setup that is still open (it never goes into a finished profile, see Onboarding.usage). */
-export function withInstallerChoice(profile: Profile, updates?: string | null, usage?: string | null): Profile {
+ * of a setup that is still open (it never goes into a finished profile, see Onboarding.usage), and "Zum Discord-Server"
+ * on the setup's thank-you page answers the community invitation (onboarding/community.ts; the setup keeps it). */
+export function withInstallerChoice(profile: Profile, updates?: string | null, usage?: string | null, community?: boolean | null): Profile {
   if (updates === "auto" || updates === "manual") { profile.settings.updateMode = updates; delete profile.settings.updateCheck; }
   if (isUsage(usage) && needsSetup(profile)) profile.settings.onboarding = { ...profile.settings.onboarding, usage };
+  if (community === true) profile.settings.onboarding = { ...profile.settings.onboarding, community: { ...profile.settings.onboarding?.community, done: true } };
   return profile;
 }
 

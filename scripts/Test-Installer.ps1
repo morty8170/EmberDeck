@@ -4,7 +4,8 @@
 # nutzen?" (preselection by monitor count, the per-user firewall note, the choice kept across "Zurück", its own
 # "Installieren"; then, for phone and tablet, the rights page "Was darf ein Handy oder Tablet?" with every right checked
 # and its own "Installieren"; the test variant writes neither the real installation's usage or rights nor a firewall
-# rule), silent
+# rule), the done page's question about the anonymous usage numbers ("Unterstütze EmberDeck": nothing started before the
+# answer, community numbers or their fallback, "Nein, danke" writes "denied" into the test data folder only), silent
 # repair/update, files and registration, real profile untouched, failure with an unusable folder, uninstall.
 #
 # -Lifecycle [-Previous <silent installer of the last release>]: the REAL variant for all users, with the CPU sensor
@@ -121,6 +122,15 @@ $runBefore = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\
 $usageBefore = (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).Usage
 $rightsBefore = (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).DeviceRights
 $rulesBefore = @(Get-NetFirewallRule -DisplayName 'EmberDeck Remote Display' -ErrorAction SilentlyContinue).Count
+# The decision about the anonymous usage numbers: the test variant asks for, and writes into, its own data folder
+# (the setup starts it with --data-dir=%TEMP%\EmberDeckTestData). That folder starts without a decision so the done page
+# asks; the real data folder's file must be the same before and after (or missing both times).
+$testData = Join-Path ([IO.Path]::GetTempPath()) 'EmberDeckTestData'
+$testConsent = Join-Path $testData 'usage-consent'
+Remove-Item -LiteralPath $testConsent, (Join-Path $testData 'usage-off') -Force -ErrorAction SilentlyContinue
+$realConsent = Join-Path $env:LOCALAPPDATA 'EmberDeck\usage-consent'
+function Get-ConsentHash([string]$path) { if (Test-Path -LiteralPath $path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash } else { 'missing' } }
+$realConsentBefore = Get-ConsentHash $realConsent
 $results = New-Object System.Collections.Generic.List[string]
 function Check([string]$name, [bool]$ok, [string]$detail = '') {
     $line = "{0}  {1}{2}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, $(if ($detail) { " ($detail)" } else { '' })
@@ -222,12 +232,31 @@ try {
     Invoke-Element (Find-Button $window 'Installieren')
     $null = Wait-Element $window 'Bedienen'
     Invoke-Element (Find-Button $window 'Installieren')
+    # 1c. A new installation without a decision in its data folder: the done page asks about the anonymous usage numbers
+    #     ("Unterstütze EmberDeck") instead of starting EmberDeck by itself; nothing starts and nothing is written before
+    #     the answer.
     $deadline = (Get-Date).AddMinutes(4)
-    while ((Get-Date) -lt $deadline -and -not $p.HasExited -and -not (Find-Button $window 'Jetzt einrichten')) { Start-Sleep -Milliseconds 500 }
+    while ((Get-Date) -lt $deadline -and -not $p.HasExited -and -not (Find-Button $window 'Ja, gerne unterstützen')) { Start-Sleep -Milliseconds 500 }
     Check 'Setup erreicht Fertig-Seite' ((Test-Path (Join-Path $installDir 'EmberDeck.exe')))
-    # "Danach starten" is on: the setup starts the test app (with its own data folder) and closes itself.
+    Check 'Fertig-Seite fragt: Unterstütze EmberDeck (Ja, gerne unterstützen / Nein, danke)' ((Test-TextShown $window 'Unterstütze EmberDeck') -and $null -ne (Find-Button $window 'Ja, gerne unterstützen') -and $null -ne (Find-Button $window 'Nein, danke'))
+    Start-Sleep -Seconds 2  # the plain done page would have started EmberDeck after 1.3 s
+    $early = Get-CimInstance Win32_Process -Filter "Name='EmberDeck.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" }
+    Check 'App startet nicht vor der Antwort' ($null -eq $early -and -not $p.HasExited)
+    Check 'Vor der Antwort keine Entscheidung geschrieben' (-not (Test-Path -LiteralPath $testConsent))
+    # The community numbers: the tiles, the calm line while nobody is counted, or the fallback (the request gives up after 6 s).
+    $deadline = (Get-Date).AddSeconds(10)
+    do {
+        $community = (Test-TextShown $window 'aktive Installation') -or (Test-TextShown $window 'Noch zählt niemand mit') -or (Test-TextShown $window 'Die Community-Zahlen sind gerade nicht erreichbar.')
+        if (-not $community) { Start-Sleep -Milliseconds 300 }
+    } while (-not $community -and (Get-Date) -lt $deadline)
+    Check 'Community-Zahlen oder ihr Hinweis sichtbar' $community
+    # "Nein, danke": the decision goes into the test data folder; "Danach starten" is on, so the setup starts the test
+    # app (with its own data folder) and closes itself.
+    Invoke-Element (Find-Button $window 'Nein, danke')
     for ($i = 0; $i -lt 40 -and -not $p.HasExited; $i++) { Start-Sleep -Milliseconds 250 }
-    Check 'Setup schließt sich nach dem Start' $p.HasExited
+    Check 'Setup schließt sich nach der Antwort' $p.HasExited
+    $consentText = if (Test-Path -LiteralPath $testConsent) { [IO.File]::ReadAllText($testConsent) } else { '' }
+    Check 'Entscheidung im Test-Datenordner: choice=denied, source=setup' ($consentText -match '(?m)^choice=denied\r?$' -and $consentText -match '(?m)^source=setup\r?$') ($consentText.Trim() -replace '\r?\n', ' ')
     Start-Sleep -Seconds 3
     $started = Get-CimInstance Win32_Process -Filter "Name='EmberDeck.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" }
     Check 'App startet ohne Adminrechte mit eigenem Datenordner' ($null -ne $started -and $started.CommandLine -match '--data-dir=' -and $started.CommandLine -match '--first-run')
@@ -270,6 +299,7 @@ try {
     Check 'Echte Nutzungswahl unverändert' ($usageBefore -eq (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).Usage)
     Check 'Echte Rechte-Wahl unverändert (Testvariante schreibt sie nicht)' ($rightsBefore -eq (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).DeviceRights)
     Check 'Keine Firewall-Regel hinzugefügt' ($rulesBefore -eq @(Get-NetFirewallRule -DisplayName 'EmberDeck Remote Display' -ErrorAction SilentlyContinue).Count)
+    Check 'Echte Entscheidung zu den Nutzungszahlen unverändert (Testvariante schreibt sie nicht)' ($realConsentBefore -eq (Get-ConsentHash $realConsent)) $realConsentBefore
     $failed = @($results | Where-Object { $_.StartsWith('FAIL') }).Count
     Write-Host "`n$($results.Count - $failed) bestanden, $failed fehlgeschlagen"
     if ($failed) { exit 1 }

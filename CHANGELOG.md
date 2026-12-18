@@ -6,10 +6,55 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **"Support EmberDeck" on the installer's last page.** A new installation whose data folder holds no decision yet
+  asks once whether EmberDeck may send the anonymous usage numbers: **No, thanks** (**Nein, danke**) or **Yes, happy to
+  support** (**Ja, gerne unterstützen**), two equal buttons with nothing preselected. Both finish the installation and
+  start EmberDeck as chosen; closing the window decides nothing, and EmberDeck then asks once at its first start.
+- **A one-time question in EmberDeck** in the same design, for installations without a decision: existing ones after
+  this update, and setups closed on the question. It comes after the first-run setup and its tour, before **New in
+  EmberDeck**, and ends only with an answer; it never holds back an update and never appears on phones and tablets or
+  in copies with their own data folder. Installations that counted automatically in 0.32.0 see a line saying so and
+  that nothing is sent until they decide.
+- **Community numbers** on the installer's page, in the question and under **Settings → Help & info → Usage numbers**
+  (**Einstellungen → Hilfe & Info → Nutzungszahlen**): active installations in the last 30 days and how many are online
+  right now (otherwise the last 7 days). Only installations that send usage numbers are counted. They are fetched
+  without any ID, cookie or version and count nothing; without a connection a calm line says they cannot be reached.
+- **Privacy details** behind **More about privacy** (**Mehr zum Datenschutz**) in all three places: what is sent, how
+  an installation is recognised, when, how long it is kept, Cloudflare's part, how to withdraw and what the community
+  numbers count, with a link to the full privacy policy. The exact consent text is kept in
+  [docs/usage-consent-text.md](docs/usage-consent-text.md).
+- **Withdrawing deletes the ID and asks for the entry to be deleted.** Switching **Send anonymous usage numbers**
+  (**Anonyme Nutzungszahlen senden**) off stops at once (a message on its way is cancelled), deletes `usage-id` and
+  asks the counting service once to delete this installation's entry; if that request does not arrive, the entry
+  expires 31 days after its last message. Switching on again starts with a new ID.
+- **A thank-you after "Yes" with the way to the community.** After **Yes, happy to support** the installer and the
+  question in EmberDeck say thank you and offer **Go to the Discord server** (**Zum Discord-Server**). Opened from the
+  installer, EmberDeck does not invite to the server again later; members are not invited at all.
+
 ### Changed
+
+- **New in EmberDeck** (**Neu in EmberDeck**) is now a large card in the middle of the deck instead of the small card
+  in the top right corner: the version's points in larger type, a dimmed deck behind it. As before it closes by itself
+  after 25 seconds (it waits while the pointer or the focus is on it), and a tap beside it closes it like **Close**.
+- The answers of the question become active after a moment (both together), so a double tap on whatever was in front
+  of it can never answer it.
 
 - **Download for Windows** in both READMEs and the getting-started guide now always fetches the newest setup
   (`releases/latest/download/EmberDeck-Setup.exe`) instead of a fixed version.
+- **Anonymous usage numbers are now opt-in.** Nothing is sent and no installation ID exists until you agree. The
+  automatic counting of 0.32.0 is not taken as consent, so existing installations are asked once; installations that
+  had switched it off stay off and are not asked. The decision is kept on this PC in the file `usage-consent` (choice,
+  consent text version, time, where it was made and the app version that asked), never in the profile, so switching or
+  importing a profile or restoring a backup can never switch it on; the profile field `usageStats` of 0.32.0 is
+  removed. Details in [docs/PRIVACY.md](docs/PRIVACY.md#anonymous-usage-numbers).
+
+### Removed
+
+- The switch **Send anonymous usage numbers** in the summary step of the first-run setup, and the line about the usage
+  numbers on the **New in EmberDeck** card. The question has its own moment now, and the switch stays under
+  **Settings → Help & info → Usage numbers**.
 
 ## [0.32.0] - 2026-12-18
 

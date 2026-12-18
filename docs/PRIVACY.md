@@ -2,19 +2,23 @@
 
 German version: [PRIVACY.de.md](PRIVACY.de.md).
 
-This page describes what EmberDeck stores and which connections it makes. It is a technical description, not a
-legal privacy policy.
+This page describes what EmberDeck stores and which connections it makes. Most of it is a technical description. The
+[anonymous usage numbers](#anonymous-usage-numbers) are the only data EmberDeck sends to the project, and only with
+your consent, so their section also says who is responsible, the legal basis, how long data is kept, who receives it
+and what your rights are.
 
 ## Principles
 
 - EmberDeck runs locally on Windows. There is no account, no cloud service for your data, no crash reports to third
-  parties and no advertising. The only thing EmberDeck sends to the project are
-  [anonymous usage numbers](#anonymous-usage-numbers): a random installation ID and the version, nothing else; you can
-  switch them off. The only server EmberDeck runs is an optional local one in your own network for the
+  parties and no advertising. The only thing EmberDeck can send to the project are
+  [anonymous usage numbers](#anonymous-usage-numbers), and only if you agree: a random installation ID and the
+  version, nothing else. Until you say yes, nothing is sent and no ID exists. The only server EmberDeck runs is an
+  optional local one in your own network for the
   [phone and tablet display](#phone-and-tablet-optional-local-server), off by default.
 - Connections leave your PC for features you set up, for programs that are already installed and signed in (Claude
-  Code, Codex, Steam covers), for the network latency check, for the anonymous usage numbers and for the update check
-  and the download of new versions (table below).
+  Code, Codex, Steam covers), for the network latency check, for the anonymous usage numbers (only with your consent;
+  the community totals shown with the question are fetched without any ID) and for the update check and the download
+  of new versions (table below).
 - Credentials are never stored in your profile or in exports, and never appear in logs, diagnostic reports or problem
   reports.
 
@@ -41,8 +45,9 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Backup of your Claude Code settings, made each time EmberDeck adds or removes its hooks; only the three newest are kept | Your Windows user profile |
 | `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute), otherwise at most a short technical detail (paths, user name, e-mail addresses and token-like strings removed); no prompts, commands or credentials. At most 20 lines per area and minute (more are only counted); log files older than 14 days are deleted. After a serious error, one line with the last steps of EmberDeck's own work (own names and states only). With **Detailed log for the next session** (Settings → Report a problem) more of EmberDeck's own steps are written, without foreign texts, until that session ends (at most 24 hours); the log then starts a new file at 10 MB instead of 2 MB | Your Windows user profile |
 | `verbose-log.json`, `running.marker` | Until when the detailed log is on; the running session's random number, start time and version (to tell a normal end from an unexpected one at the next start) | Your Windows user profile |
-| `usage-id` | The random installation ID of the [anonymous usage numbers](#anonymous-usage-numbers) (32 hexadecimal characters, not derived from anything); delete it to get a new one | Your Windows user profile |
-| `usage-off` | Only the word "off": the anonymous usage numbers are switched off on this PC (kept outside the profile) | Your Windows user profile |
+| `usage-consent` | Your decision about the [anonymous usage numbers](#anonymous-usage-numbers): agreed, declined or not decided yet; for a decision also the version of the consent text, when it was made (UTC), where (installer, question, settings, or switched off in 0.32.0) and the EmberDeck version that asked. Never part of `profile.json`, exports or backups | Your Windows user profile |
+| `usage-id` | Only after you agreed to the anonymous usage numbers: the random installation ID (32 hexadecimal characters, not derived from anything). Deleted when you withdraw; agreeing again makes a new one | Your Windows user profile |
+| `usage-off` | Only left over from 0.32.0 (the word "off": switched off there). The first start of a newer version records it as "declined" in `usage-consent` and deletes it | Your Windows user profile |
 | `updates\` | The installer, checksum list and signature of a newer version (downloaded in the background or when you started the update) and `attempt.json` (which version it was meant to install); removed once that version runs, kept for a repair if it did not arrive | Your Windows user profile |
 | `backgrounds\`, `artwork\`, `discord-icons\`, `media-last.json` | Copies of chosen backgrounds (kept as long as any profile, daily backup or kept unreadable profile still uses them, at least 24 hours), game covers, Discord icons, last played track (cache) | Your Windows user profile |
 | `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
@@ -102,7 +107,8 @@ Only with your consent does EmberDeck write outside its folder:
 | Codex, through the installed CLI's local app server | Codex installed and signed in: on start, on **Refresh**, and every minute only while an agent or limits widget or the AI Center is on screen or an own task runs | The same as normal Codex use |
 | `api.github.com` | About every 12 hours while EmberDeck runs, and when you tap **Check now** ([update check](#update-check)) | A request for the latest release of `morty8170/EmberDeck`; the request shows the EmberDeck version (`User-Agent: EmberDeck/<version>`) and, like every connection, your IP address |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | As soon as the update check finds a newer version: by itself in the background, in both update modes (**Automatic** and **Manual**); again on **Update now** if the background download failed. Never in copies with their own data folder | Download of the release's silent installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` |
-| `emberdeck-stats.emsoc-afcd4d.workers.dev` (a Cloudflare Worker run by the EmberDeck project) | While EmberDeck runs, about 1 minute after start and then every 10 minutes, unless **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**) is switched off ([details](#anonymous-usage-numbers)) | A random installation ID and the EmberDeck version, nothing else; like every connection it shows your IP address to Cloudflare in transit |
+| `emberdeck-stats.emsoc-afcd4d.workers.dev` (a Cloudflare Worker run by the EmberDeck project): `/v1/ping`, `/v1/forget` | Only after you agreed to the anonymous usage numbers (**Send anonymous usage numbers**, **Anonyme Nutzungszahlen senden**): about 1 minute after start or after agreeing, then every 10 minutes while EmberDeck runs; once more when you withdraw ([details](#anonymous-usage-numbers)) | A random installation ID and the EmberDeck version, nothing else; on withdrawal only the ID with the request to delete its entry. Like every connection it shows your IP address to Cloudflare in transit |
+| `emberdeck-stats.emsoc-afcd4d.workers.dev/v1/community` | Also before you decide: during a new installation that asks about the usage numbers, and while the question or **Settings → Help & info** is on screen; at most every 5 minutes (after a failure every minute) | Nothing about you: a plain request for the [community totals](#the-community-numbers), without ID, cookies or version (user agent `EmberDeck`, in the installer `EmberDeck-Setup`); like every connection it shows your IP address to Cloudflare in transit |
 | `api.github.com`, `github.com`, `avatars.githubusercontent.com` | A **GitHub** widget is shown, or you use **Report a bug or request a feature** | Requests for the repositories you entered (with your token, if you stored one). An issue is only created after your preview and confirmation; without a token GitHub's form opens in your browser |
 | The feed addresses you entered, and the picture addresses in their entries | A **News** widget is shown (pictures only with **Preview pictures**) | Plain requests for the feeds and pictures. Addresses that come from a feed are never allowed to reach your local network |
 | `api.coingecko.com`, `api.twelvedata.com` | A **Markets** widget is shown, and once when you save a key with **Save and check** | The watched symbols and the currency; your keys, if you stored them. Saving a key sends one test request with only that key |
@@ -235,34 +241,116 @@ The downloaded installer, its checksum list and a small note of which version an
 
 ## Anonymous usage numbers
 
-EmberDeck counts how many installations are in use, so the project knows how many people use it and which versions
-are still running. The switch is **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**) under
-**Settings → Help & info → Usage numbers** (**Einstellungen → Hilfe & Info → Nutzungszahlen**) and in the summary
-step of the first-run setup. It is on by default and can be switched off at any time; the installer has no option for
+The project would like to know how many installations are in use and which versions still run. EmberDeck helps with
+that only if you agree (opt-in): **until you say yes, nothing is sent and no installation ID exists.** The exact words
+you agree to are kept in [Consent text for the usage numbers](usage-consent-text.md).
+
+"Anonymous" describes what the project gets to see: totals, never a single installation. The installation ID itself
+is pseudonymous rather than anonymous, because it lets the counting service recognise the same installation; this page
+therefore treats it as personal data.
+
+### When EmberDeck asks
+
+- **In the installer:** the last page of a new installation asks **Support EmberDeck** (**Unterstütze EmberDeck**),
+  unless the data folder already holds a decision. **No, thanks** (**Nein, danke**) and **Yes, happy to support**
+  (**Ja, gerne unterstützen**) are equal buttons and nothing is preselected; both finish the installation and start
+  EmberDeck as you chose. Closing the window decides nothing.
+- **Once in EmberDeck,** in the same design, when there is no decision yet: after the update from 0.32.0, or when the
+  installer's page was closed without an answer. It comes after the first-run setup and its tour, before **New in
+  EmberDeck**, and ends only with an answer (closing EmberDeck keeps it for the next start). It never holds back an
+  update.
+- **0.32.0 counted automatically** unless it was switched off. That is not taken as consent: those installations are
+  asked too, and the question says that nothing is sent until you decide. If you had switched the usage numbers off in
+  0.32.0, that counts as **No** and you are not asked again.
+- **Never** in the first-run setup, on phones and tablets, or in copies that never send: portable copies, `--data-dir`
+  test and showcase copies, Debug builds.
+- **Any time later** under **Settings → Help & info → Usage numbers** (**Einstellungen → Hilfe & Info →
+  Nutzungszahlen**): the switch **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**) on is consent,
+  off is withdrawal. The section also shows where things stand, the community numbers and **More about privacy**
+  (**Mehr zum Datenschutz**).
+
+### What is sent after you agree
+
+- **Two fields, nothing else:** about 1 minute after start (or after you agreed) and then every 10 minutes while
+  EmberDeck runs, one `POST` to `https://emberdeck-stats.emsoc-afcd4d.workers.dev/v1/ping` with a random installation
+  ID and the EmberDeck version. No names, paths, hardware, widgets, games, settings or other usage data, no cookies.
+  Like every EmberDeck request it carries the user agent `EmberDeck/<version> (+https://github.com/morty8170/EmberDeck)`.
+- **The installation ID:** 16 random bytes (32 hexadecimal characters) in the file `usage-id` in the data folder,
+  created at the first message after you agreed. It is not derived from your hardware, your Windows account, the
+  network or anything else.
+- **Offline or blocked:** no error is shown; EmberDeck tries again 2 minutes later (after a refusal by the service only
+  at the regular 10 minutes).
+- Phones, tablets and the EmberDeck app for Android send nothing.
+
+### The community numbers
+
+The installer's page, the question and the settings show how many installations take part: active in the last 30
+days, and online right now (active in the last 30 minutes) or, if nobody is, active in the last 7 days. Only
+installations that send usage numbers are counted. EmberDeck fetches these totals with a plain `GET` to
+`…/v1/community`, also before you decide: no ID, no cookies, a user agent of just `EmberDeck` (installer:
+`EmberDeck-Setup`) without the version, and looking at them counts nothing. The service refreshes the totals every 5
+minutes, and EmberDeck keeps them for 5 minutes. Without a connection a calm line says they cannot be reached.
+
+### Changing your mind
+
+Switch **Send anonymous usage numbers** off at any time. EmberDeck then stops at once (a message on its way is
+cancelled), deletes `usage-id` and asks the counting service once to delete this installation's entry (a `POST` to
+`…/v1/forget` with the ID). If that request does not arrive (offline, or an older service), the entry expires 31 days
+after its last message. Switching on again later starts with a new ID. Withdrawing does not make the messages sent
+before it unlawful.
+
+### Where your decision is kept
+
+In the file `usage-consent` in the data folder, never in your profile: your choice, the version of the consent text,
+when you decided (UTC), where (installer, question, settings, or switched off in 0.32.0) and the EmberDeck version that
+showed the question. This is the record of your consent. Because it is not part of the profile, switching or importing
+a profile or restoring a backup can never switch the usage numbers on; the old profile field `usageStats` of 0.32.0 is
+removed from profiles. If the decision file is damaged, nothing is sent and EmberDeck does not ask by itself; the
+switch in the settings records a new decision.
+
+After **Yes, happy to support** a thank-you page offers **Go to the Discord server** (**Zum Discord-Server**). It only
+opens the invite link in your browser or Discord app (Discord's own privacy policy applies there); EmberDeck sends
+nothing about it. If you open it from the installer, the installer leaves the value `Community` = `joined` under
+`HKCU\Software\EmberDeck` so that EmberDeck does not invite you again; EmberDeck's first start takes it over and removes
 it.
 
-- **What is sent:** about 1 minute after start and then every 10 minutes while EmberDeck runs, one request
-  (`POST`) with exactly two fields: a random installation ID and the EmberDeck version. Nothing else: no names, paths,
-  widgets, games, settings or other usage data, no cookies. Like every EmberDeck request it carries the user agent
-  `EmberDeck/<version> (+https://github.com/morty8170/EmberDeck)`.
-- **The installation ID:** 16 random bytes (32 hexadecimal characters), made once per data folder and stored in the
-  file `usage-id` in `%LOCALAPPDATA%\EmberDeck`. It is not derived from your hardware, your Windows account or
-  anything else. Delete the file and EmberDeck makes a new ID.
-- **Where it goes:** `https://emberdeck-stats.emsoc-afcd4d.workers.dev/v1/ping`, a small Cloudflare Worker run by the
-  EmberDeck project that only counts. It stores a salted SHA-256 hash of the ID (not the ID itself), the version and
-  when that installation was last seen. Entries older than 31 days are deleted automatically.
-- **IP addresses:** not stored or logged; the worker's request logging is switched off. Cloudflare necessarily sees
-  the connection's IP address in transit and uses it only briefly for its rate limit against floods.
-- **What it is used for:** counting active installations now, in the last 24 hours, 7 and 30 days, and which versions
-  are in use, without counting anyone twice. The totals are only visible to the project team; they are not published.
-- **When nothing is sent:** when the switch is off (the choice is kept on this PC outside the profile, so switching
-  profiles, restoring a backup or importing a profile never switches it on again); before you were told about it
-  (until the what's-new card of the version that brought it was shown and closed, by you or by itself after 25
-  seconds, or you finished the setup's summary step); in copies with their own data folder
-  (portable copies, `--data-dir` test and showcase copies); in Debug builds. Phones, tablets and the EmberDeck app for
-  Android send nothing.
-- **Offline or blocked:** no error is shown; EmberDeck simply tries again 2 minutes later (after a refusal by the
-  service only at the regular 10 minutes).
+### Counting service and Cloudflare
+
+- **The counting service** is a small Cloudflare Worker run by the EmberDeck project. It stores a salted SHA-256 hash
+  of the ID (not the ID itself), the version and when that installation was last seen, nothing else. EmberDeck stores
+  no IP addresses; Workers Logs and Logpush are switched off for the worker.
+- **Cloudflare** (Cloudflare, Inc.) runs the worker as a processor under its Data Processing Addendum; transfers to
+  the US rely on the EU-US Data Privacy Framework and Standard Contractual Clauses. As with every connection, Cloudflare
+  processes your IP address in transit and, for `/v1/ping` and `/v1/forget`, briefly as the key of a rate limit
+  against abuse (a 60-second window, kept in memory). For the security of its network Cloudflare also processes
+  connection data under its own [privacy policy](https://www.cloudflare.com/privacypolicy/).
+- **What is published:** only totals (active installations right now, in the last 24 hours, 7 and 30 days; the
+  project also sees which versions run). No single installation can be seen in them.
+
+### Responsibility, legal basis and your rights
+
+- **Responsible:** the maintainer of EmberDeck, a private, non-commercial open-source project (GitHub account
+  `morty8170`). Questions about privacy: [open an issue](../../../issues/new/choose).
+- **Legal basis:** your consent (Art. 6(1)(a) GDPR, and §25(1) TDDDG for storing and reading the ID on your PC) for
+  the installation ID and the messages. Fetching the community numbers does not access your device; the IP address
+  that every connection carries is processed only in transit, based on the legitimate interest in showing the totals
+  (Art. 6(1)(f) GDPR).
+- **Your rights:** you can withdraw at any time (see above), and you have the rights of access, erasure, restriction
+  and, where it applies, objection, and may complain to a data protection supervisory authority. The project only holds
+  a hash and cannot find your entry without your ID; switching the usage numbers off sends the ID with the deletion
+  request, which is the quickest way to have it deleted.
+
+| What | Where | How long |
+| --- | --- | --- |
+| `usage-id` | Your PC | From your consent until you withdraw it or delete the data folder |
+| `usage-consent` | Your PC | Until you delete the data folder; a new decision replaces it |
+| Hash of the ID, version, time of the last message | Counting service | 31 days after the last message (a daily clean-up), or until a withdrawal reaches the service |
+| IP address | Cloudflare | In transit; as rate-limit key for 60 seconds in memory; Cloudflare's own security processing under its policy |
+| Community totals | Counting service, EmberDeck | No personal data; refreshed every 5 minutes |
+
+**Deleting it all:** switch the usage numbers off first (that deletes `usage-id` and asks for the entry to be deleted),
+then, if you like, uninstall with **Also delete settings, dashboards and saved credentials**, which removes
+`usage-consent` with the data folder. Uninstalling without switching off leaves the service's entry until it expires.
 
 ## Export, diagnostics, deletion
 

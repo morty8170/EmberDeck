@@ -304,6 +304,9 @@ public static class LauncherService
         "guide-steamgriddb-de" => Guide("integrations.de.md", "steamgriddb-spielcover"),
         "guide-security" => Guide("windows-security.md", "smart-app-control"),
         "guide-security-de" => Guide("windows-security.de.md", "intelligente-app-steuerung"),
+        // "Vollständige Datenschutzerklärung" in the question about the anonymous usage numbers and in the settings.
+        "privacy-usage" => Guide("PRIVACY.md", "anonymous-usage-numbers"),
+        "privacy-usage-de" => Guide("PRIVACY.de.md", "anonyme-nutzungszahlen"),
         "discord-portal" => "https://discord.com/developers/applications",
         "steamgriddb-api" => "https://www.steamgriddb.com/profile/preferences/api",
         // Permanent invite (never expires, no use limit) made for the app, so the server statistics show joins from here.

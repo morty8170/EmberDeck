@@ -29,7 +29,7 @@ import { PairStep } from "./PairStep";
 import { RightsStep } from "./RightsStep";
 import { setupDevice, setupResult, useRemoteStatus } from "./setupRemote";
 import { usageLabels, UsageStep } from "./UsageStep";
-import { UpdateModeChoice, UsageStatsToggle } from "./Updates";
+import { UpdateModeChoice } from "./Updates";
 import { touchMapping } from "../touchMapping";
 import { codexConnected } from "../agentStatus";
 import { useRadioGroup } from "../radioGroup";
@@ -145,8 +145,6 @@ export function Setup({ onFinish, onCancelRerun }: {
     // by any finished setup (it asked for the usage); the phone and tablet part alone leaves the PC's preset as it was.
     next.settings.onboarding = { setup: "done", interests: chosen, preset: path === "remote" ? o.preset : result.preset.id, seenVersion: version || undefined, tour: o.tour,
       community: o.community, claudeLimitsNotice: o.claudeLimitsNotice };
-    // The summary showed the switch "Anonyme Nutzungszahlen senden": left on, it counts as told and on.
-    next.settings.usageStats ??= true;
     const assign = device && result.layoutId && device.layoutId !== result.layoutId ? { id: device.id, layoutId: result.layoutId } : null;
     // The closing animation plays first; replacing the profile closes the setup. The device gets its layout once the
     // profile holds it.
@@ -592,7 +590,6 @@ function SummaryStep({ preset, chosen, path, usage, device, known, steps, onEdit
       detail={t("Wechselt von selbst zu Gaming, wenn ein Spiel läuft, zu Medien bei Musik, zu Development bei laufenden KI-Aufgaben, zu Discord im Sprachkanal und nach längerer Pause zu Standby. Aus: Die Ansicht wechselt nur, wenn du sie auswählst. Später unter Einstellungen → Automatische Modi.")}
       onChange={(autoMode) => update((p) => { p.settings.autoMode = autoMode; })} />
     <UpdateModeChoice />
-    <UsageStatsToggle />
     {!remoteOnly && <p className="setup-note"><Sparkles size={18} />{t("Danach bietet EmberDeck eine kurze Tour an (1–2 Minuten, jederzeit abbrechbar).")}</p>}
   </div>;
 }

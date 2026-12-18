@@ -56,8 +56,8 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   Standardmäßig aus; jede Regel lässt sich ändern, und jede Ansicht kann Programmen oder Uhrzeiten deiner Wahl folgen.
 - **Ganz nach deinem Geschmack.** Fertige Vorlage wählen, dann Widgets verschieben, vergrößern und ergänzen, eigene
   Widgets ohne Code bauen und aus zehn Themes in Hell und Dunkel wählen.
-- **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst für deine Daten; nur anonyme Nutzungszahlen (eine zufällige
-  ID und die Version, abschaltbar). Fehlende Werte werden als nicht verfügbar gezeigt, nie erfunden. Smart Home, KI-Agenten und Discord sind freiwillige Erweiterungen.
+- **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst für deine Daten; anonyme Nutzungszahlen (eine zufällige ID
+  und die Version) nur, wenn du zustimmst. Fehlende Werte werden als nicht verfügbar gezeigt, nie erfunden. Smart Home, KI-Agenten und Discord sind freiwillige Erweiterungen.
 
 ## Einblicke
 
@@ -205,10 +205,12 @@ ein Hinweis fragt bei jedem Start, bis du installierst. Die Update-Prüfung selb
 
 ## Datenschutz und Sicherheit
 
-- Alles läuft auf deinem PC. Es gibt kein Konto, keinen Cloud-Dienst für deine Daten und keine Werbung. Das Einzige,
-  was EmberDeck an das Projekt sendet, sind anonyme Nutzungszahlen: eine zufällige Installations-ID und die Version,
-  alle 10 Minuten, damit das Team aktive Installationen zählen kann. Abschalten unter
-  **Einstellungen → Hilfe & Info → Nutzungszahlen** ([Details](docs/PRIVACY.de.md#anonyme-nutzungszahlen)). Die freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem
+- Alles läuft auf deinem PC. Es gibt kein Konto, keinen Cloud-Dienst für deine Daten und keine Werbung. EmberDeck
+  sendet nichts an das Projekt, außer du stimmst den anonymen Nutzungszahlen zu: dann eine zufällige Installations-ID
+  und die Version, alle 10 Minuten, damit aktive Installationen gezählt werden können. EmberDeck fragt einmal (auf der
+  letzten Seite des Installers, sonst in der App); bis du Ja sagst, wird nichts gesendet. Ändern jederzeit unter
+  **Einstellungen → Hilfe & Info → Nutzungszahlen**; die Community-Zahlen bei der Frage werden ohne ID abgerufen
+  ([Details](docs/PRIVACY.de.md#anonyme-nutzungszahlen)). Die freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem
   eigenen Netz, standardmäßig aus; die freiwillige EmberDeck-App für Android sammelt nichts und spricht nur mit deinem
   PC (Safe-Browsing-Abfragen und Nutzungsdaten ihrer WebView sind aus).
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
-import { ChoiceChips, Toggle } from "../dialogs";
+import { ChoiceChips } from "../dialogs";
 import { labels, locale, msg, t } from "../i18n";
 import type { UpdateMode, UpdateState } from "../types";
 import { updateModes } from "../types";
@@ -67,29 +67,6 @@ export function UpdateModeChoice({ columns = 2 }: { columns?: number }) {
       onChange={(m) => update((p) => { p.settings.updateMode = m; delete p.settings.updateCheck; })} />
     <p className="muted">{updateModeDetail(mode, app?.perUser ?? true)}</p>
   </>;
-}
-
-/** What the switch "Anonyme Nutzungszahlen" says (settings, setup, what's new). */
-export const usageStatsText = () => t("EmberDeck sendet alle 10 Minuten eine zufällige ID und die Versionsnummer, damit gezählt werden kann, wie viele EmberDeck nutzen. Keine Namen, Pfade, Spiele oder Einstellungen; die IP-Adresse wird nicht gespeichert.");
-
-/** "Anonyme Nutzungszahlen" (host UsageStats, docs/PRIVACY.md). On unless switched off. "Aus" is kept twice: on this PC
- * by the host ("usage.set", outside the profile, so a profile switch, a restored backup or an import never switches it
- * on again) and in the profile. Switching it (or leaving it on in the setup) counts as being told. */
-export function UsageStatsToggle() {
-  const { update, run } = useDeckActions();
-  const profile = useProfile();
-  const [pcOn, setPcOn] = useState<boolean | null>(null);
-  useEffect(() => {
-    let live = true;
-    void run("usage.get", {}, { quiet: true }).then((s) => { if (live && s && typeof s.on === "boolean") setPcOn(s.on); });
-    return () => { live = false; };
-  }, [run]);
-  return <Toggle label={t("Anonyme Nutzungszahlen senden")} checked={pcOn !== false && profile.settings.usageStats !== false} detail={usageStatsText()}
-    onChange={async (on) => {
-      const s = await run("usage.set", { on });
-      if (s && typeof s.on === "boolean") setPcOn(s.on);
-      update((p) => { p.settings.usageStats = on; });
-    }} />;
 }
 
 /** Countdown card before an automatic installation; "Später" lets it wait. Installs once when the time is up. */
@@ -158,7 +135,5 @@ export function UpdatesSection() {
       {u?.error && isAppControlMessage(u.error) && <button className="secondary-button" onClick={openSecuritySettings}><ShieldAlert size={18} />{t("Details zum Windows-Schutz")}</button>}
     </div>
     <UpdateModeChoice />
-    <h3>{t("Nutzungszahlen")}</h3>
-    <UsageStatsToggle />
   </>;
 }

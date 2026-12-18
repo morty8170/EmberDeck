@@ -12,6 +12,38 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.33.0", [
+    "Anonyme Nutzungszahlen gibt es jetzt nur mit deiner Zustimmung: EmberDeck fragt einmal, und erst nach deinem Ja wird etwas gesendet. Ändern kannst du das jederzeit unter Einstellungen › Hilfe & Info › Nutzungszahlen.",
+    "Neu: die Community-Zahlen. Sie zeigen, wie viele Installationen in den letzten 30 Tagen aktiv waren und wie viele gerade online sind.",
+  ], [
+    "Anonymous usage numbers now need your consent: EmberDeck asks once, and only after your yes is anything sent. Change it any time under Settings › Help & info › Usage numbers.",
+    "New: community numbers show how many installations were active in the last 30 days and how many are online right now.",
+  ], {
+    de: {
+      added: [
+        "„Unterstütze EmberDeck“: Neue Installationen fragen auf der letzten Seite des Installers, bestehende einmal in EmberDeck, vor „Neu in EmberDeck“. „Nein, danke“ und „Ja, gerne unterstützen“ sind gleichwertig, nichts ist vorausgewählt, und Updates laufen unabhängig davon weiter.",
+        "Community-Zahlen im Installer, in der Frage und unter Einstellungen › Hilfe & Info › Nutzungszahlen: aktive Installationen der letzten 30 Tage und wer gerade online ist. Gezählt werden nur Installationen, die Nutzungszahlen senden; abgerufen werden die Zahlen ohne ID, und das Anzeigen zählt nichts mit.",
+        "„Mehr zum Datenschutz“ erklärt direkt an Ort und Stelle, was gesendet wird, wann, wie lange es bleibt und welche Rolle Cloudflare spielt, mit einem Link zur vollständigen Datenschutzerklärung.",
+        "Ausschalten unter Einstellungen › Hilfe & Info › Nutzungszahlen wirkt sofort: EmberDeck löscht die ID auf deinem PC und bittet den Zähldienst, deinen Eintrag zu löschen. Schaltest du es später wieder ein, gibt es eine neue ID.",
+      ],
+      changed: [
+        "Anonyme Nutzungszahlen nur mit Zustimmung: Bis zu deinem Ja wird nichts gesendet und keine ID erzeugt. Das automatische Mitzählen aus 0.32.0 gilt nicht als Zustimmung, deshalb fragt EmberDeck einmal nach; wer die Nutzungszahlen abgeschaltet hatte, wird nicht gefragt, sie bleiben aus. Deine Entscheidung liegt auf diesem PC (Datei „usage-consent“), nie im Profil, sodass Profilwechsel, Sicherung oder Import sie nie ändern.",
+        "Die Frage hat jetzt ihren eigenen Moment: Der Schalter in der Zusammenfassung der Einrichtung und die Zeile auf der Karte „Neu in EmberDeck“ sind entfallen; der Schalter bleibt unter Einstellungen › Hilfe & Info › Nutzungszahlen.",
+      ],
+    },
+    en: {
+      added: [
+        "“Support EmberDeck”: new installations ask on the installer's last page, existing ones once in EmberDeck, before “New in EmberDeck”. “No, thanks” and “Yes, happy to support” are equal choices, nothing is preselected, and updates carry on independently.",
+        "Community numbers in the installer, in the question and under Settings › Help & info › Usage numbers: active installations in the last 30 days and who is online right now. Only installations that send usage numbers are counted; the numbers are fetched without any ID, and showing them counts nothing.",
+        "“More about privacy” explains right where you are what is sent, when, how long it is kept and what Cloudflare's part is, with a link to the full privacy policy.",
+        "Switching off under Settings › Help & info › Usage numbers takes effect at once: EmberDeck deletes the ID on your PC and asks the counting service to delete your entry. If you switch it on again later, you get a new ID.",
+      ],
+      changed: [
+        "Anonymous usage numbers only with consent: until your yes, nothing is sent and no ID is created. The automatic counting of 0.32.0 is not taken as consent, so EmberDeck asks once; whoever had switched the usage numbers off is not asked, and they stay off. Your decision is kept on this PC (file “usage-consent”), never in the profile, so a profile switch, a backup or an import never changes it.",
+        "The question now has its own moment: the switch in the setup's summary and the line on the “New in EmberDeck” card are gone; the switch stays under Settings › Help & info › Usage numbers.",
+      ],
+    },
+  }),
   release("0.32.0", [
     "Updates laden jetzt im Hintergrund: Erst wenn die neue Version fertig geladen und geprüft ist, kommt der Countdown oder der Hinweis, und die Installation startet sofort.",
     "Updates lassen sich nicht mehr ganz abschalten. Statt „Aus“ gibt es „Manuell“: EmberDeck erinnert dann bei jedem Start an das Update und installiert erst auf deinen Tipp.",

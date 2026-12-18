@@ -7,19 +7,25 @@
 // Runs inside the page: the function must stay self-contained (no imports, no outer variables).
 import type { DemoBundle } from "./demo-data";
 
-export function installShim(demo: DemoBundle) {
+export function installShim(demo: DemoBundle & { forward?: string[] }) {
   type Msg = { id?: string; event?: string; data?: unknown; result?: unknown; error?: string };
   const w = window as unknown as Record<string, any>;
   const real = w.chrome?.webview;
   if (!real || w.__showcase) return;
+  // `demo.forward`: further commands a capture lets the real (isolated) host answer, e.g. the anonymous usage numbers'
+  // own commands against a local test server (Debug host with --usage-preview --stats-url).
   const forward = new Set(["init", "profile.save", "profile.preserve", "profiles.list", "profiles.create", "profiles.switch",
-    "profiles.confirm", "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list"]);
+    "profiles.confirm", "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list", ...(demo.forward ?? [])]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
   const pendingInit = new Set<string>();
   const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0,
     plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null },
     // The phone pictures: a fuller Discord call, and the kitchen timers by widget id (timer.read, as TimerService.Read).
-    crowd: false, timers: {} as Record<string, { duration: number; end: number | null; remaining: number; dndSet: boolean }> };
+    crowd: false, timers: {} as Record<string, { duration: number; end: number | null; remaining: number; dndSet: boolean }>,
+    // The anonymous usage numbers: the demo copy never sends and never asks. Public pictures show no community numbers
+    // (they would be invented): the statistic shows its calm "not reachable" line unless a scene sets `community`.
+    usageConsent: "unknown" as "unknown" | "granted" | "denied", usageAt: null as string | null,
+    community: null as null | { live: number; day: number; week: number; month: number } };
   w.__showcase = state;
   const emit = (data: unknown) => listeners.slice().forEach((fn) => { try { fn({ data }); } catch (e) { console.error(e); } });
   const t0 = Date.now();
@@ -183,8 +189,17 @@ export function installShim(demo: DemoBundle) {
         return { on: state.verbose > 0, until: state.verbose || null };
       // Never asks GitHub: the demo shows an up-to-date copy.
       case "update.check": case "update.install": case "update.page": return null;
-      // The demo never sends usage numbers; the switch only shows its default.
-      case "usage.get": case "usage.set": return { on: true };
+      // The demo never sends usage numbers and never asks; the switch only remembers what it was set to here.
+      case "usage.consent.set": {
+        const choice = args?.choice;
+        state.usageConsent = choice === "granted" ? "granted" : "denied";
+        state.usageAt = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+      }
+      // falls through
+      case "usage.consent":
+        return { state: state.usageConsent, at: state.usageConsent === "unknown" ? null : state.usageAt, source: state.usageConsent === "unknown" ? null : "settings", previous: null, prompt: false, sends: true };
+      case "usage.community":
+        return state.community ? { ok: true, at: new Date().toISOString(), ...state.community } : { ok: false, reason: "offline" };
       // The demo protection state; Windows Security is never opened.
       case "security.check": return snapshot().security;
       case "security.open": return { opened: true };

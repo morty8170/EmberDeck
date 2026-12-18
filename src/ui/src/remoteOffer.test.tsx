@@ -377,8 +377,8 @@ describe("the answers", () => {
       expect(onboarding()?.path).toBeUndefined();
       expect(onboarding()?.remoteOffer).toBeUndefined();
       expect(pc).toEqual({ usage: "both", enabled: true });
-      // The summary showed the switch "Anonyme Nutzungszahlen senden" (left on): told and on.
-      expect(fakeDeck.profile.settings.usageStats).toBe(true);
+      // The setup never asks for or records the anonymous usage numbers (opt-in, own question; never in the profile).
+      expect(fakeDeck.profile.settings.usageStats).toBeUndefined();
       cleanup();
       await render(<Flow />);
       expect(card()).toBeNull();

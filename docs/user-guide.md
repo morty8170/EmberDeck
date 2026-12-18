@@ -515,10 +515,18 @@ screen** or **Both**.
   it only until the next start.
 - Test copies with their own data folder (`--data-dir`) do not update themselves and download nothing; they show the
   notice and the link.
-- **Usage numbers** (**Help & info**): the switch **Send anonymous usage numbers** (on by default, also in the setup's
-  summary step) sends a random installation ID and the EmberDeck version every 10 minutes, nothing else, so the project
-  can count active installations. Switch it off here at any time. Details: [Privacy](PRIVACY.md#anonymous-usage-numbers).
-- After an update a **New in EmberDeck** card sums up the version once. When the version adds something or moves a
+- **Usage numbers** (**Help & info**): the switch **Send anonymous usage numbers** is your consent. On, EmberDeck sends
+  a random installation ID and the EmberDeck version every 10 minutes, nothing else, so the project can count active
+  installations; off (or never switched on), nothing is sent. Below it: where things stand, the community numbers
+  (active installations in the last 30 days and how many are online right now; only installations that send usage
+  numbers are counted) and **More about privacy**. EmberDeck asks once, on the installer's last page or, without an
+  answer there, as a question in the app (**Support EmberDeck**); never during the first-run setup or on phones and
+  tablets. Switching off deletes the ID on this PC and asks the counting service to delete the entry; switching on
+  again makes a new ID. Copies with their own data folder never send. Details:
+  [Privacy](PRIVACY.md#anonymous-usage-numbers).
+- After an update a large **New in EmberDeck** (**Neu in EmberDeck**) card in the middle of the deck sums up the
+  version once, with the deck dimmed behind it; a tap beside the card closes it like **Close**. If EmberDeck still has
+  to ask about the usage numbers, that question comes first. When the version adds something or moves a
   menu, **Show what's new** starts a short tour to those places (skipped versions are shown together); versions with
   fixes only have no tour. **Settings → Help & info → Tour of what's new** repeats it. The tour of 0.26 (settings
   groups and search, own triggers, audio profiles, **Leave out personal data**, Home Assistant over HTTPS (optional),

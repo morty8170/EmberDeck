@@ -427,8 +427,10 @@ export interface Profile {
     /** Before 0.32: the version whose notice was dismissed for good. No longer used (mode "manual" reminds at every
      * start); removed by migration 7. */
     updateSkip?: string;
-    /** "Anonyme Nutzungszahlen" (host UsageStats, docs/PRIVACY.md): true = on, false = switched off, missing = the
-     * person was not told yet (then nothing is sent). Set to true once when the what's-new card or the setup told them. */
+    /** 0.32 only (opt-out "Anonyme Nutzungszahlen"): true = told and on, false = switched off. No longer used: the
+     * decision is opt-in now and lives on the PC (host UsageStats, file usage-consent), never in the profile, so an
+     * imported or restored profile can never switch it on. The host reads this once when it migrates a 0.32 data
+     * folder; migration 8 removes it from every profile. */
     usageStats?: boolean;
     /** First-run setup, tour and "what's new" state (missing = profile from before 0.14: no setup). */
     onboarding?: Onboarding;
@@ -769,6 +771,23 @@ export interface SecurityReport {
  */
 export type UpdateMode = "auto" | "manual";
 export const updateModes: readonly UpdateMode[] = ["auto", "manual"];
+
+/** "Anonyme Nutzungszahlen" (host UsageStats, opt-in): the decision on this PC ("usage.consent"). `prompt`: ask now (not
+ * decided, in a copy that can send); `sends`: this copy sends at all (not a test, showcase, portable or Debug copy);
+ * `previous`: counting was on by itself before (0.32), which the question says; `at`/`source`: when and where it was
+ * decided ("setup", "prompt", "settings", "legacy-off"). */
+export interface UsageConsentState {
+  state: "unknown" | "granted" | "denied";
+  at?: string | null;
+  source?: string | null;
+  previous?: "on" | null;
+  prompt: boolean;
+  sends: boolean;
+}
+/** The public community numbers ("usage.community"): aggregates of the counting service, fetched without any ID. */
+export type CommunityNumbers =
+  | { ok: true; at: string; live: number; day: number; week: number; month: number }
+  | { ok: false; reason: "offline" | "unavailable" | "invalid" | "stale" };
 export interface UpdateState {
   status: "idle" | "checking" | "current" | "available" | "downloading" | "verifying" | "installing" | "error";
   current: string;

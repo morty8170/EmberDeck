@@ -59,6 +59,7 @@ export interface AppInfo { version: string; firstRun: boolean; portable: boolean
   /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string | null;
   /** How EmberDeck is used ("panel", "devices", "both"), chosen in the installer and handed over once after a new
    *  installation (AppInfo.TakeInstallerUsage); null otherwise and in copies with their own data folder. */ installerUsage?: string | null;
+  /** "Zum Discord-Server" was opened on the setup's thank-you page (AppInfo.TakeInstallerCommunity): no invitation again. */ installerCommunity?: boolean | null;
   /** Installed by Setup: "EmberDeck vollständig entfernen" (host command "app.uninstall") is offered. */ canUninstall?: boolean;
   /** EmberDeck's GitHub repository ("owner/name"), see appRepository.ts. */ repository?: string }
 
@@ -347,7 +348,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
               if (result.profileRecovered) notices.push(t("Profil aus der Vorversion vom {value} geladen; die nicht lesbare Datei liegt als „profile.unreadable-…json“ im Datenordner.", { value: new Date(result.profileRecovered).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }));
               const newer = savedByNewer(loaded, result.version);
               if (newer) notices.push(t("Dieses Profil wurde mit der neueren Version {version} gespeichert. Einstellungen, die diese Version nicht kennt, können verloren gehen.", { version: newer }));
-              const present = withInstallerChoice(loaded, result.app?.updates, result.app?.installerUsage);
+              const present = withInstallerChoice(loaded, result.app?.updates, result.app?.installerUsage, result.app?.installerCommunity);
               setHistory({ past: [], present, future: [] });
               // A new installation over a kept data folder opens no setup: the usage chosen in the installer then takes
               // effect directly (the PC keeps it in remote.json).
@@ -366,7 +367,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
             // First run: the setup starts in the language chosen in the installer or used by Windows.
             const first = detectLanguage(result.app?.language);
             setLanguage(first);
-            setHistory({ past: [], present: withInstallerChoice(firstRunProfile(first), result.app?.updates, result.app?.installerUsage), future: [] });
+            setHistory({ past: [], present: withInstallerChoice(firstRunProfile(first), result.app?.updates, result.app?.installerUsage, result.app?.installerCommunity), future: [] });
           }
           store.set(normalizeSnapshot(result.snapshot));
           setRequests(result.requests);

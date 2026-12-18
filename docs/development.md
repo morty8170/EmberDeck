@@ -73,9 +73,36 @@ installer closes EmberDeck, updates it and starts it again. Releases are signed 
 
 ## Anonymous usage numbers
 
-`src/EmberDeck/Services/UsageStats.cs` sends the anonymous usage numbers (random ID from `usage-id` and the version,
-see [PRIVACY.md](PRIVACY.md#anonymous-usage-numbers)). Debug builds and copies with their own data folder
-(`--data-dir`, used by the UI tests and the showcase) never send them, so development runs are not counted.
+The anonymous usage numbers are opt-in (users' view: [PRIVACY.md](PRIVACY.md#anonymous-usage-numbers); the exact
+consent text: [usage-consent-text.md](usage-consent-text.md)).
+
+- **Decision:** the file `usage-consent` in the data folder, read and written through `src/Shared/UsageConsentFile.cs`
+  (compiled into the app, the setup and the tests). Plain `key=value` lines: `schema=1`, `choice` (`granted`, `denied`
+  or `unknown`), `text` (the consent text version, `UsageConsentFile.TextVersion`, now 1), `at` (UTC), `source`
+  (`setup`, `prompt`, `settings`, `legacy-off`) and `app` (the version that showed the question). A `granted` on an
+  older text than `RequiredTextVersion` counts as not decided; a damaged file means nothing is sent and nothing is
+  asked automatically. The decision is never part of the profile; profile migration 8 (`src/ui/src/profile.ts`) removes
+  0.32.0's `settings.usageStats`.
+- **Host:** `src/EmberDeck/Services/UsageStats.cs` is the only place that acts on it. `Load` runs once at start
+  (without a decision file it migrates 0.32.0: `usage-off` or `usageStats: false` become `denied`, anything else
+  `unknown`), and `usage-id` exists only while there is a valid `granted`. Commands: `usage.consent` (state for the
+  interface, including `prompt` and `sends`), `usage.consent.set` (`{ choice, source }`) and `usage.community`.
+  `Tick` sends `POST /v1/ping` (`{ id, v }`) about 60 seconds after start or consent, then every 10 minutes; a
+  withdrawal cancels a message on its way, deletes `usage-id` and sends `POST /v1/forget` once (best effort).
+- **Interface:** `src/ui/src/usage/` holds the one-time question (`ConsentDialog.tsx`, timed by `useUsagePrompt.ts`:
+  after the setup and its tour, before **New in EmberDeck**, never on devices), the community statistic
+  (`CommunityStats.tsx`, `community.ts`), the privacy details (`PrivacyDetails.tsx`) and the section in **Help & info**
+  (`UsageSection.tsx`). The installer's question lives in `src/EmberDeck.Setup/ConsentStep.cs`, `CommunityStats.cs`
+  and `MainWindow.xaml(.cs)`.
+- **Never counted:** Release builds send only with consent; Debug builds and copies with their own data folder
+  (`--data-dir`, used by the UI tests and the showcase) never send and never ask, so development runs are not counted.
+- **Local tests (Debug builds only):** `--usage-preview` shows the question in a Debug copy (it still never sends to
+  the real service); `--stats-url=http://127.0.0.1:<port>/` points the messages and the community numbers at a test
+  server of your own on this PC (loopback only, short intervals). Both exist only in Debug builds; the security gate
+  checks that a Release build has neither (`scripts/security/Test-BuildPolicy.ps1`,
+  `scripts/security/Test-ReleaseArtifacts.ps1`). For screenshots the setup shows its page with
+  `--page=consent` or `--page=consent-details` without writing anything (`scripts/showcase/Capture-Installer.ps1`;
+  `--stats=offline|loading` or a loopback `--stats-url=` sets the numbers).
 
 ## Requirements
 

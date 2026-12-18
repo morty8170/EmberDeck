@@ -21,8 +21,10 @@ namespace EmberDeck.Setup;
 /// The branded front of the installer: welcome with checks, options, progress, done/error. The EmberDeck mark is
 /// the progress indicator (tiles light up along the E, as in the in-app setup), so installer and first run read
 /// as one flow. German or English (L); the language switch sits top right on the first pages.
-/// Arguments: --page=welcome|options|usage|rights|progress|done|error|cancelled shows a page for screenshots (no install),
-/// --language=de|en preselects the language.
+/// Arguments: --page=welcome|options|usage|rights|progress|done|consent|consent-details|consent-thanks|error|cancelled shows a page for
+/// screenshots (no install, nothing written), --language=de|en preselects the language. For the consent pages only:
+/// --stats=offline (the fallback, no request), --stats=loading (the skeleton stays) or --stats-url=http://127.0.0.1:&lt;port&gt;/…
+/// (fixed numbers from a server on this PC; any other address is refused and shows the fallback).
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -49,8 +51,9 @@ public partial class MainWindow : Window
         PrepareWelcome();
         SourceInitialized += (_, _) => RoundCorners();
         // Alt+F4 or the taskbar never close the window while the engine is installing; where cancelling is still
-        // possible they ask for it, as the Cancel button does.
-        Closing += (_, e) => { if (_installing) { e.Cancel = true; if (CanCancel) RequestCancel(); } };
+        // possible they ask for it, as the Cancel button does. On the question about the usage numbers they are no
+        // answer: nothing is written (EmberDeck asks once at its first start), and EmberDeck still starts as chosen.
+        Closing += (_, e) => { if (_installing) { e.Cancel = true; if (CanCancel) RequestCancel(); } else if (_consentOpen) CloseConsentWithoutAnswer(); else if (_thanksOpen) CloseThanks(); };
         Loaded += (_, _) =>
         {
             AnimateMark();
@@ -147,7 +150,117 @@ public partial class MainWindow : Window
         RetryButton.Content = L.T("Erneut versuchen", "Try again");
         CancelInstallButton.Content = L.T("Abbrechen", "Cancel");
         ErrorCloseButton.Content = L.T("Schließen", "Close");
+        ApplyConsentTexts();
         FillSecurityPage();
+    }
+
+    /// <summary>The question about the anonymous usage numbers and its privacy details (the binding wording of the
+    /// consent text, version UsageConsentFile.TextVersion; the app shows the same words).</summary>
+    private void ApplyConsentTexts()
+    {
+        ConsentInstalled.Text = L.T("EmberDeck ist installiert", "EmberDeck is installed");
+        ConsentTitle.Text = L.T("Unterstütze EmberDeck", "Support EmberDeck");
+        ConsentText.Text = L.T("EmberDeck ist ein kostenloses Open-Source-Projekt, das ich in meiner Freizeit entwickle. Mit deiner Zustimmung hilfst du mir zu verstehen, wie viele Menschen EmberDeck nutzen und welche Versionen ich weiter unterstützen sollte.",
+            "EmberDeck is a free open-source project that I build in my spare time. With your consent you help me understand how many people use EmberDeck and which versions I should keep supporting.");
+        ConsentChecklist.Children.Clear();
+        foreach (var item in new[]
+        {
+            L.T("Kein Name, keine E-Mail, kein Konto", "No name, no e-mail, no account"),
+            L.T("EmberDeck speichert keine IP-Adressen", "EmberDeck does not store IP addresses"),
+            L.T("Keine Hardwaredaten", "No hardware data"),
+            L.T("Keine Spiel- oder Widget-Daten", "No game or widget data"),
+            L.T("Jederzeit abschaltbar", "Switch off any time"),
+        })
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+            var icon = LucideIcon("M20 6 9 17l-5-5", (Brush)FindResource("Accent"), 16, 2.4);
+            icon.Margin = new Thickness(1, 3, 11, 0);
+            icon.VerticalAlignment = VerticalAlignment.Top;
+            DockPanel.SetDock(icon, Dock.Left);
+            row.Children.Add(icon);
+            row.Children.Add(new TextBlock { Text = item, Style = (Style)FindResource("Body"), FontSize = 14, LineHeight = 21, Foreground = (Brush)FindResource("Ink") });
+            ConsentChecklist.Children.Add(row);
+        }
+        ConsentDataRun.Text = L.T("Übermittelt werden nur eine zufällige Installations-ID und deine EmberDeck-Version.", "Only a random installation ID and your EmberDeck version are sent.") + " ";
+        var privacyLink = L.T("Mehr zum Datenschutz", "More about privacy");
+        // The link wraps as a whole (no-break spaces), never split over two lines.
+        ConsentPrivacyRun.Text = privacyLink.Replace(' ', '\u00A0');
+        AutomationProperties.SetName(ConsentPrivacyLink, privacyLink);
+        ConsentDenyButton.Content = L.T("Nein, danke", "No, thanks");
+        AutomationProperties.SetName(ConsentDenyButton, (string)ConsentDenyButton.Content);
+        ConsentGrantButton.Content = L.T("Ja, gerne unterstützen", "Yes, happy to support");
+        AutomationProperties.SetName(ConsentGrantButton, (string)ConsentGrantButton.Content);
+        // After "Ja": thanks and the invitation to the community (the app's thank-you page uses the same words).
+        ThanksTitle.Text = L.T("Danke für deine Unterstützung!", "Thank you for your support!");
+        ThanksText.Text = L.T("Schön, dass du dabei bist! Komm doch auch in die EmberDeck-Community auf Discord: Dort stellst du Fragen, teilst Ideen und erfährst als Erste von neuen Versionen.",
+            "Glad you're on board! Why not join the EmberDeck community on Discord too: ask questions, share ideas and be the first to hear about new versions.");
+        ThanksNote.Text = KeepPathTogether(L.T("Ändern kannst du das jederzeit unter Einstellungen → Hilfe & Info → Nutzungszahlen.", "You can change this any time under Settings → Help & info → Usage numbers."));
+        ThanksDiscordText.Text = L.T("Zum Discord-Server", "Go to the Discord server");
+        AutomationProperties.SetName(ThanksDiscordButton, ThanksDiscordText.Text);
+        // An overline: capitals with a hair space between the letters (WPF has no letter spacing); read as one word.
+        CommunityOverline.Text = string.Join("\u200A", "Community".ToUpperInvariant().ToCharArray().Select(c => c.ToString()));
+        AutomationProperties.SetName(CommunityOverline, "Community");
+
+        PrivacyTitle.Text = L.T("Datenschutz bei den Nutzungszahlen", "Privacy of the usage numbers");
+        AutomationProperties.SetName(PrivacyCard, PrivacyTitle.Text);
+        var details = new[]
+        {
+            (L.T("Was gesendet wird", "What is sent"),
+                L.T("Eine zufällige Installations-ID und die EmberDeck-Version. Die ID entsteht erst nach deiner Zustimmung, liegt in der Datei usage-id im EmberDeck-Datenordner und ist aus nichts abgeleitet – nicht aus Hardware, Windows-Konto oder Netzwerk.",
+                    "A random installation ID and the EmberDeck version. The ID is only created after you agree, lives in the file usage-id in EmberDeck's data folder and is derived from nothing – not from hardware, your Windows account or the network.")),
+            (L.T("Wiedererkennung", "Recognition"),
+                L.T("Über die ID erkennt der Zähldienst dieselbe Installation wieder, damit sie nur einmal zählt. Gespeichert wird nicht die ID selbst, sondern nur ein Prüfwert (Hash) davon.",
+                    "The ID lets the counting service recognise the same installation so it is counted once. It does not store the ID itself, only a hash of it.")),
+            (L.T("Wann", "When"),
+                L.T("Etwa eine Minute nach dem Start, danach alle 10 Minuten, solange EmberDeck läuft.",
+                    "About a minute after start, then every 10 minutes while EmberDeck runs.")),
+            (L.T("Wie lange", "How long"),
+                L.T("Gespeichert werden der Hash, die Version und der Zeitpunkt der letzten Meldung. 31 Tage nach der letzten Meldung wird der Eintrag automatisch gelöscht.",
+                    "The hash, the version and the time of the last message are stored. The entry is deleted automatically 31 days after the last message.")),
+            ("Cloudflare",
+                L.T("Der Zähldienst läuft bei Cloudflare. Wie bei jeder Internetverbindung wird dabei deine IP-Adresse übertragen; Cloudflare verarbeitet sie zur Zustellung und zum Schutz vor Missbrauch (siehe Datenschutzerklärung von Cloudflare). EmberDeck speichert sie nicht, und alle Protokolle im Cloudflare-Konto des Projekts sind abgeschaltet.",
+                    "The counting service runs on Cloudflare. As with any connection, your IP address is transmitted; Cloudflare processes it to deliver the message and to protect against abuse (see Cloudflare's privacy policy). EmberDeck does not store it, and all logging in the project's Cloudflare account is switched off.")),
+            (L.T("Widerruf", "Withdrawing"),
+                L.T("Jederzeit unter Einstellungen → Hilfe & Info → Nutzungszahlen. EmberDeck sendet dann sofort nichts mehr, löscht die ID auf deinem PC und bittet den Zähldienst, deinen Eintrag zu löschen. Schaltest du es später wieder ein, entsteht eine neue ID.",
+                    "Any time under Settings → Help & info → Usage numbers. EmberDeck then stops sending at once, deletes the ID on your PC and asks the counting service to delete your entry. If you switch it on again later, a new ID is created.")),
+            (L.T("Community-Zahlen", "Community numbers"),
+                L.T("Die Community-Zahlen ruft EmberDeck ohne ID ab. Das Anzeigen zählt nichts mit.",
+                    "EmberDeck fetches the community numbers without any ID. Showing them counts nothing.")),
+        };
+        PrivacyRows.Children.Clear();
+        PrivacyRows.RowDefinitions.Clear();
+        for (var i = 0; i < details.Length; i++)
+        {
+            PrivacyRows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var last = i == details.Length - 1;
+            var label = new TextBlock { Text = details[i].Item1, FontFamily = (FontFamily)FindResource("Text"), FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Ink"), TextWrapping = TextWrapping.Wrap, LineHeight = 19, Margin = new Thickness(0, 0, 14, last ? 0 : 9) };
+            var text = new TextBlock { Text = details[i].Item2, Style = (Style)FindResource("Body"), FontSize = 13, LineHeight = 19, Margin = new Thickness(0, 0, 0, last ? 0 : 9) };
+            Grid.SetRow(label, i); Grid.SetRow(text, i); Grid.SetColumn(text, 1);
+            PrivacyRows.Children.Add(label);
+            PrivacyRows.Children.Add(text);
+        }
+        PrivacyPolicyRun.Text = L.T("Vollständige Datenschutzerklärung", "Full privacy policy");
+        AutomationProperties.SetName(PrivacyPolicyLink, PrivacyPolicyRun.Text);
+        PrivacyPolicy.Visibility = ConsentStep.PrivacyUrl(RepositoryUrl, L.English) != null ? Visibility.Visible : Visibility.Collapsed;
+        PrivacyBackButton.Content = L.T("Zurück", "Back");
+    }
+
+    /// <summary>A settings path at the end of a sentence ("Einstellungen → Hilfe &amp; Info → Nutzungszahlen") wraps as a
+    /// whole (no-break spaces from the word before the first arrow on), never in the middle.</summary>
+    private static string KeepPathTogether(string text)
+    {
+        const char noBreak = (char)0x00A0;
+        var arrow = text.IndexOf('→');
+        if (arrow < 2) return text;
+        var start = text.LastIndexOf(' ', arrow - 2) + 1;
+        return text.Substring(0, start) + text.Substring(start).Replace(' ', noBreak);
+    }
+
+    /// <summary>A Lucide icon (24 × 24, stroke 2, round caps and joins) drawn at <paramref name="size"/>.</summary>
+    private static FrameworkElement LucideIcon(string data, Brush stroke, double size, double strokeWidth = 2)
+    {
+        var path = new System.Windows.Shapes.Path { Data = Geometry.Parse(data), Stroke = stroke, StrokeThickness = strokeWidth, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
+        return new Viewbox { Width = size, Height = size, Child = new Canvas { Width = 24, Height = 24, Children = { path } } };
     }
     private void OnLanguage(object sender, RoutedEventArgs e)
     {
@@ -210,9 +323,19 @@ public partial class MainWindow : Window
     /* ---------------- pages ---------------- */
     private void Show(FrameworkElement page)
     {
-        foreach (var p in new FrameworkElement[] { WelcomePage, OptionsPage, UsagePage, RightsPage, NoticePage, GuidePage, ProgressPage, DonePage, ErrorPage }) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var p in new FrameworkElement[] { WelcomePage, OptionsPage, UsagePage, RightsPage, NoticePage, GuidePage, ProgressPage, DonePage, ConsentPage, ErrorPage }) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         // The language is chosen before installing; afterwards the switch would only change half the texts.
         LanguageSwitch.Visibility = page == WelcomePage || page == OptionsPage || page == UsagePage || page == RightsPage || page == NoticePage || page == GuidePage ? Visibility.Visible : Visibility.Collapsed;
+        // The community numbers belong to the question about the usage numbers only.
+        CommunityPanel.Visibility = page == ConsentPage ? Visibility.Visible : Visibility.Collapsed;
+        if (_reducedMotion) return;
+        if (page == ConsentPage) CommunityPanel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(420)));
+        SlideIn(page);
+    }
+
+    /// <summary>The page change: a short fade with a slide from the right (none with reduced motion).</summary>
+    private void SlideIn(FrameworkElement page)
+    {
         if (_reducedMotion) return;
         page.Opacity = 0;
         page.RenderTransform = new TranslateTransform(14, 0);
@@ -478,6 +601,11 @@ public partial class MainWindow : Window
         SetProgress(0, L.T("Wird vorbereitet …", "Preparing …"));
         BuildStages(allUsers, _existing != null);
         LightTiles(0, animate: false);
+        // The done page of a new installation asks about the anonymous usage numbers when the data folder EmberDeck will
+        // use has no decision yet; its community numbers load meanwhile (in the background, never waited for).
+        _consentDataDirectory = ConsentStep.DataDirectory(_payload.TestBuild);
+        _askConsent = ConsentStep.ShouldAsk(_existing == null, _consentDataDirectory);
+        if (_askConsent) _community = CommunityStats.FetchAsync(new Uri(CommunityStats.Url), () => DateTime.UtcNow, CancellationToken.None);
         Show(ProgressPage);
         var options = new InstallOptions
         {
@@ -509,19 +637,26 @@ public partial class MainWindow : Window
             DoneTitle.Text = _existing != null ? L.T("EmberDeck ist aktualisiert", "EmberDeck is updated") : L.T("EmberDeck ist bereit", "EmberDeck is ready");
             DoneText.Text = _existing != null ? L.T("Deine Einstellungen und Dashboards sind geblieben. In „Hilfe & Info“ siehst du, was neu ist.", "Your settings and dashboards stayed. “Help & info” shows what is new.")
                 : L.T("Gleich startet die Einrichtung: Bildschirm oder Handy, Dashboard und Design in wenigen Schritten.", "The setup starts in a moment: screen or phone, dashboard and design in a few steps.");
+            var notes = "";
             // Installed, but a part did not start (e.g. the CPU sensor service): EmberDeck runs, the value is missing.
-            if (result.Warning != null) DoneText.Text += " " + L.T("Hinweis: ", "Note: ") + result.Warning + " " + L.T("CPU-Temperatur und FPS über den Dienst fehlen; alles andere funktioniert.", "CPU temperature and FPS through the service are missing; everything else works.");
+            if (result.Warning != null) notes += " " + L.T("Hinweis: ", "Note: ") + result.Warning + " " + L.T("CPU-Temperatur und FPS über den Dienst fehlen; alles andere funktioniert.", "CPU temperature and FPS through the service are missing; everything else works.");
             // The firewall rule for the phone/tablet display failed: everything else works, the app can ask again in its setup.
-            if (result.RemoteWarning != null) DoneText.Text += " " + L.T("Hinweis: ", "Note: ") + result.RemoteWarning;
+            if (result.RemoteWarning != null) notes += " " + L.T("Hinweis: ", "Note: ") + result.RemoteWarning;
+            DoneText.Text += notes;
+            ConsentNote.Text = notes.Trim();
+            ConsentNote.Visibility = notes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             LaunchButton.Content = _existing != null ? L.T("EmberDeck starten", "Start EmberDeck") : L.T("Jetzt einrichten", "Set up now");
-            Show(DonePage);
             _installedDirectory = options.Directory;
+            _startAfter = options.StartAfter;
+            // A new installation without a decision asks about the usage numbers first; EmberDeck starts after the answer.
+            if (_askConsent) ShowConsent();
+            else Show(DonePage);
             // Autostart belongs to the signed-in user: written here (not elevated), never by the elevated engine,
             // which could run under another administrator's account.
             if (options.Autostart && !_payload.TestBuild) Engine.SetAutostart(options.Directory);
             // The update choice is handed to EmberDeck's next start the same way (signed-in user, read once).
             if (_existing == null && !_payload.TestBuild) { Engine.SetUpdateMode(UpdatesBox.IsChecked == true); Engine.SetUsage(options.Usage); Engine.SetDeviceRights(options.DeviceRights); }
-            if (options.StartAfter) { await Task.Delay(_reducedMotion ? 400 : 1300); Launch(); }
+            if (options.StartAfter && !_askConsent) { await Task.Delay(_reducedMotion ? 400 : 1300); Launch(); }
         }
         else if (result.Cancelled)
         {
@@ -558,16 +693,244 @@ public partial class MainWindow : Window
     private void Launch()
     {
         if (_launched) return;
-        _launched = true;
-        try { Engine.StartApp(_installedDirectory, _payload.TestBuild, L.Code); }
-        catch (System.ComponentModel.Win32Exception ex) when (Engine.BlockedByWindows(ex)) { MessageBox.Show(this, L.T("EmberDeck ist installiert. ", "EmberDeck is installed. ") + Engine.BlockedText, "EmberDeck Setup"); }
-        catch (Exception ex) { MessageBox.Show(this, L.T("EmberDeck konnte nicht gestartet werden: ", "EmberDeck could not be started: ") + ex.Message, "EmberDeck Setup"); }
+        StartInstalledApp();
         if (_reducedMotion) { Close(); return; }
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(350));
         fade.Completed += (_, _) => Close();
         BeginAnimation(OpacityProperty, fade);
     }
+    /// <summary>Starts the installed EmberDeck once (also from the window's closing, see CloseConsentWithoutAnswer).</summary>
+    private void StartInstalledApp()
+    {
+        if (_launched) return;
+        _launched = true;
+        try { Engine.StartApp(_installedDirectory, _payload.TestBuild, L.Code); }
+        catch (System.ComponentModel.Win32Exception ex) when (Engine.BlockedByWindows(ex)) { MessageBox.Show(this, L.T("EmberDeck ist installiert. ", "EmberDeck is installed. ") + Engine.BlockedText, "EmberDeck Setup"); }
+        catch (Exception ex) { MessageBox.Show(this, L.T("EmberDeck konnte nicht gestartet werden: ", "EmberDeck could not be started: ") + ex.Message, "EmberDeck Setup"); }
+    }
     private bool _launched;
+
+    /* ---------------- the question about the anonymous usage numbers (new installations) ---------------- */
+    /// <summary>The data folder EmberDeck will use (ConsentStep.DataDirectory), read when the installation starts.</summary>
+    private string _consentDataDirectory = "";
+    /// <summary>The done page asks instead of starting EmberDeck by itself (ConsentStep.ShouldAsk).</summary>
+    private bool _askConsent;
+    /// <summary>The question is on screen and not answered yet.</summary>
+    private bool _consentOpen;
+    /// <summary>The thank-you state after "Ja, gerne unterstützen" is on screen (the decision is written).</summary>
+    private bool _thanksOpen;
+    /// <summary>"Danach starten und einrichten" was ticked for this installation.</summary>
+    private bool _startAfter;
+    /// <summary>A page for screenshots (--page=…): nothing is written or started.</summary>
+    private bool _preview;
+    private Task<CommunitySnapshot?>? _community;
+
+    /// <summary>The project's repository (RepositoryUrl of src/EmberDeck/EmberDeck.csproj, put into this assembly at build time).</summary>
+    private static readonly string? RepositoryUrl = typeof(MainWindow).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+        .OfType<System.Reflection.AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "RepositoryUrl")?.Value;
+
+    private void ShowConsent()
+    {
+        _consentOpen = true;
+        // Neither answer is the Enter default, and no other page's default button may answer for the person.
+        LaunchButton.IsDefault = InstallButton.IsDefault = false;
+        ConsentQuestion.Visibility = Visibility.Visible;
+        ConsentThanks.Visibility = Visibility.Collapsed;
+        Show(ConsentPage);
+        // Focus on the title, not on an answer: Tab then reaches the privacy link, "Nein, danke", "Ja, gerne unterstützen".
+        Dispatcher.BeginInvoke(new Action(() => ConsentTitle.Focus()), System.Windows.Threading.DispatcherPriority.Input);
+        _ = ShowCommunityAsync(_community);
+    }
+
+    /// <summary>The skeleton until the numbers are there (or failed), then the numbers, the calm line or the fallback.</summary>
+    private async Task ShowCommunityAsync(Task<CommunitySnapshot?>? pending)
+    {
+        if (pending == null) { ShowCommunity(CommunityStats.Decide(null, L.English)); return; }
+        if (!pending.IsCompleted) ShowCommunitySkeleton();
+        var snapshot = await pending;
+        if (pending == _community) ShowCommunity(CommunityStats.Decide(snapshot, L.English));
+    }
+
+    private void ShowCommunitySkeleton()
+    {
+        CommunitySkeleton.Visibility = Visibility.Visible;
+        CommunityTiles.Visibility = CommunityZero.Visibility = CommunityFallback.Visibility = Visibility.Collapsed;
+        CommunityCaption.Visibility = Visibility.Visible;
+        CommunityCaption.Text = L.T("Gezählt werden nur Installationen, die Nutzungszahlen senden.", "Only installations that send usage numbers are counted.");
+        if (!_reducedMotion)
+            CommunitySkeleton.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.45, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+    }
+
+    private void ShowCommunity(CommunityDisplay display)
+    {
+        CommunitySkeleton.BeginAnimation(OpacityProperty, null);
+        CommunitySkeleton.Visibility = Visibility.Collapsed;
+        CommunityTiles.Visibility = display.View == CommunityView.Numbers ? Visibility.Visible : Visibility.Collapsed;
+        CommunityZero.Visibility = display.View == CommunityView.Zero ? Visibility.Visible : Visibility.Collapsed;
+        CommunityFallback.Visibility = display.View == CommunityView.Unavailable ? Visibility.Visible : Visibility.Collapsed;
+        CommunityCaption.Text = display.Caption;
+        CommunityCaption.Visibility = display.Caption.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CommunityZero.Text = display.View == CommunityView.Zero ? display.Message : "";
+        CommunityFallbackText.Text = display.View == CommunityView.Unavailable ? display.Message : "";
+        LiveDot.Visibility = display.Second == CommunitySecond.Live ? Visibility.Visible : Visibility.Collapsed;
+        PulseLiveDot(display.Second == CommunitySecond.Live);
+        if (display.View != CommunityView.Numbers) return;
+        CommunityMonthLabel.Text = display.MonthLabel;
+        CommunityMonthSub.Text = display.MonthSub;
+        CommunitySecondTile.Visibility = display.Second == CommunitySecond.None ? Visibility.Collapsed : Visibility.Visible;
+        CommunitySecondLabel.Text = display.SecondLabel;
+        CountUp(CommunityMonth, display.Month);
+        CountUp(CommunitySecondValue, display.SecondValue);
+    }
+
+    /// <summary>The number counts up from 0 in about 900 ms (ease-out); with reduced motion it simply stands there.</summary>
+    private void CountUp(TextBlock target, long value)
+    {
+        if (_reducedMotion || value <= 0) { target.Text = CommunityStats.FormatNumber(value, L.English); return; }
+        var clock = Stopwatch.StartNew();
+        target.Text = CommunityStats.FormatNumber(0, L.English);
+        EventHandler? tick = null;
+        tick = (_, _) =>
+        {
+            var t = Math.Min(1, clock.Elapsed.TotalMilliseconds / 900);
+            target.Text = CommunityStats.FormatNumber((long)Math.Round(value * (1 - Math.Pow(1 - t, 3))), L.English);
+            if (t >= 1) CompositionTarget.Rendering -= tick;
+        };
+        CompositionTarget.Rendering += tick;
+    }
+
+    /// <summary>The live dot: a soft ring grows and fades around it; still with reduced motion.</summary>
+    private void PulseLiveDot(bool on)
+    {
+        var scale = (ScaleTransform)LiveHalo.RenderTransform;
+        LiveHalo.BeginAnimation(OpacityProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        LiveHalo.Opacity = 0;
+        if (!on || _reducedMotion) return;
+        var period = TimeSpan.FromMilliseconds(2000);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        LiveHalo.BeginAnimation(OpacityProperty, new DoubleAnimation(0.6, 0, new Duration(period)) { RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
+        var grow = new DoubleAnimation(1, 2.6, new Duration(period)) { RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+    }
+
+    private void OnConsentGrant(object sender, RoutedEventArgs e) => AnswerConsent(granted: true);
+    private void OnConsentDeny(object sender, RoutedEventArgs e) => AnswerConsent(granted: false);
+
+    /// <summary>Both answers: the decision goes into the data folder EmberDeck will read (never the real one for a test
+    /// build; a preview writes nothing). "Nein, danke" then goes on at once; "Ja, gerne unterstützen" first shows the
+    /// thanks with the invitation to the community, and EmberDeck starts from there.</summary>
+    private void AnswerConsent(bool granted)
+    {
+        if (!_consentOpen) return;
+        _consentOpen = false;
+        if (!_preview) ConsentStep.Write(_consentDataDirectory, granted, DateTime.UtcNow, _payload.Version);
+        if (granted) ShowThanks();
+        else FinishConsent();
+    }
+
+    /// <summary>EmberDeck starts as "Danach starten und einrichten" said, or the window closes (a preview only closes).</summary>
+    private void FinishConsent()
+    {
+        if (_startAfter && !_preview) Launch();
+        else Close();
+    }
+
+    /// <summary>The thank-you state in place of the question (the same slide as a page change); the left column stays.</summary>
+    private void ShowThanks()
+    {
+        _thanksOpen = true;
+        ThanksDoneButton.Content = ConsentStep.ThanksButton(_startAfter, L.English);
+        AutomationProperties.SetName(ThanksDoneButton, (string)ThanksDoneButton.Content);
+        ConsentQuestion.Visibility = Visibility.Collapsed;
+        ConsentThanks.Visibility = Visibility.Visible;
+        SlideIn(ConsentThanks);
+        // The main button now stands where "Ja, gerne unterstützen" was: the second click of a double click must not
+        // start EmberDeck past the thanks.
+        ThanksActions.IsHitTestVisible = false;
+        var guard = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        guard.Tick += (_, _) => { guard.Stop(); ThanksActions.IsHitTestVisible = true; };
+        guard.Start();
+        Dispatcher.BeginInvoke(new Action(() => ThanksTitle.Focus()), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    private void OnThanksDone(object sender, RoutedEventArgs e)
+    {
+        if (!_thanksOpen) return;
+        _thanksOpen = false;
+        FinishConsent();
+    }
+
+    /// <summary>The window closed on the thanks (X, Alt+F4, Esc): the decision is written already; EmberDeck still starts
+    /// as chosen.</summary>
+    private void CloseThanks()
+    {
+        _thanksOpen = false;
+        if (!_preview && _startAfter) StartInstalledApp();
+    }
+
+    /// <summary>"Zum Discord-Server": the community's permanent invite in Discord or the browser. Then the app never
+    /// invites again (HKCU\Software\EmberDeck "Community"; not for a test build). The button says that it worked and
+    /// stays usable. A preview opens and writes nothing, it only shows the confirmation.</summary>
+    private void OnDiscord(object sender, RoutedEventArgs e)
+    {
+        if (!_preview)
+        {
+            try { using (Process.Start(new ProcessStartInfo(ConsentStep.DiscordInvite) { UseShellExecute = true })) { /* Discord or the browser runs on its own */ } }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException) { SetupLog.Failed("discord-invite", ex); return; }
+            if (!_payload.TestBuild) Engine.SetCommunityJoined();
+        }
+        // Same width as before, so the row does not jump.
+        ThanksDiscordButton.MinWidth = Math.Max(ThanksDiscordButton.MinWidth, ThanksDiscordButton.ActualWidth);
+        ThanksDiscordLogo.Visibility = Visibility.Collapsed;
+        ThanksDiscordCheck.Visibility = Visibility.Visible;
+        ThanksDiscordText.Text = L.T("Discord geöffnet", "Discord opened");
+        AutomationProperties.SetName(ThanksDiscordButton, ThanksDiscordText.Text);
+        AutomationProperties.SetHelpText(ThanksDiscordButton, L.T("Öffnet die Einladung noch einmal.", "Opens the invitation again."));
+    }
+
+    /// <summary>The window closed on the question (X, Alt+F4, Esc): no answer, nothing written – EmberDeck asks once at its
+    /// first start – and it still starts as chosen.</summary>
+    private void CloseConsentWithoutAnswer()
+    {
+        _consentOpen = false;
+        if (!_preview && _startAfter) StartInstalledApp();
+    }
+
+    private void OnPrivacyDetails(object sender, RoutedEventArgs e) => ShowPrivacy();
+    private void OnPrivacyBack(object sender, RoutedEventArgs e) => HidePrivacy();
+
+    /// <summary>The details over the window; Esc and "Zurück" close them (the window's own Esc is off meanwhile).</summary>
+    private void ShowPrivacy()
+    {
+        CloseButton.IsCancel = false; PrivacyBackButton.IsCancel = true;
+        PrivacyOverlay.Visibility = Visibility.Visible;
+        if (!_reducedMotion)
+        {
+            PrivacyOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+            var lift = new TranslateTransform(0, 10);
+            PrivacyCard.RenderTransform = lift;
+            lift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(240)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        }
+        Dispatcher.BeginInvoke(new Action(() => PrivacyTitle.Focus()), System.Windows.Threading.DispatcherPriority.Input);
+    }
+    private void HidePrivacy()
+    {
+        PrivacyOverlay.Visibility = Visibility.Collapsed;
+        PrivacyBackButton.IsCancel = false; CloseButton.IsCancel = true;
+        ConsentPrivacyLink.Focus();
+    }
+
+    /// <summary>The full privacy policy in the browser (German or English page of the repository).</summary>
+    private void OnPrivacyPolicy(object sender, RoutedEventArgs e)
+    {
+        var url = ConsentStep.PrivacyUrl(RepositoryUrl, L.English);
+        if (url == null) return;
+        try { using (Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { /* the browser runs on its own */ } }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException) { SetupLog.Failed("privacy-link", ex); }
+    }
 
     /// <summary>Steps of this run, shown as a short list under the bar (done, current, still to come).</summary>
     private (string id, string label)[] _stages = Array.Empty<(string, string)>();
@@ -804,8 +1167,21 @@ public partial class MainWindow : Window
 
     private void PreviewPage(string page)
     {
+        _preview = true;
         switch (page)
         {
+            // The question about the usage numbers as after a new installation (nothing is read from or written to a data
+            // folder or the registry; the answers and the thanks only close the window, the Discord button opens nothing).
+            case "consent":
+            case "consent-details":
+            case "consent-thanks":
+                LightTiles(9, false);
+                _startAfter = StartBox.IsChecked == true;
+                _community = PreviewCommunity();
+                ShowConsent();
+                if (page == "consent-details") ShowPrivacy();
+                if (page == "consent-thanks") AnswerConsent(granted: true);
+                break;
             case "options": Show(OptionsPage); break;
             case "usage": RefreshUsageNote(); Show(UsagePage); break;
             case "rights": UsageDevices.IsChecked = true; Show(RightsPage); break;
@@ -819,6 +1195,20 @@ public partial class MainWindow : Window
             case "error": ErrorText.Text = L.T("Die Windows-Bestätigung wurde abgelehnt. Ohne Adminrechte kannst du EmberDeck „Nur für mich“ installieren.", "The Windows confirmation was declined. Without admin rights you can install EmberDeck “Just for me”."); UserInstallButton.Visibility = Visibility.Visible; Show(ErrorPage); break;
             case "cancelled": ErrorTitle.Text = L.T("Installation abgebrochen", "Installation cancelled"); ErrorText.Text = Engine.CancelledText(false); RetryButton.Content = L.T("Erneut installieren", "Install again"); LogButton.Visibility = Visibility.Collapsed; LightTiles(0, false); Show(ErrorPage); break;
         }
+    }
+
+    /// <summary>The community numbers of a preview: --stats=offline (fallback, no request), --stats=loading (skeleton),
+    /// --stats-url= a server on this PC only (ConsentStep.PreviewStatsUrl; anything else shows the fallback), else the
+    /// counting service itself.</summary>
+    private static Task<CommunitySnapshot?> PreviewCommunity()
+    {
+        var args = Environment.GetCommandLineArgs();
+        var stats = args.FirstOrDefault(a => a.StartsWith("--stats=", StringComparison.Ordinal))?.Substring("--stats=".Length);
+        if (stats == "offline") return Task.FromResult<CommunitySnapshot?>(null);
+        if (stats == "loading") return new TaskCompletionSource<CommunitySnapshot?>().Task;
+        var custom = args.FirstOrDefault(a => a.StartsWith("--stats-url=", StringComparison.Ordinal))?.Substring("--stats-url=".Length);
+        var url = custom != null ? ConsentStep.PreviewStatsUrl(custom) : new Uri(CommunityStats.Url);
+        return url == null ? Task.FromResult<CommunitySnapshot?>(null) : CommunityStats.FetchAsync(url, () => DateTime.UtcNow, CancellationToken.None);
     }
 
     /* Windows 11: rounded window corners like other modern windows. */

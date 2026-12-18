@@ -56,8 +56,8 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
   default; every rule can be changed, and any view can follow programs or times of day you choose.
 - **Yours to arrange.** Pick a ready-made dashboard, then move, resize and add widgets, build your own widgets
   without code, and choose from ten themes in light and dark.
-- **Local and honest.** No account, no cloud service for your data; only anonymous usage numbers (a random ID and
-  the version, can be switched off). Values that are not available are shown as unavailable, never made up. Smart home, AI agents and Discord are optional add-ons, not requirements.
+- **Local and honest.** No account, no cloud service for your data; anonymous usage numbers (a random ID and the
+  version) only if you agree. Values that are not available are shown as unavailable, never made up. Smart home, AI agents and Discord are optional add-ons, not requirements.
 
 ## A look around
 
@@ -203,10 +203,12 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 
 ## Privacy and security
 
-- Everything runs on your PC. There is no account, no cloud service for your data and no advertising. The only
-  thing EmberDeck sends to the project are anonymous usage numbers: a random installation ID and the version, every
-  10 minutes, so the team can count active installations. Switch it off under
-  **Settings → Help & info → Usage numbers** ([details](docs/PRIVACY.md#anonymous-usage-numbers)).
+- Everything runs on your PC. There is no account, no cloud service for your data and no advertising. EmberDeck
+  sends nothing to the project unless you agree to the anonymous usage numbers: then a random installation ID and the
+  version, every 10 minutes, so active installations can be counted. It asks once (on the installer's last page,
+  otherwise in the app); until you say yes, nothing is sent. Change it any time under
+  **Settings → Help & info → Usage numbers**; the community numbers shown with the question are fetched without any
+  ID ([details](docs/PRIVACY.md#anonymous-usage-numbers)).
   The optional [phone and tablet display](docs/phone-and-tablet.md) is a local server in your own network, off by
   default; the optional EmberDeck app for Android collects nothing and talks only to your PC (its WebView's Safe
   Browsing lookups and metrics are off).

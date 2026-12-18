@@ -1,11 +1,10 @@
-// The contents of the small cards top right (HintCard.tsx): tour offer, what's new, update notice, phone and tablet,
-// and community invitation. The first button is always the quiet answer, which Escape inside the card gives too.
+// The contents of the small cards top right (HintCard.tsx): tour offer, update notice, phone and tablet, and community
+// invitation. The first button is always the quiet answer, which Escape inside the card gives too.
 import { Smartphone } from "lucide-react";
-import { useDeckActions, useProfile } from "../DeckContext";
+import { useDeckActions } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { HintCard } from "../HintCard";
 import { t } from "../i18n";
-import { useReleaseNotes } from "../onboarding/releaseNotes";
 import { autoUpdateNote } from "../onboarding/updatePolicy";
 import type { UpdateMode, UpdateState, Usage } from "../types";
 
@@ -24,38 +23,7 @@ export function TourOfferCard({ onStart, onDecline, usage = null }: { onStart: (
   </HintCard>;
 }
 
-/** How long what's new stays without being touched; then it closes like "Schließen" (seen, the tour stays in the help). */
-export const newsCardMs = 25_000;
-
-/** Once after an update: the first points of what's new in `version`. Versions that changed menus or added something
- * to find offer a short, optional tour (`tour`); fix releases do not. Closes by itself after 25 s (HintCard). */
-export function NewsCard({ version, tour, onClose, onAll, onTour }: {
-  version: string;
-  tour: boolean;
-  onClose: () => void;
-  /** "Alle Neuerungen" / "Mehr ansehen": the help with all release notes. */
-  onAll: () => void;
-  onTour: () => void;
-}) {
-  const { reducedMotion, usageStats } = useProfile().settings;
-  // Loaded already when the card comes from useTour (it offers what's new only with the notes there).
-  const notes = useReleaseNotes();
-  return <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={onClose} autoClose={{ ms: newsCardMs, reducedMotion }} actions={<>
-    <button className="secondary-button" onClick={onClose}>{t("Schließen")}</button>
-    {tour
-      ? <>
-        <button className="secondary-button" onClick={onAll}>{t("Alle Neuerungen")}</button>
-        <button className="primary-button" onClick={onTour}>{t("Neuheiten zeigen")}</button>
-      </>
-      : <button className="primary-button" onClick={onAll}>{t("Mehr ansehen")}</button>}
-  </>}>
-    <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
-    <ul>{notes?.releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
-    {tour && <p className="muted">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}
-    {/* Not told yet about the anonymous usage numbers (host UsageStats): closing this card counts as told (useTour). */}
-    {usageStats === undefined && <p className="muted">{t("EmberDeck zählt jetzt anonym, wie viele es nutzen: nur eine zufällige ID und die Version, keine persönlichen Daten. Abschaltbar unter Einstellungen → Hilfe & Info → Nutzungszahlen.")}</p>}
-  </HintCard>;
-}
+// What's new once after an update is the large card over the deck: onboarding/NewsSpotlight.tsx (loaded with its part).
 
 /** "Update verfügbar": the new version, why an automatic update waits, and the way to install it or to its page. */
 export function UpdateNoticeCard({ state, mode, game, onSkip, onDetails }: {

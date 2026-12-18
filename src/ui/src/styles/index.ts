@@ -3,11 +3,13 @@
 // their rules grew, followed by theme decoration, splash, media page, feature widgets and the "Handy & Tablet"
 // settings. Every literal colour in these
 // files follows the active theme through the build step (themableColors.ts; themefx.css opts out). Tests read the
-// files in this order (src/test/styles.ts). Five files of this folder load with their part instead of at start (the
+// files in this order (src/test/styles.ts). Seven files of this folder load with their part instead of at start (the
 // start budget, bundleBudget.ts; test/styles.ts lazyStyleFiles), so they come after all of these: "Problem melden"
 // (report.css, report/ProblemReportPanel.tsx), "Sicherheit & Kompatibilität" (security.css, SecurityPanel.tsx), the
 // device center's live preview (preview.css, preview/PreviewFrame.tsx), the setup's steps (setup-steps.css,
-// onboarding/Setup.tsx) and the settings window's own rules (settings-window.css, dialogs/SettingsDialog.tsx). Their
+// onboarding/Setup.tsx), the anonymous usage numbers (usage.css, usage/ConsentDialog.tsx and usage/UsageSection.tsx),
+// "Neu in EmberDeck" over the deck (news.css, onboarding/NewsSpotlight.tsx)
+// and the settings window's own rules (settings-window.css, dialogs/SettingsDialog.tsx). Their
 // rules are scoped to their own classes; the last two were moved out of these files only where no later rule competes.
 import "./base.css";
 import "./shell.css";

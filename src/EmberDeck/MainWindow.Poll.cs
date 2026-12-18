@@ -123,8 +123,8 @@ public partial class MainWindow
             // is then downloaded and verified in the background (UpdateService.PrepareAsync).
             if (_updates.Due) _updates.CheckAsync().Forget("update-check");
             else if (_updates.PrepareDue) _updates.PrepareAsync().Forget("update-prepare");
-            // Anonymous usage numbers (settings "Anonyme Nutzungszahlen"): every 10 minutes while switched on.
-            _usageStats.Tick(_profile);
+            // Anonymous usage numbers ("Anonyme Nutzungszahlen"): every 10 minutes, only after the person agreed (usage-consent).
+            _usageStats.Tick();
         }
         catch (Exception ex) { Log.Error("poll", ex); }
         finally { _polling = false; if (_closed) _hardware.Dispose(); if (pollClock != 0) _pollTimes.Add((long)Stopwatch.GetElapsedTime(pollClock).TotalMilliseconds); }

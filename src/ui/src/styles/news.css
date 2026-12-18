@@ -1,0 +1,68 @@
+/* "Neu in EmberDeck" as a large card over the deck (onboarding/NewsSpotlight.tsx): a dimmed layer behind it, the card in
+   the middle, the release's points large enough to read from a distance. It keeps the hint card's rules (setup.css):
+   the text scrolls inside when the window is short, the buttons stay whole, the timer line runs along the bottom edge.
+   Motion only through opacity and transform, none with reduced motion. Loads with its part (bundleBudget.ts). */
+.hint-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-hint);
+  background: #07060a99;
+  animation: news-fade 0.3s ease-out;
+}
+.hint-card.news-spotlight {
+  inset: 24px;
+  margin: auto;
+  width: min(820px, calc(100vw - 48px));
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  padding: 26px 30px 22px;
+  gap: 20px;
+  border-radius: 26px;
+  background: #1d1a20f7;
+  border-color: color-mix(in srgb, var(--accent) 28%, #ffffff1f);
+  box-shadow: 0 30px 90px #000b, inset 0 1px 0 #ffffff0d;
+  animation: news-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.news-spotlight .hint-card-body { gap: 18px; }
+.news-head { display: flex; align-items: center; gap: 16px; }
+.news-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, #ffffff0a);
+}
+.hint-card.news-spotlight h2 { font-size: calc(26px * var(--font-scale)); line-height: 1.2; }
+.news-version { color: var(--accent); }
+.hint-card.news-spotlight ul.news-items { list-style: none; padding: 0; display: grid; gap: 12px; }
+.hint-card.news-spotlight .news-items li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: calc(16px * var(--font-scale));
+  line-height: 1.5;
+  color: #ece7ea;
+}
+.news-items li > svg { flex: none; margin-top: 3px; color: var(--accent); }
+.hint-card.news-spotlight .news-tour { font-size: calc(14px * var(--font-scale)); }
+.news-spotlight .hint-card-actions > button { min-height: 52px; padding: 0 22px; font-size: calc(15px * var(--font-scale)); }
+.news-spotlight .hint-timer { left: 26px; right: 26px; }
+/* Short panels: smaller heading and points, so the points and the buttons stay in view. */
+@media (max-height: 560px) {
+  .hint-card.news-spotlight { inset: 12px; max-height: calc(100dvh - 24px); padding: 16px 22px 14px; gap: 12px; }
+  .news-spotlight .hint-card-body { gap: 10px; }
+  .news-icon { width: 40px; height: 40px; border-radius: 12px; }
+  .hint-card.news-spotlight h2 { font-size: calc(20px * var(--font-scale)); }
+  .hint-card.news-spotlight .news-items li { font-size: calc(14px * var(--font-scale)); line-height: 1.4; }
+  .hint-card.news-spotlight ul.news-items { gap: 6px; }
+  .news-spotlight .hint-card-actions > button { min-height: 48px; }
+}
+@keyframes news-fade { from { opacity: 0; } }
+@keyframes news-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) {
+  .hint-backdrop, .hint-card.news-spotlight { animation: none; }
+}
+.app.reduce-motion .hint-backdrop, .app.reduce-motion .hint-card.news-spotlight { animation: none; }

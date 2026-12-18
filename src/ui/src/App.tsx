@@ -58,9 +58,10 @@ import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsR
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
 import { useCommunityOffer, useRemoteOffer, useUpdateOffer } from "./shell/useOffers";
-import { CommunityCard, NewsCard, RemoteOfferCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
+import { CommunityCard, RemoteOfferCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
 import { ClaudeLimitsCard, useClaudeLimitsNotice } from "./shell/ClaudeLimitsNotice";
 import { useSetupRerun, useTour } from "./shell/useTour";
+import { useUsagePrompt } from "./usage/useUsagePrompt";
 import { usePages } from "./shell/usePages";
 import { useEdgeSwipe, usePageSwipe } from "./shell/useSwipes";
 import { Dock } from "./shell/Dock";
@@ -86,6 +87,11 @@ const Setup = lazyPart(notOnPhone("onboarding/Setup.tsx", () => import("./onboar
     aria-busy={state !== "failed"} aria-label={t("Einrichtung von EmberDeck")}>{content}</div>,
   failedActions: () => <SetupGiveUp />,
 });
+// The one-time question about the anonymous usage numbers (usage/ConsentDialog.tsx): only when the host says it is due,
+// on the PC only. While it loads nothing shows; it draws its own dialog frame.
+const ConsentDialog = lazyPart(notOnPhone("usage/ConsentDialog.tsx", () => import("./usage/ConsentDialog").then((m) => m.ConsentDialog)));
+// "Neu in EmberDeck" once after an update: the large card over the deck (onboarding/NewsSpotlight.tsx), the PC only.
+const NewsSpotlight = lazyPart(notOnPhone("onboarding/NewsSpotlight.tsx", () => import("./onboarding/NewsSpotlight").then((m) => m.NewsSpotlight)));
 
 /** The setup's file is missing: besides "Erneut versuchen" the way out, so the dashboard is never locked by it (also
  * over restarts). A first run is put off ("Später einrichten", it stays under Einstellungen → Hilfe & Info), a re-run is
@@ -297,25 +303,34 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   /* ---------- first run, tour, what's new, updates ---------- */
   // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts). Its chapters follow the
   // usage: with "devices" the window is the device centre, so the tour explains that instead of the panel's grid.
+  // The one-time question about the anonymous usage numbers (usage/useUsagePrompt.ts, opt-in): due when the host has no
+  // decision. What's new and the cards below wait for it; it waits for the setup, its tour offer and the tour.
+  const usagePrompt = useUsagePrompt(ready && !device && !blocked);
   const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); },
-    usage: center.usage });
+    usage: center.usage, held: usagePrompt.pending || !usagePrompt.known });
   const rerun = useSetupRerun(profile, closeSettings);
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts),
   // nor while what's new waits for its release notes (tour.newsPending, a few ms).
   const calm = !device && !setupOpen && !tour.tourRun && tour.hint === null && !tour.newsPending && !editing;
+  // An update may still come while the question waits (it never blocks updates); the optional cards wait for it.
   const updates = useUpdateOffer(profile.settings, calm, gameRunning);
+  // The question shows once nothing else is in front: not over the settings, another dialog, an update card (never
+  // over a countdown that would restart EmberDeck under it), in standby or with OLED protection on.
+  const consentOpen = usagePrompt.pending && calm && panel === null && !widgetId && !center.pairing && !updates.autoUpdate && !updates.updateNotice
+    && mode !== "standby" && !oledActive;
+  const offersCalm = calm && !usagePrompt.pending;
   // Once after the update: the Claude limits no longer refresh by themselves (shell/ClaudeLimitsNotice.tsx). It comes
   // before the community invitation, which then waits for another session.
-  const limitsNotice = useClaudeLimitsNotice(profile.settings, ready && !blocked && calm && !updates.autoUpdate && !updates.updateNotice);
+  const limitsNotice = useClaudeLimitsNotice(profile.settings, ready && !blocked && offersCalm && !updates.autoUpdate && !updates.updateNotice);
   // After the update that brought phone and tablet, until answered (shell/useOffers.ts): after what's new and the cards
   // above, not in standby or with OLED protection on. "Einrichten" runs the phone and tablet part of the setup as a re-run.
   const remoteOffer = useRemoteOffer(profile, { active: ready && !blocked && !device,
     // Not over an open dialog or the pairing (the settings, the device centre): it waits until they are closed.
-    free: calm && !updates.autoUpdate && !updates.updateNotice && !limitsNotice.notice && mode !== "standby" && !oledActive && panel === null && !center.pairing,
+    free: offersCalm && !updates.autoUpdate && !updates.updateNotice && !limitsNotice.notice && mode !== "standby" && !oledActive && panel === null && !center.pairing,
     start: (usage) => { Setup.preload(); return rerun.start({ usage }); } });
   const community = useCommunityOffer(profile.settings.onboarding, { ready: ready && !device, blocked: blocked || device, setupOpen, editing,
-    busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice || remoteOffer.notice,
-    free: calm && !updates.autoUpdate && !updates.updateNotice && !remoteOffer.notice });
+    busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice || remoteOffer.notice || usagePrompt.pending,
+    free: offersCalm && !updates.autoUpdate && !updates.updateNotice && !remoteOffer.notice });
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
   useSettingsRequest(openSettings);
   // The notification area's "Handy & Tablet" entries: pairing, device centre or the settings area (shell/useHostEvents.ts).
@@ -564,10 +579,12 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       {/* Hint cards, updates, PC actions, the tour, the setup and the recovery dialogs: the PC's, never a device's. */}
       {!device && <>
       {tour.hint === "tour" && !tour.tourRun && <TourOfferCard usage={center.usage} onDecline={tour.declineTour} onStart={() => tour.startTour(firstTourFor(center.usage))} />}
-      {tour.hint === "news" && !tour.tourRun && !setupOpen && <NewsCard version={version} tour={!!tour.newsChapter} onClose={tour.closeNews}
+      {tour.hint === "news" && !tour.tourRun && !setupOpen && <NewsSpotlight version={version} tour={!!tour.newsChapter} onClose={tour.closeNews}
         onAll={() => { tour.closeNews(); openSettings("help"); }}
         onTour={() => { const chapter = tour.newsChapter; tour.closeNews(); if (chapter) tour.startNewsTour(chapter); }} />}
       {updates.autoUpdate && <AutoUpdateCard latest={updates.updateState!.latest!} onInstall={updates.installAutomatic} onLater={updates.later} />}
+      {consentOpen && <ConsentDialog previous={usagePrompt.previous} onChoose={usagePrompt.choose} thanks={usagePrompt.thanks}
+        onJoin={usagePrompt.join} onLater={usagePrompt.later} />}
       <UpdateScreen />
       {powerDialog}
       {quitAsk && <QuitDialog onClose={() => setQuitAsk(false)} />}

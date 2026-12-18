@@ -79,11 +79,13 @@ public static class AppInfo
     /// <param name="updates">Update mode chosen in the installer (TakeInstallerUpdateMode), applied once by the interface.</param>
     /// <param name="installerUsage">Usage chosen in the installer ("panel", "devices", "both"; TakeInstallerUsage): the
     /// setup's preselection, handed over once.</param>
-    public static object Describe(bool firstRun, bool redactPaths = false, string? language = null, string? updates = null, string? installerUsage = null) => new
+    /// <param name="installerCommunity">"Zum Discord-Server" was opened in the installer (TakeInstallerCommunity): the
+    /// community invitation counts as answered.</param>
+    public static object Describe(bool firstRun, bool redactPaths = false, string? language = null, string? updates = null, string? installerUsage = null, bool installerCommunity = false) => new
     {
         version = Version, firstRun, portable = AppPaths.Portable, isolated = AppPaths.Isolated,
         dataDir = redactPaths ? AppPaths.Root.Replace(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "%USERPROFILE%") : AppPaths.Root,
-        perUser = PerUser, cpuSensorService = CpuSensorService, touch = Touch, language, updates, installerUsage, repository = Repository,
+        perUser = PerUser, cpuSensorService = CpuSensorService, touch = Touch, language, updates, installerUsage, installerCommunity, repository = Repository,
         // "EmberDeck vollständig entfernen" only for copies installed by Setup (SelfRemoval).
         canUninstall = SelfRemoval.Available,
     };
@@ -114,6 +116,23 @@ public static class AppInfo
     {
         if (isolated || Interlocked.Exchange(ref taken, 1) == 1) return null;
         return RemoteConfig.ParseUsage(TakeValue(root, keyPath, UsageValue));
+    }
+
+    /// <summary>"Zum Discord-Server" on the setup's thank-you page (after agreeing to the anonymous usage numbers): the value
+    /// "joined" under HKCU\Software\EmberDeck, so the app does not invite to the community server again.</summary>
+    public const string CommunityValue = "Community";
+    private static int _communityTaken;
+
+    /// <summary>
+    /// Whether the person opened the community invite in the installer, handed over once like the usage: read and removed
+    /// on the first call; true only for the value "joined". Copies with their own data folder leave it alone.
+    /// </summary>
+    public static bool TakeInstallerCommunity() => TakeInstallerCommunity(AppPaths.Isolated, Registry.CurrentUser, SettingsKey, ref _communityTaken);
+
+    internal static bool TakeInstallerCommunity(bool isolated, RegistryKey root, string keyPath, ref int taken)
+    {
+        if (isolated || Interlocked.Exchange(ref taken, 1) == 1) return false;
+        return TakeValue(root, keyPath, CommunityValue) == "joined";
     }
 
     /// <summary>The installer's answer to "Was darf ein Handy oder Tablet?": a token list of the setup (RemoteDefaults.SetupTokens).</summary>

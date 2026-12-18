@@ -48,6 +48,12 @@ try {
     if ($mw -notmatch '--remote-debugging-address=127\.0\.0\.1') { $build += 'Remote-Debugging nicht auf 127.0.0.1 begrenzt' }
     if ($mw -notmatch '(?s)#if DEBUG\s+//[^\r\n]*\r?\n(\s*//[^\r\n]*\r?\n)*\s*var debugArg') { $build += '--inspect-ui nicht auf Debug-Builds beschränkt' }
     if ((ReadFile 'src/EmberDeck/App.xaml.cs') -notmatch '(?s)#if DEBUG(?:(?!#endif).)*Diagnostics\.RunAsync') { $build += '--self-test nicht auf Debug-Builds beschränkt' }
+    # Anonymous usage numbers: the local test server switches exist in Debug builds only, and a Release build always uses
+    # the fixed counting service (UsageStats.ForArgs); nothing is sent before consent is checked in the host itself.
+    $usage = ReadFile 'src/EmberDeck/Services/UsageStats.cs'
+    if ($usage -notmatch '(?s)public static UsageStats ForArgs\(string\[\] args\)\s*\{\s*#if DEBUG(?:(?!#endif).)*--usage-preview(?:(?!#endif).)*--stats-url=(?:(?!#endif).)*#endif') { $build += '--usage-preview/--stats-url nicht auf Debug-Builds beschränkt' }
+    if ($usage -notmatch 'internal const string Base = "https://[a-z0-9.-]+\.workers\.dev";') { $build += 'Zähldienst der Nutzungszahlen nicht fest eingetragen' }
+    if ($usage -notmatch '(?s)public void Tick\(\)\s*\{\s*lock \(_gate\)\s*\{\s*if \(!Allowed\(\) \|\| !Granted\) return;') { $build += 'Nutzungszahlen ohne Einwilligungsprüfung' }
     # Tripwires for regressions (not a proof): cheap patterns over host and setup code.
     $hostFiles = @(Get-ChildItem src/EmberDeck, src/EmberDeck.Setup -Recurse -Filter *.cs | Where-Object FullName -notmatch '\\(bin|obj)\\')
     # Keyed by the path relative to the repository ("src/EmberDeck/Services/CoverStore.cs").

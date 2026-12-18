@@ -69,6 +69,59 @@
       <Setter Property="Padding" Value="8,0"/>
       <Setter Property="MinHeight" Value="40"/>
     </Style>
+    <!-- The equal partner of Primary where a person decides between two answers (the question about the usage numbers):
+         same height, width class, font size and weight, a neutral fill and a border with 4.0:1 against Back (#7A717E;
+         5.0:1 on hover), Ink text. Only the accept answer has the accent colour. -->
+    <SolidColorBrush x:Key="SecondaryEdge" Color="#7A717E"/>
+    <SolidColorBrush x:Key="SecondaryEdgeHover" Color="#8A818E"/>
+    <Style x:Key="Secondary" TargetType="Button" BasedOn="{StaticResource Button}">
+      <Setter Property="Background" Value="{StaticResource Surface}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource SecondaryEdge}"/>
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="MinHeight" Value="54"/>
+      <Setter Property="MinWidth" Value="200"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{StaticResource SurfaceHover}"/>
+          <Setter Property="BorderBrush" Value="{StaticResource SecondaryEdgeHover}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <!-- A link inside running text (a Hyperlink): accent, underlined on hover; with the keyboard also a soft accent
+         background, because a Hyperlink inside a TextBlock shows no focus frame of its own. -->
+    <Style x:Key="InlineLink" TargetType="Hyperlink">
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="TextDecorations" Value="{x:Null}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="TextDecorations" Value="Underline"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="TextDecorations" Value="Underline"/><Setter Property="Background" Value="#40FFB47A"/></Trigger>
+      </Style.Triggers>
+    </Style>
+    <!-- Slim, dark scroll bar in the setup's colours instead of the light system one (used where a text area may scroll). -->
+    <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
+      <Setter Property="Width" Value="6"/>
+      <Setter Property="MinWidth" Value="6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+              <Track.Thumb>
+                <Thumb>
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Background="#4A4250"/></ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
 
     <Style x:Key="Choice" TargetType="RadioButton">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>

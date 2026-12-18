@@ -71,6 +71,16 @@ copied, and the files copied so far are removed again. An update or repair can b
 files, so the installed version stays complete. If something goes wrong, the setup ends on an error page with the reason,
 **Open log** and **Try again**.
 
+The last page of a new installation asks **Support EmberDeck** (**Unterstütze EmberDeck**): may EmberDeck send
+anonymous usage numbers, a random installation ID and the version, so the project can count active installations? It
+shows how many installations take part (the community numbers), five short points (such as no name, no e-mail, no
+account) and **More about privacy** (**Mehr zum Datenschutz**). Nothing is preselected: **No, thanks** (**Nein,
+danke**) and **Yes, happy to support** (**Ja, gerne unterstützen**) both finish the installation and start EmberDeck,
+if **Start and set up afterwards** (**Danach starten und einrichten**) is ticked. If you close the window instead, EmberDeck asks once at its first start. Nothing is
+sent before you agree, and you can change your answer any time under **Settings → Help & info → Usage numbers** (see
+[Privacy](PRIVACY.md#anonymous-usage-numbers)). Updates and repairs do not ask, and neither does a new installation
+whose data folder already holds an answer.
+
 ## 3. First-run setup
 
 EmberDeck opens a short setup on its own. Its first screen asks for the language (**Sprache · Language**). Then choose
@@ -114,8 +124,7 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
 7. **All set**: check your choices, decide whether EmberDeck should **Switch views
    automatically** (off by default; for example to Gaming while a game runs), on **Start with Windows** and how
-   **Updates** arrive (**Automatic** or **Manual**), and whether to **Send anonymous usage numbers** (on by default:
-   only a random ID and the version, see [Privacy](PRIVACY.md#anonymous-usage-numbers)), then **Start dashboard**.
+   **Updates** arrive (**Automatic** or **Manual**), then **Start dashboard**.
 
 Your progress is saved after every step. If you skip the setup (**Set up later**), EmberDeck starts with a balanced
 default dashboard. You can run the setup again at any time from **Settings → Help & info → Run setup again**; your
@@ -125,6 +134,10 @@ After the setup, EmberDeck offers a short **tour** of the real interface. You ca
 **Help & info**. With **Phone & tablet** alone, the tour explains the device centre instead (see
 [Phone and tablet display](phone-and-tablet.md#first-start)); with **Both**, it adds the device centre after the
 panel's tour.
+
+If the installer's page about the usage numbers was closed without an answer, EmberDeck asks **Support EmberDeck**
+once after the setup and the tour offer. The question ends only with one of its two answers; nothing is sent before
+you agree.
 
 ## 4. Find your way around
 
@@ -160,7 +173,8 @@ automatically** in the installer): EmberDeck still downloads the new version in 
 check itself cannot be switched off.
 
 You can always update by hand, too: download and run the new setup. It finds your installation and updates it in
-place. After an update, EmberDeck shows **What's new** once.
+place. After an update, EmberDeck shows **What's new** once. If it has not asked about the anonymous usage numbers
+yet (for example after updating from 0.32.0), that question comes once before it; until you answer, nothing is sent.
 
 ## Uninstalling
 

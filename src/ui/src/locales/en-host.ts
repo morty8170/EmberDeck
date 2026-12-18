@@ -497,4 +497,7 @@ export const enHost: Record<string, string> = {
   "Die Rückfrage gilt nicht mehr. Bitte noch einmal tippen.": "This question is no longer valid. Please tap again.",
   // "Wieder beitreten" from a device while the PC's user has joined a call since (lane L9d).
   "Der PC ist schon in einem Gespräch.": "The PC is already in a call.",
+  // Switching off the anonymous usage numbers when the decision file can neither be written nor removed (UsageStats).
+  "Die Entscheidung konnte nicht gespeichert werden (Datei usage-consent im Datenordner gesperrt oder schreibgeschützt). Bis zum Neustart wird nichts gesendet; bitte noch einmal ausschalten.":
+    "The decision could not be saved (the file usage-consent in the data folder is locked or read-only). Nothing is sent until the next start; please switch it off again.",
 };

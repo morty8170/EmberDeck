@@ -29,10 +29,26 @@
     <Compile Include="..\Shared\WindowsProtection.cs" Link="WindowsProtection.cs" />
     <!-- Version order (update, repair or older version): the same SemVer rules as the app's update check. -->
     <Compile Include="..\Shared\SemVer.cs" Link="SemVer.cs" />
+    <!-- The decision about the anonymous usage numbers: the done page writes it for the app (same file format). -->
+    <Compile Include="..\Shared\UsageConsentFile.cs" Link="UsageConsentFile.cs" />
     <!-- Strict signer check of the downloads Setup runs (WebView2, PawnIO); the app's updater uses the same one. -->
     <Compile Include="..\Shared\Authenticode.cs" Link="Authenticode.cs" />
     <Resource Include="..\EmberDeck\Assets\EmberDeck.ico" Link="EmberDeck.ico" />
   </ItemGroup>
+  <!-- The repository has one source, RepositoryUrl in src/EmberDeck/EmberDeck.csproj (as for the app's AppInfo.Repository):
+       read at build time and kept as assembly metadata, so the done page links the privacy policy of exactly that
+       repository without naming it in the code. -->
+  <Target Name="EmberDeckRepositoryUrl" BeforeTargets="GetAssemblyAttributes">
+    <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)..\EmberDeck\EmberDeck.csproj" Query="/Project/PropertyGroup/RepositoryUrl/text()">
+      <Output TaskParameter="Result" PropertyName="EmberDeckRepositoryUrl" />
+    </XmlPeek>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>RepositoryUrl</_Parameter1>
+        <_Parameter2>$(EmberDeckRepositoryUrl)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
   <ItemGroup Condition="'$(PayloadDir)' != ''">
     <EmbeddedResource Include="$(PayloadDir)\engine.exe" LogicalName="engine.exe" />
     <EmbeddedResource Include="$(PayloadDir)\payload.txt" LogicalName="payload.txt" />

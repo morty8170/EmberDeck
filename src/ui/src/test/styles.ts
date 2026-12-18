@@ -11,7 +11,7 @@ export const styleFiles = (): string[] =>
 
 /** Stylesheets of src/styles that load with their part instead of at start (styles/index.ts, bundleBudget.ts). */
 // Built from the bare names: "report.css" written out reads like a host command to bridgeContract.test.ts.
-export const lazyStyleFiles: readonly string[] = ["report", "security", "preview", "setup-steps", "settings-window"].map((name) => `${name}.css`);
+export const lazyStyleFiles: readonly string[] = ["report", "security", "preview", "setup-steps", "usage", "news", "settings-window"].map((name) => `${name}.css`);
 
 /** One stylesheet of src/styles (for example "themefx.css"). */
 export const readStyle = (file: string) => readFileSync(join(folder, file), "utf8");

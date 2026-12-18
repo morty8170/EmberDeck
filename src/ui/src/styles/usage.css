@@ -1,0 +1,243 @@
+/* The anonymous usage numbers: the one-time question (usage/ConsentDialog.tsx), its community statistic
+   (usage/CommunityStats.tsx), the privacy details and the section in Hilfe & Info (usage/UsageSection.tsx).
+   One calm surface for the statistic (no cards inside cards); the two answers stay in view below the text, side by
+   side with the same size, font and weight; only "Ja, gerne unterstützen" carries the accent. Motion only through
+   transform and opacity, none with reduced motion. */
+
+/* ---- the question ---- */
+.app .dialog.consent-dialog { width: min(960px, 100%); }
+/* Flat bars (1280 × 400, 1920 × 480): wider, so the text, the statistic and the points stand side by side. */
+@media (max-height: 560px) { .app .dialog.consent-dialog { width: min(1180px, 100%); } }
+.consent-dialog .dialog-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  container-type: inline-size;
+}
+.consent-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px 26px 8px;
+}
+.consent-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "lead" "stats" "facts";
+  gap: 16px 30px;
+}
+.consent-lead { grid-area: lead; }
+.consent-body > .community-stats { grid-area: stats; align-self: start; }
+.consent-facts { grid-area: facts; }
+@container (min-width: 700px) {
+  .consent-body { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); grid-template-areas: "lead facts" "stats facts"; align-items: start; }
+}
+@container (min-width: 1040px) {
+  .consent-body { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "lead stats facts"; }
+}
+.consent-facts { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.consent-note {
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.5;
+  color: #ece7ea;
+  background: color-mix(in srgb, var(--accent) 11%, #ffffff05);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin: 0 0 16px;
+}
+.consent-lead { margin: 0; font-size: calc(15px * var(--font-scale)); line-height: 1.6; color: #eceaee; }
+.consent-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.consent-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: calc(14px * var(--font-scale));
+  line-height: 1.4;
+  color: #f0f1f5;
+}
+.consent-points svg { flex: none; margin-top: 1px; color: var(--accent); }
+.consent-data { font-size: calc(13px * var(--font-scale)); line-height: 1.55; color: var(--muted); }
+.consent-more { align-self: flex-start; min-height: 44px; }
+.consent-actions .consent-policy { flex: 0 0 auto; margin-right: auto; align-self: center; min-height: 48px; font-size: calc(14px * var(--font-scale)); font-weight: 600; }
+@container (max-width: 540px) { .consent-actions .consent-policy { align-self: flex-start; } }
+.consent-actions .consent-more-bar { display: none; flex: 0 0 auto; margin-right: auto; align-self: center; min-height: 48px; font-size: calc(14px * var(--font-scale)); font-weight: 600; }
+@media (max-height: 440px) and (min-width: 900px) {
+  .consent-facts .consent-more { display: none; }
+  .consent-actions .consent-more-bar { display: inline-flex; }
+}
+.consent-actions {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 14px 26px 20px;
+  border-top: 1px solid #ffffff12;
+}
+.consent-actions button {
+  flex: 0 1 270px;
+  min-width: 0;
+  min-height: 56px;
+  font-size: calc(16px * var(--font-scale));
+  font-weight: 700;
+}
+/* The decline is a real button: a visible border (above 3:1 on the dialog) and full-strength text. */
+.app .consent-decline { background: #ffffff0a; border: 1.5px solid #ffffff7a; color: #f4f2f5; }
+.app .consent-decline:hover:not(:disabled) { background: #ffffff17; }
+@container (max-width: 540px) {
+  .consent-scroll { padding: 16px 18px 6px; }
+  .consent-actions { flex-direction: column; padding: 12px 18px 16px; gap: 10px; }
+  .consent-actions button { flex: none; width: 100%; }
+}
+/* Short panels (800 × 480, bars like 1280 × 400): tighter spacing and a slimmer statistic, so text, numbers and both
+   answers stay in view without scrolling. Touch targets stay at least 48 px. */
+@media (max-height: 560px) {
+  .consent-dialog .dialog-header { min-height: 56px; padding-top: 6px; padding-bottom: 6px; }
+  .consent-scroll { padding: 12px 22px 6px; }
+  .consent-body { gap: 10px 24px; }
+  .consent-note { font-size: calc(12px * var(--font-scale)); line-height: 1.4; padding: 7px 12px; margin-bottom: 10px; }
+  .consent-lead { font-size: calc(13.5px * var(--font-scale)); line-height: 1.45; }
+  .consent-points { gap: 4px; }
+  .consent-points li { font-size: calc(13px * var(--font-scale)); }
+  .consent-data { font-size: calc(12px * var(--font-scale)); line-height: 1.4; }
+  .consent-facts { gap: 6px; }
+  .consent-actions { padding: 8px 22px 12px; }
+  .consent-actions button { min-height: 48px; }
+  .consent-dialog .community-stats { gap: 6px; padding: 10px 14px; }
+  .consent-dialog .community-overline { display: none; }
+  .consent-dialog .community-tiles { min-height: 56px; }
+  .consent-dialog .community-number { font-size: calc(28px * var(--font-scale)); }
+  .consent-dialog .community-number.small { font-size: calc(22px * var(--font-scale)); }
+  .consent-dialog .community-fallback, .consent-dialog .community-zero { min-height: 56px; }
+}
+
+/* ---- the thank-you page after "Ja" (community invitation) ---- */
+.app .dialog.consent-dialog.consent-thanks { width: min(720px, 100%); }
+.consent-thanks .dialog-icon { color: var(--accent); }
+.consent-thanks-body { display: flex; align-items: flex-start; gap: 20px; }
+.consent-thanks-body > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.consent-thanks-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  /* Discord's own blurple with white, in every theme. */
+  color: #ffffff /* keep-color */;
+  background: #5865f2 /* keep-color */;
+}
+.consent-thanks .consent-actions button { flex: 0 0 auto; min-width: 210px; padding: 0 24px; white-space: nowrap; }
+/* Both answers become active together after a moment (ConsentDialog.tsx useArmed): dimmed equally until then. */
+.consent-actions button[data-armed="false"] { opacity: 0.55; cursor: default; }
+.consent-actions button[data-armed="true"] { transition: opacity 0.25s ease; }
+@container (max-width: 540px) { .consent-thanks-body { flex-direction: column; gap: 14px; } }
+
+/* ---- the community statistic ---- */
+.community-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px 14px;
+  border-radius: 18px;
+  background: #ffffff07;
+  border: 1px solid #ffffff15;
+}
+.community-overline {
+  font-size: max(12px, calc(11px * var(--font-scale)));
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 650;
+  color: var(--muted);
+}
+.community-tiles { display: flex; align-items: stretch; gap: 18px; min-height: 76px; }
+.community-tile { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; }
+.community-tile.main { flex: 1.35 1 0; }
+.community-tile:not(.main) { flex: 1 1 0; }
+.community-tile + .community-tile { padding-left: 18px; border-left: 1px solid #ffffff17; }
+.community-number {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: calc(34px * var(--font-scale));
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  color: #fff6ef;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.community-number.small { font-size: calc(26px * var(--font-scale)); }
+.community-flame { flex: none; color: var(--accent); }
+.community-label { display: flex; flex-direction: column; gap: 1px; }
+.community-label strong { font-size: calc(13px * var(--font-scale)); font-weight: 600; color: #edeef2; }
+.community-label small { font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); }
+.community-live {
+  position: relative;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #5fd98a;
+}
+.community-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #5fd98a;
+  animation: community-pulse 2s ease-out infinite;
+}
+.community-live.still::after,
+.app.reduce-motion .community-live::after,
+.app.game-running .community-live::after { display: none; }
+@keyframes community-pulse {
+  from { transform: scale(1); opacity: 0.55; }
+  to { transform: scale(2.8); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .community-live::after { display: none; } }
+.community-caption { font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.45; color: var(--muted); }
+.community-fallback, .community-zero { display: flex; align-items: center; gap: 10px; min-height: 76px; margin: 0; line-height: 1.45; }
+.community-fallback { font-size: calc(13px * var(--font-scale)); color: var(--muted); }
+.community-fallback svg { flex: none; }
+.community-zero { font-size: calc(14px * var(--font-scale)); color: #ebe9ee; }
+.community-tile.skeleton i { display: block; width: 70%; height: 30px; border-radius: 8px; background: #ffffff10; }
+.community-tile.skeleton i + i { width: 55%; height: 14px; }
+.community-stats.compact { padding: 12px 16px; }
+.community-stats.compact .community-tiles { min-height: 64px; }
+.community-stats.compact .community-number { font-size: calc(28px * var(--font-scale)); }
+.community-stats.compact .community-number.small { font-size: calc(22px * var(--font-scale)); }
+.community-stats.compact .community-fallback, .community-stats.compact .community-zero { min-height: 64px; }
+
+/* ---- privacy details (question and settings) ---- */
+.usage-privacy { display: flex; flex-direction: column; gap: 10px; }
+.usage-privacy dl { display: grid; gap: 10px; margin: 0; }
+.usage-privacy dl > div { display: grid; grid-template-columns: minmax(112px, 150px) minmax(0, 1fr); gap: 16px; }
+.usage-privacy dt { font-size: calc(13px * var(--font-scale)); font-weight: 650; color: #eff0f4; line-height: 1.5; }
+.usage-privacy dd { margin: 0; font-size: calc(13px * var(--font-scale)); line-height: 1.5; color: #cbd0d9; }
+.usage-privacy .text-button { align-self: flex-start; min-height: 44px; }
+@container (max-width: 560px) {
+  .usage-privacy dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
+/* ---- Hilfe & Info → Nutzungszahlen ---- */
+.usage-section { display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
+.usage-section > p { margin: 0; }
+.usage-details > summary {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.usage-details > summary::-webkit-details-marker { display: none; }
+.usage-chevron { transition: transform 0.18s ease; }
+.usage-details[open] .usage-chevron { transform: rotate(180deg); }
+.usage-details[open] > summary { margin-bottom: 10px; }
+@media (prefers-reduced-motion: reduce) { .usage-chevron { transition: none; } }

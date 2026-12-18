@@ -11,7 +11,7 @@
 | [Windows security](windows-security.md) · [Deutsch](windows-security.de.md) | Smart App Control, SmartScreen and what EmberDeck shows about them |
 | [FAQ](faq.md) | Short answers |
 | [Screenshot gallery](screenshots.md) | Every view, template and theme |
-| [Privacy](PRIVACY.md) | What is stored and which connections EmberDeck makes |
+| [Privacy](PRIVACY.md) · [Deutsch](PRIVACY.de.md) | What is stored and which connections EmberDeck makes; the exact [consent text](usage-consent-text.md) of the anonymous usage numbers |
 | [Development](development.md) | Architecture, build, tests, security gate, screenshots, releases |
 
 EmberDeck speaks English and German. The guides quote the labels of the English interface; the pictures show it too.
