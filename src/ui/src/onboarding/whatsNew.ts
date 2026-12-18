@@ -12,6 +12,40 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.32.0", [
+    "Updates laden jetzt im Hintergrund: Erst wenn die neue Version fertig geladen und geprüft ist, kommt der Countdown oder der Hinweis, und die Installation startet sofort.",
+    "Updates lassen sich nicht mehr ganz abschalten. Statt „Aus“ gibt es „Manuell“: EmberDeck erinnert dann bei jedem Start an das Update und installiert erst auf deinen Tipp.",
+    "Neu: anonyme Nutzungszahlen. Alle 10 Minuten nur eine zufällige ID und die Version, keine persönlichen Daten. Abschaltbar unter Einstellungen › Hilfe & Info › Nutzungszahlen.",
+  ], [
+    "Updates now download in the background: the countdown or the notice only appears once the new version is downloaded and checked, and installing starts at once.",
+    "Updates can no longer be switched off completely. Instead of “Off” there is “Manual”: EmberDeck then reminds you of the update at every start and installs only when you tap.",
+    "New: anonymous usage numbers. Every 10 minutes only a random ID and the version, no personal data. Switch them off under Settings › Help & info › Usage numbers.",
+  ], {
+    de: {
+      added: [
+        "Updates im Hintergrund: Sobald eine neue Version bekannt ist, lädt EmberDeck Installer, Prüfsummenliste und Signatur leise herunter und prüft sie (direkt vor dem Start noch einmal). Erst dann kommt bei „Automatisch“ der Countdown und bei „Manuell“ der Hinweis; die Installation wartet auf keinen Download mehr. Den Fortschritt zeigt Einstellungen › Hilfe & Info › Updates. Klappt ein Download nicht, versucht EmberDeck es leise nach 30 Minuten und danach seltener wieder; „Jetzt aktualisieren“ geht wie bisher.",
+        "Anonyme Nutzungszahlen, damit das Projekt zählen kann, wie viele EmberDeck nutzen und welche Versionen laufen, ohne jemanden doppelt zu zählen: Alle 10 Minuten gehen eine zufällige Installations-ID (Datei „usage-id“, aus nichts abgeleitet) und die Version an einen kleinen Zähler des Projekts. Keine Namen, Pfade, Widgets, Spiele oder Einstellungen; IP-Adressen werden nicht gespeichert, Einträge nach 31 Tagen gelöscht. Standardmäßig an, abschaltbar unter Einstellungen › Hilfe & Info › Nutzungszahlen und in der Einrichtung; abgeschaltet bleibt es auf diesem PC aus, auch nach Profilwechsel, Sicherung oder Import. Kopien mit eigenem Datenordner, Handys, Tablets und die Android-App senden nichts.",
+      ],
+      changed: [
+        "Updates lassen sich nicht mehr abschalten: Der Modus „Aus“ ist weg, wer ihn hatte, steht jetzt auf „Manuell“. EmberDeck sucht immer kurz nach dem Start und etwa alle 12 Stunden und lädt eine neue Version auch bei „Manuell“ selbst herunter, auch über eine getaktete Verbindung.",
+        "„Manuell“ erinnert bei jedem Start: Der Hinweis „Update verfügbar“ kommt, sobald der Download fertig ist, und bei jedem Start wieder; „Später“ blendet ihn nur bis zum nächsten Start aus, statt die Version ganz zu überspringen.",
+        "Bei „Automatisch“ holt ein kurzer Verbindungsabbruch nicht mehr den großen Installationsbildschirm: Es wird erst leise im Hintergrund wiederholt.",
+        "Der Knopf „Download for Windows“ im README startet den Download direkt, statt die Release-Seite zu öffnen; darunter steht, was bei einer SmartScreen-Warnung zu tun ist.",
+      ],
+    },
+    en: {
+      added: [
+        "Updates in the background: as soon as a new version is known, EmberDeck quietly downloads its installer, checksum list and signature and checks them (once more right before it runs). Only then does “Automatic” show its countdown and “Manual” its notice; installing no longer waits for a download. Settings › Help & info › Updates shows the progress. If a download fails, EmberDeck quietly tries again after 30 minutes and then less often; “Update now” works as before.",
+        "Anonymous usage numbers, so the project can count how many people use EmberDeck and which versions run, without counting anyone twice: every 10 minutes a random installation ID (file “usage-id”, derived from nothing) and the version go to a small counter run by the project. No names, paths, widgets, games or settings; IP addresses are not stored, entries are deleted after 31 days. On by default, switch it off under Settings › Help & info › Usage numbers and in the setup; switched off, it stays off on this PC, also after a profile switch, a backup or an import. Copies with their own data folder, phones, tablets and the Android app send nothing.",
+      ],
+      changed: [
+        "Updates can no longer be switched off: the mode “Off” is gone, whoever had it now uses “Manual”. EmberDeck always checks shortly after start and about every 12 hours and downloads a new version by itself also in “Manual”, also over a metered connection.",
+        "“Manual” reminds you at every start: the notice “Update available” appears once the download is ready and again at each start; “Later” hides it only until the next start instead of skipping that version for good.",
+        "In “Automatic”, a short drop of the connection no longer brings up the full-screen install screen: it is retried quietly in the background first.",
+        "The “Download for Windows” button in the README starts the download right away instead of opening the release page; a line below it says what to do when SmartScreen warns.",
+      ],
+    },
+  }),
   release("0.31.1", [
     "Android-App: Die Helligkeit des Handys funktioniert nachts wieder. „Nacht abdunkeln“ ist jetzt standardmäßig aus, einmalig auch auf schon gekoppelten Geräten.",
     "Kleine Musikkarten auf Handy und Tablet haben einen „⋯“-Knopf neben dem Titel: Warteschlange, Lieblingssongs und Spotify-Bibliothek (optional).",
