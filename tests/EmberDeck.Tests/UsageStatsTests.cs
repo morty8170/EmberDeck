@@ -36,6 +36,13 @@ public sealed class UsageStatsTests : IDisposable
         return (stats, http);
     }
 
+    /// <summary>Waits for a message sent in the background: up to 10 s (the release gate runs scanners in parallel, so a
+    /// short fixed wait was not enough there), checked every 10 ms.</summary>
+    private static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 1000 && !done(); i++) await Task.Delay(10);
+    }
+
     private static JsonNode Profile(object? usageStats) => JsonNode.Parse($$"""{ "settings": { "usageStats": {{(usageStats == null ? "null" : usageStats.ToString()!.ToLowerInvariant())}} } }""")!;
 
     [Fact]
@@ -122,7 +129,7 @@ public sealed class UsageStatsTests : IDisposable
         pc.Tick(Profile(true)); // first tick sets the one-minute wait
         _now += UsageStats.FirstDelay;
         pc.Tick(Profile(true));
-        for (var i = 0; i < 50 && http.Sent.Count == 0; i++) await Task.Delay(10);
+        await Until(() => http.Sent.Count >= 1);
         Assert.Single(http.Sent);
     }
 
@@ -140,7 +147,7 @@ public sealed class UsageStatsTests : IDisposable
         Assert.Single(http.Sent);
         _now = start + UsageStats.Interval;
         stats.Tick(profile);
-        for (var i = 0; i < 50 && http.Sent.Count < 2; i++) await Task.Delay(10);
+        await Until(() => http.Sent.Count >= 2);
         Assert.Equal(2, http.Sent.Count);
     }
 
@@ -165,7 +172,7 @@ public sealed class UsageStatsTests : IDisposable
         Assert.Empty(http.Sent);
         _now = start + UsageStats.FirstDelay;
         stats.Tick(profile);
-        for (var i = 0; i < 50 && http.Sent.Count == 0; i++) await Task.Delay(10);
+        await Until(() => http.Sent.Count >= 1);
         Assert.Single(http.Sent);
         _now += TimeSpan.FromMinutes(9);
         stats.Tick(profile);
@@ -176,7 +183,7 @@ public sealed class UsageStatsTests : IDisposable
         Assert.False(await stats.SendAsync());
         _now += UsageStats.Retry;
         stats.Tick(profile);
-        for (var i = 0; i < 50 && http.Sent.Count < 3; i++) await Task.Delay(10);
+        await Until(() => http.Sent.Count >= 3);
         Assert.Equal(3, http.Sent.Count);
     }
 }
