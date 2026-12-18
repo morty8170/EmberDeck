@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
-import { ChoiceChips } from "../dialogs";
+import { ChoiceChips, Toggle } from "../dialogs";
 import { labels, locale, msg, t } from "../i18n";
 import type { UpdateMode, UpdateState } from "../types";
 import { updateModes } from "../types";
@@ -30,13 +30,12 @@ export { autoUpdateDelay, autoUpdateNote, autoUpdateReady, autoUpdateWaitingUnti
 export const updateBusy = (u?: UpdateState) => !!u && ["downloading", "verifying", "installing"].includes(u.status);
 const busy = (u?: UpdateState) => u?.status === "checking" || updateBusy(u);
 
-export const updateModeNames: Record<UpdateMode, string> = labels({ auto: msg("Automatisch"), manual: msg("Manuell"), off: msg("Aus") });
+export const updateModeNames: Record<UpdateMode, string> = labels({ auto: msg("Automatisch"), manual: msg("Manuell") });
 export function updateModeDetail(mode: UpdateMode, perUser = true): string {
   switch (mode) {
-    case "auto": return t("Neue Versionen werden selbst geladen und frühestens 3 Stunden nach Erscheinen nach einem Hinweis mit 60 Sekunden Countdown installiert, nie während eines Spiels. Mit „Später“ wartet das Update 6 Stunden.")
+    case "auto": return t("Neue Versionen werden im Hintergrund geladen und frühestens 3 Stunden nach Erscheinen nach einem Hinweis mit 60 Sekunden Countdown installiert, nie während eines Spiels. Mit „Später“ wartet das Update 6 Stunden.")
       + (perUser ? "" : t(" Bei einer Installation für alle Benutzer fragt Windows dabei um Erlaubnis; der Countdown beginnt deshalb nur, wenn gerade jemand am PC ist."));
-    case "manual": return t("EmberDeck meldet neue Versionen; installiert wird erst, wenn du „Jetzt aktualisieren“ tippst.");
-    case "off": return t("Keine automatische Suche. „Jetzt suchen“ funktioniert trotzdem.");
+    case "manual": return t("Neue Versionen werden im Hintergrund geladen. Danach erinnert EmberDeck bei jedem Start daran; installiert wird erst, wenn du „Jetzt aktualisieren“ tippst.");
   }
 }
 export function updateStatusText(u?: UpdateState): string {
@@ -44,7 +43,11 @@ export function updateStatusText(u?: UpdateState): string {
   switch (u.status) {
     case "checking": return t("Suche nach Updates …");
     case "current": return t("Du hast die neueste Version ({current}).", { current: u.current });
-    case "available": return t("Version {latest} ist verfügbar (installiert: {current}).", { latest: u.latest ?? "", current: u.current });
+    case "available": return u.prepared === "loading"
+      ? t("Version {latest} wird im Hintergrund geladen … {progress} %", { latest: u.latest ?? "", progress: u.progress ?? 0 })
+      : u.prepared === "ready"
+        ? t("Version {latest} ist geladen und bereit (installiert: {current}).", { latest: u.latest ?? "", current: u.current })
+        : t("Version {latest} ist verfügbar (installiert: {current}).", { latest: u.latest ?? "", current: u.current });
     case "downloading": return t("Update wird geladen … {progress} %", { progress: u.progress ?? 0 });
     case "verifying": return t("Signatur und Prüfsumme werden geprüft …");
     case "installing": return t("Das Update wird installiert. EmberDeck schließt sich kurz und startet neu.");
@@ -54,7 +57,7 @@ export function updateStatusText(u?: UpdateState): string {
 }
 
 /** Choice of the update mode (settings and setup). */
-export function UpdateModeChoice({ columns = 3 }: { columns?: number }) {
+export function UpdateModeChoice({ columns = 2 }: { columns?: number }) {
   const { update } = useDeckActions();
   const profile = useProfile();
   const { app } = useDeckStatus();
@@ -64,6 +67,18 @@ export function UpdateModeChoice({ columns = 3 }: { columns?: number }) {
       onChange={(m) => update((p) => { p.settings.updateMode = m; delete p.settings.updateCheck; })} />
     <p className="muted">{updateModeDetail(mode, app?.perUser ?? true)}</p>
   </>;
+}
+
+/** What the switch "Anonyme Nutzungszahlen" says (settings, setup, what's new). */
+export const usageStatsText = () => t("EmberDeck sendet alle 10 Minuten eine zufällige ID und die Versionsnummer, damit gezählt werden kann, wie viele EmberDeck nutzen. Keine Namen, Pfade, Spiele oder Einstellungen; die IP-Adresse wird nicht gespeichert.");
+
+/** "Anonyme Nutzungszahlen" (host UsageStats, docs/PRIVACY.md). On unless switched off; seeing the switch counts as
+ * being told, so switching it on (or leaving it on in the setup) sets it to true. */
+export function UsageStatsToggle() {
+  const { update } = useDeckActions();
+  const profile = useProfile();
+  return <Toggle label={t("Anonyme Nutzungszahlen senden")} checked={profile.settings.usageStats !== false} detail={usageStatsText()}
+    onChange={(on) => update((p) => { p.settings.usageStats = on; })} />;
 }
 
 /** Countdown card before an automatic installation; "Später" lets it wait. Installs once when the time is up. */
@@ -126,11 +141,13 @@ export function UpdatesSection() {
     </details>}
     {available && !u.canInstall && <p className="muted">{t("Diese Kopie aktualisiert sich nicht selbst (portable Kopie oder eigener Datenordner). Die neue Version gibt es auf GitHub.")}</p>}
     <div className="help-actions">
-      {available && u.canInstall && <button className="primary-button" disabled={busy(u)} onClick={() => void run("update.install")}><Download size={18} />{t("Jetzt aktualisieren")}</button>}
+      {available && u.canInstall && <button className="primary-button" disabled={busy(u) || u.prepared === "loading"} onClick={() => void run("update.install")}><Download size={18} />{t("Jetzt aktualisieren")}</button>}
       {u?.page && <button className="secondary-button" onClick={() => void run("update.page")}><ExternalLink size={18} />{t("Auf GitHub ansehen")}</button>}
       {u && <button className="secondary-button" disabled={busy(u)} onClick={() => void run("update.check")}><RefreshCw size={18} />{t("Jetzt suchen")}</button>}
       {u?.error && isAppControlMessage(u.error) && <button className="secondary-button" onClick={openSecuritySettings}><ShieldAlert size={18} />{t("Details zum Windows-Schutz")}</button>}
     </div>
     <UpdateModeChoice />
+    <h3>{t("Nutzungszahlen")}</h3>
+    <UsageStatsToggle />
   </>;
 }

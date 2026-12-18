@@ -229,6 +229,7 @@ public static partial class RemoteFieldPolicy
         ["updateMode"] = RemoteSetting.Drop,
         ["updateCheck"] = RemoteSetting.Drop,
         ["updateSkip"] = RemoteSetting.Drop,
+        ["usageStats"] = RemoteSetting.Drop,
         ["onboarding"] = RemoteSetting.Drop,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 

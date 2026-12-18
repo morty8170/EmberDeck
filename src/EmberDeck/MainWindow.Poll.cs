@@ -119,8 +119,12 @@ public partial class MainWindow
             // Agents only while something shows them or an own task runs (no Codex/Claude process every minute otherwise).
             if (AgentSchedule.ProbeDue(DateTimeOffset.UtcNow, _lastAgentProbe, _demand.Active("agents"), _codex.HasActiveWork() || _claude.HasActiveWork())) ConnectAgentsAsync().Forget("agents-connect");
             if (_demand.Active("agents")) _claude.ProbeLimitsAsync().Forget("claude-limits");
-            // Update check (setting "Automatisch nach Updates suchen", default on): shortly after start, then every 12 hours.
-            if (_updates.Due && UpdateService.Enabled(_profile)) _updates.CheckAsync().Forget("update-check");
+            // Update check (always on since mode "Aus" is gone): shortly after start, then every 12 hours. A newer version
+            // is then downloaded and verified in the background (UpdateService.PrepareAsync).
+            if (_updates.Due) _updates.CheckAsync().Forget("update-check");
+            else if (_updates.PrepareDue) _updates.PrepareAsync().Forget("update-prepare");
+            // Anonymous usage numbers (settings "Anonyme Nutzungszahlen"): every 10 minutes while switched on.
+            _usageStats.Tick(_profile);
         }
         catch (Exception ex) { Log.Error("poll", ex); }
         finally { _polling = false; if (_closed) _hardware.Dispose(); if (pollClock != 0) _pollTimes.Add((long)Stopwatch.GetElapsedTime(pollClock).TotalMilliseconds); }

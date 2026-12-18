@@ -71,13 +71,18 @@ describe("useUpdateOffer", () => {
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("update.install", { automatic: true });
   });
 
-  it("shows the notice in mode manual, for a young release and for copies that cannot install, until Später", async () => {
+  it("shows the notice in mode manual, for a young release and for copies that cannot install; Später hides it until the next start", async () => {
     fakeDeck.reset({ profile: mode("manual"), snapshot: withUpdate(release()) });
     await render(<Probe />);
     expect([offer.autoUpdate, offer.updateNotice]).toEqual([false, true]);
     await act(async () => offer.skip());
-    expect(fakeDeck.profile.settings.updateSkip).toBe("0.26.0");
+    expect(fakeDeck.profile.settings.updateSkip).toBeUndefined();
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("EmberDeck erinnert beim nächsten Start wieder an das Update.");
     expect(offer.updateNotice).toBe(false);
+    // The next start (a fresh hook): the reminder is back.
+    fakeDeck.reset({ profile: mode("manual"), snapshot: withUpdate(release()) });
+    await render(<Probe key="next-start" />);
+    expect(offer.updateNotice).toBe(true);
 
     fakeDeck.reset({ profile: mode("auto"), snapshot: withUpdate(release({ publishedAt: new Date(NOW - 3600_000).toISOString() })) });
     await render(<Probe />);
@@ -87,10 +92,26 @@ describe("useUpdateOffer", () => {
     expect([offer.autoUpdate, offer.updateNotice]).toEqual([false, true]);
   });
 
-  it("offers nothing in mode off", async () => {
+  it("treats the old mode off as manual (updates can no longer be switched off)", async () => {
     fakeDeck.reset({ profile: mode("off"), snapshot: withUpdate(release()) });
     await render(<Probe />);
-    expect([offer.autoUpdate, offer.updateNotice]).toEqual([false, false]);
+    expect([offer.autoUpdate, offer.updateNotice]).toEqual([false, true]);
+  });
+
+  it("shows up only once the background download is ready, or failed (then installing loads it as before)", async () => {
+    for (const m of ["manual", "auto"] as const) {
+      fakeDeck.reset({ profile: mode(m), snapshot: withUpdate(release({ prepared: "loading" })) });
+      await render(<Probe key={m} />);
+      expect([offer.autoUpdate, offer.updateNotice]).toEqual([false, false]);
+      await act(async () => { fakeDeck.actions.setSnapshot(withUpdate(release({ prepared: "ready" }))); });
+      expect([offer.autoUpdate, offer.updateNotice]).toEqual(m === "auto" ? [true, false] : [false, true]);
+      await act(async () => { fakeDeck.actions.setSnapshot(withUpdate(release({ prepared: "failed" }))); });
+      expect([offer.autoUpdate, offer.updateNotice]).toEqual(m === "auto" ? [true, false] : [false, true]);
+    }
+    // A copy that cannot install never downloads: its notice (with the link to GitHub) does not wait for it.
+    fakeDeck.reset({ profile: mode("manual"), snapshot: withUpdate(release({ canInstall: false, prepared: null })) });
+    await render(<Probe />);
+    expect(offer.updateNotice).toBe(true);
   });
 });
 

@@ -3,8 +3,14 @@ import { locale, t } from "../i18n";
 import type { Profile, UpdateMode, UpdateState } from "../types";
 
 export const updateAvailable = (u?: UpdateState): u is UpdateState & { latest: string } => u?.status === "available" && !!u.latest;
-/** The update mode of a profile (missing = "auto"; profiles before 0.17 with the check switched off = "off"). */
-export const updateModeOf = (s: Profile["settings"]): UpdateMode => s.updateMode ?? (s.updateCheck === false ? "off" : "auto");
+/** The update mode of a profile (missing = "auto"). Updates can no longer be switched off (0.32): the old "off" and a
+ * profile before 0.17 with the check switched off count as "manual". */
+export const updateModeOf = (s: Profile["settings"]): UpdateMode =>
+  s.updateMode === "off" || (s.updateMode === undefined && s.updateCheck === false) ? "manual" : s.updateMode ?? "auto";
+/** The update is downloaded and verified (in the background), or the background download failed and "Jetzt
+ * aktualisieren" loads it in the foreground as before: only then does the update show up by itself. Older hosts without
+ * the background download (no `prepared` at all) count as ready. */
+export const updateReady = (u?: UpdateState) => !!u && (u.prepared === undefined || u.prepared === "ready" || u.prepared === "failed");
 /** Seconds between the notice and the automatic installation. */
 export const autoUpdateDelay = 60;
 /** Mode "auto" installs a release only once it is this old (time to pull a broken release); by hand at once. */
@@ -21,12 +27,12 @@ export function autoUpdateFrom(u?: UpdateState): number | null {
 export const updateFailed = (u?: UpdateState) => !!u?.latest && u.failedVersion === u.latest;
 
 /**
- * Whether mode "auto" starts its countdown now: an installable, newer release at least 3 h old, no error, not the
- * version that failed last time, no game, not postponed with "Später". For all users (Windows asks for permission)
+ * Whether mode "auto" starts its countdown now: an installable, newer release at least 3 h old and downloaded (or the
+ * background download failed), no error, not the version that failed last time, no game, not postponed with "Später". For all users (Windows asks for permission)
  * only while someone is at the PC, so the confirmation does not wait unattended with the panel locked.
  */
 export function autoUpdateReady(u: UpdateState | undefined, c: { mode: UpdateMode; game: boolean; laterUntil: number; idleSeconds?: number; now: number }): boolean {
-  if (c.mode !== "auto" || !updateAvailable(u) || !u.canInstall || u.error || c.game || c.now < c.laterUntil || updateFailed(u)) return false;
+  if (c.mode !== "auto" || !updateAvailable(u) || !u.canInstall || u.error || c.game || c.now < c.laterUntil || updateFailed(u) || !updateReady(u)) return false;
   const from = autoUpdateFrom(u);
   if (from === null || c.now < from) return false;
   return u.perUser !== false || (c.idleSeconds !== undefined && c.idleSeconds < autoUpdatePresentSeconds);

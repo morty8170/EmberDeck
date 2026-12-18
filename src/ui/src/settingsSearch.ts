@@ -113,7 +113,8 @@ export const settingIndex: SettingEntry[] = [
   { tab: "report", label: msg("Problem melden"), words: "Fehlerbericht Fehler melden Bericht Bug Diagnose Diagnosebericht Absturz abgestürzt Problem Discord Forum report crash error" },
   { tab: "report", label: msg("Ausführliches Protokoll für die nächste Sitzung"), words: "Log Protokoll ausführlich Fehlersuche verbose debug logging" },
   { tab: "report", label: msg("Systemübersicht"), words: "Diagnose System Version Installation Monitore Sensoren RAM Log Protokoll öffnen" },
-  { tab: "help", label: msg("Updates"), words: "Update aktualisieren Version automatisch", keys: ["updateMode"] },
+  { tab: "help", label: msg("Updates"), words: "Update aktualisieren Version automatisch manuell", keys: ["updateMode"] },
+  { tab: "help", label: msg("Nutzungszahlen"), words: "Nutzungszahlen anonym Statistik Telemetrie zählen Datenschutz usage statistics telemetry privacy", keys: ["usageStats"] },
   { tab: "help", label: msg("Hilfe & Info"), words: "Tour Einrichtung Neuigkeiten Hilfe" },
   // Options of a single card (WidgetSettings.tsx, FeatureSettings.tsx): they stay with the card.
   { widget: "card", label: msg("Beschriftung"), words: "Titel Name Karte umbenennen Widget" },
@@ -172,7 +173,7 @@ export const settingHomes: Record<SettingKey, string | "content" | null> = {
   clockFont: "appearance", cardStyle: "appearance", style: "themes", decor: "themes", autoAccent: "themes",
   dynamicBackground: "background", themes: "themes", modeThemes: "themes", hotkeys: "hotkeys", clock24: "appearance",
   rateUnit: "appearance", pingTarget: "appearance", savedBy: null, schema: null, pages: "pages", viewBrightness: "pages", visualizer: "pages",
-  widgetTemplates: "content", audioProfiles: "automation", updateMode: "help", updateCheck: null, updateSkip: null,
+  widgetTemplates: "content", audioProfiles: "automation", updateMode: "help", updateCheck: null, updateSkip: null, usageStats: "help",
   onboarding: null,
 };
 

@@ -337,7 +337,7 @@ export function withMinimumSizes(value: unknown): unknown {
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
  * number) is not migrated backwards. A profile made from the defaults (firstRunProfile) starts at the current number,
  * so its first reload does not run these against choices already made in the setup. */
-export const profileSchema = 6;
+export const profileSchema = 7;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
@@ -358,6 +358,9 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
   // The night dimming of phones and tablets ("Nacht abdunkeln", 15 % in the app) was on by default; now it is off until
   // the user switches it on: switched off once on every device layout, switched on again afterwards it stays on.
   [6, (profile) => { for (const layout of profile.deviceLayouts ?? []) if (layout.standby) layout.standby.dimNight = false; }],
+  // 0.32: updates can no longer be switched off. "Aus" becomes "Manuell" (EmberDeck reminds at every start), and the
+  // dismissed version of the old notice goes (the reminder no longer skips versions).
+  [7, (profile) => { if (profile.settings.updateMode === "off") profile.settings.updateMode = "manual"; delete profile.settings.updateSkip; }],
 ];
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
  * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A
@@ -387,7 +390,7 @@ function migrateBefore026(profile: Profile) {
   // Profiles from before 0.17 were made with the German-only interface.
   profile.settings.language ??= "de";
   // Before 0.17 there was only "look for updates" on/off; off stays off, everything else gets the new default.
-  if (profile.settings.updateCheck === false) profile.settings.updateMode ??= "off";
+  if (profile.settings.updateCheck === false) profile.settings.updateMode ??= "manual";
   delete profile.settings.updateCheck;
   for (const mode of modes) {
     const [page] = profile.layouts[mode];
@@ -541,7 +544,9 @@ const settingRules: SettingRule[] = [
   ["securityHintDismissed", (s) => s.securityHintDismissed === undefined || typeof s.securityHintDismissed === "boolean"],
   ["dynamicBackground", (s) => s.dynamicBackground === undefined || typeof s.dynamicBackground === "boolean"],
   ["updateCheck", (s) => s.updateCheck === undefined || typeof s.updateCheck === "boolean"],
-  ["updateMode", (s) => s.updateMode === undefined || updateModes.includes(s.updateMode)],
+  // "off" only from profiles before 0.32 (migration 7 turns it into "manual").
+  ["updateMode", (s) => s.updateMode === undefined || s.updateMode === "off" || updateModes.includes(s.updateMode)],
+  ["usageStats", (s) => s.usageStats === undefined || typeof s.usageStats === "boolean"],
   ["updateSkip", (s) => s.updateSkip === undefined || (typeof s.updateSkip === "string" && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(s.updateSkip))],
   ["themes", (s) => s.themes === undefined || (Array.isArray(s.themes) && s.themes.length <= 30 && s.themes.every(validTheme)
     && new Set(s.themes.map((t) => t.id)).size === s.themes.length),

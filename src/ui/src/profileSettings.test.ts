@@ -113,8 +113,8 @@ describe("schema and saving version", () => {
     old.settings.schema = 2; old.settings.savedBy = "0.26.0"; old.settings.reducedMotion = false;
     old.settings.onboarding = { setup: "done" };
     const migrated = loadSavedProfile(old);
-    expect(profileSchema).toBe(6);
-    expect(migrated.settings.schema).toBe(6);
+    expect(profileSchema).toBe(7);
+    expect(migrated.settings.schema).toBe(7);
     expect(migrated.settings.reducedMotion).toBe(true);
     expect(migrated.settings.onboarding?.claudeLimitsNotice).toBe(true);
     expect(migrated.settings.onboarding?.remoteOffer).toEqual({});
@@ -130,6 +130,22 @@ describe("schema and saving version", () => {
     expect(fromThree.settings.reducedMotion).toBe(false);
     expect(fromThree.settings.onboarding?.claudeLimitsNotice).toBe(true);
   });
+  it("turns the old update mode off into manual and drops the dismissed version once (7)", () => {
+    const old: Profile = copy(defaultProfile());
+    old.settings.schema = 6;
+    (old.settings as { updateMode?: string }).updateMode = "off";
+    old.settings.updateSkip = "0.31.0";
+    const migrated = loadSavedProfile(copy(old));
+    expect(migrated.settings.schema).toBe(7);
+    expect(migrated.settings.updateMode).toBe("manual");
+    expect(migrated.settings.updateSkip).toBeUndefined();
+    // "auto" and "manual" stay as they are.
+    for (const kept of ["auto", "manual"] as const) {
+      const p: Profile = copy(defaultProfile());
+      p.settings.schema = 6; p.settings.updateMode = kept;
+      expect(loadSavedProfile(p).settings.updateMode).toBe(kept);
+    }
+  });
   it("switches the night dimming of every device off once (6), then keeps what the user chooses", () => {
     // The phones and tablets dimmed to 15 % every night by default; now off unless the user switches it on.
     const old: Profile = copy(defaultProfile());
@@ -140,7 +156,7 @@ describe("schema and saving version", () => {
       { id: "b", name: "Tablet", form: "tablet", mode: "auto", hidden: [] },
     ];
     const migrated = loadSavedProfile(copy(old));
-    expect(migrated.settings.schema).toBe(6);
+    expect(migrated.settings.schema).toBe(7);
     // Only the dimming changes; the other standby choices stay, a layout without its own choice gets the new default.
     expect(migrated.deviceLayouts?.[0].standby).toEqual({ ...standby, dimNight: false });
     expect(migrated.deviceLayouts?.[1].standby).toBeUndefined();

@@ -42,6 +42,19 @@ describe("useTour: what's new", () => {
     expect(onboarding()?.seenVersion).toBe("0.25.2");
   });
 
+  it("counts its line about the anonymous usage numbers as told when closed, but keeps a switched-off choice", async () => {
+    expect(fakeDeck.profile.settings.usageStats).toBeUndefined();
+    await render(<Probe />);
+    await act(async () => tour.closeNews());
+    expect(fakeDeck.profile.settings.usageStats).toBe(true);
+    cleanup();
+    const off = seen("0.25.1"); off.settings.usageStats = false;
+    fakeDeck.reset({ profile: off });
+    await render(<Probe />);
+    await act(async () => tour.closeNews());
+    expect(fakeDeck.profile.settings.usageStats).toBe(false);
+  });
+
   it("waits for the setup and never comes after a failed start", async () => {
     await render(<Probe setupOpen />);
     expect(tour.hint).toBeNull();

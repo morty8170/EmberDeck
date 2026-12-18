@@ -419,12 +419,17 @@ export interface Profile {
     widgetTemplates?: import("./custom").WidgetTemplate[];
     /** Audio profiles: output, microphone and volumes applied together (see audioProfiles.ts). */
     audioProfiles?: import("./audioProfiles").AudioProfile[];
-    /** Updates from GitHub (missing = "auto"): see UpdateMode. */
-    updateMode?: UpdateMode;
-    /** Before 0.17: false = no automatic check; read once as updateMode "off" (loadSavedProfile), then removed. */
+    /** Updates from GitHub (missing = "auto"): see UpdateMode. Profiles from before 0.32 may still hold the old "off";
+     * loading turns it into "manual" (migration 7). */
+    updateMode?: UpdateMode | "off";
+    /** Before 0.17: false = no automatic check; read once as updateMode "manual" (loadSavedProfile), then removed. */
     updateCheck?: boolean;
-    /** Version whose update notice the person dismissed with "Später" (mode "manual"). */
+    /** Before 0.32: the version whose notice was dismissed for good. No longer used (mode "manual" reminds at every
+     * start); removed by migration 7. */
     updateSkip?: string;
+    /** "Anonyme Nutzungszahlen" (host UsageStats, docs/PRIVACY.md): true = on, false = switched off, missing = the
+     * person was not told yet (then nothing is sent). Set to true once when the what's-new card or the setup told them. */
+    usageStats?: boolean;
     /** First-run setup, tour and "what's new" state (missing = profile from before 0.14: no setup). */
     onboarding?: Onboarding;
   };
@@ -762,8 +767,8 @@ export interface SecurityReport {
  * countdown with "Später" (not while a game runs). "manual": only the notice; installing waits for "Jetzt
  * aktualisieren". "off": no automatic check ("Jetzt suchen" still works).
  */
-export type UpdateMode = "auto" | "manual" | "off";
-export const updateModes: readonly UpdateMode[] = ["auto", "manual", "off"];
+export type UpdateMode = "auto" | "manual";
+export const updateModes: readonly UpdateMode[] = ["auto", "manual"];
 export interface UpdateState {
   status: "idle" | "checking" | "current" | "available" | "downloading" | "verifying" | "installing" | "error";
   current: string;
@@ -784,6 +789,9 @@ export interface UpdateState {
   failedVersion?: string | null;
   /** "game": an automatic update found a game running right before the start and waits (the verified download stays). */
   deferred?: "game" | null;
+  /** The download in the background (0.32): "loading", "ready" (verified installer on disk, installing starts at once) or
+   * "failed" (tried again later; "Jetzt aktualisieren" then loads in the foreground). Missing/null: not started. */
+  prepared?: "loading" | "ready" | "failed" | null;
   /** This copy is installed for the current user only (no Windows confirmation when installing). */
   perUser?: boolean;
 }

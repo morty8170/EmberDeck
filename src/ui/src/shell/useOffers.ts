@@ -7,32 +7,36 @@ import { t } from "../i18n";
 import { communityDone, communityLater, communityOfferDue, communityProgress } from "../onboarding/community";
 import { remoteOfferDone, remoteOfferDue, remoteOfferLater, remoteSetupUsage, windowUse } from "../onboarding/remoteOffer";
 import { needsSetup } from "../onboarding/state";
-import { autoUpdatePresentSeconds, autoUpdateReady, autoUpdateWaitingUntil, updateAvailable, updateFailed, updateModeOf } from "../onboarding/updatePolicy";
+import { autoUpdatePresentSeconds, autoUpdateReady, autoUpdateWaitingUntil, updateAvailable, updateFailed, updateModeOf, updateReady } from "../onboarding/updatePolicy";
 import { onRemoteStatus } from "../remote/remoteApi";
 import type { CommunityOffer, Onboarding, Profile, RemoteOffer, Usage } from "../types";
 
-/** Updates (onboarding/updatePolicy.ts). Mode "auto": countdown card, then the host installs (not while a game runs;
- * "Später" waits 6 hours; after a failed attempt only the notice, and a version whose update did not arrive is never
- * tried again by itself). It also waits until a release is 3 hours old and, for all users, starts only while someone
- * is at the PC; the notice then says why it waits. Mode "manual" (and copies that cannot update themselves): the notice
- * once per version until "Später". Only whether someone used the PC in the last two minutes is read: the idle seconds
- * themselves would render the caller on every host update. */
+/** Updates (onboarding/updatePolicy.ts). The host downloads and verifies a new version in the background first; only
+ * then does it show up. Mode "auto": countdown card, then the host installs (not while a game runs; "Später" waits 6
+ * hours; after a failed attempt only the notice, and a version whose update did not arrive is never tried again by
+ * itself). It also waits until a release is 3 hours old and, for all users, starts only while someone is at the PC; the
+ * notice then says why it waits. Mode "manual" (and copies that cannot update themselves): the notice at every start;
+ * "Später" hides it until the next start. Only whether someone used the PC in the last two minutes is read: the idle
+ * seconds themselves would render the caller on every host update. */
 export function useUpdateOffer(settings: Profile["settings"], calm: boolean, gameRunning: boolean) {
-  const { run, update, toast } = useDeckActions();
+  const { run, toast } = useDeckActions();
   const updateState = useSnapshot((s) => s.update);
   const present = useSnapshot((s) => s.activity ? s.activity.idleSeconds < autoUpdatePresentSeconds : undefined);
   const updateMode = updateModeOf(settings);
   const [updateLater, setUpdateLater] = useState(0);
+  // "Später" on the notice: the version hidden in this session (EmberDeck reminds again at the next start).
+  const [hidden, setHidden] = useState<string | null>(null);
   const autoUpdate = calm && autoUpdateReady(updateState, { mode: updateMode, game: gameRunning, laterUntil: updateLater, idleSeconds: present === undefined ? undefined : present ? 0 : autoUpdatePresentSeconds, now: Date.now() });
-  const updateNotice = calm && !autoUpdate && updateMode !== "off" && updateAvailable(updateState)
+  const updateNotice = calm && !autoUpdate && updateAvailable(updateState)
+    && (!updateState.canInstall || updateReady(updateState))
     && (updateMode === "manual" || !updateState.canInstall || !!updateState.error || updateFailed(updateState) || autoUpdateWaitingUntil(updateState, updateMode, Date.now()) !== null)
-    && updateState.latest !== settings.updateSkip;
+    && updateState.latest !== hidden;
   // "automatic": the host checks for a game once more right before the installer starts.
   const installAutomatic = useCallback(() => void run("update.install", { automatic: true }), [run]);
   /** "Später" on the countdown card. */
   const later = () => { setUpdateLater(Date.now() + 6 * 3600_000); toast(t("Das Update wartet. EmberDeck fragt in 6 Stunden wieder.")); };
-  /** "Später" on the notice: this version is not offered again. */
-  const skip = () => update((p) => { p.settings.updateSkip = updateState?.latest ?? undefined; });
+  /** "Später" on the notice: hidden until the next start. */
+  const skip = () => { setHidden(updateState?.latest ?? null); toast(t("EmberDeck erinnert beim nächsten Start wieder an das Update.")); };
   return { updateState, updateMode, autoUpdate, updateNotice, installAutomatic, later, skip };
 }
 

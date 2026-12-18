@@ -123,7 +123,8 @@ describe("saved layouts", () => {
     const off = defaultProfile();
     off.settings.updateCheck = false;
     const migrated = loadSavedProfile(off);
-    expect(migrated.settings.updateMode).toBe("off");
+    // Off stays the closest thing that still exists since 0.32: manual (EmberDeck reminds, installs only by hand).
+    expect(migrated.settings.updateMode).toBe("manual");
     expect(migrated.settings.updateCheck).toBeUndefined();
     const on = defaultProfile();
     on.settings.updateCheck = true;

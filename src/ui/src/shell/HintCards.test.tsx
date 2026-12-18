@@ -72,6 +72,16 @@ describe("NewsCard", () => {
     expect([onTour.mock.calls.length, onAll.mock.calls.length, onClose.mock.calls.length]).toEqual([1, 1, 1]);
   });
 
+  it("tells about the anonymous usage numbers until the person was told once", async () => {
+    await render(<NewsCard version="0.25.2" tour={false} onClose={() => undefined} onAll={() => undefined} onTour={() => undefined} />);
+    expect(getByRole("region", "Neu in Version 0.25.2").textContent).toContain("EmberDeck zählt jetzt anonym");
+    cleanup();
+    const told = defaultProfile(); told.settings.usageStats = true;
+    fakeDeck.reset({ profile: told });
+    await render(<NewsCard version="0.25.2" tour={false} onClose={() => undefined} onAll={() => undefined} onTour={() => undefined} />);
+    expect(getByRole("region", "Neu in Version 0.25.2").textContent).not.toContain("anonym");
+  });
+
   it("leads to all release notes when the version has no tour", async () => {
     const onAll = vi.fn();
     await render(<NewsCard version="0.25.2" tour={false} onClose={() => undefined} onAll={onAll} onTour={() => undefined} />);

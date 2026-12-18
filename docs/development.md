@@ -52,20 +52,30 @@ the same language.
 ## Updates
 
 `src/EmberDeck/Services/UpdateService.cs` asks `api.github.com` for the latest stable release of this repository
-(automatically about every 12 hours unless the profile setting `updateMode` is `off`; never automatically in copies
-with their own data folder; after a failed check again after 30 minutes, doubling up to 12 hours). In mode `auto`
+(automatically about every 12 hours; never automatically in copies with their own data folder; after a failed check
+again after 30 minutes, doubling up to 12 hours). Since 0.32.0 `updateMode` is only `auto` or `manual` (`off` is
+migrated to `manual`). Once a newer version is known, the regular poll starts `UpdateService.PrepareAsync` whenever
+`PrepareDue` holds: it downloads and verifies the files below in the background in both modes and reports
+`prepared` (`"loading"`, `"ready"`, `"failed"`) in the `update` snapshot; failures retry after 30 minutes, doubling up
+to 12 hours. The interface shows the notice or countdown only after `ready` or `failed`. In mode `auto`
 (default) the interface shows a 60-second countdown (`AutoUpdateCard`) once the release is 3 hours old (`publishedAt`;
 rules in `src/ui/src/onboarding/updatePolicy.ts`) and then sends `update.install` with `{ automatic: true }`; the host
 checks for a running game once more right before the installer starts (then `deferred: "game"`). `manual` only shows
-the notice. Before the start the host writes `updates/attempt.json`; the next start compares it with its own version
+the notice, at every start (**Later** hides it until the next start). Before the start the host writes `updates/attempt.json`; the next start compares it with its own version
 and reports a version that did not arrive as `failedVersion` (no automatic retry; **Update now** reuses the kept,
 re-verified installer). The installer's choice for a new
-installation reaches the first start through `HKCU\Software\EmberDeck\UpdateMode` (read and removed once). `update.install` downloads the release's `EmberDeck-Setup-<version>-silent.exe`,
+installation reaches the first start through `HKCU\Software\EmberDeck\UpdateMode` (read and removed once). `update.install` uses the background download or, if there is none, downloads the release's `EmberDeck-Setup-<version>-silent.exe`,
 `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` from `github.com/morty8170/EmberDeck/releases/download/…` only, verifies the
 signature of the list with the public key built into `UpdateService.cs` (ECDSA P-256, SHA-256) and the installer's
 SHA-256 against the list, and only then runs the installer silently with the scope of the current installation. The
 installer closes EmberDeck, updates it and starts it again. Releases are signed with
 `scripts/release/UpdateSigningKey.ps1` (see [docs/RELEASE.md](RELEASE.md#update-signaturschlüssel)).
+
+## Anonymous usage numbers
+
+`src/EmberDeck/Services/UsageStats.cs` sends the anonymous usage numbers (random ID from `usage-id` and the version,
+see [PRIVACY.md](PRIVACY.md#anonymous-usage-numbers)). Debug builds and copies with their own data folder
+(`--data-dir`, used by the UI tests and the showcase) never send them, so development runs are not counted.
 
 ## Requirements
 

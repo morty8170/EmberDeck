@@ -497,6 +497,79 @@ public sealed class UpdateFlowTests : IDisposable
         Assert.Empty(Directory.EnumerateFiles(_root, InstallerName, SearchOption.AllDirectories));
     }
 
+    // ---------- download in the background (0.32) ----------
+
+    [Fact]
+    public async Task A_newer_version_is_downloaded_and_verified_in_the_background_without_the_install_screen()
+    {
+        var (service, http, launcher) = Setup();
+        Assert.False(service.PrepareDue);
+        await service.CheckAsync();
+        Assert.True(service.PrepareDue);
+        var statuses = new List<string?>();
+        service.Changed += () => statuses.Add(Text(service.Snapshot(), "status"));
+        await service.PrepareAsync();
+        var state = service.Snapshot();
+        Assert.Equal("ready", Text(state, "prepared"));
+        Assert.Equal("available", Text(state, "status"));
+        Assert.Null(Text(state, "error"));
+        // Never "downloading"/"verifying": those bring up the full-screen "installing" screen.
+        Assert.All(statuses, s => Assert.Equal("available", s));
+        Assert.False(service.PrepareDue);
+        Assert.Empty(launcher.Started);
+        // Installing afterwards uses the verified download without loading it again.
+        Assert.Equal("installing", Text(await service.InstallAsync(), "status"));
+        Assert.Equal(1, http.Requests.Count(url => url == Prefix + InstallerName));
+    }
+
+    [Fact]
+    public async Task A_failed_background_download_stays_quiet_and_is_tried_again_later()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (service, http, launcher) = Setup(now: now);
+        http.Routes[Prefix + InstallerName] = () => throw new HttpRequestException("offline");
+        await service.CheckAsync();
+        await service.PrepareAsync();
+        var state = service.Snapshot();
+        Assert.Equal("failed", Text(state, "prepared"));
+        Assert.Null(Text(state, "error"));
+        Assert.Equal("available", Text(state, "status"));
+        Assert.Empty(Directory.EnumerateDirectories(_root));
+        Assert.False(service.PrepareDue);
+        _now = now.AddMinutes(31);
+        Assert.True(service.PrepareDue);
+        http.Routes[Prefix + InstallerName] = () => Bytes(_installer);
+        await service.PrepareAsync();
+        Assert.Equal("ready", Text(service.Snapshot(), "prepared"));
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task A_damaged_background_download_is_thrown_away()
+    {
+        var (service, http, _) = Setup();
+        var damaged = (byte[])_installer.Clone();
+        damaged[0] ^= 0xFF;
+        http.Routes[Prefix + InstallerName] = () => Bytes(damaged);
+        await service.CheckAsync();
+        await service.PrepareAsync();
+        Assert.Equal("failed", Text(service.Snapshot(), "prepared"));
+        Assert.Empty(Directory.EnumerateFiles(_root, InstallerName, SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task A_copy_that_cannot_update_itself_downloads_nothing()
+    {
+        var http = new FakeHandler();
+        http.Routes[$"https://api.github.com/repos/{UpdateService.Repository}/releases/latest"] = () => Bytes(Encoding.UTF8.GetBytes(Release()));
+        var service = new UpdateService(new HttpClient(http), [PublicKey(_key)], "0.17.0") { UpdatesRoot = () => _root, Installable = () => false, Isolated = () => false };
+        await service.CheckAsync();
+        Assert.False(service.PrepareDue);
+        await service.PrepareAsync();
+        Assert.Null(Text(service.Snapshot(), "prepared"));
+        Assert.DoesNotContain(http.Requests, url => url.EndsWith(InstallerName));
+    }
+
     /// <summary>Sends one byte, then nothing more (until the reader gives up).</summary>
     private sealed class StallingStream : Stream
     {

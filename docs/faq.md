@@ -62,9 +62,17 @@ Tap the magnifier in the title bar of **Settings** and type; typos and other wor
 "helligkeit").
 
 **Does EmberDeck send data anywhere?**
-Only for the features you use, plus a small network latency check (a ping to `1.1.1.1`, or the **Ping target** you choose, every 5 seconds while a ping is on screen) and, unless you
-turn it off, the update check on GitHub about every 12 hours and the download of new versions. The complete list is in
+Only for the features you use, plus a small network latency check (a ping to `1.1.1.1`, or the **Ping target** you
+choose, every 5 seconds while a ping is on screen), the update check on GitHub about every 12 hours with the download
+of new versions, and, unless you switch them off, the anonymous usage numbers (see below). The complete list is in
 [PRIVACY.md](PRIVACY.md).
+
+**Does EmberDeck collect data?**
+Only anonymous usage numbers, so the project knows how many installations are in use and which versions run: every
+10 minutes EmberDeck sends a random installation ID (stored in the file `usage-id`, not derived from your PC or
+account) and its version, nothing else. No names, paths, widgets, games or settings, and IP addresses are not stored.
+Switch it off under **Settings → Help & info → Usage numbers**. Details:
+[anonymous usage numbers](PRIVACY.md#anonymous-usage-numbers).
 
 **Why does Windows warn me about the setup?**
 The setup is not code-signed yet. See [SmartScreen](troubleshooting.md#windows-protected-your-pc-smartscreen) and, for
@@ -88,10 +96,11 @@ devices; switch it off for a complete backup for yourself. An import keeps this 
 hotkeys, game processes and weather location.
 
 **How do I update?**
-You do not have to: EmberDeck installs new versions by itself, a day after their release and after a 60-second
-countdown (with **Later**), only with a
-valid signature, and keeps your dashboards and settings. If you prefer to decide yourself, choose **Manual** under
-**Settings → Help & info → Updates**. You can also run the setup of the new version by hand.
+You do not have to: EmberDeck downloads new versions in the background and installs them by itself, at the earliest
+3 hours after their release and after a 60-second countdown (with **Later**), only with a valid signature, and keeps
+your dashboards and settings. If you prefer to decide yourself, choose **Manual** under
+**Settings → Help & info → Updates**: EmberDeck then reminds you at every start. The update check cannot be switched
+off. You can also run the setup of the new version by hand.
 
 **Does it work on ARM, Linux or macOS?**
 No. EmberDeck is a Windows application for 64-bit x64 PCs and uses Windows interfaces for audio, media, sensors and

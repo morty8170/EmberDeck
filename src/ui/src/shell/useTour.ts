@@ -45,7 +45,6 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
     if (notes.releaseFor(version)) setHint("news");
   });
   useEffect(() => { offerNews(); }, [ready, version, setupOpen, notes]);
-  const markSeen = () => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; });
   const saveTour = (doneIds: string[], resume?: { chapter: string; step: number }) =>
     update((p) => { p.settings.onboarding = withTourProgress(p.settings.onboarding, doneIds, resume); });
   const begin = (run: TourRun) => { leave(); setHint(null); setTourRun(run); };
@@ -65,8 +64,9 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
     offerTour: () => setHint("tour"),
     /** "Nein, danke" on the tour offer: the tour stays in the help. */
     declineTour: () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); },
-    /** The what's-new card is answered: this version counts as seen. */
-    closeNews: () => { setHint(null); markSeen(); },
+    /** The what's-new card is answered: this version counts as seen, and its line about the anonymous usage numbers as
+     * told (settings.usageStats: missing becomes true; switched off stays off). */
+    closeNews: () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; p.settings.usageStats ??= true; }); },
     pauseTour: (at: TourRun, doneIds: string[]) => {
       setTourRun(null); leave();
       if (!isNewsRun(at)) saveTour(doneIds, { chapter: at.chapters[at.chapter].id, step: at.step });

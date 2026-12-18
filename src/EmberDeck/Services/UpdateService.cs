@@ -29,7 +29,9 @@ internal sealed class ProcessLauncher : IInstallerLauncher
 /// SHA256SUMS.txt and SHA256SUMS.txt.sig, verifies the list against a release signing key built in here (ECDSA P-256
 /// over SHA-256, scripts/release/UpdateSigningKey.ps1; the active key or the offline reserve key) and the installer
 /// against the list (once EmberDeck is code-signed, also the installer's Windows signature: same publisher as the running
-/// copy), and only then runs it. The installer closes EmberDeck, updates it in place (settings stay) and
+/// copy), and only then runs it. Since 0.32 the download and check happen in the background as soon as a newer version
+/// is known (PrepareAsync); the interface offers or starts the installation only then, and it is checked once more right
+/// before it runs. The installer closes EmberDeck, updates it in place (settings stay) and
 /// starts it again. Without a valid signature nothing runs. Portable copies and copies with their own data folder only
 /// show the notice (they update by hand). Status texts are German like every host text; the interface translates them.
 /// </summary>
@@ -54,8 +56,11 @@ public sealed class UpdateService : IDisposable
     private readonly SemaphoreSlim _busy = new(1, 1);
     private string _status = "idle";
     private string? _latest, _notes, _page, _error, _failedVersion, _deferred;
-    private DateTimeOffset? _checkedAt, _publishedAt, _nextCheckAt;
-    private int _failedChecks;
+    /// <summary>The download in the background (<see cref="PrepareAsync"/>): null (not yet), "loading", "ready" (verified
+    /// installer on disk) or "failed" (tried again later; "Jetzt aktualisieren" then loads in the foreground as before).</summary>
+    private string? _prepared;
+    private DateTimeOffset? _checkedAt, _publishedAt, _nextCheckAt, _prepareAt;
+    private int _failedChecks, _failedPrepares;
     private int? _progress;
     private Dictionary<string, (string url, long size)> _assets = new(StringComparer.Ordinal);
 
@@ -130,22 +135,44 @@ public sealed class UpdateService : IDisposable
         ["status"] = _status, ["current"] = _current, ["latest"] = _latest, ["notes"] = _notes, ["page"] = _page,
         ["error"] = _error, ["checkedAt"] = _checkedAt, ["progress"] = _progress, ["canInstall"] = Installable(),
         ["publishedAt"] = _publishedAt, ["failedVersion"] = _failedVersion, ["deferred"] = _deferred, ["perUser"] = PerUser(),
+        ["prepared"] = _prepared,
     };
 
+    // Checking is always on (since 0.32 there is no mode "Aus" any more; settings.updateMode is "auto" or "manual" and
+    // decides only what happens with a verified download). Installing in mode "auto" is started by the interface after
+    // its countdown, through the same "update.install" (with "automatic") as by hand.
+
+    /// <summary>A newer version is known and installable but not yet downloaded and verified: the regular update starts
+    /// <see cref="PrepareAsync"/>. After a failed attempt again after 30 minutes, doubling up to 12 hours.</summary>
+    public bool PrepareDue => Installable() && !Isolated() && _status == "available" && _latest != null
+        && _prepared is not ("loading" or "ready") && (_prepareAt == null || Now() >= _prepareAt);
+
     /// <summary>
-    /// Automatic checks unless the update mode is "off" (settings.updateMode "auto" | "manual" | "off", missing =
-    /// "auto"; profiles before 0.17: updateCheck false = off). Installing in mode "auto" is started by the interface
-    /// after its countdown, through the same "update.install" (with "automatic") as by hand.
+    /// Downloads and verifies the available version in the background, without the "installing" screen and without an
+    /// error for the person: only then does mode "manual" show its notice and mode "auto" its countdown, and installing
+    /// starts at once. A kept download of this version is checked again instead of loading it twice. A copy that does not
+    /// match is thrown away. Nothing runs here.
     /// </summary>
-    public static bool Enabled(JsonNode? profile)
+    public async Task PrepareAsync()
     {
+        if (!PrepareDue || !await _busy.WaitAsync(0)) return;
         try
         {
-            var settings = profile?["settings"];
-            if (settings?["updateMode"] is JsonValue mode && mode.TryGetValue<string>(out var name)) return name != "off";
-            return settings?["updateCheck"] is not JsonValue value || !value.TryGetValue<bool>(out var on) || on;
+            if (_status != "available" || _latest is not { } version) return;
+            _prepared = "loading"; _progress = 0; Changed?.Invoke();
+            var (folder, installer) = await DownloadOrKeptAsync(version, foreground: false);
+            await using (await VerifiedAsync(folder, installer, version)) { }
+            _prepared = "ready"; _failedPrepares = 0; _prepareAt = null;
         }
-        catch (InvalidOperationException) { return true; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or IOException or UnauthorizedAccessException or CryptographicException or FormatException or InvalidOperationException)
+        {
+            Log.Warn("update-prepare", ex);
+            _prepared = "failed";
+            _failedPrepares++;
+            var wait = TimeSpan.FromTicks(FirstRetry.Ticks << Math.Min(_failedPrepares - 1, 5));
+            _prepareAt = Now() + (wait < Interval ? wait : Interval);
+        }
+        finally { _progress = null; _busy.Release(); Changed?.Invoke(); }
     }
 
     public async Task<JsonObject> CheckAsync()
@@ -191,7 +218,7 @@ public sealed class UpdateService : IDisposable
     {
         var tag = release["tag_name"]?.GetValue<string>() ?? "";
         if (release["draft"]?.GetValue<bool>() == true || release["prerelease"]?.GetValue<bool>() == true || !TryVersion(tag, out var version)) { _latest = null; _publishedAt = null; return; }
-        if (version != _latest) _deferred = null;
+        if (version != _latest) { _deferred = null; _prepared = null; _prepareAt = null; _failedPrepares = 0; }
         _latest = version;
         // Without a publication time the interface never installs automatically (only by hand).
         _publishedAt = release["published_at"] is JsonValue published && published.TryGetValue<string>(out var text)
@@ -228,58 +255,14 @@ public sealed class UpdateService : IDisposable
         try
         {
             var version = _latest;
-            var installerName = $"EmberDeck-Setup-{version}-silent.exe";
             var root = UpdatesRoot();
-            Directory.CreateDirectory(root);
-            var kept = KeptFolder(root, version, installerName);
-            // Older update downloads are removed first; a complete download of this version stays for a second try.
-            foreach (var old in Directory.EnumerateDirectories(root))
-                if (!string.Equals(old, kept, StringComparison.OrdinalIgnoreCase)) try { Directory.Delete(old, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("update-cleanup", ex); }
             _deferred = null;
-            string installer, folder;
-            byte[] sums, signature;
-            if (kept != null)
-            {
-                folder = kept;
-                installer = Path.Combine(folder, installerName);
-                sums = await File.ReadAllBytesAsync(Path.Combine(folder, SumsName));
-                signature = await File.ReadAllBytesAsync(Path.Combine(folder, SignatureName));
-            }
-            else
-            {
-                // A fresh folder with an unpredictable name.
-                folder = Path.Combine(root, version + "-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant());
-                Directory.CreateDirectory(folder);
-                Set("downloading", 0);
-                sums = await DownloadAsync(SumsName, MaxSums);
-                signature = await DownloadAsync(SignatureName, MaxSignature);
-                installer = Path.Combine(folder, installerName);
-                await using (var file = new FileStream(installer, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    await DownloadToAsync(installerName, MaxInstaller, file);
-                await File.WriteAllBytesAsync(Path.Combine(folder, SumsName), sums);
-                await File.WriteAllBytesAsync(Path.Combine(folder, SignatureName), signature);
-            }
+            var (folder, installer) = await DownloadOrKeptAsync(version, foreground: true);
             Set("verifying");
             // The installer stays locked against changes from the check until it has ended (also across the elevated
             // restart Windows does after the UAC prompt): FileShare.Read lets Windows run it, nobody can replace it.
-            locked = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
-            try
-            {
-                Verify(sums, signature, installerName, await SHA256.HashDataAsync(locked));
-                // A second, independent check once EmberDeck is code-signed: the installer carries a valid Windows
-                // signature (revocation checked) of exactly the publisher of this running copy.
-                if (RunningPublisher() is { } publisher && !Authenticode.SignedBy(installer, Authenticode.Signer(publisher.Organization, publisher.CommonName)))
-                    throw new UpdateException("Der Installer ist nicht gültig vom Herausgeber dieser EmberDeck-Version signiert. Es wurde nichts installiert.");
-            }
-            catch (UpdateException)
-            {
-                // A download or kept copy that does not match is thrown away, so the next attempt downloads again
-                // (until 0.25 a damaged fresh download stayed and failed a second time from disk).
-                locked.Dispose(); locked = null;
-                // If it stays, the next attempt checks the same damaged copy again: worth a warning.
-                try { Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("update-discard", ex); }
-                throw;
-            }
+            try { locked = await VerifiedAsync(folder, installer, version); }
+            catch (UpdateException) { _prepared = null; throw; }
             // Mode "auto" never starts while a game runs, also not when the game started during the download.
             if (automatic && gameRunning?.Invoke() == true)
             {
@@ -322,6 +305,70 @@ public sealed class UpdateService : IDisposable
     private static string? KeptFolder(string root, string version, string installerName) =>
         Directory.EnumerateDirectories(root, version + "-*").FirstOrDefault(folder =>
             File.Exists(Path.Combine(folder, installerName)) && File.Exists(Path.Combine(folder, SumsName)) && File.Exists(Path.Combine(folder, SignatureName)));
+
+    private static string InstallerName(string version) => $"EmberDeck-Setup-{version}-silent.exe";
+
+    /// <summary>The folder holding installer, list and signature of this version: a complete earlier download, else a new
+    /// download into a fresh folder with an unpredictable name. Older downloads are removed first. In the foreground
+    /// (installing now) the status is "downloading"; in the background only the progress changes.</summary>
+    private async Task<(string folder, string installer)> DownloadOrKeptAsync(string version, bool foreground)
+    {
+        var installerName = InstallerName(version);
+        var root = UpdatesRoot();
+        Directory.CreateDirectory(root);
+        var kept = KeptFolder(root, version, installerName);
+        foreach (var old in Directory.EnumerateDirectories(root))
+            if (!string.Equals(old, kept, StringComparison.OrdinalIgnoreCase)) try { Directory.Delete(old, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("update-cleanup", ex); }
+        if (kept != null) return (kept, Path.Combine(kept, installerName));
+        var folder = Path.Combine(root, version + "-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant());
+        Directory.CreateDirectory(folder);
+        try
+        {
+            if (foreground) Set("downloading", 0);
+            var sums = await DownloadAsync(SumsName, MaxSums);
+            var signature = await DownloadAsync(SignatureName, MaxSignature);
+            var installer = Path.Combine(folder, installerName);
+            await using (var file = new FileStream(installer, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                await DownloadToAsync(installerName, MaxInstaller, file);
+            // List and signature last: a folder counts as a complete download only with all three files.
+            await File.WriteAllBytesAsync(Path.Combine(folder, SumsName), sums);
+            await File.WriteAllBytesAsync(Path.Combine(folder, SignatureName), signature);
+            return (folder, installer);
+        }
+        catch
+        {
+            // A broken-off download leaves nothing behind that a later attempt could mistake for a complete one.
+            try { Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("update-cleanup", ex); }
+            throw;
+        }
+    }
+
+    /// <summary>Opens the installer locked against changes (FileShare.Read: Windows can still run it) and checks it against
+    /// the signed list and, once EmberDeck is code-signed, its Windows signature. A copy that does not match is thrown away,
+    /// so the next attempt downloads again (until 0.25 a damaged fresh download stayed and failed a second time).</summary>
+    private async Task<FileStream> VerifiedAsync(string folder, string installer, string version)
+    {
+        var locked = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var sums = await File.ReadAllBytesAsync(Path.Combine(folder, SumsName));
+            var signature = await File.ReadAllBytesAsync(Path.Combine(folder, SignatureName));
+            Verify(sums, signature, InstallerName(version), await SHA256.HashDataAsync(locked));
+            // A second, independent check once EmberDeck is code-signed: the installer carries a valid Windows
+            // signature (revocation checked) of exactly the publisher of this running copy.
+            if (RunningPublisher() is { } publisher && !Authenticode.SignedBy(installer, Authenticode.Signer(publisher.Organization, publisher.CommonName)))
+                throw new UpdateException("Der Installer ist nicht gültig vom Herausgeber dieser EmberDeck-Version signiert. Es wurde nichts installiert.");
+            return locked;
+        }
+        catch (UpdateException)
+        {
+            locked.Dispose();
+            // If it stays, the next attempt checks the same damaged copy again: worth a warning.
+            try { Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("update-discard", ex); }
+            throw;
+        }
+        catch { locked.Dispose(); throw; }
+    }
 
     /// <summary>Signature of SHA256SUMS.txt (active or reserve key), then the installer's hash from that list. Throws
     /// when anything does not match.</summary>

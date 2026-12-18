@@ -6,8 +6,29 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Updates download in the background.** As soon as a newer version is known, EmberDeck downloads its installer,
+  checksum list and signature in the background and checks them (again right before it runs); only then does the
+  notice or the countdown appear, and installing starts without waiting for a download. Settings → Help & info →
+  Updates shows the progress. A failed background download is retried quietly (after 30 minutes, then less often);
+  **Update now** still works as before. Copies with their own data folder download nothing.
+- **Anonymous usage numbers**, so the project can count active installations and versions without counting anyone
+  twice. Every 10 minutes while EmberDeck runs it sends exactly a random installation ID (file `usage-id`, not derived
+  from hardware or account) and the version to a small counter run by the project; no names, paths, widgets, games or
+  settings, IP addresses are not stored, entries are deleted after 31 days. On by default and switchable off under
+  **Settings → Help & info → Usage numbers** (**Einstellungen → Hilfe & Info → Nutzungszahlen**) and in the setup's
+  summary step. Nothing is sent before the what's-new card or the setup has told you, from portable or test copies
+  with their own data folder, or from phones, tablets and the Android app. Details in
+  [docs/PRIVACY.md](docs/PRIVACY.md#anonymous-usage-numbers).
+
 ### Changed
 
+- **Updates can no longer be switched off.** The update mode **Off** was removed; profiles that had it (or the old
+  "update check off") now use **Manual**. EmberDeck always checks GitHub shortly after start and about every 12 hours.
+- **Manual updates remind you at every start.** The notice **Update available** appears once the download is ready
+  and comes back at each start of EmberDeck; **Later** hides it only until the next start instead of skipping that
+  version for good.
 - **Download for Windows in the README starts the download right away** instead of opening the release page, where
   many visitors did not find the right file. A short line under the button says what to do when SmartScreen warns
   (the setup is not code-signed yet) and links the release notes with all files. Releases now also carry

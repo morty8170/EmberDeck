@@ -7,12 +7,14 @@ legal privacy policy.
 
 ## Principles
 
-- EmberDeck runs locally on Windows. There is no EmberDeck server on the internet, no account, no telemetry, no crash
-  reports to third parties and no advertising. The only server is an optional local one in your own network for the
+- EmberDeck runs locally on Windows. There is no account, no cloud service for your data, no crash reports to third
+  parties and no advertising. The only thing EmberDeck sends to the project are
+  [anonymous usage numbers](#anonymous-usage-numbers): a random installation ID and the version, nothing else; you can
+  switch them off. The only server EmberDeck runs is an optional local one in your own network for the
   [phone and tablet display](#phone-and-tablet-optional-local-server), off by default.
 - Connections leave your PC for features you set up, for programs that are already installed and signed in (Claude
-  Code, Codex, Steam covers), for the network latency check and for the update check, which you can switch off
-  (table below).
+  Code, Codex, Steam covers), for the network latency check, for the anonymous usage numbers and for the update check
+  and the download of new versions (table below).
 - Credentials are never stored in your profile or in exports, and never appear in logs, diagnostic reports or problem
   reports.
 
@@ -39,7 +41,8 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Backup of your Claude Code settings, made each time EmberDeck adds or removes its hooks; only the three newest are kept | Your Windows user profile |
 | `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute), otherwise at most a short technical detail (paths, user name, e-mail addresses and token-like strings removed); no prompts, commands or credentials. At most 20 lines per area and minute (more are only counted); log files older than 14 days are deleted. After a serious error, one line with the last steps of EmberDeck's own work (own names and states only). With **Detailed log for the next session** (Settings → Report a problem) more of EmberDeck's own steps are written, without foreign texts, until that session ends (at most 24 hours); the log then starts a new file at 10 MB instead of 2 MB | Your Windows user profile |
 | `verbose-log.json`, `running.marker` | Until when the detailed log is on; the running session's random number, start time and version (to tell a normal end from an unexpected one at the next start) | Your Windows user profile |
-| `updates\` | The installer, checksum list and signature of an update you started and `attempt.json` (which version it was meant to install); removed once that version runs, kept for a repair if it did not arrive | Your Windows user profile |
+| `usage-id` | The random installation ID of the [anonymous usage numbers](#anonymous-usage-numbers) (32 hexadecimal characters, not derived from anything); delete it to get a new one | Your Windows user profile |
+| `updates\` | The installer, checksum list and signature of a newer version (downloaded in the background or when you started the update) and `attempt.json` (which version it was meant to install); removed once that version runs, kept for a repair if it did not arrive | Your Windows user profile |
 | `backgrounds\`, `artwork\`, `discord-icons\`, `media-last.json` | Copies of chosen backgrounds (kept as long as any profile, daily backup or kept unreadable profile still uses them, at least 24 hours), game covers, Discord icons, last played track (cache) | Your Windows user profile |
 | `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
 | `webview\` | Cache and storage of the embedded interface (WebView2) | Your Windows user profile |
@@ -97,7 +100,8 @@ Only with your consent does EmberDeck write outside its folder:
 | Anthropic, through the installed Claude Code CLI | Claude Code signed in: when you tap **Refresh** in the AI Center, and only with **Refresh Claude limits automatically** switched on (off by default) every 15 minutes while a limits or agent widget or the AI Center is open | A minimal request (".", small model, no tools) only to refresh the usage display; tasks you start yourself with your text |
 | Codex, through the installed CLI's local app server | Codex installed and signed in: on start, on **Refresh**, and every minute only while an agent or limits widget or the AI Center is on screen or an own task runs | The same as normal Codex use |
 | `api.github.com` | About every 12 hours while EmberDeck runs, and when you tap **Check now** ([update check](#update-check)) | A request for the latest release of `morty8170/EmberDeck`; the request shows the EmberDeck version (`User-Agent: EmberDeck/<version>`) and, like every connection, your IP address |
-| `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | When a new version is installed: by itself in the update mode **Automatic** (default), otherwise when you tap **Update now** | Download of the release's silent installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` |
+| `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | As soon as the update check finds a newer version: by itself in the background, in both update modes (**Automatic** and **Manual**); again on **Update now** if the background download failed. Never in copies with their own data folder | Download of the release's silent installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` |
+| `emberdeck-stats.emsoc-afcd4d.workers.dev` (a Cloudflare Worker run by the EmberDeck project) | While EmberDeck runs, about 1 minute after start and then every 10 minutes, unless **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**) is switched off ([details](#anonymous-usage-numbers)) | A random installation ID and the EmberDeck version, nothing else; like every connection it shows your IP address to Cloudflare in transit |
 | `api.github.com`, `github.com`, `avatars.githubusercontent.com` | A **GitHub** widget is shown, or you use **Report a bug or request a feature** | Requests for the repositories you entered (with your token, if you stored one). An issue is only created after your preview and confirmation; without a token GitHub's form opens in your browser |
 | The feed addresses you entered, and the picture addresses in their entries | A **News** widget is shown (pictures only with **Preview pictures**) | Plain requests for the feeds and pictures. Addresses that come from a feed are never allowed to reach your local network |
 | `api.coingecko.com`, `api.twelvedata.com` | A **Markets** widget is shown, and once when you save a key with **Save and check** | The watched symbols and the currency; your keys, if you stored them. Saving a key sends one test request with only that key |
@@ -214,15 +218,46 @@ for connections from your own home network. It is described in [Phone and tablet
 EmberDeck asks GitHub for its latest stable release shortly after it starts and then about every 12 hours. The request
 goes to `api.github.com` and contains no profile data, no usage data and no identifier; GitHub sees your IP address and
 the EmberDeck version. Test copies with their own data folder only check when you tap **Check now**.
-Set **Updates** to **Off** under **Settings → Help & info → Updates** (or in the setup); then EmberDeck contacts GitHub
-only when you ask it to.
+The update check cannot be switched off (the update mode **Off** was removed in 0.32.0; profiles that had it now use
+**Manual**). If you do not want EmberDeck to contact GitHub, block it in your firewall.
 
-In the update mode **Automatic** (default) a new version is downloaded and installed, at the earliest 3 hours after
-its release, after a 60-second countdown that you can postpone; in **Manual** only when you tap **Update now**.
-EmberDeck installs it only if the checksum list carries a valid signature from an EmberDeck release key built into the
-app and the installer matches its checksum. After a failed check it asks again after 30 minutes, then less often.
+As soon as a newer version is known, EmberDeck downloads its installer, checksum list and signature in the background
+and checks them, in both update modes. In **Automatic** (default) it is then installed at the earliest 3 hours after
+its release, after a 60-second countdown that you can postpone; in **Manual** the notice **Update available** appears
+at every start and nothing is installed until you tap **Update now**. A failed background download is retried after
+30 minutes, then less often (at most every 12 hours), without a message. Copies with their own data folder download
+nothing. EmberDeck installs an update only if the checksum list carries a valid signature from an EmberDeck release key
+built into the app and the installer matches its checksum (checked after the download and again right before it
+runs). After a failed check it asks again after 30 minutes, then less often.
 The downloaded installer, its checksum list and a small note of which version an update was meant to install
 (`attempt.json`) stay in `%LOCALAPPDATA%\EmberDeck\updates` until the update has arrived; nothing from it is sent.
+
+## Anonymous usage numbers
+
+EmberDeck counts how many installations are in use, so the project knows how many people use it and which versions
+are still running. The switch is **Send anonymous usage numbers** (**Anonyme Nutzungszahlen senden**) under
+**Settings → Help & info → Usage numbers** (**Einstellungen → Hilfe & Info → Nutzungszahlen**) and in the summary
+step of the first-run setup. It is on by default and can be switched off at any time; the installer has no option for
+it.
+
+- **What is sent:** about 1 minute after start and then every 10 minutes while EmberDeck runs, one request
+  (`POST`) with exactly two fields: a random installation ID and the EmberDeck version. Nothing else: no names, paths,
+  widgets, games, settings or other usage data, no cookies.
+- **The installation ID:** 16 random bytes (32 hexadecimal characters), made once per data folder and stored in the
+  file `usage-id` in `%LOCALAPPDATA%\EmberDeck`. It is not derived from your hardware, your Windows account or
+  anything else. Delete the file and EmberDeck makes a new ID.
+- **Where it goes:** `https://emberdeck-stats.emsoc-afcd4d.workers.dev/v1/ping`, a small Cloudflare Worker run by the
+  EmberDeck project that only counts. It stores a salted SHA-256 hash of the ID (not the ID itself), the version and
+  when that installation was last seen. Entries older than 31 days are deleted automatically.
+- **IP addresses:** not stored or logged; the worker's request logging is switched off. Cloudflare necessarily sees
+  the connection's IP address in transit and uses it only briefly for its rate limit against floods.
+- **What it is used for:** counting active installations now, in the last 24 hours, 7 and 30 days, and which versions
+  are in use, without counting anyone twice. The totals are only visible to the project team; they are not published.
+- **When nothing is sent:** when the switch is off; before you were told about it (until you closed the what's-new
+  card of the version that brought it, or finished the setup's summary step); in copies with their own data folder
+  (portable copies, `--data-dir` test and showcase copies); in Debug builds. Phones, tablets and the EmberDeck app for
+  Android send nothing.
+- **Offline or blocked:** no error is shown; EmberDeck simply tries again 2 minutes later.
 
 ## Export, diagnostics, deletion
 

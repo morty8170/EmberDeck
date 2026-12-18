@@ -56,8 +56,8 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   Standardmäßig aus; jede Regel lässt sich ändern, und jede Ansicht kann Programmen oder Uhrzeiten deiner Wahl folgen.
 - **Ganz nach deinem Geschmack.** Fertige Vorlage wählen, dann Widgets verschieben, vergrößern und ergänzen, eigene
   Widgets ohne Code bauen und aus zehn Themes in Hell und Dunkel wählen.
-- **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst, keine Telemetrie. Fehlende Werte werden als nicht verfügbar
-  gezeigt, nie erfunden. Smart Home, KI-Agenten und Discord sind freiwillige Erweiterungen.
+- **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst für deine Daten; nur anonyme Nutzungszahlen (eine zufällige
+  ID und die Version, abschaltbar). Fehlende Werte werden als nicht verfügbar gezeigt, nie erfunden. Smart Home, KI-Agenten und Discord sind freiwillige Erweiterungen.
 
 ## Einblicke
 
@@ -198,21 +198,24 @@ WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; M
 > das und zeigen, was Windows wirklich blockiert; EmberDeck ändert nie selbst eine Windows-Sicherheitseinstellung. Bitte
 > SmartScreen oder den Virenschutz nicht abschalten. Details: [Windows-Sicherheit und EmberDeck](docs/windows-security.de.md).
 
-Spätere Versionen installieren sich selbst: EmberDeck lädt das neue Release, prüft Signatur und Prüfsumme, zählt
-60 Sekunden herunter (mit **Später**) und installiert es. Im Installer oder unter **Einstellungen → Hilfe & Info**
-lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit Bildern: [Erste Schritte](docs/getting-started.md).
+Spätere Versionen installieren sich selbst: EmberDeck lädt das neue Release im Hintergrund, prüft Signatur und
+Prüfsumme, zählt 60 Sekunden herunter (mit **Später**) und installiert es. Im Installer oder unter
+**Einstellungen → Hilfe & Info** lässt sich das auf **Manuell** stellen: Der Download wird genauso vorbereitet, und
+ein Hinweis fragt bei jedem Start, bis du installierst. Die Update-Prüfung selbst lässt sich nicht abschalten. Schritt für Schritt mit Bildern: [Erste Schritte](docs/getting-started.md).
 
 ## Datenschutz und Sicherheit
 
-- Alles läuft auf deinem PC. Es gibt keinen EmberDeck-Server im Internet, kein Konto, keine Telemetrie und keine
-  Werbung. Die freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem
+- Alles läuft auf deinem PC. Es gibt kein Konto, keinen Cloud-Dienst für deine Daten und keine Werbung. Das Einzige,
+  was EmberDeck an das Projekt sendet, sind anonyme Nutzungszahlen: eine zufällige Installations-ID und die Version,
+  alle 10 Minuten, damit das Team aktive Installationen zählen kann. Abschalten unter
+  **Einstellungen → Hilfe & Info → Nutzungszahlen** ([Details](docs/PRIVACY.de.md#anonyme-nutzungszahlen)). Die freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem
   eigenen Netz, standardmäßig aus; die freiwillige EmberDeck-App für Android sammelt nichts und spricht nur mit deinem
   PC (Safe-Browsing-Abfragen und Nutzungsdaten ihrer WebView sind aus).
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
   (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, nur geprüft, solange sie zu sehen ist; eine
   winzige Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner
   Steam-Spiele), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein gewähltes Ping-Ziel alle
-  5 Sekunden, nur solange ein Ping angezeigt wird) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar).
+  5 Sekunden, nur solange ein Ping angezeigt wird) und durch die Update-Prüfung bei GitHub (etwa alle 12 Stunden) samt Download einer neuen Version.
   Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst, wenn du sie einem Widget hinzufügst oder
   einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste: [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
 - Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in

@@ -56,8 +56,8 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
   default; every rule can be changed, and any view can follow programs or times of day you choose.
 - **Yours to arrange.** Pick a ready-made dashboard, then move, resize and add widgets, build your own widgets
   without code, and choose from ten themes in light and dark.
-- **Local and honest.** No account, no cloud service, no telemetry. Values that are not available are shown as
-  unavailable, never made up. Smart home, AI agents and Discord are optional add-ons, not requirements.
+- **Local and honest.** No account, no cloud service for your data; only anonymous usage numbers (a random ID and
+  the version, can be switched off). Values that are not available are shown as unavailable, never made up. Smart home, AI agents and Discord are optional add-ons, not requirements.
 
 ## A look around
 
@@ -195,20 +195,25 @@ Edge WebView2 Runtime and offers to install it. A touchscreen is optional; mouse
 > Windows security setting. Please do not turn off SmartScreen or your antivirus. Details:
 > [Windows security and EmberDeck](docs/windows-security.md).
 
-Later versions install themselves: EmberDeck downloads the new release, checks its signature and checksum, counts down 60 seconds (with
-**Later**) and installs it. In the installer or under **Settings → Help & info** you can switch to **Manual** or **Off**.
+Later versions install themselves: EmberDeck downloads the new release in the background, checks its signature and
+checksum, counts down 60 seconds (with **Later**) and installs it. In the installer or under **Settings → Help & info**
+you can switch to **Manual**: the download is prepared the same way, and a notice asks you at every start until you
+install it. The update check itself cannot be switched off.
 Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 
 ## Privacy and security
 
-- Everything runs on your PC. There is no EmberDeck server on the internet, no account, telemetry or advertising.
+- Everything runs on your PC. There is no account, no cloud service for your data and no advertising. The only
+  thing EmberDeck sends to the project are anonymous usage numbers: a random installation ID and the version, every
+  10 minutes, so the team can count active installations. Switch it off under
+  **Settings → Help & info → Usage numbers** ([details](docs/PRIVACY.md#anonymous-usage-numbers)).
   The optional [phone and tablet display](docs/phone-and-tablet.md) is a local server in your own network, off by
   default; the optional EmberDeck app for Android collects nothing and talks only to your PC (its WebView's Safe
   Browsing lookups and metrics are off).
 - Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in Claude Code
   or Codex, checked only while shown; a tiny Claude request on **Refresh** or, if you switch it on, every 15 minutes;
   covers of your Steam games), from a network latency check (a ping to
-  `1.1.1.1` or a ping target you choose, every 5 seconds, only while a ping is on screen) and from the update check and download on GitHub (about every 12 hours; can be switched off).
+  `1.1.1.1` or a ping target you choose, every 5 seconds, only while a ping is on screen) and from the update check on GitHub (about every 12 hours) with the download of a new version.
   News, market prices, GitHub, Steam friends and Spotify only connect once you add them to a widget or set them up,
   and only while needed. The full list is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - Tokens and keys are stored with Windows DPAPI or the Windows Credential Manager, never in your profile, exports,

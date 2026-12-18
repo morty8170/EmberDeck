@@ -156,19 +156,6 @@ public sealed class UpdateTests
     }
 
     [Fact]
-    public void Checking_is_on_unless_switched_off()
-    {
-        Assert.True(UpdateService.Enabled(null));
-        Assert.True(UpdateService.Enabled(JsonNode.Parse("""{ "settings": {} }""")));
-        Assert.False(UpdateService.Enabled(JsonNode.Parse("""{ "settings": { "updateCheck": false } }""")));
-        // Update mode (0.17): "auto" (default) and "manual" check, "off" does not; the mode wins over the old switch.
-        Assert.True(UpdateService.Enabled(JsonNode.Parse("""{ "settings": { "updateMode": "auto" } }""")));
-        Assert.True(UpdateService.Enabled(JsonNode.Parse("""{ "settings": { "updateMode": "manual" } }""")));
-        Assert.False(UpdateService.Enabled(JsonNode.Parse("""{ "settings": { "updateMode": "off" } }""")));
-        Assert.True(UpdateService.Enabled(JsonNode.Parse("""{ "settings": { "updateMode": "manual", "updateCheck": false } }""")));
-    }
-
-    [Fact]
     public void Language_follows_the_setup_or_windows()
     {
         Assert.Equal("en", Loc.Initial(["--first-run", "--language=en"]));

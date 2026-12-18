@@ -8,25 +8,34 @@ Datenschutz: [docs/PRIVACY.md](../PRIVACY.md#update-check).
 
 ## Ablauf
 
-1. Kurz nach dem Start und danach etwa alle 12 Stunden (Profilfeld `updateMode` `auto`/`manual`, nicht bei `off`; nie
+1. Kurz nach dem Start und danach etwa alle 12 Stunden (Profilfeld `updateMode` `auto`/`manual`; den Modus `off` gibt
+   es seit 0.32.0 nicht mehr, ältere Profile mit `off` oder der alten abgeschalteten Prüfung werden zu `manual`; nie
    automatisch in Kopien mit eigenem Datenordner) und auf „Jetzt suchen“ fragt EmberDeck
    `https://api.github.com/repos/<owner>/<repo>/releases/latest` ab. Diese Adresse liefert nur das neueste
    veröffentlichte, stabile Release: keine Entwürfe, keine Vorabversionen. Gezählt wird nur ein Tag `vX.Y.Z`, das neuer
    als die installierte Version ist (kein Downgrade). Schlägt die Abfrage fehl (offline, GitHub nicht erreichbar), folgt
    der nächste Versuch nach 30 Minuten, danach verdoppelt bis 12 Stunden; bei einer Ratenbegrenzung (403/429) erst nach
    12 Stunden. Nach dem Aufwachen aus dem Standby prüft EmberDeck nach einer Minute einmal neu.
-2. „Update verfügbar“ erscheint als Hinweis und unter Hilfe & Info. Ohne „Jetzt aktualisieren“ (oder den Countdown im
-   Modus „Automatisch“) wird nichts geladen.
+2. Ab 0.32.0 lädt EmberDeck eine bekannte neuere Version in beiden Modi im Hintergrund (`UpdateService.PrepareAsync`,
+   angestoßen über `PrepareDue` aus dem regelmäßigen Poll): dieselben drei Dateien wie in Schritt 4, dieselbe Prüfung wie
+   in Schritt 5. Der Zustand steht im Snapshot-Feld `prepared` (`loading`, `ready`, `failed`). Ein Fehlschlag wird still
+   nach 30 Minuten wiederholt, danach verdoppelt bis 12 Stunden. Kopien mit eigenem Datenordner laden nichts. Erst nach
+   `ready` erscheinen Hinweis bzw. Countdown; nach `failed` erscheinen sie trotzdem, und „Jetzt aktualisieren“ lädt dann
+   wie bisher im Vordergrund. Während `loading` ist „Jetzt aktualisieren“ gesperrt. Modus „Manuell“: „Update verfügbar“
+   erscheint als Hinweis bei jedem Start und unter Hilfe & Info; „Später“ blendet ihn nur bis zum nächsten Start aus
+   (bis 0.31 blendete es die Version dauerhaft aus). Installiert wird erst auf „Jetzt aktualisieren“.
 3. Modus „Automatisch“: Der Countdown beginnt frühestens 3 Stunden nach `published_at` des Releases (Zeit, ein
    fehlerhaftes Release zurückzuziehen); ohne `published_at` nie von selbst. Bei einer Installation für alle Benutzer
    beginnt er nur, wenn in den letzten zwei Minuten jemand den PC bedient hat, damit die UAC-Abfrage nicht unbeaufsichtigt
    das Panel sperrt. Nie während eines Spiels; der Host prüft das nach Download und Prüfung unmittelbar vor dem Start noch
    einmal (`update.install` mit `automatic`) und wartet sonst (`deferred: "game"`). Von Hand geht alles sofort.
-4. Auf „Jetzt aktualisieren“ lädt EmberDeck `EmberDeck-Setup-X.Y.Z-silent.exe`, `SHA256SUMS.txt` und
+4. Im Hintergrund (Schritt 2) oder, falls dort noch nichts geladen ist, auf „Jetzt aktualisieren“ lädt EmberDeck
+   `EmberDeck-Setup-X.Y.Z-silent.exe`, `SHA256SUMS.txt` und
    `SHA256SUMS.txt.sig` des Releases in einen neuen Ordner mit zufälligem Namen unter `%LOCALAPPDATA%\EmberDeck\updates`
    (ältere Update-Ordner werden vorher entfernt), mit Größengrenzen (Installer 300 MB, Liste 64 KB, Signatur 1 KB). Ein
-   vollständiger Download derselben Version (nach einem Fehlschlag oder einem wegen eines Spiels verschobenen Update)
-   bleibt liegen und wird ohne neuen Download verwendet, aber genauso neu geprüft.
+   vollständiger Download derselben Version (aus dem Hintergrund, nach einem Fehlschlag oder einem wegen eines Spiels
+   verschobenen Update) bleibt liegen und wird ohne neuen Download verwendet, aber direkt vor dem Start genauso neu
+   geprüft.
 5. Prüfung: Die Signatur von `SHA256SUMS.txt` muss zu einem fest eingebauten öffentlichen Schlüssel passen (aktiver
    Schlüssel oder Reserveschlüssel; ECDSA P-256 über SHA-256, IEEE-P1363-Format, Base64). Danach wird der Installer
    gegen Änderungen gesperrt und seine SHA-256 mit der Zeile in der Liste verglichen. Die Sperre (`FileShare.Read`) hält,
@@ -67,8 +76,8 @@ Datenschutz: [docs/PRIVACY.md](../PRIVACY.md#update-check).
 - Signierte Metadaten sind Pflicht; eine gültige TLS-Verbindung allein reicht nicht. Eine EmberDeck-Version ohne
   eingebauten Schlüssel installiert nichts.
 - Fehler sichtbar melden, nie still auf eine unsichere Variante ausweichen.
-- Umschaltbar in den Einstellungen (Automatisch, Manuell, Aus); die Abfrage enthält keine Profil- oder Nutzungsdaten
-  (User-Agent `EmberDeck/<Version>`). Auch der automatische Modus installiert nur über dieselbe Prüfung und zeigt
+- Umschaltbar in den Einstellungen (Automatisch, Manuell); abschalten lässt sich die Prüfung seit 0.32.0 nicht mehr
+  (nur per Firewall). Die Abfrage enthält keine Profil- oder Nutzungsdaten (User-Agent `EmberDeck/<Version>`). Auch der automatische Modus installiert nur über dieselbe Prüfung und zeigt
   vorher den Countdown; ohne gültige Signatur läuft nichts.
 - Der private Schlüssel liegt nur auf dem Release-PC (DPAPI, `.security-local/`), nie im Repository, in CI oder in Logs;
   Sicherung nur passwortgeschützt (`-ExportBackup`). Veröffentlicht wird nur mit gültiger Signatur (`Publish-Release.ps1`).

@@ -114,7 +114,8 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
 7. **All set**: check your choices, decide whether EmberDeck should **Switch views
    automatically** (off by default; for example to Gaming while a game runs), on **Start with Windows** and how
-   **Updates** arrive (**Automatic**, **Manual** or **Off**), then **Start dashboard**.
+   **Updates** arrive (**Automatic** or **Manual**), and whether to **Send anonymous usage numbers** (on by default:
+   only a random ID and the version, see [Privacy](PRIVACY.md#anonymous-usage-numbers)), then **Start dashboard**.
 
 Your progress is saved after every step. If you skip the setup (**Set up later**), EmberDeck starts with a balanced
 default dashboard. You can run the setup again at any time from **Settings → Help & info → Run setup again**; your
@@ -147,15 +148,16 @@ Next: the [user guide](user-guide.md) explains widgets, editing and every settin
 
 ## Updating
 
-EmberDeck updates itself. It looks for a new version on GitHub about every 12 hours. Once a new version is a day old,
-a card counts down 60 seconds and then installs it (**Update now** starts at once, also earlier, **Later** waits 6
-hours); during a game it waits until the game ends. EmberDeck downloads the new installer, checks its signature and checksum, and only then runs it:
-EmberDeck closes, updates in place and starts again. Your dashboards, profiles and saved connections stay. An
+EmberDeck updates itself. It looks for a new version on GitHub about every 12 hours, downloads it in the background
+and checks its signature and checksum. Once a new version is at least 3 hours old, a card counts down 60 seconds and
+then installs it (**Update now** starts at once, also earlier, **Later** waits 6 hours); during a game it waits until
+the game ends. EmberDeck closes, updates in place and starts again. Your dashboards, profiles and saved connections stay. An
 installation for all users asks Windows for permission each time.
 
 Prefer to decide yourself? Choose **Manual** in **Settings → Help & info → Updates** (or untick **Install updates
-automatically** in the installer): EmberDeck then only shows **Update available**, and **Later** hides the card until
-the next version. **Off** stops the automatic check.
+automatically** in the installer): EmberDeck still downloads the new version in the background, then shows
+**Update available** at every start until you install it; **Later** hides the card until the next start. The update
+check itself cannot be switched off.
 
 You can always update by hand, too: download and run the new setup. It finds your installation and updates it in
 place. After an update, EmberDeck shows **What's new** once.

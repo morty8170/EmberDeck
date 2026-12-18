@@ -485,29 +485,39 @@ screen** or **Both**.
 
 **Settings → Help & info → Updates** shows the installed version and whether a newer one is out.
 
-- **Updates**: **Automatic** (default), **Manual** or **Off**; also offered in the installer (**Install updates
-  automatically**) and at the end of the setup. **Automatic** and **Manual** ask GitHub about every 12 hours for the latest
-  stable release; with **Off** EmberDeck contacts GitHub only when you tap **Check now**. If a check fails (for
-  example the PC started without network), EmberDeck tries again after 30 minutes, then less often, and once more
-  shortly after the PC wakes from sleep.
+- **Updates**: **Automatic** (default) or **Manual**; also offered in the installer (**Install updates
+  automatically**) and at the end of the setup. The update check cannot be switched off: EmberDeck asks GitHub shortly
+  after start and then about every 12 hours for the latest stable release (profiles that had the former mode **Off**
+  now use **Manual**). If a check fails (for example the PC started without network), EmberDeck tries again after
+  30 minutes, then less often, and once more shortly after the PC wakes from sleep.
+- **Download in the background**: as soon as a newer version is known, EmberDeck downloads it in both modes in the
+  background and checks its signature and checksum; only then does a notice or countdown appear. While it loads, the
+  status line says **Version X is downloading in the background … N %** and **Update now** is unavailable; afterwards
+  it says **Version X is downloaded and ready**. If the download fails, EmberDeck tries again quietly after 30 minutes,
+  then less often (at most every 12 hours); the notice still appears and **Update now** then downloads it as before.
 - **Automatic**: a new version is installed by itself at the earliest 3 hours after it was released (time to withdraw
   a faulty release first); until then the notice says from when, and **Update now** installs it right away. Then a card
-  on the dashboard counts down 60 seconds and installs it. **Update now** starts at once, **Later** waits 6 hours. It
-  never starts during a game (also not when a game starts while the update downloads: it then waits until the game has
-  ended), during the setup, the tour or while you edit the layout. With an installation for all users, Windows asks
-  for permission, so the countdown only starts while someone is using the PC.
+  on the dashboard counts down 60 seconds and installs it straight away, with no waiting for a download. **Update now**
+  starts at once, **Later** waits 6 hours. It never starts during a game, during the setup, the tour or while you edit
+  the layout. With an installation for all users, Windows asks for permission, so the countdown only starts while
+  someone is using the PC.
 - If an update does not arrive (the installer fails, or EmberDeck comes back with the old version), EmberDeck says so
   and does not install that version by itself again. **Update now** tries once more as a repair, using the installer it
   already checked; a newer version installs automatically as usual.
-- **Update now** downloads the release's silent installer, its checksum list and the signature of that list. EmberDeck
-  installs only when the signature matches the release key built into EmberDeck and the installer matches its
+- An update consists of the release's silent installer, its checksum list and the signature of that list. EmberDeck
+  checks them after the download and again right before it runs, and installs only when the signature matches the release key built into EmberDeck and the installer matches its
   checksum; otherwise nothing runs and it says why. The deck then shows **Installing update** while the installer
   runs without a window, closes EmberDeck, updates it in place and starts it again without administrator rights. An
   installation for all users asks Windows for permission once.
 - **View on GitHub** opens the release page with the full notes.
-- **Manual**: when an update is available, a small card on the dashboard offers **Update now**, **Details** and
-  **Later**. **Later** hides it until the next version.
-- Test copies with their own data folder (`--data-dir`) do not update themselves; they show the notice and the link.
+- **Manual**: once the update is downloaded, a small card **Update available** on the dashboard offers **Update now**,
+  **Details** and **Later**. It comes back at every start of EmberDeck until you install the version; **Later** hides
+  it only until the next start.
+- Test copies with their own data folder (`--data-dir`) do not update themselves and download nothing; they show the
+  notice and the link.
+- **Usage numbers** (**Help & info**): the switch **Send anonymous usage numbers** (on by default, also in the setup's
+  summary step) sends a random installation ID and the EmberDeck version every 10 minutes, nothing else, so the project
+  can count active installations. Switch it off here at any time. Details: [Privacy](PRIVACY.md#anonymous-usage-numbers).
 - After an update a **New in EmberDeck** card sums up the version once. When the version adds something or moves a
   menu, **Show what's new** starts a short tour to those places (skipped versions are shown together); versions with
   fixes only have no tour. **Settings → Help & info → Tour of what's new** repeats it. The tour of 0.26 (settings

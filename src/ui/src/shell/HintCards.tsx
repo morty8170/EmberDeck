@@ -37,7 +37,7 @@ export function NewsCard({ version, tour, onClose, onAll, onTour }: {
   onAll: () => void;
   onTour: () => void;
 }) {
-  const reducedMotion = useProfile().settings.reducedMotion;
+  const { reducedMotion, usageStats } = useProfile().settings;
   // Loaded already when the card comes from useTour (it offers what's new only with the notes there).
   const notes = useReleaseNotes();
   return <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={onClose} autoClose={{ ms: newsCardMs, reducedMotion }} actions={<>
@@ -52,6 +52,8 @@ export function NewsCard({ version, tour, onClose, onAll, onTour }: {
     <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
     <ul>{notes?.releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
     {tour && <p className="muted">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}
+    {/* Not told yet about the anonymous usage numbers (host UsageStats): closing this card counts as told (useTour). */}
+    {usageStats === undefined && <p className="muted">{t("EmberDeck zählt jetzt anonym, wie viele es nutzen: nur eine zufällige ID und die Version, keine persönlichen Daten. Abschaltbar unter Einstellungen → Hilfe & Info → Nutzungszahlen.")}</p>}
   </HintCard>;
 }
 
