@@ -113,7 +113,7 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 | Codex (lokaler App-Server der installierten CLI) | Codex installiert und angemeldet: beim Start, bei **Aktualisieren** und jede Minute nur, solange ein Agent- oder Limits-Widget oder das KI-Center zu sehen ist oder eine eigene Aufgabe läuft | wie bei der normalen Codex-Nutzung |
 | `api.github.com` | etwa alle 12 Stunden, solange EmberDeck läuft, und bei „Jetzt suchen“ ([Update-Prüfung](#update-prüfung)) | Abfrage des neuesten Releases von `morty8170/EmberDeck`; die Anfrage nennt die EmberDeck-Version (`User-Agent: EmberDeck/<Version>`) und, wie jede Verbindung, deine IP-Adresse |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | sobald die Update-Prüfung eine neuere Version findet: von selbst im Hintergrund, in beiden Update-Modi („Automatisch“ und „Manuell“); erneut auf „Jetzt aktualisieren“, falls der Hintergrund-Download fehlschlug. Nie in Kopien mit eigenem Datenordner | Download von Silent-Installer, `SHA256SUMS.txt` und `SHA256SUMS.txt.sig` des Releases |
-| `emberdeck-stats.emsoc-afcd4d.workers.dev` (ein Cloudflare Worker des EmberDeck-Projekts): `/v1/ping`, `/v1/forget` | nur nachdem du den anonymen Nutzungszahlen zugestimmt hast (**Anonyme Nutzungszahlen senden**): etwa 1 Minute nach dem Start bzw. nach der Zustimmung, danach alle 10 Minuten, solange EmberDeck läuft; beim Widerruf noch einmal ([Details](#anonyme-nutzungszahlen)) | eine zufällige Installations-ID und die EmberDeck-Version, sonst nichts; beim Widerruf nur die ID mit der Bitte, ihren Eintrag zu löschen. Wie jede Verbindung zeigt sie Cloudflare beim Transport deine IP-Adresse |
+| `emberdeck-stats.emsoc-afcd4d.workers.dev` (ein Cloudflare Worker des EmberDeck-Projekts): `/v1/ping`, `/v1/forget` | nur nachdem du den anonymen Nutzungszahlen zugestimmt hast (**Anonyme Nutzungszahlen senden**): etwa 1 Minute nach dem Start bzw. nach der Zustimmung, danach alle 30 Minuten, solange EmberDeck läuft; beim Widerruf noch einmal ([Details](#anonyme-nutzungszahlen)) | eine zufällige Installations-ID und die EmberDeck-Version, sonst nichts; beim Widerruf nur die ID mit der Bitte, ihren Eintrag zu löschen. Wie jede Verbindung zeigt sie Cloudflare beim Transport deine IP-Adresse |
 | `emberdeck-stats.emsoc-afcd4d.workers.dev/v1/community` | auch vor deiner Entscheidung: während einer Neuinstallation, die nach den Nutzungszahlen fragt, und solange die Frage oder **Einstellungen → Hilfe & Info** zu sehen ist; höchstens alle 5 Minuten (nach einem Fehlschlag jede Minute) | nichts über dich: ein einfacher Abruf der [Community-Zahlen](#die-community-zahlen), ohne ID, Cookies oder Version (User-Agent `EmberDeck`, im Installer `EmberDeck-Setup`); wie jede Verbindung zeigt sie Cloudflare beim Transport deine IP-Adresse |
 | `api.github.com`, `github.com`, `avatars.githubusercontent.com` | ein Widget **GitHub** ist sichtbar oder du nutzt **Fehler melden oder Funktion wünschen** | Abfragen der eingetragenen Repositories (mit deinem Token, falls hinterlegt). Ein Issue entsteht erst nach Vorschau und Bestätigung; ohne Token öffnet sich das Formular von GitHub im Browser |
 | deine Feed-Adressen und die Bildadressen ihrer Einträge | ein Widget **Nachrichten** ist sichtbar (Bilder nur mit **Vorschaubilder**) | einfache Abrufe der Feeds und Bilder. Adressen, die aus einem Feed stammen, dürfen nie dein lokales Netzwerk erreichen |
@@ -281,7 +281,7 @@ behandelt sie deshalb als personenbezogenes Datum.
 
 ### Was nach deiner Zustimmung gesendet wird
 
-- **Zwei Felder, sonst nichts:** etwa 1 Minute nach dem Start (bzw. nach deiner Zustimmung) und danach alle 10
+- **Zwei Felder, sonst nichts:** etwa 1 Minute nach dem Start (bzw. nach deiner Zustimmung) und danach alle 30
   Minuten, solange EmberDeck läuft, ein `POST` an `https://emberdeck-stats.emsoc-afcd4d.workers.dev/v1/ping` mit einer
   zufälligen Installations-ID und der EmberDeck-Version. Keine Namen, Pfade, Hardware, Widgets, Spiele, Einstellungen
   oder anderen Nutzungsdaten, keine Cookies. Wie jede Anfrage von EmberDeck trägt sie den User-Agent
@@ -290,13 +290,13 @@ behandelt sie deshalb als personenbezogenes Datum.
   bei der ersten Meldung nach deiner Zustimmung. Sie wird nicht aus Hardware, Windows-Konto, Netzwerk oder sonst etwas
   abgeleitet.
 - **Offline oder gesperrt:** keine Fehlermeldung; EmberDeck versucht es 2 Minuten später erneut (nach einer Ablehnung
-  durch den Dienst erst nach den regulären 10 Minuten).
+  durch den Dienst erst nach den regulären 30 Minuten).
 - Handys, Tablets und die EmberDeck-App für Android senden nichts.
 
 ### Die Community-Zahlen
 
 Die Seite des Installers, die Frage und die Einstellungen zeigen, wie viele Installationen mitmachen: aktiv in den
-letzten 30 Tagen und gerade online (aktiv in den letzten 30 Minuten) oder, wenn gerade niemand online ist, aktiv in den
+letzten 30 Tagen und gerade online (aktiv in den letzten 40 Minuten) oder, wenn gerade niemand online ist, aktiv in den
 letzten 7 Tagen. Gezählt werden nur Installationen, die Nutzungszahlen senden. EmberDeck ruft diese Summen mit einem
 einfachen `GET` an `…/v1/community` ab, auch vor deiner Entscheidung: ohne ID, ohne Cookies, mit dem User-Agent nur
 `EmberDeck` (Installer: `EmberDeck-Setup`) ohne Version, und das Anzeigen zählt nichts mit. Der Dienst erneuert die

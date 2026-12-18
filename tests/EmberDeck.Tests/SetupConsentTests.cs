@@ -637,7 +637,7 @@ public sealed class SetupConsentTests : IDisposable
         { "Über die ID erkennt der Zähldienst dieselbe Installation wieder, damit sie nur einmal zählt. Gespeichert wird nicht die ID selbst, sondern nur ein Prüfwert (Hash) davon.",
             "The ID lets the counting service recognise the same installation so it is counted once. It does not store the ID itself, only a hash of it." },
         { "Wann", "When" },
-        { "Etwa eine Minute nach dem Start, danach alle 10 Minuten, solange EmberDeck läuft.", "About a minute after start, then every 10 minutes while EmberDeck runs." },
+        { "Etwa eine Minute nach dem Start, danach alle 30 Minuten, solange EmberDeck läuft.", "About a minute after start, then every 30 minutes while EmberDeck runs." },
         { "Wie lange", "How long" },
         { "Gespeichert werden der Hash, die Version und der Zeitpunkt der letzten Meldung. 31 Tage nach der letzten Meldung wird der Eintrag automatisch gelöscht.",
             "The hash, the version and the time of the last message are stored. The entry is deleted automatically 31 days after the last message." },

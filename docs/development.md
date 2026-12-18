@@ -87,7 +87,7 @@ consent text: [usage-consent-text.md](usage-consent-text.md)).
   (without a decision file it migrates 0.32.0: `usage-off` or `usageStats: false` become `denied`, anything else
   `unknown`), and `usage-id` exists only while there is a valid `granted`. Commands: `usage.consent` (state for the
   interface, including `prompt` and `sends`), `usage.consent.set` (`{ choice, source }`) and `usage.community`.
-  `Tick` sends `POST /v1/ping` (`{ id, v }`) about 60 seconds after start or consent, then every 10 minutes; a
+  `Tick` sends `POST /v1/ping` (`{ id, v }`) about 60 seconds after start or consent, then every 30 minutes; a
   withdrawal cancels a message on its way, deletes `usage-id` and sends `POST /v1/forget` once (best effort).
 - **Interface:** `src/ui/src/usage/` holds the one-time question (`ConsentDialog.tsx`, timed by `useUsagePrompt.ts`:
   after the setup and its tour, before **New in EmberDeck**, never on devices), the community statistic

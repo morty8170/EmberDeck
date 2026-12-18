@@ -18,7 +18,7 @@ export function PrivacyDetails({ link = true }: { link?: boolean }) {
   const rows: [string, string][] = [
     [t("Was gesendet wird"), t("Eine zufällige Installations-ID und die EmberDeck-Version. Die ID entsteht erst nach deiner Zustimmung, liegt in der Datei usage-id im EmberDeck-Datenordner und ist aus nichts abgeleitet – nicht aus Hardware, Windows-Konto oder Netzwerk.")],
     [t("Wiedererkennung"), t("Über die ID erkennt der Zähldienst dieselbe Installation wieder, damit sie nur einmal zählt. Gespeichert wird nicht die ID selbst, sondern nur ein Prüfwert (Hash) davon.")],
-    [t("Wann"), t("Etwa eine Minute nach dem Start, danach alle 10 Minuten, solange EmberDeck läuft.")],
+    [t("Wann"), t("Etwa eine Minute nach dem Start, danach alle 30 Minuten, solange EmberDeck läuft.")],
     [t("Wie lange"), t("Gespeichert werden der Hash, die Version und der Zeitpunkt der letzten Meldung. 31 Tage nach der letzten Meldung wird der Eintrag automatisch gelöscht.")],
     ["Cloudflare", t("Der Zähldienst läuft bei Cloudflare. Wie bei jeder Internetverbindung wird dabei deine IP-Adresse übertragen; Cloudflare verarbeitet sie zur Zustellung und zum Schutz vor Missbrauch (siehe Datenschutzerklärung von Cloudflare). EmberDeck speichert sie nicht, und alle Protokolle im Cloudflare-Konto des Projekts sind abgeschaltet.")],
     [t("Widerruf"), t("Jederzeit unter Einstellungen → Hilfe & Info → Nutzungszahlen. EmberDeck sendet dann sofort nichts mehr, löscht die ID auf deinem PC und bittet den Zähldienst, deinen Eintrag zu löschen. Schaltest du es später wieder ein, entsteht eine neue ID.")],

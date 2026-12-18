@@ -516,7 +516,7 @@ screen** or **Both**.
 - Test copies with their own data folder (`--data-dir`) do not update themselves and download nothing; they show the
   notice and the link.
 - **Usage numbers** (**Help & info**): the switch **Send anonymous usage numbers** is your consent. On, EmberDeck sends
-  a random installation ID and the EmberDeck version every 10 minutes, nothing else, so the project can count active
+  a random installation ID and the EmberDeck version every 30 minutes, nothing else, so the project can count active
   installations; off (or never switched on), nothing is sent. Below it: where things stand, the community numbers
   (active installations in the last 30 days and how many are online right now; only installations that send usage
   numbers are counted) and **More about privacy**. EmberDeck asks once, on the installer's last page or, without an

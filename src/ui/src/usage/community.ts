@@ -1,5 +1,5 @@
 // What the community statistic shows for the numbers the host fetched ("usage.community"): only real numbers, never a
-// minimum or an estimate. 30 days is the main number; "online right now" (active in the last 30 minutes) only when
+// minimum or an estimate. 30 days is the main number; "online right now" (active in the last 40 minutes) only when
 // someone is, else the 7-day number, else nothing; none at all is its own calm line. A missing or implausible answer
 // shows the fallback, a pending one the skeleton (the same height, so nothing jumps when the numbers arrive).
 import type { CommunityNumbers } from "../types";

@@ -70,7 +70,7 @@ of new versions, and the anonymous usage numbers only if you agreed to them (see
 **Does EmberDeck collect data?**
 Only if you agree. EmberDeck asks once, on the installer's last page or, if it has no answer yet, in the app
 (**Support EmberDeck**); until you say yes, nothing is sent and no ID exists. With your consent it sends anonymous
-usage numbers every 10 minutes, so the project knows how many installations are in use and which versions run: a
+usage numbers every 30 minutes, so the project knows how many installations are in use and which versions run: a
 random installation ID (file `usage-id`, not derived from your PC or account) and its version, nothing else. No names,
 paths, widgets, games or settings, and EmberDeck stores no IP addresses. Change your answer any time under
 **Settings → Help & info → Usage numbers**; switching it off deletes the ID and asks the counting service to delete

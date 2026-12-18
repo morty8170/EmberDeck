@@ -11,7 +11,7 @@ namespace EmberDeck.Services;
 /// importing one or restoring a backup can never switch it on. This host is the only place that acts on it; the
 /// interface only shows the question and the switch and asks the host to record an answer ("usage.consent.set").
 /// <para>With a valid "granted" a small message with a random ID and the version goes to EmberDeck's counting service
-/// about a minute after start (or after agreeing) and then every 10 minutes, so the number of people using it (now, in
+/// about a minute after start (or after agreeing) and then every 30 minutes, so the number of people using it (now, in
 /// the last 24 hours, 7 and 30 days) can be counted without counting anyone twice. The ID is 16 random bytes in the file
 /// "usage-id", made at the first message after agreeing; it is not derived from the PC, the Windows account or anything
 /// else. Withdrawing stops at once (a message on its way is cancelled), deletes the ID file and asks the service once to
@@ -58,7 +58,7 @@ public sealed class UsageStats : IDisposable
     internal Func<string> Folder { get; init; } = () => AppPaths.Root;
     internal Func<bool> Allowed { get; init; } = () => BuildAllows && !AppPaths.Isolated;
     internal string BaseAddress { get; init; } = Base;
-    internal TimeSpan Interval { get; init; } = TimeSpan.FromMinutes(10);
+    internal TimeSpan Interval { get; init; } = TimeSpan.FromMinutes(30);
     internal TimeSpan FirstDelay { get; init; } = TimeSpan.FromSeconds(60);
     /// <summary>Debug preview (--usage-preview): the question also shows in a copy that never sends to the real service.</summary>
     internal bool Preview { get; init; }
@@ -119,7 +119,7 @@ public sealed class UsageStats : IDisposable
                 // Only a local test server ever gets messages from a Debug build.
                 Allowed = () => local,
                 FirstDelay = local ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(60),
-                Interval = local ? TimeSpan.FromSeconds(20) : TimeSpan.FromMinutes(10),
+                Interval = local ? TimeSpan.FromSeconds(20) : TimeSpan.FromMinutes(30),
                 CommunityFreshFor = local ? TimeSpan.FromSeconds(2) : CommunityFresh,
                 CommunityRetryFor = local ? TimeSpan.FromSeconds(2) : CommunityRetry,
             };

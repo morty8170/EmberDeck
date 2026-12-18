@@ -40,6 +40,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   after 25 seconds (it waits while the pointer or the focus is on it), and a tap beside it closes it like **Close**.
 - The answers of the question become active after a moment (both together), so a double tap on whatever was in front
   of it can never answer it.
+- With consent, EmberDeck sends its usage message every 30 minutes instead of every 10 (fewer requests); "online right
+  now" in the community numbers means active in the last 40 minutes.
 
 - **Download for Windows** in both READMEs and the getting-started guide now always fetches the newest setup
   (`releases/latest/download/EmberDeck-Setup.exe`) instead of a fixed version.

@@ -205,7 +205,7 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 
 - Everything runs on your PC. There is no account, no cloud service for your data and no advertising. EmberDeck
   sends nothing to the project unless you agree to the anonymous usage numbers: then a random installation ID and the
-  version, every 10 minutes, so active installations can be counted. It asks once (on the installer's last page,
+  version, every 30 minutes, so active installations can be counted. It asks once (on the installer's last page,
   otherwise in the app); until you say yes, nothing is sent. Change it any time under
   **Settings → Help & info → Usage numbers**; the community numbers shown with the question are fetched without any
   ID ([details](docs/PRIVACY.md#anonymous-usage-numbers)).

@@ -417,9 +417,10 @@ public sealed class UsageStatsTests : IDisposable
     }
 
     [Fact]
-    public async Task It_waits_a_minute_after_agreeing_then_every_ten_minutes_and_retries_sooner_after_a_failure()
+    public async Task It_waits_a_minute_after_agreeing_then_every_thirty_minutes_and_retries_sooner_after_a_failure()
     {
         var (stats, http, _) = Setup();
+        Assert.Equal(TimeSpan.FromMinutes(30), stats.Interval);
         stats.Set("granted", "prompt");
         stats.Tick();
         await Task.Delay(50);
@@ -428,7 +429,7 @@ public sealed class UsageStatsTests : IDisposable
         stats.Tick();
         await Until(() => http.Sent.Count >= 1);
         Assert.Single(http.Sent);
-        _now += TimeSpan.FromMinutes(9);
+        _now += TimeSpan.FromMinutes(29);
         stats.Tick();
         await Task.Delay(50);
         Assert.Single(http.Sent);
