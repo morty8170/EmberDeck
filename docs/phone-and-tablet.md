@@ -53,7 +53,8 @@ You open a page on the phone, pair it once, and from then on the phone shows you
   bar changes nothing). Changing a volume needs **Control**
   (**Bedienen**); with **View only** the tile and the mixer, also in the preview, show the levels with a lock, and a
   touch says where to allow it. The **Audio device** (**Audiogerät**) card shows only whole entries, each name on up to
-  two lines; when not all fit, **+N more** (**+N weitere**) pages through them.
+  two lines (compact one-line rows on a small card, as on the PC); when not all fit, **+N more** (**+N weitere**) pages
+  through them.
 - **Every widget fits its card.** On a phone or tablet nothing is cut off and nothing scrolls inside a card: lists show
   whole entries page by page behind **+N** (shortcut tiles turn pages with dots under them), a flat card leaves out its
   title row, and what still does not fit becomes a little more compact. The Discord card in a call shows one head line

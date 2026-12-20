@@ -1,6 +1,6 @@
 // The audio devices on a device's card (user test 1, finding 10, review fix round 1): only whole entries, never a cut-off
-// rest; what does not fit is on the next page behind "+N weitere", the page with the active device first. The panel keeps
-// its scrolling list. happy-dom lays nothing out, so the sizes of the rows and the card are given here. Invented data.
+// rest; what does not fit is on the next page behind "+N weitere", the page with the active device first. The panel pages
+// the same way (user report: the second device was cut off). happy-dom lays nothing out, so the sizes of the rows and the card are given here. Invented data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
@@ -106,29 +106,57 @@ describe("the card on a device", () => {
     expect(more()?.textContent).toBe("+2 weitere");
   });
 
-  it("needs no pages when everything fits, and the panel keeps its scrolling list", async () => {
+  it("needs no pages when everything fits", async () => {
     card.height = 300;
     asRole("remote");
     await render(<AudioDevicesWidget widget={widget} />);
     expect(more()).toBeNull();
     expect(shown()).toHaveLength(3);
     expect(document.querySelector(".audio-devices-widget")?.hasAttribute("data-paged")).toBe(false);
-    cleanup();
-    card.height = 150;
-    asRole("panel");
+  });
+
+  it("uses compact rows only when the normal ones need pages, and drops them again on a taller card", async () => {
+    asRole("remote");
     await render(<AudioDevicesWidget widget={widget} />);
-    expect(document.querySelector(".audio-devices-list")).toBeNull();
+    expect(document.querySelector(".audio-devices-widget")?.hasAttribute("data-compact")).toBe(true);
+    cleanup();
+    card.height = 300;
+    await render(<AudioDevicesWidget widget={widget} />);
+    expect(document.querySelector(".audio-devices-widget")?.hasAttribute("data-compact")).toBe(false);
+  });
+
+  it("the panel pages as well: a row is never cut off at the card's edge (user report: second device)", async () => {
+    asRole("panel");
+    card.height = 150;
+    await render(<AudioDevicesWidget widget={widget} />);
+    expect(document.querySelector(".audio-devices-widget")?.hasAttribute("data-paged")).toBe(true);
+    expect(shown()).toHaveLength(1);
+    expect(more()?.textContent).toBe("+1 weitere");
+    expect(more()?.getAttribute("aria-label")).toBe("Weitere Audiogeräte (1)");
+    await act(async () => { more()!.click(); });
+    expect(shown()).toHaveLength(1);
+    cleanup();
+    card.height = 300;
+    await render(<AudioDevicesWidget widget={widget} />);
     expect(more()).toBeNull();
+    expect(shown()).toHaveLength(3);
   });
 
   it("sizes the button as the pages reckon with it, and lays no fade over a stub any more", () => {
-    const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+    const rules = cssRules(readFileSync(join(__dirname, "..", "styles", "new-widgets.css"), "utf8"));
     const more = rules.find((r) => r.selector === ".audio-devices-more")!.declarations;
     expect(more).toContainEqual({ prop: "height", value: `${MORE_HEIGHT}px`, important: false });
     // The gap above the button is the card's own (styles/new-widgets.css).
     const card = cssRules(readFileSync(join(__dirname, "..", "styles", "new-widgets.css"), "utf8")).find((r) => r.selector === ".audio-devices-widget")!;
     expect(card.declarations).toContainEqual({ prop: "gap", value: `${MORE_GAP}px`, important: false });
     expect(rules.filter((r) => r.selector.includes("audio-devices") && r.declarations.some((d) => d.prop.includes("mask")))).toEqual([]);
+  });
+
+  it("compact rows keep a 44 px touch target and the active marker", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "..", "styles", "new-widgets.css"), "utf8"));
+    const row = rules.find((r) => r.selector.includes("[data-compact]") && r.selector.endsWith(".audio-devices > button"))!.declarations;
+    expect(row).toContainEqual({ prop: "min-height", value: "44px", important: false });
+    expect(rules.some((r) => r.selector.includes("[data-compact]") && r.selector.endsWith("> .status-dot"))).toBe(true);
   });
 });
 
