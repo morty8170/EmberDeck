@@ -16,7 +16,9 @@ import { useRadioGroup } from "../radioGroup";
 import { resolveOrientation } from "../portrait";
 import type { Page, PageOptions } from "../types";
 import { StandbyBackdrop, StandbyPhotoHint } from "./lazyStandby";
-import { editStandbyEvent, standbyOf, standbyPhotoIntervals, standbyTemplateLooks, type StandbyBackground, type StandbyLook, type StandbyTemplate, type StandbyTemplateId } from "./standbyDesign";
+import { paletteVars, resolveDecor } from "../themePacks";
+import { appearanceFor } from "../themes";
+import { editStandbyEvent, standbyDarkBackground, standbyOf, standbyPhotoIntervals, standbySurface, standbyTemplateLooks, type StandbyBackground, type StandbyLook, type StandbyTemplate, type StandbyTemplateId } from "./standbyDesign";
 import { applyStandbyTemplate, standbyCapKeys, standbyCaps, standbyTemplateIds, standbyTemplateInfo, templatePage, type StandbyCaps } from "./standbyTemplates";
 import { standbyPages } from "./standbyTarget";
 import "./standbySettings.css";
@@ -45,11 +47,31 @@ function useSeen<T extends Element>() {
   return [ref, seen] as const;
 }
 
+const paletteNames = ["--tc-nc", "--tc-nh", "--tc-sc", "--tc-la", "--tc-lb", "--tc-lc", "--tc-ld", "--tc-ml", "--tc-hl", "--tc-hc", "--tc-hh", "--tc-ha"];
+/** On black or photos the view takes the dark palette of its theme (App: useThemeVars with forceDark). The settings
+ * around a preview follow the theme of the moment, perhaps a light one: the preview gets the dark palette as its own
+ * variables (a missing one: the stylesheet as written), with the person's own hue and saturation, as the view would. */
+function useDarkPalette(dark: boolean) {
+  const settings = useProfile().settings;
+  return useMemo(() => {
+    if (!dark) return undefined;
+    const look = appearanceFor(settings, "standby");
+    const vars: Record<string, string> = Object.fromEntries(paletteNames.map((name) => [name, "initial"]));
+    Object.assign(vars, paletteVars(resolveDecor(look.style, look.decor).pack, "dark"));
+    const own = settings.colors?.enabled ? settings.colors : undefined;
+    if (own?.hue !== undefined) vars["--tc-nh"] = String(own.hue);
+    if (own?.chroma !== undefined) vars["--tc-nc"] = String(own.chroma);
+    return vars as CSSProperties;
+  }, [dark, settings]);
+}
+
 /** One Standby as it would show: its background and its page (or the classic view), at the dashboard's size, scaled into
  * the tile, inert. The same parts as the view itself, so a preview never shows anything the view would not. */
 export function StandbyPreview({ look, page }: { look: StandbyLook; page: Page | null }) {
   const profile = useProfile();
   const size = useStageSize();
+  const dark = useDarkPalette(standbyDarkBackground(look.background));
+  const surface = standbySurface(look.background);
   const [box, seen] = useSeen<HTMLSpanElement>();
   const [scale, setScale] = useState(0.2);
   const portrait = resolveOrientation(profile.settings.orientation, size.w, size.h) === "portrait";
@@ -63,7 +85,8 @@ export function StandbyPreview({ look, page }: { look: StandbyLook; page: Page |
     return () => observer.disconnect();
   }, [box, size.w, size.h]);
   return <span ref={box} className="standby-thumb" aria-hidden="true" style={{ aspectRatio: `${size.w} / ${size.h}` }}>
-    {seen && <span className="standby-thumb-stage" inert style={{ width: size.w, height: size.h, transform: `scale(${scale})` } as CSSProperties}>
+    {seen && <span className={`standby-thumb-stage ${surface}${dark ? " dark-island" : ""}`} inert
+      style={{ ...dark, width: size.w, height: size.h, transform: `scale(${scale})` } as CSSProperties}>
       {look.background !== "theme" || look.cover ? <StandbyBackdrop look={look} reducedTransparency={profile.settings.reducedTransparency} /> : <span className="standby-thumb-theme" />}
       {look.template === "classic" || !page ? <ModePage mode="standby" onOpen={noop} />
         : <WidgetGrid page={page} editing={false} gap={profile.settings.gap} columns={24} orientation={portrait ? "portrait" : "landscape"} onLayout={noop} onConfigure={noop} onOpenWidget={noop} />}

@@ -10,10 +10,29 @@
 }
 /* An opaque Standby background (black, gradient, photos) covers the theme's wallpaper: it is not painted meanwhile. */
 .dashboard-wallpaper.standby-covered { visibility: hidden; }
-/* A frameless card on the Standby page is frameless outside the editor: no glass rim either (on black it would be the
-   only light). The editor keeps it, so every card's bounds stay visible there. */
-:is(.standby-stage, .standby-thumb) .grid-stack:not(.editing) .widget.glass-surface[data-card=clear]::after { display: none; }
-/* On a black Standby (for OLED screens) the menu bar recedes until it is used; a tap still reaches every button at once,
+/* Glass cards on a Standby page with its own background (black, gradient, photos, standbySurface): a calm, dark surface
+   with a thin, quiet rim instead of glass and its light edge – a little design, little light on an OLED screen, no
+   glare. On the gradient the surface lets it show through; on photos it blurs the picture behind it for readable text
+   (with reduced transparency every glass surface is solid, panels.css). A card style chosen for one widget ([data-card]) or for all cards (not
+   glass) still wins, as does Schlicht (its own calm cards). On the theme's own background the theme's cards stay. The
+   same in the previews of the settings. */
+.app[data-cards=glass] :is(.standby-stage, .standby-thumb-stage).own-bg .widget.glass-surface:not([data-card]) {
+  background: #0e1016; border: 1px solid #ffffff14; box-shadow: inset 0 1px 0 #ffffff0a;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.app[data-cards=glass] :is(.standby-stage, .standby-thumb-stage).own-bg .widget.glass-surface:not([data-card])::before,
+.app[data-cards=glass] :is(.standby-stage, .standby-thumb-stage).own-bg .widget.glass-surface:not([data-card])::after { opacity: 0; }
+.app[data-cards=glass] :is(.standby-stage, .standby-thumb-stage).bg-gradient .widget.glass-surface:not([data-card]) { background: #0b0e16a8; border-color: #ffffff17; }
+.app[data-cards=glass] :is(.standby-stage, .standby-thumb-stage).bg-photo .widget.glass-surface:not([data-card]) {
+  background: #07090dcc; border-color: #ffffff1f; -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1); }
+/* A frameless clock on the Standby's own background is only its figures: what Nachttisch, Uhr + Wetter and Minimal OLED
+   are about (a glass rim around them would be an empty box, on black the brightest line). Every other frameless card
+   keeps its glass rim, as on Start; the editor shows it for the clock too, so every card's bounds stay visible there. */
+:is(.standby-stage, .standby-thumb-stage).own-bg .grid-stack:not(.editing) [data-widget-kind=clock] .widget.glass-surface[data-card=clear]::after { opacity: 0; }
+/* More contrast or less transparency asked for by Windows: solid, with a clearer rim (as glass.css does for glass). */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .app[data-cards=glass] :is(.standby-stage, .standby-thumb-stage).own-bg .widget.glass-surface:not([data-card]) {
+    background: #0e1016; border-color: #ffffff33; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}/* On a black Standby (for OLED screens) the menu bar recedes until it is used; a tap still reaches every button at once,
    and its text keeps more than 4.5:1 on black. */
 .workspace[data-quiet] .deck-dock { transition: opacity .3s ease; }
 .workspace[data-quiet] .deck-dock:not(:hover, :has(:focus-visible)) { opacity: .55; }

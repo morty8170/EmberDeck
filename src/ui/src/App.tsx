@@ -54,7 +54,7 @@ import { TimerAlarmBanner } from "./TimerAlarmBanner";
 import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
 import { nightDim, standbyDrift, standbyShift } from "./shell/display";
-import { editStandbyEvent, standbyOf } from "./standby/standbyDesign";
+import { editStandbyEvent, standbyDarkBackground, standbyOf } from "./standby/standbyDesign";
 import { classicPage } from "./standby/standbyTemplates";
 import { standbyPages, standbyTarget } from "./standby/standbyTarget";
 import { StandbyStage } from "./standby/StandbyStage";
@@ -255,6 +255,8 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // An own background of the Standby view (black, gradient, photos) covers the theme's; the album cover lies over either.
   const standbyBackdrop = standbyView && (standby.background !== "theme" || standby.cover);
   const wallpaperCovered = standbyView && standby.background !== "theme";
+  // On black or photos the Standby keeps the theme's dark colors, also with a light theme (no dark text on black).
+  const standbyDark = standbyView && standbyDarkBackground(standby.background);
   // Background motion stepped at 24 frames per second, paused while gaming, in standby, with reduced motion, on
   // battery and without input (shell/useWallpaperPause.ts).
   const wallpaperPaused = useWallpaperPause(mode, gameRunning, profile.settings.reducedMotion);
@@ -431,7 +433,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // none (the main monitor keeps its own), and a brightness set on the panel goes back on the switch.
   useViewBrightness(ready, mode, profile.settings.viewBrightness?.[mode], !center.main);
   // Theme: palette on the document root, CSS variables on the app, wallpaper values (shell/useThemeVars.ts).
-  const { look, wall, decor, scheme, own, vars: theme } = useThemeVars(profile.settings, mode, backgroundPreview, standbyTick.getHours(), textScale);
+  const { look, wall, decor, scheme, own, vars: theme } = useThemeVars(profile.settings, mode, backgroundPreview, standbyTick.getHours(), textScale, standbyDark);
   const fxLayer = useRef<HTMLDivElement>(null);
   useTouchFeedback(fxLayer, profile.settings.reducedMotion ? "off" : decor.feedback, decor.pack.glyph);
   const lastCover = useSnapshot((s) => s.media?.cover ?? s.mediaLast?.cover ?? null);
@@ -508,9 +510,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
               shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
           {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} edit={center.edit} onEditStarted={center.editStarted} /></WidgetBoundary>
           : mode !== "standard" && !gridEditing && !standbyGrid ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} />
-            : standbyView ? <StandbyStage drift={drift}><StableModePage mode={mode} onOpen={onOpenPanel} /></StandbyStage>
+            : standbyView ? <StandbyStage drift={drift} background={standby.background}><StableModePage mode={mode} onOpen={onOpenPanel} /></StandbyStage>
             : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary>
-          : standbyGrid ? <StandbyStage drift={drift}>
+          : standbyGrid ? <StandbyStage drift={drift} background={standby.background}>
             {/* The Standby page: one fine page (24 × 12). Outside the editor it never writes. */}
             <StableWidgetGrid key={`standby:${page.id}:${orientation}`} page={page} editing={gridEditing} gap={profile.settings.gap} columns={24}
               orientation={orientation} onLayout={gridEditing ? onLayout : noLayout} onConfigure={onConfigure} onOpenWidget={onOpenWidget} />

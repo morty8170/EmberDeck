@@ -51,8 +51,10 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * release texts: the 0.34 entry of the release notes in German and English, the news tour's three steps and their English
  * catalog; measured JS 1,767,315). JS +16,000 and CSS +2,000 (0.34, the designable Standby merged on top: the clock
  * screen saver's designs and info lines on phones and tablets, its device-centre options and the Standby's English texts in
- * the start catalogue; measured JS 1,783,726, CSS 613,230). */
-export const remoteBudget = { js: 1_786_000, css: 614_000 };
+ * the start catalogue; measured JS 1,783,726, CSS 613,230). CSS +2,000 (0.34, the Standby's calm cards on its own
+ * background, also in the settings' previews, and the dark palette of those previews on black and photos; measured JS
+ * 1,784,022, CSS 615,502). */
+export const remoteBudget = { js: 1_786_000, css: 616_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

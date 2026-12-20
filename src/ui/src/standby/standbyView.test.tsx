@@ -73,6 +73,23 @@ describe("the Standby view", () => {
     expect(fakeDeck.actions.update).not.toHaveBeenCalled();
   });
 
+  it("gives the cards their calm surface on black and keeps the dark palette there, also with a light theme", async () => {
+    fakeDeck.reset({ profile: profileWith((p) => { p.settings.decor = { scheme: "light" }; applyStandbyTemplate(p, "nightstand", { weather: true, calendar: true }); }), snapshot });
+    await render(<App />);
+    const app = () => document.querySelector(".app")!.getAttribute("data-scheme");
+    expect(app()).toBe("light");
+    await showStandby();
+    expect(document.querySelector(".standby-stage")!.className).toBe("standby-stage own-bg bg-black");
+    expect(app()).toBe("dark");
+    expect(document.documentElement.dataset.scheme).toBe("dark");
+    // Weather and appointments on their cards (no frameless style), the big clock without one.
+    expect(document.querySelector('[data-widget-kind="weather"] .widget')!.hasAttribute("data-card")).toBe(false);
+    expect(document.querySelector('[data-widget-kind="clock"] .widget')!.getAttribute("data-card")).toBe("clear");
+    await click(getByRole("button", "Ansichten"));
+    await click([...document.querySelectorAll<HTMLButtonElement>(".view-choices button")].find((b) => b.textContent === "Start")!);
+    expect(app()).toBe("light");
+  });
+
   it("asks for photos on a photo background without any, with the way to choose them", async () => {
     fakeDeck.reset({ profile: profileWith((p) => applyStandbyTemplate(p, "photoFrame", { weather: false, calendar: false })), snapshot });
     await render(<App />);

@@ -60,8 +60,15 @@ export function standbyOf(settings: { standby?: StandbyDesign }): StandbyLook {
 /** The Standby view shows its page (a template other than "Klassisch", or a page changed in the editor). */
 export const standbyDesigned = (settings: { standby?: StandbyDesign }) => standbyOf(settings).template !== "classic";
 
+/** The classes of the Standby page's stage for its background (standbyStage.css): on its own background (black,
+ * gradient, photos) the cards that follow the theme get a calm, dark surface with a quiet rim instead of glass. */
+export const standbySurface = (background: StandbyBackground) => background === "theme" ? "" : `own-bg bg-${background}`;
+/** The Standby background is dark whatever the theme (black, photos: dimmed pictures), so the view and its preview use
+ * the theme's dark colors there; the gradient follows the theme's own scheme. */
+export const standbyDarkBackground = (background: StandbyBackground) => background === "black" || background === "photo";
+
 /** What choosing a template sets besides its page: the background it is drawn for, the drift, and whether it keeps an
- * OLED screen mostly dark ("OLED-schonend": a black background with frameless content). */
+ * OLED screen mostly dark ("OLED-schonend": a black background, a frameless clock and dark, quiet cards). */
 export const standbyTemplateLooks: Record<StandbyTemplateId, { background: StandbyBackground; drift: boolean; oled: boolean }> = {
   classic: { background: "theme", drift: false, oled: false },
   nightstand: { background: "black", drift: false, oled: true },
