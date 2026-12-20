@@ -6,7 +6,7 @@
 import { createContext } from "react";
 import { newWidgetsAtPhoneMin, resolveDeviceLayout } from "./deviceLayouts";
 import type { Raster } from "./layoutEdit";
-import type { Mode, Page, Profile, Widget } from "./types";
+import type { DeviceLayout, Mode, Page, Profile, Widget } from "./types";
 
 /** Changes the profile: DeckActions.update (a copy of the newest profile, checked, an undo step in the editor). Spelled
  * out here so this file and layoutEdit.ts stay free of DeckContext and the host bridge. */
@@ -22,6 +22,9 @@ export interface LayoutTarget {
   gap: number;
   /** "Panel" or the name of the device layout. */
   label: string;
+  /** A phone or tablet layout: its form (its smallest sizes count when adding, deviceLayouts.ts phoneMinSize); missing on
+   * the panel. */
+  form?: DeviceLayout["form"];
 }
 
 /** The panel: the Start pages (or the pages of another view, which the editor used before), written as before. */
@@ -64,6 +67,7 @@ export function deviceTarget(profile: Profile, update: ProfileUpdate, layoutId: 
     raster,
     gap,
     label: layout?.name ?? "",
+    form: layout?.form ?? "phone",
   };
 }
 

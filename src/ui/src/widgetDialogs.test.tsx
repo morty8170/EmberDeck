@@ -20,7 +20,8 @@ vi.mock("./DeckContext", () => {
 });
 
 import { defaultProfile, newWidget } from "./profile";
-import { WidgetLibrary, WidgetSettings } from "./dialogs";
+import { WidgetSettings } from "./dialogs";
+import { WidgetLibrary } from "./dialogs/WidgetLibrary";
 import { FeatureSettings } from "./FeatureSettings";
 
 const snapshot = (): Snapshot => ({
@@ -134,11 +135,11 @@ describe("feature settings lists", () => {
 
 describe("widget library", () => {
   const full = () => profileWith([{ ...newWidget("notes"), id: "big", x: 0, y: 0, w: 12, h: 6 }]);
-  it("explains a new page once at the top and marks the cards only with a calm symbol", async () => {
+  it("explains a new page once at the top and marks the entries only with a calm symbol", async () => {
     setDeck(full());
     await render(<WidgetLibrary mode="standard" pageId="p1" onClose={() => undefined} />);
     expect(document.querySelector(".library-full")).not.toBeNull();
-    const marks = [...document.querySelectorAll(".library-card .library-fit")];
+    const marks = [...document.querySelectorAll(".library-option .library-fit")];
     expect(marks.length).toBeGreaterThan(0);
     for (const mark of marks) {
       expect(mark.classList.contains("new-page")).toBe(true);

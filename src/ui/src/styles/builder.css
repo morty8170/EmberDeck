@@ -60,9 +60,6 @@ button.cw-block small { color: #d9ccd4; }
 .cw-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cw-rule select, .cw-rule input:not([type=color]) { min-height: 44px; }
 .cw-rule input:not([type=color]) { width: 90px; }
-.template-card { position: relative; padding: 0; }
-.template-card .template-add { display: contents; }
-.template-card > .icon-button { position: absolute; right: 8px; top: 8px; }
 .builder-open { margin: 6px 0 12px; display: flex; align-items: center; gap: 8px; min-height: 52px; }
 @media (max-width: 900px) { .builder { grid-template-columns: minmax(0, 1fr); } }.net-rate strong { white-space: nowrap; }
 

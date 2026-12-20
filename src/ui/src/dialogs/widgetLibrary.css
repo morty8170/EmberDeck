@@ -1,0 +1,148 @@
+/* The widget library (WidgetLibrary.tsx, 0.34): list with search and categories, the live preview with sizes, quick
+   options and the way to set up an integration. Side by side on landscape screens with room, else list first and the
+   preview as a page of its own. Fixed colours follow the theme through the build's colour step (themableColors.ts). */
+
+/* The window keeps its height; the list and the preview's controls scroll inside it, "Hinzufügen" stays in view. */
+.app .dialog.wide.library-dialog { width: min(1320px, 100%); height: calc(100dvh - 48px); }
+.app .library-dialog .dialog-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+.library-layout { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(290px, min(34%, 420px)) minmax(0, 1fr); gap: 22px; }
+
+/* ---------- list ---------- */
+.library-browse { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+/* Only the list takes the free height (fields grow by default in dialogs.css). */
+.library-browse > * { flex: none; }
+/* Search and categories: one row where the list is wide enough, else one above the other. */
+.library-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.library-filters > .library-search { flex: 1 1 240px; margin: 0; }
+.library-filters > .library-cats { flex: 999 1 340px; min-width: 0; }
+/* Categories: one row that scrolls sideways (the list keeps its height); the edge fades where more chips follow. */
+.library-cats { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 4px; margin: 0 -2px;
+  scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.library-cats::-webkit-scrollbar { display: none; }
+.app .dialog.library-dialog .library-cats > button { flex: none; min-height: 48px; padding: 0 16px; border-radius: 999px; background: #2a252b; border: 1px solid #51464e;
+  color: #e9dfe2; font-size: calc(14px * var(--font-scale)); font-weight: 600; white-space: nowrap; scroll-snap-align: start; }
+.app .dialog.library-dialog .library-cats > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, #2a252b); color: #fff; }
+.library-free { margin: 0; color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+.library-new-page { vertical-align: -3px; color: var(--muted); }
+/* A full page: said once, compact, with the way to an empty page. */
+.library-browse > .library-full { margin: 0; padding: 8px 8px 8px 14px; gap: 6px 10px; border-radius: 16px; }
+.library-browse > .library-full p { flex: 1 1 200px; font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.4; }
+.app .dialog.library-dialog .library-full .secondary-button { min-height: 48px; padding: 8px 14px; }
+.library-browse > .library-entries { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column;
+  gap: 6px; padding: 2px 4px 16px 2px; margin: 0 -4px 0 -2px; outline: none; }
+/* One column in the narrow list beside the preview; as many as fit where the list has the whole width. */
+.library-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 8px; }
+.library-group + .library-group { margin-top: 10px; }
+/* Stays at the top while its entries scroll by. */
+.library-group-title { grid-column: 1 / -1; position: sticky; top: -2px; z-index: 1; padding: 6px 4px 4px; background: #1a171c; color: var(--muted);
+  font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.library-option { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border-radius: 16px;
+  background: #221e25; border: 1px solid #3e363c; color: #f3ebe7; cursor: pointer; text-align: left; outline: none; scroll-margin: 40px 0 8px;
+  transition: background .12s, border-color .12s; }
+.library-option:hover { background: #2a252b; border-color: #51464e; }
+.library-option.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, #221e25); }
+.library-option:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 70%, transparent); }
+.library-icon { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, #1c191e); }
+.library-icon svg { width: 21px; height: 21px; }
+.library-icon.big { width: 52px; height: 52px; border-radius: 15px; }
+.library-icon.big svg { width: 27px; height: 27px; }
+.library-option-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.library-option-text > strong { font-size: calc(15px * var(--font-scale)); font-weight: 600; line-height: 1.25; }
+.library-option-desc { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.35;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.library-needs { align-self: flex-start; max-width: 100%; box-sizing: border-box; margin: 2px 0 0; padding: 1px 9px; border-radius: 999px;
+  border: 1px solid #ffffff24; background: #ffffff0a; color: #d9ccd4; font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.5;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.library-fit { flex: none; color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); display: inline-flex; align-items: center; }
+.library-option-go { flex: none; color: var(--muted); }
+.library-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+
+/* ---------- preview side (side by side) or page (small screens) ---------- */
+.library-side, .library-page { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; container: library-side / inline-size; }
+.library-detail { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+.library-detail-head { flex: none; display: flex; align-items: center; gap: 14px; }
+.library-detail-title { flex: 1; min-width: 0; }
+.library-detail-title h3 { margin: 0; font-size: calc(20px * var(--font-scale)); line-height: 1.25; }
+.library-detail-title p { margin: 3px 0 0; color: var(--muted); font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.4; }
+.library-detail-tools { flex: none; display: flex; justify-content: flex-end; }
+.library-detail-tools .secondary-button { display: inline-flex; align-items: center; gap: 8px; }
+/* Preview and controls side by side where the pane is wide enough (the preview gets the larger part), else one column
+   that scrolls. */
+.library-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(210px, 1fr); gap: 18px; }
+.library-look { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.library-controls { min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 16px; padding: 0 4px 12px 0; }
+/* Fields keep their own height here (they grow by default in dialogs.css); option chips wrap to the column. */
+.library-controls .field { flex: none; margin: 0; }
+.library-controls .choice-chips { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+.app .dialog.library-dialog .library-controls .choice-chips > button { min-height: 52px; padding: 6px 10px; font-size: calc(14px * var(--font-scale)); line-height: 1.25; }
+@container library-side (max-width: 520px) {
+  .library-main { display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: 12px; }
+  .library-look { flex: none; }
+  .library-controls { flex: none; overflow: visible; padding: 0; }
+}
+/* A portrait screen: the preview on top, the choices below it, whatever the width. */
+@media (orientation: portrait) {
+  .library-page .library-main { display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: 12px; }
+  .library-page .library-look { flex: none; }
+  .library-page .library-preview-box { flex: none; }
+  .library-page .library-controls { flex: none; overflow: visible; padding: 0; }
+}
+/* Nothing chosen (no match): a calm hint where the preview stands. */
+.library-side-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; border-radius: 22px;
+  border: 1px dashed #ffffff1f; color: var(--muted); text-align: center; }
+.library-side-empty p { margin: 0; max-width: 40ch; font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.45; }
+/* The stage the card stands on: calm, a little of the accent, like the dashboard behind its cards. */
+.library-preview-box { position: relative; flex: 1 1 auto; min-height: 200px; overflow: hidden; border-radius: 22px; border: 1px solid #ffffff14;
+  background: radial-gradient(120% 90% at 20% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    radial-gradient(90% 80% at 100% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%), #0b111c; }
+@container library-side (max-width: 520px) { .library-preview-box { flex: none; height: clamp(200px, 62cqw, 420px); } }
+.library-page .library-preview-box { height: clamp(200px, 40dvh, 480px); }
+.library-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+.library-stage > .grid-stack { height: 100%; }
+/* The card's glass shows the stage, not a second blur of it (cheaper on small PCs; the dialog already blurs nothing). */
+.library-stage .glass-surface { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.library-stand-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 20px; text-align: center; color: #e9dfe2; }
+.library-stand-in strong { font-size: calc(17px * var(--font-scale)); }
+.library-stand-in p { margin: 0; max-width: 46ch; color: var(--muted); font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.45; }
+.library-summary { flex: none; margin: 0; color: var(--muted); font-size: max(12px, calc(14px * var(--font-scale))); text-align: center; }
+
+/* Sizes and the small map of the page. */
+.library-size-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.library-controls .library-size-field { flex: 1 1 100%; min-width: 0; }
+.library-sizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; }
+.app .dialog.library-dialog .library-sizes > button { min-height: 58px; padding: 6px 8px; border-radius: 14px; background: #2a252b; border: 1px solid #51464e;
+  color: #e9dfe2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.app .dialog.library-dialog .library-sizes > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, #2a252b); color: #fff; }
+.library-sizes strong { font-size: calc(14px * var(--font-scale)); font-weight: 600; }
+.library-sizes small { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); font-variant-numeric: tabular-nums; }
+.library-size-new { flex: none; color: var(--muted); }
+.library-map { position: relative; flex: 0 0 auto; display: grid; gap: 2px; padding: 4px; border-radius: 10px;
+  background: #ffffff08; border: 1px solid #ffffff1a; box-sizing: border-box; }
+.library-map > i { border-radius: 4px; background: #ffffff1f; }
+.library-map > b { border-radius: 4px; display: grid; place-items: center; color: var(--accent-ink); background: var(--accent); min-width: 0; min-height: 0; overflow: hidden; }
+.library-map > b svg { width: 14px; height: 14px; }
+.library-map.new-page { border-style: dashed; }
+.library-map-new { position: absolute; right: 6px; bottom: 4px; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+
+/* A missing integration: the real state is in the preview, the way to the setup here. */
+.library-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 16px; border: 1px solid #51464e; background: #221e25; }
+.library-setup.missing { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 9%, #221e25); }
+.library-setup p { margin: 0; color: #e9dfe2; font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.45; }
+.library-setup .secondary-button { display: inline-flex; align-items: center; gap: 8px; }
+
+/* "Hinzufügen": always in view at the bottom. */
+.library-foot { flex: none; display: flex; justify-content: flex-end; gap: 12px; padding: 12px 0 18px; border-top: 1px solid #3e363c; margin-top: 4px; }
+.library-add-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 220px; white-space: nowrap; }
+.library-page .library-foot .library-add-button { flex: 1; }
+/* 7-10" panels: the full-screen dialog (panels.css), with a little less room under the button. */
+@media (max-width: 1100px), (max-height: 650px) {
+  .app .dialog.wide.library-dialog { height: calc(100dvh - 16px); }
+  .library-foot { padding-bottom: 14px; }
+}
+/* Low panels (800 × 480, bars): the window's subtitle gives its line to the list (it stays the dialog's description). */
+@media (max-height: 560px) {
+  .app .library-dialog .dialog-header p { display: none; }
+}

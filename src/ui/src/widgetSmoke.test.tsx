@@ -26,7 +26,7 @@ vi.mock("./DeckContext", () => {
 
 import { defaultProfile, newWidget, widgetCatalog } from "./profile";
 import { WidgetContent } from "./widgets";
-import { WidgetLibrary } from "./dialogs";
+import { WidgetLibrary } from "./dialogs/WidgetLibrary";
 import { normalizeSnapshot } from "./snapshotStore";
 import { demoNotifications, demoSnapshot } from "../showcase/demo-data";
 
@@ -104,7 +104,7 @@ describe("widget library", () => {
     const profile = defaultProfile();
     setDeck({ profile });
     await render(<WidgetLibrary mode="standard" pageId={profile.layouts.standard[0].id} onClose={() => undefined} />);
-    const card = (name: string) => [...document.querySelectorAll<HTMLElement>(".library-card")].find((c) => c.querySelector("strong")?.textContent === name);
+    const card = (name: string) => [...document.querySelectorAll<HTMLElement>(".library-option")].find((c) => c.querySelector("strong")?.textContent === name);
     expect(card("Home-Schalter")?.querySelector(".library-needs")?.textContent).toBe("Optional: Home Assistant");
     expect(card("Wetter")?.querySelector(".library-needs")?.textContent).toBe("Optional: Wetterstandort (Open-Meteo)");
     expect(card("Discord")?.querySelector(".library-needs")?.textContent).toBe("Optional: eigene Discord-App");
