@@ -5,7 +5,7 @@ import { useState } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, FolderOpen, MessageSquarePlus, MessageSquareWarning, Play, RotateCcw, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useIntegrations } from "../Integrations";
 import { codexPaused } from "../agentStatus";
-import { hasNewsTour } from "./newsTour";
+import { earlierTours, hasNewsTour, withAllToursOffered, type EarlierTour } from "./newsTour";
 import { FeedbackDialog } from "../GitHubWidget";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshot, useSnapshotOf } from "../DeckContext";
 import { shallowEqual } from "../snapshotStore";
@@ -28,12 +28,14 @@ import { ConfirmDialog } from "../ConfirmDialog";
 type State = "ok" | "off" | "warn";
 const icons = { ok: CheckCircle2, off: CircleDashed, warn: AlertTriangle };
 
-export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, usage = null }: {
+export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, onEarlierTour, usage = null }: {
   onRerunSetup: () => void;
   onStartTour: (chapterIds?: string[]) => void;
   onOpenTab: (tab: string) => void;
   /** The tour of this version's new things (only versions that have one). */
   onNewsTour?: () => void;
+  /** An earlier version's tour from the list "Frühere Neuheiten-Touren". */
+  onEarlierTour?: (entry: EarlierTour) => void;
   /** The PC's usage (null while unknown): with "Handy & Tablet" alone the chapters about the panel's grid are left out. */
   usage?: Usage | null;
 }) {
@@ -61,6 +63,8 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, us
   const done = new Set(profile.settings.onboarding?.tour?.done ?? []);
   const pending = chapters.filter((c) => !done.has(c.id));
   const resume = profile.settings.onboarding?.tour?.resume;
+  // What's-new tours of earlier versions not offered yet (onboarding/newsTour.ts); one that was started leaves the list.
+  const earlier = onEarlierTour ? earlierTours(profile.settings.onboarding, version) : [];
 
   /** Resets keep the current profile as a profile slot first; nothing happens if that fails. */
   const reset = async (change: (p: Profile) => Profile) => {
@@ -116,6 +120,17 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, us
         <strong>{c.name}</strong><small>{c.summary}</small>{done.has(c.id) && <CheckCircle2 size={18} aria-label={t("angesehen")} />}
       </button>)}
     </div>
+    {earlier.length > 0 && <>
+      <p className="muted">{t("Frühere Neuheiten-Touren, die du noch nicht gesehen hast:")}</p>
+      <div className="help-chapters" role="group" aria-label={t("Frühere Neuheiten-Touren")}>
+        {earlier.map((e) => <button key={e.id} onClick={() => onEarlierTour?.(e)}>
+          <strong>{e.version}{e.title ? ` – ${e.title}` : ""}</strong><small>{t("Tour starten")}</small>
+        </button>)}
+      </div>
+      <div className="help-actions">
+        <button className="secondary-button" onClick={() => update((p) => { p.settings.onboarding = withAllToursOffered(p.settings.onboarding); })}>{t("Liste ausblenden")}</button>
+      </div>
+    </>}
     <div className="section-divider" />
     <h3>{t("Community")}</h3>
     <p className="muted">{snapshot.discord?.community

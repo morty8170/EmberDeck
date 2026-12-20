@@ -516,6 +516,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       <PanelDialogs panel={shownPanel} onPanel={setPanel} mode={mode} page={page} onSelectMode={selectMode} onPage={goToPage}
         settingsTab={settingsTab} onSettingsTab={setSettingsTab} onStartTour={tour.startTour} usage={center.usage}
         onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
+        onEarlierTour={tour.startEarlierTour}
         onRerunSetup={() => { Setup.preload(); void rerun.start(); }}
         onEditLayout={() => void editLayout()}
         onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
@@ -579,7 +580,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       {/* Hint cards, updates, PC actions, the tour, the setup and the recovery dialogs: the PC's, never a device's. */}
       {!device && <>
       {tour.hint === "tour" && !tour.tourRun && <TourOfferCard usage={center.usage} onDecline={tour.declineTour} onStart={() => tour.startTour(firstTourFor(center.usage))} />}
-      {tour.hint === "news" && !tour.tourRun && !setupOpen && <NewsSpotlight version={version} tour={!!tour.newsChapter} onClose={tour.closeNews}
+      {tour.hint === "news" && !tour.tourRun && !setupOpen && <NewsSpotlight version={version} tour={!!tour.newsChapter} earlier={tour.newsEarlier} onClose={tour.closeNews}
         onAll={() => { tour.closeNews(); openSettings("help"); }}
         onTour={() => { const chapter = tour.newsChapter; tour.closeNews(); if (chapter) tour.startNewsTour(chapter); }} />}
       {updates.autoUpdate && <AutoUpdateCard latest={updates.updateState!.latest!} onInstall={updates.installAutomatic} onLater={updates.later} />}

@@ -10,6 +10,8 @@ export interface TourRun { chapters: TourChapter[]; chapter: number; step: numbe
 interface Rect { x: number; y: number; w: number; h: number }
 
 const PAD = 8;
+/** How long (in 250 ms ticks) a skippable step waits for its control before it is skipped. */
+export const missingTicks = 8;
 /** Targets name controls by their German accessible name; in English the name is the translated one. */
 export const localSelector = (selector: string) =>
   selector.replace(/\[aria-label(\$|\^|\*)?="([^"]+)"\]/g, (_all, op: string | undefined, label: string) => `[aria-label${op ?? ""}="${t(label).replace(/["\\]/g, "\\$&")}"]`);
@@ -154,7 +156,9 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     return () => window.clearTimeout(frame);
   }, [target, fallback]);
 
+  const direction = useRef<1 | -1>(1);
   const go = useCallback((delta: 1 | -1) => {
+    direction.current = delta;
     let c = run.chapter, s = run.step + delta;
     if (s >= (run.chapters[c]?.steps.length ?? 0)) {
       done.current = [...new Set([...done.current, run.chapters[c].id])];
@@ -170,6 +174,21 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     }
     onMove({ ...run, chapter: c, step: s });
   }, [run, onAction, onEnd, onMove]);
+
+  // A step of an older what's-new tour (chapter.skipMissing) whose control is no longer there is skipped, in the direction
+  // the person is going: after the app had a moment to show it (the step's own state, a dialog opening).
+  const skippable = !!step && !!chapter?.skipMissing?.has(step) && !!(target || fallback);
+  const goLatest = useRef(go);
+  goLatest.current = go;
+  useEffect(() => {
+    if (!skippable) return;
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      if (findTarget(target) || findTarget(fallback)) { window.clearInterval(timer); return; }
+      if (++ticks >= missingTicks) { window.clearInterval(timer); goLatest.current(direction.current); }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [skippable, target, fallback, run.chapter, run.step]);
 
   // Guided steps: tapping the highlighted control moves on (the tap itself still does its normal job).
   useEffect(() => {

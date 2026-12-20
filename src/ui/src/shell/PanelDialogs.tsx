@@ -14,6 +14,7 @@ import { lazyPart } from "../lazyPart";
 import { mixerSelection } from "../mixer";
 import { notOnPhone } from "../notOnPhone";
 import { MediaAppIcon } from "../NowPlaying";
+import type { EarlierTour } from "../onboarding/newsTour";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { hostRole } from "../transport";
 import { modeLabels, modes, type Mode, type Page, type Usage } from "../types";
@@ -40,7 +41,7 @@ const HelpPanel = lazyPart(notOnPhone("onboarding/HelpPanel.tsx", () => import("
 export const settingsPreloadMs = 1500;
 
 export function PanelDialogs({
-  panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onRerunSetup,
+  panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onEarlierTour, onRerunSetup,
   onEditLayout, onQuit, audioFrom, onAudioClosed, onRequest, centerPrefer = null, centerOpenCount = 0, usage = null,
   centerEdit = null, onCenterEditStarted,
 }: {
@@ -57,6 +58,8 @@ export function PanelDialogs({
   /** Hilfe & Info: the tour (all chapters or the given ones), what's new as a tour, the setup again. */
   onStartTour: (ids?: string[]) => void;
   onNewsTour: () => void;
+  /** An earlier what's-new tour from the list in Hilfe & Info. */
+  onEarlierTour?: (entry: EarlierTour) => void;
   /** The PC's usage (null while unknown): the tour chapters Hilfe & Info lists follow it. */
   usage?: Usage | null;
   onRerunSetup: () => void;
@@ -101,7 +104,7 @@ export function PanelDialogs({
     {panel === "media" && <Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={close}><MediaWidget expanded/></Dialog>}
     {panel === "settings" && <SettingsClose.Provider value={() => { close(); onSettingsTab(""); }}>
       <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { close(); onSettingsTab(""); }}
-        help={<HelpPanel onOpenTab={(tab) => onSettingsTab(tab)} onStartTour={onStartTour} onNewsTour={onNewsTour} onRerunSetup={onRerunSetup} usage={usage} />}
+        help={<HelpPanel onOpenTab={(tab) => onSettingsTab(tab)} onStartTour={onStartTour} onNewsTour={onNewsTour} onEarlierTour={onEarlierTour} onRerunSetup={onRerunSetup} usage={usage} />}
         actions={
           <div className="settings-actions">
             {/* The name follows the usage (editTarget.ts): the panel's editor, a device's editor, or the question which. */}

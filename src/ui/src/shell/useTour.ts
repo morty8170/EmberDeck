@@ -1,8 +1,8 @@
 // The guided tour, the small cards that offer it and what's new, and the setup run again from the help.
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useDeckActions, useSnapshotStore } from "../DeckContext";
 import { locale, t } from "../i18n";
-import { newsTour } from "../onboarding/newsTour";
+import { newsOffer, withToursOffered, type EarlierTour } from "../onboarding/newsTour";
 import { remoteOfferDone } from "../onboarding/remoteOffer";
 import { showWhatsNew } from "../onboarding/state";
 import type { TourRun } from "../onboarding/Tour";
@@ -54,6 +54,8 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
   useEffect(() => { offerNews(); }, [ready, version, setupOpen, notes, held]);
   const saveTour = (doneIds: string[], resume?: { chapter: string; step: number }) =>
     update((p) => { p.settings.onboarding = withTourProgress(p.settings.onboarding, doneIds, resume); });
+  const onboarding = profile.settings.onboarding;
+  const offer = useMemo(() => version ? newsOffer(onboarding, version) : { chapter: null, offered: [], earlier: false }, [onboarding, version]);
   const begin = (run: TourRun) => { leave(); setHint(null); setTourRun(run); };
   return {
     tourRun,
@@ -62,8 +64,16 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
     hint,
     /** What's new may come and waits for its release notes (a few ms): no other card meanwhile (App.tsx, calm). */
     newsPending,
-    /** What's new as a tour (onboarding/newsTour.ts): from the version seen last up to this one; null for fix releases. */
-    newsChapter: version ? newsTour(profile.settings.onboarding?.seenVersion, version) : null,
+    /** What's new as a tour (onboarding/newsTour.ts): this version's own, plus one skipped tour when it is short; null for
+     * fix releases. */
+    newsChapter: offer.chapter,
+    /** More skipped tours than the card carries: it says so in one line, they wait in Hilfe & Info. */
+    newsEarlier: offer.earlier,
+    /** An earlier tour from the list in Hilfe & Info: it counts as offered, so it leaves the list. */
+    startEarlierTour: (entry: EarlierTour) => {
+      update((p) => { p.settings.onboarding = withToursOffered(p.settings.onboarding, entry.keys); });
+      begin({ chapters: [entry.chapter], chapter: 0, step: 0 });
+    },
     /** The given chapters (continuing a paused one), or all that fit. */
     startTour: (ids?: string[]) => { const run = tourRunFor(profile, store.get(), ids, usage); if (run) begin(run); },
     startNewsTour: (chapter: TourChapter) => begin({ chapters: [chapter], chapter: 0, step: 0 }),
@@ -73,7 +83,11 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave, us
     declineTour: () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); },
     /** The what's-new card is answered: this version counts as seen. (Closing it never says anything about the anonymous
      * usage numbers: they are opt-in and have their own question, usage/ConsentDialog.tsx.) */
-    closeNews: () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; }); },
+    closeNews: () => {
+      setHint(null);
+      // The tours the card carried count as offered, started or not; the ones it only mentioned stay in Hilfe & Info.
+      update((p) => { p.settings.onboarding = { ...withToursOffered(p.settings.onboarding, newsOffer(p.settings.onboarding, version).offered), seenVersion: version }; });
+    },
     pauseTour: (at: TourRun, doneIds: string[]) => {
       setTourRun(null); leave();
       if (!isNewsRun(at)) saveTour(doneIds, { chapter: at.chapters[at.chapter].id, step: at.step });

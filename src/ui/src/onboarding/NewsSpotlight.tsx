@@ -14,9 +14,11 @@ import "../styles/news.css";
 /** How long what's new stays without being touched; then it closes like "Schließen" (seen, the tour stays in the help). */
 export const newsCardMs = 25_000;
 
-export function NewsSpotlight({ version, tour, onClose, onAll, onTour }: {
+export function NewsSpotlight({ version, tour, earlier = false, onClose, onAll, onTour }: {
   version: string;
   tour: boolean;
+  /** More skipped tours than the card carries: one calm line points to Hilfe & Info (no extra buttons). */
+  earlier?: boolean;
   onClose: () => void;
   /** "Alle Neuerungen" / "Mehr ansehen": the help with all release notes. */
   onAll: () => void;
@@ -42,5 +44,6 @@ export function NewsSpotlight({ version, tour, onClose, onAll, onTour }: {
     </div>
     <ul className="news-items">{items.slice(0, 6).map((item) => <li key={item}><Check size={18} aria-hidden="true" /><span>{item}</span></li>)}</ul>
     {tour && <p className="muted news-tour">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}
+    {earlier && <p className="muted news-tour">{t("Touren zu früheren Versionen findest du unter Hilfe & Info.")}</p>}
   </HintCard>;
 }

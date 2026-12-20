@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
 import { useProfile } from "../DeckContext";
+import { earlierTours, tours } from "../onboarding/newsTour";
 import { firstTourFor } from "../onboarding/tourChapters";
 import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
@@ -96,6 +97,69 @@ describe("useTour: what's new", () => {
     fakeDeck.reset({ profile: seen("0.25.2") });
     await render(<Probe />);
     expect(tour.hint).toBeNull();
+  });
+});
+
+describe("useTour: skipped what's-new tours", () => {
+  it("one skipped tour rides along on the card, and closing it records both", async () => {
+    fakeDeck.reset({ profile: seen("0.29.0") });
+    await render(<Probe version="0.31.0" />);
+    expect(tour.hint).toBe("news");
+    expect(tour.newsEarlier).toBe(false);
+    expect(tour.newsChapter?.name).toBe("Neu in 0.30.0–0.31.0");
+    await act(async () => tour.closeNews());
+    expect(onboarding()?.seenVersion).toBe("0.31.0");
+    expect(onboarding()?.toursOffered).toEqual(expect.arrayContaining(["0.30.0", "0.31.0"]));
+    expect(earlierTours(onboarding(), "0.34.0").map((e) => e.id)).not.toContain("0.30.0");
+  });
+
+  it("two skipped tours are too many: the card says so, and closing it leaves them in Hilfe & Info", async () => {
+    fakeDeck.reset({ profile: seen("0.28.0") });
+    await render(<Probe version="0.31.0" />);
+    expect(tour.newsEarlier).toBe(true);
+    expect(tour.newsChapter?.id).toBe("news-0.31.0");
+    await act(async () => tour.closeNews());
+    expect(onboarding()?.toursOffered).toContain("0.31.0");
+    expect(onboarding()?.toursOffered).not.toContain("0.30.0");
+    expect(earlierTours(onboarding(), "0.34.0").map((e) => e.id)).toEqual(expect.arrayContaining(["0.30.0", "0.29.0"]));
+  });
+
+  it("a long gap: the card says so with one line, and closing it records only what it carried", async () => {
+    fakeDeck.reset({ profile: seen("0.26.0") });
+    await render(<Probe version="0.31.0" />);
+    expect(tour.newsEarlier).toBe(true);
+    expect(tour.newsChapter?.steps.length).toBe(tours["0.31.0"].length);
+    await act(async () => tour.closeNews());
+    expect(onboarding()?.toursOffered).toContain("0.31.0");
+    expect(onboarding()?.toursOffered).not.toContain("0.28.0");
+  });
+
+  it("a quiet version records nothing about tours, so nothing is lost for the next card", async () => {
+    fakeDeck.reset({ profile: seen("0.30.0") });
+    await render(<Probe version="0.33.1" />);
+    expect(tour.hint).toBeNull();
+    expect(onboarding()?.seenVersion).toBe("0.33.1");
+    expect(onboarding()?.toursOffered).toBeUndefined();
+    // With the migrated marker: unchanged by the quiet release, and the 0.31 tour stays in the list.
+    cleanup();
+    fakeDeck.reset({ profile: (() => { const p = seen("0.30.0"); p.settings.onboarding!.toursOffered = ["0.30.0"]; return p; })() });
+    await render(<Probe version="0.33.1" />);
+    expect(onboarding()?.toursOffered).toEqual(["0.30.0"]);
+    expect(earlierTours(onboarding(), "0.34.0").map((e) => e.id)).toContain("0.31.0");
+  });
+
+  it("an earlier tour started from Hilfe & Info runs on its own, counts as offered and leaves seenVersion alone", async () => {
+    fakeDeck.reset({ profile: (() => { const p = seen("0.33.1"); p.settings.onboarding!.toursOffered = []; return p; })() });
+    await render(<Probe version="0.33.1" />);
+    const entry = earlierTours(onboarding(), "0.34.0")[0];
+    await act(async () => tour.startEarlierTour(entry));
+    expect(tour.tourRun?.chapters[0].id).toBe("news-earlier-0.31.0");
+    expect(leave).toHaveBeenCalled();
+    expect(onboarding()?.toursOffered).toEqual(["0.31.0"]);
+    expect(onboarding()?.seenVersion).toBe("0.33.1");
+    await act(async () => tour.endTour(["news-earlier-0.31.0"]));
+    expect(onboarding()?.tour).toEqual({ done: ["basics"] });
+    expect(earlierTours(onboarding(), "0.34.0").some((e) => e.id === "0.31.0")).toBe(false);
   });
 });
 

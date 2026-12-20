@@ -36,6 +36,16 @@ describe("NewsSpotlight", () => {
     expect(getByRole("region", "Neu in Version 0.25.2").textContent).not.toMatch(/anonym|Nutzungszahlen/);
   });
 
+  it("says in one calm line where more skipped tours are, without extra buttons", async () => {
+    await render(<NewsSpotlight version="0.25.2" tour earlier onClose={() => undefined} onAll={() => undefined} onTour={() => undefined} />);
+    const card = getByRole("region", "Neu in Version 0.25.2");
+    expect(card.textContent).toContain("Touren zu früheren Versionen findest du unter Hilfe & Info.");
+    expect(card.querySelectorAll("button").length).toBe(3);
+    cleanup();
+    await render(<NewsSpotlight version="0.25.2" tour onClose={() => undefined} onAll={() => undefined} onTour={() => undefined} />);
+    expect(getByRole("region", "Neu in Version 0.25.2").textContent).not.toContain("früheren Versionen");
+  });
+
   it("leads to all release notes when the version has no tour", async () => {
     const onAll = vi.fn();
     await render(<NewsSpotlight version="0.25.2" tour={false} onClose={() => undefined} onAll={onAll} onTour={() => undefined} />);
