@@ -51,8 +51,8 @@
 .reduce-motion .hw-progress i { transition: none; }
 @media (prefers-reduced-motion: reduce) { .hw-progress i { transition: none; } }
 
-/* Per-core load: one small column per physical core, its number below; a core with two threads splits its column into two
-   thin bars. The columns come from the component (--hw-cols, even rows of at most 32; --hw-cols-narrow, at most 16 on a
+/* Per-core load: one small column per physical core, its number below (a core with two threads shows their average). The
+   columns come from the component (--hw-cols, even rows of at most 32; --hw-cols-narrow, at most 16 on a
    narrow sheet), so 28 to 64 cores stay a few calm rows instead of a long list. */
 .hw-cores { container: hw-cores / inline-size; }
 .hw-core-grid { display: grid; grid-template-columns: repeat(var(--hw-cols, 8), minmax(0, calc(64px * var(--hw-fs)))); gap: 6px; margin: 0; padding: 0; list-style: none; }

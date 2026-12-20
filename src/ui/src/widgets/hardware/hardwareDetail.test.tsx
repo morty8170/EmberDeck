@@ -149,17 +149,17 @@ describe("the detail views on the PC", () => {
     expect(fact("Kerne")).toBe("20");
     expect(fact("Threads")).toBe("28");
     const grid = dialog.querySelector<HTMLElement>(".hw-core-grid")!;
-    // One column per core in order, the first eight split into two bars; even rows: 20 in one row, two of ten when narrow.
+    // One bar per core in order (a core with two threads shows their average); even rows: 20 in one row, two of ten
+    // when narrow.
     const columns = [...grid.querySelectorAll("li")];
     expect(columns).toHaveLength(20);
     expect(grid.classList.contains("many")).toBe(true);
     expect(grid.style.getPropertyValue("--hw-cols")).toBe("20");
     expect(grid.style.getPropertyValue("--hw-cols-narrow")).toBe("10");
-    expect(columns.map((li) => li.querySelectorAll(".hw-core-bar b").length)).toEqual([...Array(8).fill(2), ...Array(12).fill(1)]);
-    expect(columns[0].getAttribute("aria-label")).toBe("Kern 1: Thread 1 11 %, Thread 2 12 %");
+    expect(columns.map((li) => li.querySelectorAll(".hw-core-bar b").length)).toEqual(Array(20).fill(1));
+    expect(columns[0].getAttribute("aria-label")).toBe("Kern 1: 12 %");
     expect(columns[19].getAttribute("aria-label")).toBe("Kern 20: 5 %");
     expect(columns[0].querySelector("span")?.textContent).toBe("1");
-    expect(dialog.textContent).toContain("Kerne mit zwei Threads zeigen zwei schmale Balken.");
   });
 
   it("splits many cores into even rows", () => {

@@ -186,7 +186,7 @@ and last). On a phone they stay in one row that you swipe sideways. On the PC th
 
 | View | Shows |
 | --- | --- |
-| **CPU** | Load, average clock and fastest core, temperature, power draw, the number of cores (and of threads where a core runs two), load per core (a core with two threads shows two narrow bars; many cores stay a few even rows), the last hour, the programs with the most processor load |
+| **CPU** | Load, average clock and fastest core, temperature, power draw, the number of cores (and of threads where a core runs two), load per core (one bar per core, a core with two threads shows their average; many cores stay a few even rows), the last hour, the programs with the most processor load |
 | **GPU** | Load, video memory, temperature and hot spot, core and memory clock, power draw and fan; with more than one graphics adapter a choice at the top. The last hour, the programs with the most graphics load and their video memory |
 | **RAM** | Used, free and total memory and the memory type, the last hour, the programs with the most memory |
 | **Drives** | Each drive's usage and free space, read and write speed, temperature, health and remaining life where the drive reports them |

@@ -12,8 +12,6 @@ export const enHardware34: Record<string, string> = {
   "Auslastung": "Load",
   "Auslastung je Kern": "Load per core",
   "Kern {core}": "Core {core}",
-  "Thread {thread}": "Thread {thread}",
-  "Kerne mit zwei Threads zeigen zwei schmale Balken.": "Cores with two threads show two narrow bars.",
   "Werte je Kern liefert dieser PC nicht.": "This PC does not report values per core.",
   "Takt (Durchschnitt)": "Clock (average)",
   "Grafikkarte wählen": "Choose graphics card",

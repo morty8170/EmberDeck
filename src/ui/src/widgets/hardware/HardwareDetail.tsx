@@ -197,18 +197,23 @@ export function coreLoads(sensors: Sensor[]): { cores: CoreLoad[]; threads: numb
 export const coreColumns = (count: number, most: number) => Math.max(1, Math.ceil(count / Math.max(1, Math.ceil(count / most))));
 const percent = (value: number | null | undefined) => `${Math.max(0, Math.min(100, value ?? 0))}%`;
 
-/** Load per physical core: one column per core, a core with two threads split into two thin bars. Many cores get
- * shorter columns in even rows (up to 32 a row in the dialog, 16 on a narrow sheet), never a scrolling list. */
+/** A core's load: the average of its threads that report a value (null when none does). */
+export function coreLoad(core: CoreLoad): number | null {
+  const values = core.threads.map((th) => th.sensor.value).filter((v): v is number => v != null);
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+/** Load per physical core: one bar per core (a core with two threads shows their average). Many cores get shorter
+ * columns in even rows (up to 32 a row in the dialog, 16 on a narrow sheet), never a scrolling list. */
 function CoreGrid({ cores }: { cores: CoreLoad[] }) {
   const many = cores.length > 16;
   const style = { "--hw-cols": coreColumns(cores.length, 32), "--hw-cols-narrow": coreColumns(cores.length, 16) } as CSSProperties;
   return <ol className={many ? "hw-core-grid many" : "hw-core-grid"} style={style}>{cores.map((core) => {
-    const reading = (s: Sensor) => s.value == null ? unavailable() : pct(s.value);
-    const label = core.threads.length === 1 ? `${t("Kern {core}", { core: core.core })}: ${reading(core.threads[0].sensor)}`
-      : `${t("Kern {core}", { core: core.core })}: ${core.threads.map((th, i) => `${t("Thread {thread}", { thread: th.thread ?? i + 1 })} ${reading(th.sensor)}`).join(", ")}`;
+    const load = coreLoad(core);
+    const label = `${t("Kern {core}", { core: core.core })}: ${load == null ? unavailable() : pct(load)}`;
     return <li key={core.key} title={label} aria-label={label}>
       <span aria-hidden="true">{core.core}</span>
-      <span className="hw-core-bar" aria-hidden="true">{core.threads.map((th) => <b key={th.sensor.id}><i style={{ height: percent(th.sensor.value) }} /></b>)}</span>
+      <span className="hw-core-bar" aria-hidden="true"><b><i style={{ height: percent(load) }} /></b></span>
     </li>;
   })}</ol>;
 }
@@ -236,7 +241,6 @@ function CpuView() {
     ]} />
     <section className="hw-cores" aria-label={t("Auslastung je Kern")}>
       <h3>{t("Auslastung je Kern")}</h3>
-      {threads > cores.length && <p className="hw-small muted">{t("Kerne mit zwei Threads zeigen zwei schmale Balken.")}</p>}
       {cores.length ? <CoreGrid cores={cores} /> : <p className="muted">{t("Werte je Kern liefert dieser PC nicht.")}</p>}
     </section>
     <Charts group="cpu" charts={[
