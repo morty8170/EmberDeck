@@ -271,7 +271,8 @@ EmberDeck-Fenster am PC zur Gerätezentrale; bei **Beides** öffnet sie sich als
 - **Weiteres je Gerät:** Name, **Textgröße**, **Ausrichtung** (automatisch, Hochformat, Querformat), **Bedienung**
   (siehe [Direkte Bedienung](#direkte-bedienung)), **Audio-Insel** (**Wie am PC**, **An** oder **Aus**), **Automatische
   Ansichten** (an oder aus), **Startseite**, **Nacht abdunkeln** (22 bis 7 Uhr, aus, bis du es einschaltest), **Bildschirmschoner** (aus, Uhr oder
-  Schwarz) nach einer Anzahl Minuten, **Pixelverschiebung**, **Rechte**, **Datenbereiche** und **Gerät entfernen**.
+  Schwarz) nach einer Anzahl Minuten, mit Design und Zeilen der Uhr (siehe [Der Uhr-Bildschirmschoner](#der-uhr-bildschirmschoner)),
+  **Pixelverschiebung**, **Rechte**, **Datenbereiche** und **Gerät entfernen**.
   Eine Knopfreihe oben in den Einstellungen des Geräts springt direkt zu **Rechte**, **Datenbereiche**, **Layout**,
   **Anzeige** und **Standby**.
 - **Ausrichtung:** **Automatisch** folgt dem Gerät, wie du es hältst. Mit **Hochformat** oder **Querformat** zeigt ein
@@ -579,6 +580,27 @@ kommen mit einem Wischen vom Rand zurück.
   eine **Ladegrenze** (zum Beispiel 80 %); nutze sie. Halte das Handy kühl und aus der direkten Sonne.
 - Ein heller Bildschirm kann sich bei einem OLED-Handy einbrennen. Nutze das Abdunkeln, einen schwarzen
   Bildschirmschoner und eine niedrige Helligkeit.
+
+### Der Uhr-Bildschirmschoner
+
+Steht **Bildschirmschoner** auf **Uhr**, bietet die Gerätezentrale unter **Geräte & Layouts → Gerät → Standby** mehr
+dafür:
+
+- **Uhr des Bildschirmschoners**: **Nur Uhrzeit** (die schlichte, gedimmte Uhrzeit wie bisher, der Standard) oder eines
+  der Uhrendesigns des Uhr-Widgets (Digital, Flip, Wortuhr, Retro-LED und weitere), als dieselben kleinen Vorschauen wie
+  in dessen Einstellungen (jedes Design außer der Weltuhr). Die Uhr bleibt gedimmt auf Schwarz.
+- **Unter der Uhr**, jeweils standardmäßig aus: **Datum**, **Wetter** (Temperatur und Himmel am Wetterstandort des PCs)
+  und **Nächster Termin** (der nächste Termin aus den Kalendern in [Home Assistant](integrations.de.md#home-assistant),
+  optional).
+- **So sieht der Bildschirmschoner aus**: eine Vorschau in der Form des Gerätebildschirms, mit den Daten des PCs.
+
+Eine Zeile zeigt nur, was das Gerät sehen darf: das Wetter braucht den Datenbereich **Wetter**, der nächste Termin
+**Smart Home** und **Kalender** (**Datenbereiche**). Ohne sie bleibt die Zeile auf dem Gerät leer, und die
+Gerätezentrale sagt, welcher Datenbereich aus ist. Eine Zeile bleibt auch leer, solange der PC nichts zu zeigen hat
+(kein Wetterstandort, kein Termin in den nächsten sieben Tagen): Es wird nichts geraten. Das Gerät fragt den PC alle 15
+Minuten nach dem Wetter und alle 5 Minuten nach den Terminen, und nur, solange der Bildschirmschoner zu sehen ist. Die
+Termine beantwortet der PC ohne Kalender-Widget auf dem Dashboard des Geräts nur für ein Layout, dessen
+Uhr-Bildschirmschoner **Nächster Termin** zeigt.
 
 ## Die EmberDeck-App (Android)
 

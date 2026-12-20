@@ -36,10 +36,57 @@ things yourself (pages, shortcuts, widgets) stay as you wrote them.
 | **Media** | A large player for whatever plays in Windows, with a live spectrum, your music apps and the audio output. When nothing plays, it offers to continue the last track. The spectrum's style is set under **Settings → Fixed pages → Visualizer on the media page** (**Visualizer auf der Medien-Seite**): **Bars** (**Säulen**, the default), **Line** (**Linie**), **Blocks** (**Blöcke**) or **Wave** (**Welle**). |
 | **Development** | Codex and Claude Code side by side: current task, approvals waiting for you and usage limits. Only useful if you use these tools. |
 | **Discord Stream** | The voice channel you are in, who is speaking, call time, quick join and mute buttons, and **Stream to the panel** for a stream you popped out in Discord ([details](integrations.md#streams-on-the-panel)). Needs the [Discord integration](integrations.md#discord). |
-| **Standby** | A large clock with weather, appointments and a short status, and OLED protection. Shown after a while without activity. |
+| **Standby** | What the panel shows while you are away: by default a large clock with weather, appointments, a short status and OLED protection; or one of the [Standby templates](#standby), customised with any widget. Shown after a while without activity. |
 
 The fixed views can be tuned in **Settings → Fixed pages**, for example which six values the Gaming view shows or
-whether Standby shows seconds.
+how Standby looks.
+
+### Standby
+
+**Settings → Fixed pages → Standby** (**Feste Seiten → Standby**) designs the Standby view. **Standby template**
+(**Standby-Vorlage**) shows every template as a live preview with your real widgets and data:
+
+| Template | What it shows |
+| --- | --- |
+| **Classic** (**Klassisch**) | The view of before, and the default: a large clock with weather, appointments, status and OLED protection. Its four switches (seconds, weather, appointments, status) stay below the templates |
+| **Bedside** (**Nachttisch**) | A large, thin clock with the date on black, with the weather and the next appointment below |
+| **Clock + weather** (**Uhr + Wetter**) | A large flip clock and the weather on a gradient from your accent colour |
+| **Info wall** (**Info-Wand**) | Clock, weather and appointments, the music playing and the hardware at a glance |
+| **Minimal OLED** | An outline clock alone on black that slowly drifts |
+| **Photo frame** (**Fotorahmen**) | Your photos as a slideshow with a small clock |
+
+A part that needs an optional integration is left out when it is not set up: the weather without a [weather
+location](integrations.md#weather), the next appointment without a calendar in [Home Assistant](integrations.md#home-assistant)
+(optional). EmberDeck never invents an appointment. **Clock + weather** keeps its weather card, which then says how to
+choose a location. **Easy on OLED** (**OLED-schonend**) marks the templates that keep an OLED screen mostly dark. The
+clock of each template is a normal **Clock & date** widget in a fitting [design](#clock-designs).
+
+**Customise** (**Anpassen**) opens the layout editor on the Standby page, in the extra fine grid (24 × 12, portrait
+12 × 24) whatever grid your Home pages use: add any widget from the [library](#the-widget-library), move and resize
+widgets and change their settings as on Home. The Standby is one page, so the editor offers no **Page** button there.
+From **Classic** the page starts as the same view made of widgets; leaving the editor without a change (or after
+**Discard**) brings the fixed view back. Once changed, the picker shows **Customised** (**Eigene Anpassung**); choosing a
+template again replaces your page, and the message offers **Undo** (**Rückgängig**). In normal use nothing on the
+Standby page can be moved; editing starts only from the settings.
+
+- **Standby background** (**Hintergrund im Standby**): **Like theme** (**Wie Theme**, the default), **Black**
+  (**Schwarz**, pure black also in light themes), **Gradient** (**Farbverlauf**, from the accent colour) or **Photos**
+  (**Fotos**): a folder or single pictures as a slideshow (**Change every** 30 seconds to 15 minutes). The pictures stay
+  where they are, as in the picture frame widget; a Standby with photos but no pictures chosen says so and offers
+  **Choose folder** (**Ordner wählen**) and **Choose pictures** (**Bilder wählen**) right there. On black the menu bar
+  recedes until you use it.
+- **Album cover with music** (**Albumcover bei Musik**, off by default): while music plays, its cover lies blurred
+  behind everything; with **Reduce transparency** only its colour.
+- **Drift slowly** (**Langsam wandern**, on with **Minimal OLED**): the whole content wanders a little over the minutes,
+  on top of the pixel shift. The pixel shift (a few pixels every minute) and the night dimming from 10 pm to 7 am always
+  run in Standby; with **Reduce motion** the drift jumps once a minute instead of gliding, like the pixel shift.
+- **When Standby comes** (**Wann Standby kommt**): **After inactivity** (**Nach Inaktivität**) and **Also turn on OLED
+  protection**, the same switches as under [Automatic views](#automatic-views); without **Switch views automatically**
+  the section says so and opens **Automatic modes**. The panel's brightness in Standby is set under **Panel brightness
+  per view** just below.
+
+Standby reads only what its widgets need, and only while it is shown: the photos when it appears and every ten
+minutes, one picture per interval.
 
 <p align="center"><img src="media/view-discord.webp" width="70%" alt="Discord Stream view with four people in a voice channel, the person speaking highlighted, call time and mute controls"></p>
 
@@ -678,7 +725,7 @@ The sections are grouped under five headings:
 | Look | Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
 | Look | Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
 | Dashboard | Pages & profiles | Pages, profiles, backups, export and import |
-| Dashboard | Fixed pages | What the Gaming, Media, Discord and Standby views show |
+| Dashboard | Fixed pages | What the Gaming, Media and Discord views show; the Standby's template, **Customise**, background and drift |
 | Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
 | Dashboard | Shortcuts | Programs, folders, websites, scripts |
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
