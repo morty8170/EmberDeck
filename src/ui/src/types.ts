@@ -314,7 +314,12 @@ export interface DeviceLayout {
   /** Automatic views (modes) on this device; default true. */
   autoViews?: boolean;
   startPage?: number;
-  standby?: { dimNight: boolean; saver: "off" | "clock" | "black"; saverMinutes: number; shift: boolean };
+  /** Standby on the device (remote/Standby.tsx). The clock screen saver's design (missing = the plain dim time of
+   * before 0.34) and its info lines (0.34, each shown only with the device's data areas: weather, calendar). */
+  standby?: {
+    dimNight: boolean; saver: "off" | "clock" | "black"; saverMinutes: number; shift: boolean;
+    clockDesign?: import("./clock/clockConfig").ClockDesign; infoDate?: boolean; infoWeather?: boolean; infoCalendar?: boolean;
+  };
   /** "Bedienung" (missing = "auto"). Sent to the device with its layout; no secret. */
   controlMode?: ControlMode;
   /** "Audio-Insel" on this device (missing = "auto"). Sent to the device with its layout; no secret. */

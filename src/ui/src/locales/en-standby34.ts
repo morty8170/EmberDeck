@@ -51,4 +51,13 @@ export const enStandby34: Record<string, string> = {
   "„{name}“ · in den Einstellungen unter Feste Seiten → Standby neu wählen.": "“{name}” · choose again in the settings under Fixed pages → Standby.",
   "Auf dieser Seite ist dafür kein Platz. Ein Widget verkleinern oder entfernen.": "There is no room for it on this page. Make a widget smaller or remove one.",
   "Ein Widget verkleinern oder entfernen.": "Make a widget smaller or remove one.",
+  // ---- the clock screen saver of a phone or tablet ----
+  "Uhr des Bildschirmschoners": "Screensaver clock",
+  "Nur Uhrzeit": "Time only",
+  "Unter der Uhr": "Below the clock",
+  "Nächster Termin": "Next event",
+  "Der Datenbereich „{scope}“ ist für dieses Gerät aus: Die Zeile erscheint erst, wenn er an ist.": "The data area “{scope}” is off for this device: the line appears once it is on.",
+  "Temperatur und Himmel am Wetterstandort des PCs.": "Temperature and sky at the PC's weather location.",
+  "Aus den Kalendern in Home Assistant.": "From the calendars in Home Assistant.",
+  "So sieht der Bildschirmschoner aus": "How the screensaver looks",
 };
