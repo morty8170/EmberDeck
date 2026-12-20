@@ -83,6 +83,12 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     s.usb.listening = on && s.usb.enabled; s.usb.reverse = s.usb.listening && s.usb.reverse;
     s.devices = s.devices.filter((d: any) => !(s.hidden ?? []).includes(d.id))
       .map(({ pairedDaysAgo: _p, seenMinutesAgo: _s, ...d }: any) => ({ ...d, connected: on && d.connected && (!d.secure || s.usb.listening) }));
+    // "Fernzugriff": the VPN listener runs as on the host only with the server, its switch, Tailscale's adapter and its own
+    // rule; only then does the pairing offer the VPN address too.
+    const vpnOn = on && s.vpn.enabled && s.vpn.adapterUp && !!s.vpn.address && s.vpn.firewall === "ok";
+    s.vpn.listening = vpnOn;
+    s.vpn.reason = vpnOn ? null : !on || !s.vpn.enabled ? "off" : !s.vpn.adapterUp ? "noVpnAdapter" : !s.vpn.address ? "noVpnAddress" : "noFirewallRule";
+    if (s.pairing) { if (vpnOn && s.demoPairing.vpnUrl) s.pairing.vpnUrl = s.demoPairing.vpnUrl; else delete s.pairing.vpnUrl; }
     delete s.demoPairing; delete s.demoOpen; delete s.demoDiagnostics; delete s.hidden; delete s.deviceDefaults;
     if (!s.diagnostics) delete s.diagnostics;
     return s;
@@ -263,6 +269,12 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
         if (args && "interfaceId" in args) remote.interfaceId = args.interfaceId ?? null;
         return remoteChanged();
       case "remote.firewall": remote.firewall = args?.action === "remove" ? "missing" : "ok"; return remoteChanged();
+      // "Fernzugriff": the demo switch, MagicDNS name and VPN rule (the host's own rule and listener stay untouched).
+      case "remote.vpn":
+        if (typeof args?.enabled === "boolean") remote.vpn.enabled = args.enabled;
+        if (args && "name" in args) remote.vpn.name = args.name || null;
+        return remoteChanged();
+      case "remote.vpn.firewall": remote.vpn.firewall = args?.action === "remove" ? "missing" : "ok"; return remoteChanged();
       case "remote.pair.start":
         remote.pairing = { ...remote.demoPairing, expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() };
         return remoteChanged();

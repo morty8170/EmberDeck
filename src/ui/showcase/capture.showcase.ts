@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { installShim } from "./shim";
-import { demoBundle } from "./demo-data";
+import { demoBundle, demoVpn } from "./demo-data";
 import { defaultProfile, newWidget, profileSchema } from "../src/profile";
 import { applyPreset, allCapabilities, presetById } from "../src/onboarding/presets";
 import type { DeviceLayout, Profile, Shortcut, Widget, WidgetKind } from "../src/types";
@@ -20,6 +20,7 @@ import "../src/locales/en-setup-device";
 import "../src/locales/en-setup-rights";
 import "../src/locales/en-usb";
 import "../src/locales/en-troubleshoot";
+import "../src/locales/en-vpn34";
 
 const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9230";
 const out = path.resolve(process.env.EMBERDECK_SHOWCASE_OUT ?? "../../artifacts/showcase");
@@ -604,6 +605,51 @@ test("phone and tablet", async () => {
     // the first one, so it is only ignored.
     await viewport(1280, 720).catch(() => undefined);
     await setRemote({ usage: "panel" }).catch(() => undefined);
+    await page.waitForTimeout(1500);
+  }
+});
+
+// Remote access over a private VPN ("Fernzugriff", optional): the settings section switched on and ready, and the pairing
+// dialog with its choice of address. Tailscale's adapter, the invented tailnet address 100.101.102.103, the VPN rule and
+// the self-test come from the shim's demo (demo-data.ts: demoVpn); every remote.* command is answered there, so the
+// host's own adapters, rules and listeners are never asked and no real address can appear.
+const accessScenes = ["remote-access", "remote-access-pair"];
+test("remote access", async () => {
+  test.skip(!accessScenes.some(wanted), "not selected");
+  const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
+  const ready = demoVpn();
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(5000);
+  try {
+    await setRemote({
+      usage: "both", vpn: ready.vpn, demoPairing: { ...bundle.remote.demoPairing, vpnUrl: ready.vpnUrl },
+      diagnostics: { checks: ready.checks, running: false, lastRun: new Date().toISOString(), phone: [],
+        refusals: { counts: {}, total: 0, last: null, documentServed: { loopback: null, lan: null, vpn: null } } },
+    });
+    await openSettings("access");
+    await expect(page.locator(".remote-access .vpn-checks")).toBeVisible({ timeout: 20_000 });
+    if (wanted("remote-access")) {
+      // From the switch down to "Verbindung prüfen": the state, the address for on the road and the five ticks (the
+      // explanation and the steps above stay one scroll away), in a window tall enough for all of it.
+      await viewport(1280, 1080);
+      await scrollPaneTo(".remote-access .section-divider");
+      await page.waitForTimeout(900);
+      await shot("remote-access");
+      await viewport(1280, 720);
+    }
+    if (wanted("remote-access-pair")) {
+      // "Gerät über VPN koppeln": the pairing dialog with "Adresse im QR-Code" set to "Über VPN".
+      await page.getByRole("button", { name: t("Gerät über VPN koppeln"), exact: true }).click();
+      await expect(page.locator(".device-pair-code")).toBeVisible({ timeout: 20_000 });
+      await page.getByRole("radio", { name: t("Über VPN"), exact: true }).click();
+      await expect(page.locator(".device-pair-address")).toContainText(":47823");
+      await page.waitForTimeout(1200);
+      await shot("remote-access-pair");
+    }
+    await closeDialogs();
+  } finally {
+    await viewport(1280, 720).catch(() => undefined);
+    await setRemote({ usage: "panel", vpn: bundle.remote.vpn, demoPairing: bundle.remote.demoPairing, diagnostics: null, pairing: null }).catch(() => undefined);
     await page.waitForTimeout(1500);
   }
 });

@@ -124,6 +124,14 @@ paths = ['''src/ui/src/remoteAccess\.test\.tsx''']
 targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]
 
 [[allowlists]]
+description = "The showcase's remote access scene (demo-data.ts demoVpn and its note in capture.showcase.ts) shows the same invented tailnet address as the tests instead of anything of this PC; only that one artificial value."
+condition = "AND"
+paths = ['''src/ui/showcase/demo-data\.ts''', '''src/ui/showcase/capture\.showcase\.ts''']
+regexTarget = "match"
+regexes = ['''^100\.101\.102\.103$''']
+targetRules = ["emberdeck-private-network-address"]
+
+[[allowlists]]
 description = "Build outputs: assembly versions (10.0.0.0) in deps.json and numbers in the minified UI bundle look like private addresses. Since the phone page (remote.html) is a second entry and rarely used parts load when first needed (lazyPart.tsx), the same minified vendor and icon code is split into index-, remote- and shared- chunks (vite.config.ts names them). Real addresses are caught in the source files these outputs are built from."
 # Exactly Vite's names (8-character hash) directly in wwwroot/assets.
 paths = ['''\.deps\.json$''', '''wwwroot/assets/(index|remote|shared)-[A-Za-z0-9_-]{8}\.js$''']
