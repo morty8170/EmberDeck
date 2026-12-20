@@ -41,9 +41,10 @@ describe("touch areas", () => {
     }
   });
 
-  it("keeps the quick actions of the 220 px settings column on one line (\"EmberDeck beenden\" broke at text scale 1.2)", () => {
+  it("lets the quick actions of the 220 px settings column wrap instead of widening it (horizontal scrollbar next to the vertical one)", () => {
     const body = rule(styles, ".settings-side .settings-actions button");
-    expect(body).toMatch(/white-space:\s*nowrap/);
+    expect(body).not.toMatch(/white-space:\s*nowrap/);
+    expect(body).toMatch(/min-width:\s*0/);
     // Measured in Edge with Segoe UI: at text scale 1.3 the German label fits with this gap and padding.
     expect(px(body, "padding-inline")).toBeLessThanOrEqual(10);
     expect(px(body, "gap")).toBeLessThanOrEqual(6);
