@@ -47,6 +47,13 @@ export function ownWords(seconds: number): string {
   return parts.join(" ");
 }
 
+/** Whether a chip's secondary words fit next to its clock in full (never a cut-off fragment): all widths in px; the room is
+ *  the chip's inner width, the parts are the icon, the clock and the words with the gaps between them. */
+export function wordsFit(room: number, parts: readonly number[], gap: number): boolean {
+  const used = parts.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, parts.length - 1);
+  return used <= room + 0.5;
+}
+
 /** "1:30", "1:02:03": the length as a clock. */
 export function ownClock(seconds: number): string {
   const { h, m, s } = textOf(seconds);
