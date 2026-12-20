@@ -1,0 +1,19 @@
+/* Standby stage (0.34, StandbyStage.tsx): transparent to layout without the drift; with it the content keeps a margin
+   (the room it wanders in) and glides to the next place over the whole minute: only transform, on the compositor. With
+   reduced motion the transition is off (.reduce-motion *): it jumps a few pixels once a minute, like the pixel shift. */
+.standby-stage { display: contents; }
+.standby-stage[data-drift] {
+  --drift-room: clamp(12px, 3vmin, 32px);
+  display: block; position: absolute; inset: var(--drift-room);
+  transform: translate(calc(var(--drift-x, 0) * var(--drift-room)), calc(var(--drift-y, 0) * var(--drift-room)));
+  transition: transform 60s linear;
+}
+/* An opaque Standby background (black, gradient, photos) covers the theme's wallpaper: it is not painted meanwhile. */
+.dashboard-wallpaper.standby-covered { visibility: hidden; }
+/* A frameless card on the Standby page is frameless outside the editor: no glass rim either (on black it would be the
+   only light). The editor keeps it, so every card's bounds stay visible there. */
+:is(.standby-stage, .standby-thumb) .grid-stack:not(.editing) .widget.glass-surface[data-card=clear]::after { display: none; }
+/* On a black Standby (for OLED screens) the menu bar recedes until it is used; a tap still reaches every button at once,
+   and its text keeps more than 4.5:1 on black. */
+.workspace[data-quiet] .deck-dock { transition: opacity .3s ease; }
+.workspace[data-quiet] .deck-dock:not(:hover, :has(:focus-visible)) { opacity: .55; }

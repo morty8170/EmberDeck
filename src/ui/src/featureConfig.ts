@@ -127,7 +127,7 @@ export const validRepo = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9](
 const validNote = (n: Note) => !!n && typeof n === "object" && id(n.id) && str(n.title, limits.noteTitle) && str(n.text, limits.noteText) && num(n.updated, 0, 1e14);
 const validItem = (i: ChecklistItem) => !!i && typeof i === "object" && id(i.id) && str(i.text, limits.itemText) && typeof i.done === "boolean";
 const validList = (l: Checklist) => !!l && typeof l === "object" && id(l.id) && str(l.title, limits.listTitle) && Array.isArray(l.items) && list(l.items, limits.items, validItem) && unique(l.items);
-const validPhotoSource = (p: unknown) => {
+export const validPhotoSource = (p: unknown) => {
   const x = p as PhotoSource;
   return p === undefined || (!!x && typeof x === "object" && /^[a-f0-9]{16}$/.test(x.id) && str(x.name, 120) && (x.kind === "folder" || x.kind === "files"));
 };

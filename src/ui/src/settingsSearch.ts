@@ -75,6 +75,11 @@ export const settingIndex: SettingEntry[] = [
   { tab: "pages", label: msg("Medien und Discord"), words: "Ausgabegerät Lautstärke Medien-Seite Discord-Seite Standby Sekunden Termine" },
   { tab: "pages", label: msg("Visualizer auf der Medien-Seite"), words: "Visualizer Spektrum Säulen Balken Linie Blöcke Welle Equalizer Musik", keys: ["visualizer"] },
   { tab: "pages", label: msg("Panel-Helligkeit je Ansicht"), words: "Helligkeit DDC Standby dunkel brightness", keys: ["viewBrightness"] },
+  // Standby (0.34): its template, "Anpassen", background and drift (standby/StandbySettings.tsx).
+  { tab: "pages", label: msg("Standby-Vorlage"), words: "Standby Vorlage Klassisch Nachttisch Uhr Wetter Info-Wand Minimal OLED Fotorahmen anpassen Widgets Layout Seite template", keys: ["standby"] },
+  { tab: "pages", label: msg("Hintergrund im Standby"), words: "Standby Hintergrund Schwarz Farbverlauf Fotos Diashow Bilder background" },
+  { tab: "pages", label: msg("Albumcover bei Musik"), words: "Standby Cover Album Musik unscharf Hintergrund" },
+  { tab: "pages", label: msg("Langsam wandern"), words: "Standby wandern Drift OLED Einbrennen burn-in bewegen Pixelverschiebung" },
   { tab: "shortcuts", label: msg("Shortcuts"), words: "Programme Ordner Webseiten Verknüpfung starten" },
   { tab: "hotkeys", label: msg("Tastenkürzel"), words: "Hotkey Tasten global keyboard", keys: ["hotkeys"] },
   { tab: "hotkeys", label: msg("Tastenkürzel aktiv"), words: "Hotkey einschalten ausschalten AltGr" },
@@ -172,7 +177,7 @@ export const settingHomes: Record<SettingKey, string | "content" | null> = {
   discordFavorites: "content", backgroundMedia: "background", backgroundBlur: "background", fontFamily: "appearance",
   clockFont: "appearance", cardStyle: "appearance", style: "themes", decor: "themes", autoAccent: "themes",
   dynamicBackground: "background", themes: "themes", modeThemes: "themes", hotkeys: "hotkeys", clock24: "appearance",
-  rateUnit: "appearance", pingTarget: "appearance", savedBy: null, schema: null, pages: "pages", viewBrightness: "pages", visualizer: "pages",
+  rateUnit: "appearance", pingTarget: "appearance", savedBy: null, schema: null, pages: "pages", viewBrightness: "pages", visualizer: "pages", standby: "pages",
   widgetTemplates: "content", audioProfiles: "automation", updateMode: "help", updateCheck: null, updateSkip: null, usageStats: null,
   onboarding: null,
 };

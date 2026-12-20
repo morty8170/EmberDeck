@@ -42,8 +42,12 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * +29,500 (0.34, lane clock, merged with the widget library: the twelve clock designs beside digital and analog with
  * their stylesheet, loaded when a clock shows one (clock/designs.tsx, about 20 kB JS and 25 kB CSS) but counted here like
  * every part a phone loads, the clock's settings and start part, and its design picker in the library; measured JS
- * 1,723,136, CSS 602,612; the panel's start measured JS 1,475,638, CSS 474,472, within its budget). */
-export const remoteBudget = { js: 1_730_000, css: 603_500 };
+ * 1,723,136, CSS 602,612; the panel's start measured JS 1,475,638, CSS 474,472, within its budget). JS +12,000 and CSS
+ * +1,500 (0.34, lane standby: the Standby page in App with its stage, template data, layout target and drift, the English
+ * of the designable Standby (en-standby34.ts, about 6 kB, in the start catalogue as every language file), and the
+ * phone's clock screen saver with a design and info lines (remote/SaverPanel.tsx and its stylesheet); measured on its
+ * base JS 1,738,881, CSS 604,214, before JS 1,723,139, CSS 602,612; the panel's start JS 1,488,858, CSS 475,198). */
+export const remoteBudget = { js: 1_742_000, css: 605_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -68,6 +72,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "usage/ConsentDialog.tsx", why: "the one-time question about the anonymous usage numbers: App shows it on the PC only" },
   { module: "onboarding/NewsSpotlight.tsx", why: "\"Neu in EmberDeck\" as the large card after an update: App shows it on the PC only" },
   { module: "dialogs/WidgetLibrary.tsx", why: "the widget library with its live preview (0.34): opened from the PC's layout editor and the device centre's editor only (dialogs/lazyLibrary.tsx); a device never edits a layout" },
+  { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
 ];
 
 /** A chunk's module (Rollup's facadeModuleId, an absolute path) is one of notOnPhoneParts. */

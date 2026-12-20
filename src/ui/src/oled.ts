@@ -20,11 +20,12 @@ export function hasOledControl(widgets: Widget[]): boolean {
 /**
  * The notice "OLED-Schutz aktiv … OLED-Schutz beenden" above the menu bar is only the way back when nothing else on the
  * screen offers one: not while editing or while a dialog or the settings are open (it must not cover them), and not
- * when the visible page already has an OLED tile. Gaming (quick tiles shown) and Standby always show one.
+ * when the visible page already has an OLED tile. Gaming (quick tiles shown) and the classic Standby always show one; a
+ * designed Standby page (0.34, `standbyDesigned`) only when its widgets include one.
  */
-export function oledNoticeVisible(o: { active: boolean; editing: boolean; overlayOpen: boolean; mode: Mode; widgets: Widget[]; gamingQuick: boolean }): boolean {
+export function oledNoticeVisible(o: { active: boolean; editing: boolean; overlayOpen: boolean; mode: Mode; widgets: Widget[]; gamingQuick: boolean; standbyDesigned?: boolean }): boolean {
   if (!o.active || o.editing || o.overlayOpen) return false;
-  if (o.mode === "standby") return false;
+  if (o.mode === "standby") return !!o.standbyDesigned && !hasOledControl(o.widgets);
   if (o.mode === "gaming") return !o.gamingQuick;
   if (o.mode !== "standard") return true;
   return !hasOledControl(o.widgets);

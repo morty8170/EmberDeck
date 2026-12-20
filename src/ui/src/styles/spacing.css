@@ -7,6 +7,8 @@
 /* Clock: time and date are one centred group that always fits the card height. */
 .app .widget .clock-content { padding: 16px; justify-content: center; }
 .app .workspace:not([data-view=standby]) .widget .clock-digits { font-size: calc(clamp(38px, min(22cqw, 47cqh), 130px) * var(--font-scale)); line-height: .95; }
+/* The same on a Standby page of widgets (0.34) and in its preview; only the classic Standby clock is larger (glass.css). */
+.app :is(.workspace[data-view=standby], .standby-thumb) .grid-stack .widget .clock-digits { font-size: calc(clamp(38px, min(22cqw, 47cqh), 130px) * var(--font-scale)); line-height: .95; }
 /* Media without playback: the placeholder follows the card height so the label is not pushed to the edge. */
 .app .widget .media-rest-art { width: clamp(44px, min(42%, 49cqh), 120px); }
 /* System values: same padding on every side; the columns never exceed the card. */

@@ -52,10 +52,17 @@ import { ToastHost } from "./shell/ToastHost";
 import { TimerAlarmBanner } from "./TimerAlarmBanner";
 import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
-import { nightDim, standbyShift } from "./shell/display";
+import { nightDim, standbyDrift, standbyShift } from "./shell/display";
+import { editStandbyEvent, standbyOf } from "./standby/standbyDesign";
+import { classicPage } from "./standby/standbyTemplates";
+import { standbyPages, standbyTarget } from "./standby/standbyTarget";
+import { StandbyStage } from "./standby/StandbyStage";
+// The Standby view's own background (black, gradient, photos, the album cover) and its photo note (0.34): loaded the first
+// time a Standby with one shows, on the PC only.
+import { StandbyBackdrop, StandbyPhotoHint } from "./standby/lazyStandby";
 import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./shell/useDisplay";
 import { useNotificationPopup, useRemoteOpen, useRequestQueue } from "./shell/useHostEvents";
-import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWidgetSettingsRequest } from "./shell/useWindowEvents";
+import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWidgetSettingsRequest, useWindowEvent } from "./shell/useWindowEvents";
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
 import { useCommunityOffer, useRemoteOffer, useUpdateOffer } from "./shell/useOffers";
@@ -93,6 +100,8 @@ const Setup = lazyPart(notOnPhone("onboarding/Setup.tsx", () => import("./onboar
 const ConsentDialog = lazyPart(notOnPhone("usage/ConsentDialog.tsx", () => import("./usage/ConsentDialog").then((m) => m.ConsentDialog)));
 // "Neu in EmberDeck" once after an update: the large card over the deck (onboarding/NewsSpotlight.tsx), the PC only.
 const NewsSpotlight = lazyPart(notOnPhone("onboarding/NewsSpotlight.tsx", () => import("./onboarding/NewsSpotlight").then((m) => m.NewsSpotlight)));
+/** The Standby grid outside the editor never writes (normal use cannot move a widget). */
+const noLayout = () => undefined;
 
 /** The setup's file is missing: besides "Erneut versuchen" the way out, so the dashboard is never locked by it (also
  * over restarts). A first run is put off ("Später einrichten", it stays under Einstellungen → Hilfe & Info), a re-run is
@@ -149,6 +158,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // Loading failed (unreadable profile or a failed start): no setup, tour or automatic profile change on top.
   const blocked = !!loadError || !!initError;
   const [editing, setEditing] = useState(false);
+  // What the panel's layout editor edits: the Start pages, or the Standby page ("Anpassen" in Einstellungen → Feste
+  // Seiten → Standby, never from the Standby view itself). Back to Start whenever the editor closes.
+  const [editView, setEditView] = useState<"standard" | "standby">("standard");
   // Undo and Redo belong to the layout editor: its history starts when it opens and is dropped when it closes.
   useEffect(() => { setEditingHistory(editing); }, [editing, setEditingHistory]);
   // The device centre edits this layout in its preview: the grid is in edit mode, the history stays on the panel.
@@ -216,17 +228,32 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   }, [device, profile, form]);
   // In the device centre's preview while it edits: a move goes there as the whole layout (it checks and saves it).
   const layoutId = deviceLayout?.id ?? "";
+  // The Standby view (0.34, standby/): "Klassisch" is the fixed page of before (ModePages.tsx); any other template, or the
+  // editor open on it, shows the Standby page (layouts.standby, one fine page) in the grid. A device shows its own views.
+  const standby = standbyOf(profile.settings);
+  const standbyView = !device && mode === "standby";
+  const standbyEditing = editing && editView === "standby";
+  const standbyGrid = standbyView && (standby.template !== "classic" || gridEditing);
+  const standbyShown = useMemo(() => standbyPages(profile.layouts.standby), [profile.layouts.standby]);
+  const standbyLayout = standbyTarget(profile, update, orientation === "portrait", profile.settings.gap, standbyShown);
   const target: LayoutTarget = devicePages
     ? { pages: devicePages, raster: gridRaster, gap: profile.settings.gap, label: deviceLayout?.name ?? "",
       write: editHere ? (change) => edit.current?.send({ t: "layout", layoutId, pages: change(devicePages) }) : ignoreWrite }
-    : panelTarget(profile, update, gridRaster, profile.settings.gap, mode);
-  // Editing session: undo begins with it, and "Verwerfen" restores the Start pages from its beginning (editSession.ts).
-  const session = useEditSession(editing, startTarget);
-  // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts). A device
-  // does both itself for every view (remote/Standby.tsx), so not twice here.
+    : mode === "standby" ? standbyLayout : panelTarget(profile, update, gridRaster, profile.settings.gap, mode);
+  // Editing session: undo begins with it, and "Verwerfen" restores the pages of its beginning (editSession.ts): the Start
+  // pages, or the Standby page while that is edited.
+  const session = useEditSession(editing, standbyEditing ? standbyLayout : startTarget);
+  // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts); with the
+  // Standby's own choice the whole content also drifts slowly. Not while its page is edited (the editor needs it still
+  // and bright). A device does shift and dimming itself for every view (remote/Standby.tsx), so not twice here.
   const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
-  const shift = device ? undefined : standbyShift(standbyTick, mode);
-  const dimmed = !device && nightDim(standbyTick, mode);
+  const careMode: Mode = gridEditing ? "standard" : mode;
+  const shift = device ? undefined : standbyShift(standbyTick, careMode);
+  const dimmed = !device && nightDim(standbyTick, careMode);
+  const drift = standbyView && !gridEditing && standby.drift ? standbyDrift(standbyTick) : undefined;
+  // An own background of the Standby view (black, gradient, photos) covers the theme's; the album cover lies over either.
+  const standbyBackdrop = standbyView && (standby.background !== "theme" || standby.cover);
+  const wallpaperCovered = standbyView && standby.background !== "theme";
   // Background motion stepped at 24 frames per second, paused while gaming, in standby, with reduced motion, on
   // battery and without input (shell/useWallpaperPause.ts).
   const wallpaperPaused = useWallpaperPause(mode, gameRunning, profile.settings.reducedMotion);
@@ -284,7 +311,32 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // "Layout anpassen" in the settings follows the usage (shell/editTarget.ts): the panel's editor as before, the editor of
   // a device in the device centre's preview, or the question which of them. The device list is read when it is asked for.
   const [editAsk, setEditAsk] = useState<Extract<EditTarget, { kind: "choose" | "pair-first" }> | null>(null);
-  const editPanelLayout = () => { setEditAsk(null); setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); };
+  const editPanelLayout = () => { setEditAsk(null); setPanel(null); if (mode !== "standard") selectMode("standard"); setEditView("standard"); setEditing(true); };
+  // "Anpassen" of the Standby (Einstellungen → Feste Seiten → Standby): the editor on the Standby page, in the Standby view.
+  // From "Klassisch" the page starts as the same view made of widgets; the first change makes it "custom"
+  // (standby/standbyTarget.ts), and leaving the editor without one (or after "Verwerfen") brings the fixed view back.
+  const standbyEditStart = useRef<string | null>(null);
+  const editStandby = () => {
+    if (device) return;
+    setEditAsk(null); setPanel(null); setSettingsTab(""); setWidgetId("");
+    if (standby.template === "classic") {
+      const page = classicPage(profile.settings.pages ?? {});
+      update((p) => { p.layouts.standby = [page]; });
+      standbyEditStart.current = JSON.stringify([page]);
+    } else standbyEditStart.current = null;
+    showMode("standby");
+    setEditView("standby");
+    setEditing(true);
+  };
+  useWindowEvent(editStandbyEvent, editStandby);
+  const leaveStandbyEdit = useEffectEvent(() => {
+    const start = standbyEditStart.current;
+    standbyEditStart.current = null;
+    setEditView("standard");
+    if (start !== null && standbyOf(profile.settings).template === "custom" && JSON.stringify(profile.layouts.standby) === start)
+      update((p) => { p.settings.standby = { ...p.settings.standby, template: "classic" }; });
+  });
+  useEffect(() => { if (!editing) leaveStandbyEdit(); }, [editing]);
   const editDeviceLayout = (id: string) => { setEditAsk(null); closeSettings(); center.open(id, true); };
   const editLayout = async () => {
     const usage = center.usage;
@@ -423,8 +475,11 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       onTouchStart={edgeSwipe.onTouchStart}
       onTouchEnd={edgeSwipe.onTouchEnd}
     >
-      <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} hidden={!pageVisible} cover={mediaCover} scheme={scheme}/></div>
-      <div className={`workspace ${dimmed ? "night-dim" : ""}`} data-view={mode} style={shift} inert={setupOpen || undefined}>
+      <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""} ${wallpaperCovered ? "standby-covered" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} hidden={!pageVisible || wallpaperCovered} cover={mediaCover} scheme={scheme}/></div>
+      {standbyBackdrop && <StandbyBackdrop look={standby} reducedTransparency={profile.settings.reducedTransparency} />}
+      <div className={`workspace ${dimmed ? "night-dim" : ""}`} data-view={mode} style={shift} inert={setupOpen || undefined}
+        // A black Standby (OLED): the menu bar recedes until it is used (standby/standbyStage.css).
+        data-quiet={standbyView && !gridEditing && standby.background === "black" ? "" : undefined}>
         {/* Only without the Windows title bar (borderless full screen on the panel, shell/WindowGrip.tsx). */}
         {!device && <WindowGrip />}
         {/* A device says its connection state itself (remote/ConnectionState.tsx). */}
@@ -448,7 +503,21 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
               layout editor still edits the Start pages here (they are what the devices show automatically). A device
               shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
           {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} edit={center.edit} onEditStarted={center.editStarted} /></WidgetBoundary>
-          : mode !== "standard" && !gridEditing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
+          : mode !== "standard" && !gridEditing && !standbyGrid ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} />
+            : standbyView ? <StandbyStage drift={drift}><StableModePage mode={mode} onOpen={onOpenPanel} /></StandbyStage>
+            : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary>
+          : standbyGrid ? <StandbyStage drift={drift}>
+            {/* The Standby page: one fine page (24 × 12). Outside the editor it never writes. */}
+            <StableWidgetGrid key={`standby:${page.id}:${orientation}`} page={page} editing={gridEditing} gap={profile.settings.gap} columns={24}
+              orientation={orientation} onLayout={gridEditing ? onLayout : noLayout} onConfigure={onConfigure} onOpenWidget={onOpenWidget} />
+            {standby.background === "photo" && !standby.photoSource && !gridEditing && <StandbyPhotoHint />}
+            {page.widgets.length === 0 && gridEditing && <div className="empty-dashboard">
+              <LayoutDashboard size={42} strokeWidth={1} />
+              <h2>{t("Die Standby-Seite ist leer.")}</h2>
+              <p>{t("Füge Widgets hinzu oder lass nur den Hintergrund stehen.")}</p>
+              <button className="primary-button" onClick={() => setPanel("library")}><Plus size={18} />{t("Widget hinzufügen")}</button>
+            </div>}
+          </StandbyStage> : <>
           <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.
@@ -497,7 +566,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
             and dialogs belong to the PC. */}
         {!device && <Dock editing={editing} panel={panel} onPanel={setPanel} onDone={() => setEditing(false)} pageCount={pages.length}
           onAddPage={addPage} onRemovePage={askRemovePage} confirmRemove={confirmRemove} session={session} onPower={startPower} pending={pending}
-          center={centerMain} />}
+          center={centerMain} singlePage={standbyGrid} />}
       </div>
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
@@ -594,7 +663,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       {guide && <GuidePage topic={guide} onClose={() => setGuide(null)} />}
       {/* While OLED protection blacks out another monitor and no OLED tile is on screen, the way back is here. */}
       {oledNoticeVisible({ active: oledActive, editing, overlayOpen: panel !== null || !!widget || !!guide, mode,
-        widgets: page.widgets, gamingQuick: profile.settings.pages?.gamingQuick ?? true }) && <div className="oled-banner" role="status">
+        widgets: page.widgets, gamingQuick: profile.settings.pages?.gamingQuick ?? true, standbyDesigned: standbyGrid }) && <div className="oled-banner" role="status">
         <span>{t("OLED-Schutz aktiv: Der andere Bildschirm ist schwarz.")}</span>
         <button className="secondary-button" onClick={() => void run("oled.toggle", {})}>{t("OLED-Schutz beenden")}</button>
       </div>}

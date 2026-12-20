@@ -25,6 +25,9 @@ export interface LayoutTarget {
   /** A phone or tablet layout: its form (its smallest sizes count when adding, deviceLayouts.ts phoneMinSize); missing on
    * the panel. */
   form?: DeviceLayout["form"];
+  /** Pages the target may have (missing = 12): the Standby page is one (standby/standbyTarget.ts), so the editor adds no
+   * page there and the widget library says when a widget has no room. */
+  maxPages?: number;
 }
 
 /** The panel: the Start pages (or the pages of another view, which the editor used before), written as before. */

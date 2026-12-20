@@ -434,6 +434,9 @@ export interface Profile {
     schema?: number;
     /** What the fixed pages show. */
     pages?: PageOptions;
+    /** Standby (0.34, standby/standbyDesign.ts): the template its page came from, background, photos, album cover and
+     * slow drift. Missing = "Klassisch" on the theme's background, the view of before. The page is layouts.standby. */
+    standby?: import("./standby/standbyDesign").StandbyDesign;
     /** Hardware brightness (DDC/CI, 0–100) of the dashboard monitor per view; missing = unchanged. */
     viewBrightness?: Partial<Record<Mode, number>>;
     /** Saved widget builder templates. */

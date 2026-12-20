@@ -12,8 +12,10 @@ import { powerActions } from "../PowerWidget";
 import { dockLabels, dockPowerItems } from "../types";
 import type { Panel } from "./panels";
 
-export function Dock({ editing, panel, onPanel, onDone, pageCount, onAddPage, onRemovePage, confirmRemove, session, onPower, pending, center = false }: {
+export function Dock({ editing, panel, onPanel, onDone, pageCount, onAddPage, onRemovePage, confirmRemove, session, onPower, pending, center = false, singlePage = false }: {
   editing: boolean;
+  /** The layout edited has exactly one page (the Standby page, standby/standbyTarget.ts): no page buttons. */
+  singlePage?: boolean;
   /** The window is the device centre (usage "devices"): "Gerät koppeln" and "Einstellungen" instead of the entries. */
   center?: boolean;
   /** The dialog open now (its entry is marked as expanded). */
@@ -41,7 +43,7 @@ export function Dock({ editing, panel, onPanel, onDone, pageCount, onAddPage, on
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Names only while all of them fit (dockFit.ts).
   const dockRef = useRef<HTMLDivElement>(null);
-  const dockCompact = useDockIconsOnly(dockRef, `${editing}|${center}|${pageCount}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`);
+  const dockCompact = useDockIconsOnly(dockRef, `${editing}|${center}|${pageCount}|${singlePage}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`);
   return <GlassSurface ref={dockRef} className={`top-actions deck-dock glass-container${dockCompact ? " icons-only" : ""}`} role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
     {editing ? <>
       <span className={`save-status ${saving==="Nicht gespeichert"?"error":""}`}>{t(saving)}</span>
@@ -52,8 +54,8 @@ export function Dock({ editing, panel, onPanel, onDone, pageCount, onAddPage, on
         disabled={!session.changed} onClick={()=>{ if (!confirmDiscard) { setConfirmDiscard(true); window.setTimeout(()=>setConfirmDiscard(false),3500); return; } setConfirmDiscard(false); session.discard(); }}>
         <RotateCcw size={22}/><span>{confirmDiscard?t("Wirklich?"):t("Verwerfen")}</span></button>
       <button className="touch-action" data-tour="add-widget" aria-label={t("Widget hinzufügen")} onClick={()=>onPanel("library")}><Plus size={23}/><span>Widget</span></button>
-      <button className="touch-action" aria-label={t("Seite hinzufügen")} disabled={pageCount>=12} onClick={onAddPage}><LayoutDashboard size={22}/><span>{t("Seite")}</span></button>
-      {pageCount>1&&<button className={`touch-action ${confirmRemove?"danger-action":""}`} aria-label={confirmRemove?t("Seite wirklich löschen"):t("Seite löschen")}
+      {!singlePage&&<button className="touch-action" aria-label={t("Seite hinzufügen")} disabled={pageCount>=12} onClick={onAddPage}><LayoutDashboard size={22}/><span>{t("Seite")}</span></button>}
+      {!singlePage&&pageCount>1&&<button className={`touch-action ${confirmRemove?"danger-action":""}`} aria-label={confirmRemove?t("Seite wirklich löschen"):t("Seite löschen")}
         onClick={onRemovePage}>
         <Trash2 size={22}/><span>{confirmRemove?t("Wirklich?"):t("Löschen")}</span></button>}
       <button className="touch-action primary-action" aria-label={t("Fertig")} onClick={onDone}><Check size={23}/><span>{t("Fertig")}</span></button>

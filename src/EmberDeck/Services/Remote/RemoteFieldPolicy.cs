@@ -224,6 +224,9 @@ public static partial class RemoteFieldPolicy
         ["pingTarget"] = RemoteSetting.Drop,
         ["savedBy"] = RemoteSetting.Drop,
         ["viewBrightness"] = RemoteSetting.Drop,
+        // The panel's Standby (0.34): its template and background, with the photo folder's name; a device shows its views
+        // as cards and keeps its own standby in its layout.
+        ["standby"] = RemoteSetting.Drop,
         ["widgetTemplates"] = RemoteSetting.Drop,
         ["audioProfiles"] = RemoteSetting.Drop,
         ["updateMode"] = RemoteSetting.Drop,

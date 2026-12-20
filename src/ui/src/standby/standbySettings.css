@@ -1,0 +1,23 @@
+/* Einstellungen → Feste Seiten → Standby (0.34, StandbySettings.tsx): the templates as tiles with a live preview each
+   (the dashboard at its real size, scaled down), like the design picker of the clock (clock/clock.css). */
+.standby-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
+.standby-template { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 44px; padding: 8px 8px 10px;
+  border-radius: 16px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; text-align: left; }
+.standby-template.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.standby-template-text { display: flex; flex-direction: column; gap: 3px; padding: 0 4px; min-width: 0; }
+.standby-template-text strong { font-size: calc(15px * var(--font-scale)); font-weight: 600; }
+.standby-template-text small { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.35; }
+.standby-oled { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin-top: 3px; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* The preview: the dashboard area at its real size in a box of its shape, scaled with transform (no layout per frame). */
+.standby-thumb { position: relative; display: block; width: 100%; overflow: hidden; border-radius: 10px; background: #0b111c; isolation: isolate; }
+.standby-thumb-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; isolation: isolate; pointer-events: none; }
+.standby-thumb-stage > .mode-page { position: absolute; inset: 0; }
+.standby-thumb-stage .grid-stack { height: 100% !important; }
+/* "Wie Theme": the theme's own background colour stands in for the wallpaper (the preview draws no second wallpaper). */
+.standby-thumb-theme { position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(120% 100% at 20% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 60%), #10151f; }
+.standby-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 8px; }
+.standby-edit small { flex: 1 1 240px; }
+.standby-photos .photo-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.standby-auto-off { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
