@@ -354,7 +354,9 @@ test("adding a page, adding a widget and removing it can be undone", async () =>
   await page
     .getByRole("button", { name: "Erstes Widget hinzufügen", exact: true })
     .click();
-  await page.getByRole("button", { name: /Wetter Aktuell/ }).click();
+  // The library (0.34): choose the widget in the list, then add it with the chosen size.
+  await page.getByRole("option", { name: /^Wetter/ }).click();
+  await page.getByRole("button", { name: /^(Auf neuer Seite hinzufügen|Hinzufügen): Wetter$/ }).click();
   await expect(page.locator(".widget")).toHaveCount(1);
   await page
     .getByRole("button", { name: "Wetter konfigurieren", exact: true })
