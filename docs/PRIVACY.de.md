@@ -16,7 +16,8 @@ Rechtsgrundlage, wie lange Daten bleiben, wer sie erhält und welche Rechte du h
   EmberDeck betreibt, ist ein freiwilliger lokaler in deinem eigenen Netz für die
   [Handy- und Tablet-Anzeige](#handy-und-tablet-freiwilliger-lokaler-server), standardmäßig aus.
 - Verbindungen nach außen entstehen durch Funktionen, die du einrichtest, durch Programme, die bereits installiert und
-  angemeldet sind (Claude Code, Codex, Steam-Cover), durch die Latenzmessung des Netzwerks, durch die anonymen
+  angemeldet sind (Claude Code, Codex, Steam-Cover), durch die Latenzmessung des Netzwerks, durch einen Speedtest, den
+  du startest, durch die anonymen
   Nutzungszahlen (nur mit deiner Zustimmung; die Community-Zahlen bei der Frage werden ohne ID abgerufen) und durch die
   Update-Prüfung samt Download neuer Versionen (Tabelle unten).
 - Zugangsdaten liegen nie im Profil oder in Exporten und erscheinen nicht in Logs, Diagnose- oder Problemberichten.
@@ -39,6 +40,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | Windows-Anmeldeinformationsverwaltung `EmberDeck/github-token`, `coingecko-key`, `twelvedata-key`, `steam-key`, `spotify-refresh` | Nur wenn eingerichtet: GitHub-Token, CoinGecko- und Twelve-Data-Schlüssel, Steam-Web-API-Schlüssel, Spotify-Zugang (Refresh-Token) | Windows Credential Manager |
 | `steam.json`, `spotify.json`, `photos.json` | Von Hand eingetragene SteamID (sonst aus Steam gelesen), Spotify-Client-ID, für Bilderrahmen gewählte Ordner und Bilder | Benutzerprofil |
 | `github-history.json` | Ein Wert pro Tag mit Sternen und Downloads der Repositories in deinen GitHub-Widgets | Benutzerprofil |
+| `speedtest-history.json` | Erst nach einem Speedtest: die letzten 50 Ergebnisse, je mit Zeit, Download, Upload, Ping, Jitter, Ping unter Last, der Art der Verbindung (Kabel, WLAN oder Mobilfunk) und dem Anbieter. Keine IP-Adresse, kein Adapter- oder Netzwerkname, nichts von dem, was Cloudflare über deinen Standort antwortet | Benutzerprofil |
 | `notifications.json` | Mitteilungsverlauf (Titel, Text, Quelle). Mit eingeschalteten **Discord-Textkanälen** landen Erwähnungen und Direktnachrichten, die Discord meldet, hier als Mitteilung mit Discords Titel (meist der Absender) und bis zu 300 Zeichen Text | Benutzerprofil, Klartext |
 | `pending-requests.json` | Offene und veraltete Freigaben von Codex/Claude: Agent, Sitzung, Projekt, Art der Anfrage, Zeit und eine kurze Zusammenfassung (Befehle und Dateipfade, höchstens etwa 2000 Zeichen). Die vollständige Anfrage (z. B. der Inhalt einer zu schreibenden Datei) bleibt nur im Arbeitsspeicher; nach einem Neustart nur noch als veraltet sichtbar | Benutzerprofil, Klartext |
 | `codex-managed.json` | Die letzten 50 aus EmberDeck gestarteten Codex-Aufgaben: Titel, Projektordner, Status, Plan, Token-Zahlen, Fehler und die letzte Ausgabe (bis 12 000 Zeichen), damit sie nach einem Neustart noch in der Liste stehen | Benutzerprofil, Klartext |
@@ -63,6 +65,12 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 Ist der Spiele-Launcher „Console“ installiert (Ordner `%LOCALAPPDATA%\io.local.consolelauncher`), liest EmberDeck
 dessen Spielebibliothek und Artwork-Cache nur lesend und kann dessen in der Windows-Anmeldeinformationsverwaltung
 hinterlegte Discord-Anwendung mitbenutzen, solange keine eigene eingetragen ist.
+
+Die Hardware-Details behalten etwa die letzte Stunde einer festen Auswahl von Hardware-Werten (Prozessor, Grafikkarte,
+Arbeitsspeicher, Netzwerk-Raten und Ping) nur im Arbeitsspeicher, nie auf der Platte; sie beginnt mit jedem Start von
+EmberDeck neu. Die Top-Programme (Programmnamen mit Prozessoranteil, Arbeitsspeicher und Grafiklast) werden nur
+gelesen, solange eine solche Ansicht offen ist, und nur bis zur nächsten Messung behalten; nie Pfade, Befehlszeilen
+oder Fenstertitel.
 
 Claude-Code-Sitzungen (Titel = Anfang der Aufgabe, Projektordner, gekürzte Ausgabe) liegen nur im Arbeitsspeicher;
 aus EmberDeck gestartete Codex-Aufgaben stehen in `codex-managed.json` (siehe oben). Nur im Arbeitsspeicher liegen auch
@@ -102,6 +110,7 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 
 | Ziel | Wann | Was wird übertragen |
 | --- | --- | --- |
+| `speed.cloudflare.com` (Speedtest-Server von Cloudflare) | Nur wenn du in der Netzwerk-Ansicht der Hardware-Details einen Speedtest startest (**Speedtest starten**), am PC oder von einem Handy oder Tablet, das bedienen darf; nie von selbst oder nach Zeitplan. Bei einer Verbindung, die Windows als getaktet zählt, fragt EmberDeck vorher | Kleine Anfragen für die Latenz, dann Downloads und Uploads von Fülldaten (höchstens etwa 50 MB hinunter und 25 MB hinauf, meist weniger). Cloudflare sieht deine IP-Adresse und die Messung, und seine Antworten nennen deinen ungefähren Standort; EmberDeck liest und behält das nicht, sondern nur das Ergebnis ([gespeichert](#was-lokal-gespeichert-wird)). Nur öffentliche Adressen, keine Cookies, keine Kompression |
 | Deine Home-Assistant-Instanz (eingetragene Adresse) | Home Assistant verbunden | Token, Abfragen von Zuständen und Ereignissen, Umschalten von Entitäten. Bei `http://` unverschlüsselt im lokalen Netz (die Oberfläche weist darauf hin). Mit `https://` und eigenem Zertifikat von Home Assistant geht der Token erst raus, nachdem du dessen Fingerabdruck bestätigt hast; **Zertifikat prüfen** liest nur das Zertifikat und sendet nichts |
 | `1.1.1.1` (Cloudflare, ICMP-Ping; unter Einstellungen → Darstellung → Formate → **Ping-Ziel** änderbar auf `8.8.8.8`, `9.9.9.9` oder eine eigene IP-Adresse) und dein Router | alle 5 Sekunden, nur solange ein Ping angezeigt wird (Netzwerk-Widget, Ping-Kachel der Gaming-Ansicht oder ein gebautes Widget mit Ping-Wert); sonst nie | ein Ping ohne Inhalt; misst Latenz und Paketverlust |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Wetter-Widget | gewählter Ort bzw. Koordinaten |
@@ -152,7 +161,9 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   EmberDeck nur zusammen mit dem eigenen Datenbereich der Quelle; Meldungen von Windows und von EmberDeck selbst, Texte
   mit einem Pfad, einer Adresse oder einem Token und alle Bilder bleiben am PC. **Steam-Freunde** sendet, wer online ist
   und was gespielt wird, mit den Favoriten; **Fenster** sendet die Titel offener Fenster für einen Fensterwechsler auf
-  dem Dashboard des Geräts. Monitore, Fenster und Anfragen werden nur über Platzhalter benannt, die nur diese Sitzung
+  dem Dashboard des Geräts und, nur zusammen mit **System** und solange eine Hardware-Detail-Ansicht offen ist, die
+  Namen der Programme mit der meisten Prozessor-, Speicher- und Grafiklast (Programmnamen verraten wie Fenstertitel, was
+  jemand tut). Monitore, Fenster und Anfragen werden nur über Platzhalter benannt, die nur diese Sitzung
   nutzen kann. Bilder wie Album-Cover und Spielgrafiken kommen über Adressen, die nur diese Sitzung nutzen kann.
   **Standardmäßig bekommt ein neues Gerät jeden Datenbereich** (in Installer, Einrichtung und Kopplungsdialog lässt
   sich **Alle Datenbereiche** abwählen; dann bekommt es System, Medien, Wetter, Spiele, Smart Home und KI-Agenten).
@@ -161,13 +172,16 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   belegte Arbeitsspeicher, Laufwerksbuchstaben und die Art der Netzwerkverbindung (WLAN oder Kabel). Sensor-Kennungen
   behalten ihren Aufbau aus festen Wörtern und kleinen Zahlen (zum Beispiel `/gpu-nvidia/0/load/0`), damit die
   Hardware-Karte Prozessor, Grafikkarte und Arbeitsspeicher unterscheiden kann; ein Gerätepfad oder Laufwerksbuchstabe
-  darin wird durch einen zufälligen Platzhalter ersetzt. Namen, die du deinen Laufwerken gegeben hast, der Name deiner
+  darin wird durch einen zufälligen Platzhalter ersetzt. Die Hardware-Details senden außerdem die letzte Stunde der
+  Hardware-Werte, den Fortschritt des Speedtests und seine gespeicherten Ergebnisse (Zeit, Raten, Ping, Kabel, WLAN
+  oder Mobilfunk). Namen, die du deinen Laufwerken gegeben hast, der Name deiner
   Netzwerkverbindung (WLAN-Name) und die Namen von Akku-Geräten (oft Bluetooth-Namen) werden nie gesendet; die
   Akku-Karte am Gerät nennt sie nach ihrer Art (Maus, Tastatur, Headset, Controller …).
 - **Was ein Gerät darf:** standardmäßig alles, was du in Installer, Einrichtung oder Kopplungsdialog angehakt lässt
   (alles, solange du nichts abwählst), eingestellt und geändert nur am PC (**Geräte & Layouts → Gerät → Rechte** und
   **Einstellungen → Handy & Tablet → Standardrechte für neue Geräte**). Die Rechte: **Bedienen** (Musik samt Spotify,
-  Lautstärke und Stummschalten, Audiogerät, Sleep-Timer sowie Lichter, Schalter, Eingabe-Schalter, Ventilatoren,
+  Lautstärke und Stummschalten, Audiogerät, Sleep-Timer, Starten und Abbrechen des Speedtests am PC sowie Lichter,
+  Schalter, Eingabe-Schalter, Ventilatoren,
   Abdeckungen und Mediaplayer in Home Assistant), **Home-Assistant-Skripte und Szenen**, **Programme und Shortcuts
   starten** (jede Art gespeicherter Shortcut-Kachel, eigene Widgets, Spiele, Musik-Apps, Steam), **PC-Aktionen**
   (Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten, Herunterfahren), **PC-Steuerung**

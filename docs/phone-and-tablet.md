@@ -47,7 +47,12 @@ You open a page on the phone, pair it once, and from then on the phone shows you
   or files from the phone.
 - The hardware card shows the same on the phone as in the device centre's preview: processor, graphics card and memory
   by model and the RAM in use (drive names, the Wi-Fi name and the names of battery devices stay on the PC; the
-  batteries card names them by their kind, such as **Mouse** (**Maus**) or **Headset**). With the buttons (on a tablet,
+  batteries card names them by their kind, such as **Mouse** (**Maus**) or **Headset**). A tap on one of its rows
+  opens the [hardware details](user-guide.md#hardware-details-and-speed-test) in a sheet: the last hour as the PC keeps
+  it, the top programs (only with the data area **Windows**, otherwise the sheet says where to allow it) and, in the
+  network view, the speed test. The speed test always measures the PC's line, as the sheet says (**This measures the
+  PC's line, not this device's.**, **Gemessen wird die Leitung des PCs, nicht die dieses Geräts.**); starting or
+  cancelling it needs **Control**. With the buttons (on a tablet,
   or with **Buttons as on the PC**), **+N** on the audio mixer and the name of the **Volume** (**Lautstärke**) tile open
   the mixer as a list on the phone; the volume tile's bar sets the volume (a tap or a sideways drag; scrolling over a
   bar changes nothing). Changing a volume needs **Control**
@@ -347,7 +352,8 @@ What each widget does with direct controls:
 | **Timer** and the music sleep timer | Turn the ring to set the minutes (one turn is an hour, like a kitchen timer; the sleep timer goes in steps of 5 minutes), tap the middle to start or pause; the small button resets the kitchen timer or ends the sleep timer. The small button in the opposite corner, **Own time** (**Eigene Zeit**), opens a sheet for a length down to the second (the sleep timer: hours and minutes) with your last five own times to start again with one tap. With **Repeat the alarm until I end it** set on the PC, a kitchen timer that has run out repeats its tone until you tap **End alarm** (**Alarm beenden**) on the card (ending it needs **PC controls**; without it the tap silences only this device) or 30 minutes have passed. While a timer runs, the ring waits. The kitchen timer needs **PC controls**, the sleep timer **Control**. |
 | **Notes** | Tap the note to read it in full in a sheet; further notes behind **+N**. Notes are read-only on a device. |
 | **Checklist** | The entries that fit, **+N** for all of them. A tap on an entry says **Ticking off only works on the PC.** (**Abhaken geht nur am PC.**). |
-| **Hardware**, **Drives**, **Batteries** | Values and entries as tiles: tap a hardware value for its history, a drive or battery for its details; **+N** opens all. The history covers only the time the card has been on screen (**The history fills up while the card is shown.**, **Der Verlauf füllt sich, solange die Karte zu sehen ist.**). |
+| **Hardware** | Tap a row: its detail view in a sheet (processor, graphics card, memory, drives, network or temperatures, with the last hour as the PC keeps it, the top programs and the speed test); the tabs at the top switch views. |
+| **Drives**, **Batteries** | Entries as tiles: tap a drive or battery for its details; **+N** opens all. |
 | **Network** | Tap download, upload or ping: its history and the connection's details. |
 | **Weather** | Tap the card: **Next hours** and **Next days** (**Nächste Stunden**, **Nächste Tage**). |
 | **News**, **Markets**, **GitHub** | Whole rows, **+N** for the rest. Tap a row for its details: the whole headline and summary with **Open in browser** (**Im Browser öffnen**, opens the article in the device's browser), a price with its course and source, the repository's detail view. |
@@ -374,7 +380,7 @@ centre and the settings list the same rights in this order:
 
 | Right | What it allows on the device |
 | --- | --- |
-| **Control** (**Bedienen**) | Music (play, pause, skip, choosing the player, Spotify), volume and mute, the audio device, the sleep timer, and Home Assistant lights, switches, input switches, fans, covers and media players (also their brightness, speed or position). Without it the device can only look: **View only** (**Nur ansehen**). |
+| **Control** (**Bedienen**) | Music (play, pause, skip, choosing the player, Spotify), volume and mute, the audio device, the sleep timer, starting and cancelling the PC's speed test, and Home Assistant lights, switches, input switches, fans, covers and media players (also their brightness, speed or position). Without it the device can only look: **View only** (**Nur ansehen**). |
 | **Home Assistant scripts and scenes** (**Home-Assistant-Skripte und Szenen**) | Scripts and scenes from the smart home tiles. |
 | **Start programs and shortcuts** (**Programme und Shortcuts starten**) | Every kind of saved shortcut tile, the blocks of built widgets, games, starting or resuming a music app, Steam's window and a Steam friend's chat or profile, see [Starting programs from the phone](#starting-programs-from-the-phone). |
 | **PC actions** (**PC-Aktionen**) | Lock, displays off, sleep, hibernate, sign out, restart and shut down, see below. |
@@ -453,7 +459,8 @@ see [Rights after updating](#rights-after-updating-to-this-version).
 - **Data areas** (**Datenbereiche**), per device: **System**, **Media**, **Weather**, **Games**, **Smart home**, **AI
   agents** (with the 5-hour and weekly limits of Codex and Claude Code), **Calendar**, **Notes**, **Photos**,
   **Notifications**, **Discord voice channel**, **Steam friends** (**Steam-Freunde**) and **Windows** (**Fenster**,
-  window titles for the window switcher). By default a new device gets all of them (**All data areas**, **Alle
+  window titles for the window switcher and, together with **System**, the names of the top programs in the hardware
+  details: program names tell what someone does on the PC, like window titles). By default a new device gets all of them (**All data areas**, **Alle
   Datenbereiche**, in the installer, the setup and the pairing dialog); without that choice it gets the first six.
   What is switched off never leaves the PC. Never empty or invented values.
 - **Notifications** (**Mitteilungen**): the notifications widget on the device shows title, text and source of

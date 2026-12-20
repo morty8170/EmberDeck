@@ -48,6 +48,7 @@ and [RAMSPDToolkit](https://github.com/Blacktempel/RAMSPDToolkit). Other sources
 | [Open-Meteo](https://open-meteo.com/) | Weather data, after you choose a location | Data under CC BY 4.0; the free API is for non-commercial use ([terms](https://open-meteo.com/en/terms)) |
 | [SteamGridDB](https://www.steamgriddb.com/) | Optional game artwork with your own API key | SteamGridDB terms |
 | Steam public images | Covers of installed Steam games | Images remain the property of their owners; shown only on your own PC |
+| [Cloudflare](https://www.cloudflare.com/) speed test endpoints (`speed.cloudflare.com`) | The speed test in the network detail view, only when you start it ([privacy](docs/PRIVACY.md#connections-to-the-outside)) | Cloudflare's [website terms](https://www.cloudflare.com/website-terms/) and [privacy policy](https://www.cloudflare.com/privacypolicy/). The endpoints have no terms of their own for other programs, so the provider is interchangeable in EmberDeck. The requests follow the pattern of Cloudflare's MIT-licensed reference library [cloudflare/speedtest](https://github.com/cloudflare/speedtest); none of its code is included |
 | Discord, Home Assistant, Codex, Claude Code | Optional integrations with the programs you have installed and signed in to | Their own terms; EmberDeck does not redistribute any of them |
 
 EmberDeck does not ship or embed Codex, Claude Code or any SDK that uses their subscriptions; it starts the original

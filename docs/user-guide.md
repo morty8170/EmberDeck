@@ -7,6 +7,7 @@ quoted in the [German README](../README.de.md).
 - [Language](#language)
 - [Views](#views)
 - [Pages and widgets](#pages-and-widgets)
+- [Hardware details and speed test](#hardware-details-and-speed-test)
 - [Editing the layout](#editing-the-layout)
 - [The widget builder](#the-widget-builder)
 - [Themes and backgrounds](#themes-and-backgrounds)
@@ -79,8 +80,8 @@ portrait changes and arranges the pages automatically again.
 | --- | --- |
 | **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, minimal, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
-| **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated |
-| **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**) |
+| **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated. A tap on a row opens its [detail view](#hardware-details-and-speed-test) |
+| **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**). On the PC the card's title opens the network's [detail view with the speed test](#hardware-details-and-speed-test) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card). **Visualizer** (off by default) adds a live spectrum behind the title and buttons while music plays, in the colours of the cover: bars, line, blocks or wave. Like the media page's spectrum and the audio island, it also runs with **Reduce motion** |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap. A row is never cut off at the card's edge: a small card shows compact one-line rows, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest |
@@ -122,6 +123,53 @@ full mixer shows the same app choice as the widget; **Show all apps**
 on the current page. An app that Windows plays on another output (set in the Windows app volume settings, for example
 Discord on a headset) has its own strip with that device below its name. Changes made outside EmberDeck (volume keys,
 Windows settings, an app that starts playing) show up right away.
+
+## Hardware details and speed test
+
+A tap on a row of a **Hardware** card opens its detail view: on the PC in a window, on a phone or tablet in the card's
+sheet. The tabs **CPU**, **GPU**, **RAM**, **Drives** (**Laufwerke**), **Network** (**Netzwerk**) and **Temperatures**
+(**Temperaturen**) switch between the views without closing it (the arrow keys work too). On the PC the title of a
+**Network** card opens the network view, and **Sensor status** in the settings opens the temperatures.
+
+| View | Shows |
+| --- | --- |
+| **CPU** | Load, average clock and fastest core, temperature, power draw, load per core (per thread where Windows reports no cores), the last hour, the programs with the most processor load |
+| **GPU** | Load, video memory, temperature and hot spot, core and memory clock, power draw and fan; with more than one graphics adapter a choice at the top. The last hour, the programs with the most graphics load and their video memory |
+| **RAM** | Used, free and total memory and the memory type, the last hour, the programs with the most memory |
+| **Drives** | Each drive's usage and free space, read and write speed, temperature, health and remaining life where the drive reports them |
+| **Network** | Download and upload, cable or Wi-Fi, link speed, ping to the internet and to the router, packet loss, the last hour, and the speed test |
+| **Temperatures** | Every temperature sensor with its value and its lowest and highest value since EmberDeck started (or the last **Reset min/max**), and the sensor status: the last reading, why a CPU temperature is missing and **Start service** where that helps |
+
+A value the PC does not report reads **Not available** (**Nicht verfügbar**); nothing is estimated.
+
+**The last hour.** EmberDeck keeps about an hour of these values in memory and draws them as small charts with the
+lowest, average and highest value. Where nothing was read (the PC slept, EmberDeck was closed) the line has a gap. The
+values are read every 2 seconds while a hardware card or detail view is on screen, otherwise every 15 seconds. Nothing
+is written to disk; the history starts over with every start of EmberDeck.
+
+**Top programs.** The views **CPU**, **GPU** and **RAM** list the five programs that use the most. They are read only
+while such a view is open (every 2 seconds), by program name; processes of one program are added up ("browser · 9
+processes"). Memory is the private working set, like **Memory** in the Task Manager. Graphics load is the busiest
+graphics engine of a program across all graphics adapters, with its video memory; it comes from Windows' performance
+counters, and a graphics driver without them says so ([details](integrations.md#hardware-sensors)). Paths, command
+lines and window titles are never read, and no administrator rights are needed. Network traffic per program is not
+shown.
+
+### Speed test
+
+In the **Network** view, **Start speed test** (**Speedtest starten**) measures the PC's internet line: ping and jitter,
+download and upload (several connections at once, at most about 50 MB down and 25 MB up; it stops earlier once the
+speed is steady) and the ping under load. A test takes about 10 to 30 seconds and shows its phase and the current
+speed; **Cancel** (**Abbrechen**) stops it. Only one test runs at a time, and only when you start it, never on a
+schedule. On a connection that Windows counts as metered (for example a mobile hotspot), EmberDeck first asks whether to
+measure anyway (**Measure anyway**, **Trotzdem messen**).
+
+The test runs against Cloudflare's speed test servers (`speed.cloudflare.com`): Cloudflare sees your IP address and the
+result, as the view says ([privacy](PRIVACY.md#connections-to-the-outside)). The last 50 results (time, download,
+upload, ping, jitter, ping under load, cable, Wi-Fi or mobile) are kept in `speedtest-history.json` in the data folder
+and shown below the button with a small chart. The result depends on Cloudflare's nearest server and on what else uses
+the line; with the limited amount of data, very fast lines (around 1 Gbit/s and more) can be measured lower than they
+are.
 
 ## Editing the layout
 
@@ -576,8 +624,9 @@ and with other words ("ton" finds the volume, "theme" the colours). A hit opens 
 setting; Escape closes the search. Options that every card has for itself (for example **Apps in the mixer** or the
 OLED **Emergency hotkey**) are found too: the hit names the card, opens the settings of such a card on your Start pages
 and says that the option applies to that card only. Without such a card, it says how to add one. The quick actions (**Customise layout**, named by
-the usage as described in [Editing the layout](#editing-the-layout), **Sensor status**, **Minimise**, **Quit
-EmberDeck**) sit above the list of sections, on small panels on the overview.
+the usage as described in [Editing the layout](#editing-the-layout), **Sensor status** (the temperatures of the
+[hardware details](#hardware-details-and-speed-test)), **Minimise**, **Quit EmberDeck**) sit above the list of
+sections, on small panels on the overview.
 
 Closed and opened again, the settings come back to the section you left, scrolled to the same place (on small panels
 also the overview). A touch or a key while it scrolls back stops it there. This lasts until EmberDeck is closed; after a

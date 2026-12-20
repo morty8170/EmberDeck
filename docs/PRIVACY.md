@@ -16,7 +16,7 @@ and what your rights are.
   optional local one in your own network for the
   [phone and tablet display](#phone-and-tablet-optional-local-server), off by default.
 - Connections leave your PC for features you set up, for programs that are already installed and signed in (Claude
-  Code, Codex, Steam covers), for the network latency check, for the anonymous usage numbers (only with your consent;
+  Code, Codex, Steam covers), for the network latency check, for a speed test you start, for the anonymous usage numbers (only with your consent;
   the community totals shown with the question are fetched without any ID) and for the update check and the download
   of new versions (table below).
 - Credentials are never stored in your profile or in exports, and never appear in logs, diagnostic reports or problem
@@ -39,6 +39,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
 | `steam.json`, `spotify.json`, `photos.json` | SteamID you entered (if not read from Steam), Spotify client ID, folders and pictures chosen for picture frames | Your Windows user profile |
 | `github-history.json` | One point per day with stars and downloads of the repositories in your GitHub widgets | Your Windows user profile |
+| `speedtest-history.json` | Only after a speed test: the last 50 results, each with its time, download, upload, ping, jitter, ping under load, the kind of connection (cable, Wi-Fi or mobile) and the provider. No IP address, no adapter or network name, nothing Cloudflare answers about your location | Your Windows user profile |
 | `notifications.json` | Notification history (title, text, source). With **Discord text channels** on, mentions and direct messages that Discord reports arrive here as notifications with Discord's title (usually the sender) and up to 300 characters of text | Your Windows user profile, plain text |
 | `pending-requests.json` | Open and outdated approvals from Codex or Claude Code: agent, session, project, kind of request, time and a short summary (commands and file paths, at most about 2,000 characters). The full request (for example the content of a file to be written) stays in memory only; after a restart a request is only shown as outdated | Your Windows user profile, plain text |
 | `codex-managed.json` | The last 50 Codex tasks started from EmberDeck: title, project folder, status, plan, token counts, errors and the last output (up to 12,000 characters), so they are still listed after a restart | Your Windows user profile, plain text |
@@ -62,6 +63,11 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 If the game launcher *Console* is installed (folder `%LOCALAPPDATA%\io.local.consolelauncher`), EmberDeck reads its game
 library and artwork cache (read-only) and can reuse the Discord application it stored in the Windows Credential Manager,
 as long as you have not entered your own.
+
+The hardware detail views keep about the last hour of a fixed set of hardware values (processor, graphics card,
+memory, network rates and ping) in memory only, never on disk; they start over with every start of EmberDeck. The top
+programs (program names with their processor share, memory and graphics load) are read only while such a view is open
+and only kept for the next reading; never paths, command lines or window titles.
 
 Claude Code sessions (task title, project folder, shortened output) are only kept in memory; Codex tasks started from
 EmberDeck are kept in `codex-managed.json` (see above). Discord messages, news entries, prices, Steam friends and
@@ -97,6 +103,7 @@ Only with your consent does EmberDeck write outside its folder:
 | Destination | When | What is sent |
 | --- | --- | --- |
 | `1.1.1.1` (Cloudflare, ICMP ping; changeable under Settings → Appearance → Formats → **Ping target** to `8.8.8.8`, `9.9.9.9` or an IP address of your own) and your router | Every 5 seconds, only while a ping is on screen (the **Network** widget, the ping tile of the Gaming view or a built widget with a ping value); otherwise never | An empty ping, to measure latency and packet loss |
+| `speed.cloudflare.com` (Cloudflare's speed test endpoints) | Only when you start a speed test in the network detail view (**Start speed test**, **Speedtest starten**) on the PC or from a phone or tablet that may control; never by itself or on a schedule. On a connection Windows counts as metered EmberDeck asks first | Small requests for the latency, then downloads and uploads of filler data (at most about 50 MB down and 25 MB up, usually less). Cloudflare sees your IP address and the measurement, and its answers name your approximate location; EmberDeck does not read or keep that, and keeps only the result ([stored](#what-is-stored-on-your-pc)). Public addresses only, no cookies, no compression |
 | Your Home Assistant instance | Home Assistant connected | Token, state and event queries, switching entities. Plain text if you use an `http://` address in your local network (the app warns about it); public `http://` addresses are refused. With `https://` and Home Assistant's own certificate, the token is sent only after you confirmed that certificate's fingerprint; **Check certificate** only reads the certificate and sends nothing |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Weather widget with a location | The chosen place or coordinates |
 | `discord.com` (OAuth) and the Discord desktop app (local pipe) | Discord set up | Client ID and secret to get access; commands go only to Discord on your PC. EmberDeck also asks the Discord app for your server list, only to see on your PC whether you are already on the EmberDeck community server; the profile keeps just that the invitation is done |
@@ -144,7 +151,9 @@ for connections from your own home network. It is described in [Phone and tablet
   **Notifications** sends title, text and source of EmberDeck's notifications only together with the source's own data
   area; notices from Windows and EmberDeck itself, texts with a path, an address or a token, and every picture stay on
   the PC. **Steam friends** sends who is online and what they play, with the favourites; **Windows** sends the titles of
-  open windows for a window switcher on the device's dashboard. Monitors, windows and requests are named only by
+  open windows for a window switcher on the device's dashboard and, only together with **System** and while a hardware
+  detail view is open, the names of the programs with the most processor, memory and graphics load (program names tell
+  what someone does, like window titles). Monitors, windows and requests are named only by
   stand-ins that only that session can use. Pictures such as album covers and game art are served through addresses
   that only that session can use. **By default a new device gets every data area** (you can untick **All data areas**
   in the installer, the setup and the pairing dialog; then it gets system, media, weather, games, smart home and AI
@@ -152,14 +161,16 @@ for connections from your own home network. It is described in [Phone and tablet
 - **System data area:** model names of processor, graphics card, memory and drives, the RAM in use, drive letters and
   the kind of network connection (Wi-Fi or cable) are sent. Sensor ids keep their structure of fixed words and small
   numbers (for example `/gpu-nvidia/0/load/0`), so the hardware card can tell processor, graphics card and memory
-  apart; a device path or drive letter in a sensor id is replaced by a random stand-in. Names you gave your drives, the
+  apart; a device path or drive letter in a sensor id is replaced by a random stand-in. The hardware detail views also
+  send the last hour of the hardware values, the speed test's progress and its stored results (time, rates, ping,
+  cable, Wi-Fi or mobile). Names you gave your drives, the
   name of your network connection (Wi-Fi name) and the names of battery devices (often Bluetooth names) are never sent;
   the batteries card on a device names them by their kind (mouse, keyboard, headset, controller …).
 - **What a device may do:** by default everything you leave ticked in the installer, the setup or the pairing dialog
   (all of it unless you untick something), set and changed only on the PC (**Devices & layouts → device → Rights**, and
   **Settings → Phone & tablet → Default rights for new devices**). The rights: **Control** (**Bedienen**: music
-  including Spotify, volume and mute, the audio device, the sleep timer, and lights, switches, input switches, fans,
-  covers and media players in Home Assistant), **Home Assistant scripts and scenes**, **Start programs and shortcuts**
+  including Spotify, volume and mute, the audio device, the sleep timer, starting and cancelling the PC's speed test, and
+  lights, switches, input switches, fans, covers and media players in Home Assistant), **Home Assistant scripts and scenes**, **Start programs and shortcuts**
   (every kind of saved shortcut tile, built widgets, games, music apps, Steam), **PC actions** (lock, displays off,
   sleep, hibernate, sign out, restart, shut down), **PC controls** (monitor brightness, do not disturb, power plan, OLED
   protection, kitchen timer, bringing windows to the front), **Control Discord** (microphone, sound, muting a person in
