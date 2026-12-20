@@ -60,7 +60,8 @@ describe("the layout editor over a device target", () => {
   it("the library adds to the device's page", async () => {
     function Library() { return <WidgetLibrary target={useDevice()} pageId="own-2" onClose={() => undefined} />; }
     await render(<Library />);
-    await click(getByRole("button", /^Timer/));
+    await click(getByRole("option", /^Timer/));
+    await click(getByRole("button", /^Hinzufügen/));
     expect(own()[1].widgets.map((w) => w.kind)).toEqual(["timer"]);
     expect(fakeDeck.profile.layouts.standard).toEqual(standard);
   });

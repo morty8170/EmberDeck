@@ -24,6 +24,9 @@
 .timer-dial-own { position: absolute; top: 0; left: 0; z-index: 1; width: 44px; height: 44px; min-width: 44px; display: grid; place-items: center;
   border-radius: 50%; background: var(--surface, #2a252b); border: 1px solid #ffffff24; color: inherit; }
 .timer-dial-own:disabled { opacity: .45; }
+/* A tall, narrow card (a small phone card): the ring is as wide as the card but leaves a row above it for the two corner
+   buttons, so they sit beside each other with a gap to the ring instead of touching its curve. */
+@container timer-direct (max-aspect-ratio: 4/5) { .timer-dial { width: min(100cqw, calc(100cqh - 56px)); align-self: end; } }
 .timer-dial-hint { max-width: 100%; min-width: 0; display: flex; justify-content: center; }
 /* Small dials: the time and its symbol only (the status stays the button's content for screen readers via the time). */
 @container timer-direct (max-height: 130px) { .timer-dial-middle small { display: none; } }

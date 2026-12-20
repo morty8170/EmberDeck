@@ -26,6 +26,7 @@ import { enRights } from "./en-rights";
 import { enPhonefit } from "./en-phonefit";
 import { enTours34 } from "./en-tours34";
 import { enHardware34 } from "./en-hardware34";
+import { enLibrary34 } from "./en-library34";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -70,7 +71,6 @@ export const en: Record<string, string> = {
   ", Ton aus": ", deafened",
   ", Wiedergabe erkannt": ", playback detected",
   "Deine Automationen in Home Assistant entscheiden, was wichtig ist, und senden das Ereignis „emberdeck_notification“. EmberDeck zeigt es als Mitteilung an und ändert keine Automationen.": "Your automations in Home Assistant decide what matters and send the event “emberdeck_notification”. EmberDeck shows it as a notification and changes no automations.",
-  ". Widgets passen sich an, soweit es geht. Was hier nicht mehr passt, kommt auf eine neue Seite.": ". Widgets adapt as far as they can. Whatever no longer fits here moves to a new page.",
   "· Daten fehlen oder sind veraltet": "· Data missing or out of date",
   "· passt": "· fits",
   "· Tippen zum Öffnen": "· Tap to open",
@@ -199,7 +199,6 @@ export const en: Record<string, string> = {
   "Alle Motive folgen deiner Akzentfarbe. Bei Bild, Video oder Wallpaper Engine liegt das Motiv darunter und erscheint, falls die Datei fehlt.": "All motifs follow your accent colour. With a picture, video or Wallpaper Engine, the motif lies underneath and appears if the file is missing.",
   "Alle Shortcuts": "All shortcuts",
   "Alle Werte": "All values",
-  "Alle Widgets": "All widgets",
   "Alle zeigen": "Show all",
   "Alles bereit": "All set",
   "Alles entspannt": "All relaxed",
@@ -351,7 +350,6 @@ export const en: Record<string, string> = {
   "Blüte": "Blossom",
   "Blütenblätter": "Petals",
   "Blütenblättern": "petals",
-  "Braucht mindestens {minW} × {minH}": "Needs at least {minW} × {minH}",
   "Breitengrad": "Latitude",
   "Browser": "Browser",
   "Browser-Vorschau": "Browser preview",
@@ -433,7 +431,6 @@ export const en: Record<string, string> = {
   "Deine Menüleiste": "Your menu bar",
   "Deine Programme, Spiele und Aktionen.": "Your programs, games and actions.",
   "Deine Spiele": "Your games",
-  "Deine Vorlagen aus dem Baukasten": "Your templates from the builder",
   "Denkt nach": "Thinking",
   "Der Agent braucht deine Antwort": "The agent needs your answer",
   "Der Hintergrund wird in diesem Zeitraum gedimmt.": "The background is dimmed during this time.",
@@ -723,7 +720,6 @@ export const en: Record<string, string> = {
   "Große Uhr, Wetter und Musik. Ruhig, viel Luft, wenig Ablenkung.": "Big clock, weather and music. Calm, lots of space, few distractions.",
   "größer als": "greater than",
   "Großer Player, Mixer, Audiogerät und Lautstärke direkt im Griff.": "Big player, mixer, audio device and volume right at hand.",
-  "Größte freie Fläche:": "Largest free area:",
   "Großzügige, dezente Lichtkurven.": "Generous, subtle curves of light.",
   "Grundlagen": "Basics",
   "Gruppe": "Group",
@@ -1485,7 +1481,6 @@ export const en: Record<string, string> = {
   "Tipp-Feedback ausprobieren": "Try tap feedback",
   "Tippe auf „Ansichten“.": "Tap “Views”.",
   "Tippe auf „Einstellungen“.": "Tap “Settings”.",
-  "Tippe ein Widget an, dann kommt es auf eine neue Seite. Zwischen den Seiten wischst du nach links und rechts.": "Tap a widget and it goes to a new page. Swipe left and right between the pages.",
   "Tippen auf das Touchdisplay zieht den Mauszeiger nicht mehr dorthin; er bleibt sichtbar an seiner Stelle.": "Tapping the touch display no longer pulls the mouse pointer there; it stays visible where it was.",
   "Titel": "Title",
   "Titelzeile ausblenden": "Hide title row",
@@ -2131,6 +2126,8 @@ export const en: Record<string, string> = {
   ...enTours34,
   // Hardware detail views and the speed test (0.34, widgets/hardware/).
   ...enHardware34,
+  // The widget library with its live preview (0.34): categories, sizes, the page map, setting up an integration.
+  ...enLibrary34,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

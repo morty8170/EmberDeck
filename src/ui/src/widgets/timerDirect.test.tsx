@@ -135,6 +135,32 @@ describe("the kitchen timer with the direct controls on a phone", () => {
     await key(dial()!, "ArrowUp");
     expect(runs("timer.")).toEqual([]);
   });
+
+  it("opens the own-time sheet on a real paired phone and starts the timer with the length", async () => {
+    await timer({ role: "remote" });
+    expect(document.querySelector(".widget-sheet")).toBeNull();
+    await click(getByRole("button", "Eigene Zeit"));
+    expect(document.querySelector(".widget-sheet")).not.toBeNull();
+    await click(getByRole("button", "Starten"));
+    expect(document.querySelector(".widget-sheet")).toBeNull();
+    expect(runs("timer.").map(([method]) => method)).toContain("timer.set");
+  });
+
+  it("opens the sheet in the device centre's preview too (a picker sends nothing), and its Start sends nothing there", async () => {
+    await timer({ role: "preview" });
+    await click(getByRole("button", "Eigene Zeit"));
+    expect(document.querySelector(".widget-sheet")).not.toBeNull();
+    await click(getByRole("button", "Starten"));
+    expect(document.querySelector(".widget-sheet")).toBeNull();
+    expect(runs("timer.")).toEqual([]);
+  });
+
+  it("names the way to „PC-Steuerung“ instead of opening the sheet without the right", async () => {
+    await timer({ role: "remote", rights: { pcControl: false } });
+    await click(getByRole("button", "Eigene Zeit"));
+    expect(document.querySelector(".widget-sheet")).toBeNull();
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(way);
+  });
 });
 
 describe("the kitchen timer with the normal controls on a device", () => {
