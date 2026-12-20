@@ -138,11 +138,8 @@ Windows settings, an app that starts playing) show up right away.
    drag; there is no need to hold first. While you resize, the card snaps to the size it will get and shows its
    content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
    next to it (cards below move down). If there is no room, the frame turns red with **No room**.
-3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
-   for example "lautstarke" or "sound"; opened with the mouse or the keyboard, the field takes the cursor). Widgets
-   that use an optional service say so on their card (for example **Optional: Home Assistant**). The largest free area
-   is given in cells of the grid you see (in portrait, of the portrait grid). If the new widget does not fit,
-   EmberDeck puts it on a new page; such widgets carry a small page symbol.
+3. **Widget** opens the library, **Extend your dashboard** (**Dein Dashboard erweitern**). See
+   [The widget library](#the-widget-library) below.
 4. **Page** adds a page. An empty page offers to delete it again.
 5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
    tiles: tap to add or remove, the order follows your taps), then **Look** (label, card style, accent colour, title
@@ -160,7 +157,43 @@ Windows settings, an app that starts playing) show up right away.
 If there is no room where you drop or resize a widget, the layout springs back, the widget is marked red and a
 message says why. Outside edit mode, widgets cannot be moved, so tapping a busy panel never rearranges it.
 
-<p align="center"><img src="media/widget-library.webp" width="80%" alt="Widget library with all widget types, each with a short description"></p>
+### The widget library
+
+The library shows each widget before you add it, as it will look on your dashboard:
+
+- **Find a widget.** On the left are the search field (typos and other words are fine, for example "lautstarke" or
+  "sound"; opened with the mouse or the keyboard, the field takes the cursor), the categories **All** (**Alle**),
+  **Custom** (**Eigene**: your templates from the widget builder first, then **Custom widget**), **Time & info**
+  (**Zeit & Info**), **System**, **Media & audio** (**Medien & Audio**), **Control** (**Steuerung**), **Smart home**
+  (**Smart Home**), **Games** (**Spiele**) and **AI & development** (**KI & Entwicklung**), and the list. Widgets that use
+  an optional service say so (for example **Optional: Home Assistant**). The largest free area of the page is given in
+  cells of the grid you see (in portrait, of the portrait grid).
+- **See it live.** On the right is the chosen widget itself: the real widget with your own data in the current theme,
+  at the size it will get in your grid (landscape or portrait, 12 or 24 columns). It is scaled down to fit, never
+  enlarged, and you cannot tap into it. Only this one widget runs; it stops when you choose another one or close the
+  library.
+- **Pick a size.** **Small** (**Klein**) is the smallest size the widget works at, **Medium** (**Mittel**) its usual
+  size and **Large** (**Groß**) up to half again as large, as large as the page still has room for. When only a smaller
+  size fits, **Fitting** (**Passend**) fills the free room. A size with a small page symbol goes onto a new page. The
+  small map beside the sizes shows where the widget goes, and the line under the preview says the same in words.
+- **Quick options.** Some widgets offer one choice right there, for example **Hardware** (**Appearance**: values and
+  bars, numbers or history), **Timer** (kitchen timer or music sleep timer), **AI Center** (Codex or Claude Code),
+  **Usage limits**, **PC actions** (the group or one action) and **Audio mixer**. The preview follows at once, and the
+  choice goes into the new widget. Everything else stays in the widget's settings.
+- **Missing connection.** If a widget needs something that is not set up yet (Home Assistant, Discord, a weather
+  location, Codex or Claude Code), the preview shows the widget's real "not connected" state, never made-up data.
+  **Set up** (**Einrichten**) closes the library and opens the matching settings section.
+- **Add** (**Hinzufügen**) puts the widget on the page at the chosen size; if it does not fit there, **Add on a new
+  page** (**Auf neuer Seite hinzufügen**) creates a page right after this one and shows it. **Undo** takes it back.
+
+Keyboard: the arrow keys move through the list (the preview follows), <kbd>Enter</kbd> adds the chosen widget, and
+<kbd>↑</kbd> on the first entry goes back to the search. On small or portrait screens (for example 800 × 480 or a panel
+in portrait) the list comes first; tapping a widget opens its preview as a page of its own with a back arrow. In the
+[device centre](phone-and-tablet.md#the-device-centre) the library adds to the device's own pages with the device's
+grid and its smallest sizes; how the widget looks on the device is shown in the device centre's preview once it is
+added.
+
+<p align="center"><img src="media/widget-library.webp" width="80%" alt="Widget library: search, categories and list on the left, the chosen widget live with its sizes and quick option on the right"></p>
 
 ## The widget builder
 
