@@ -62,7 +62,7 @@ describe("widget settings", () => {
     const clock = { ...newWidget("clock"), id: "w1" };
     setDeck(profileWith([clock]));
     await render(<WidgetSettings mode="standard" pageId="p1" widget={clock} onClose={() => undefined} />);
-    const own = document.querySelector('[role="radiogroup"][aria-label="Uhr"]')!;
+    const own = document.querySelector('[role="radiogroup"][aria-label="Design"]')!;
     const look = document.querySelector<HTMLDetailsElement>("details.widget-section")!;
     expect(own).not.toBeNull();
     expect(look.open).toBe(false);

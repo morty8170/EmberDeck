@@ -27,7 +27,7 @@ vi.mock("./DeckContext", () => {
 import { defaultProfile, newWidget } from "./profile";
 import { setTransport, webviewTransport } from "./transport";
 import { MediaWidget, WidgetContent } from "./widgets";
-import { AnalogClock } from "./AnalogClock";
+import { ClockFace } from "./clock/ClockFace";
 import { CustomWidgetView } from "./CustomWidget";
 
 const emptySnapshot = (): Snapshot => ({
@@ -312,7 +312,7 @@ describe("analog clock", () => {
   afterEach(() => vi.useRealTimers());
   it("shows the new minute right at the minute boundary, not up to 15 seconds later", async () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 12, 9, 41, 46), toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
-    await render(<AnalogClock widget={widget("clock", { clockStyle: "analog", showDate: true })} />);
+    await render(<ClockFace config={{ clockStyle: "analog", showDate: true }} />);
     expect(container.querySelector(".analog-digital")?.textContent).toBe("09:41");
     await act(async () => { vi.advanceTimersByTime(14_100); });
     expect(container.querySelector(".analog-digital")?.textContent).toBe("09:42");

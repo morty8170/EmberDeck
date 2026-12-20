@@ -64,9 +64,9 @@ describe("start budget", () => {
     // The CSS was raised for the direct controls' stylesheets, the approval card's levels with the fit polish (FX4 + FIT)
     // the phone fit fixes (FF1-FF4, measured 562,278) and the media card's "⋯" button (0.31.1, measured 563,011) only
     // (bundleBudget.ts), and in 0.34 for the picker of an own timer length and the audio devices' compact rows (measured
-    // 568,845); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(1_700_000);
-    expect(remoteBudget.css).toBeLessThanOrEqual(569_500);
+    // 568,845) and the clock designs (JS and CSS, measured 1,724,254 and 600,169); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(1_730_000);
+    expect(remoteBudget.css).toBeLessThanOrEqual(601_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });
 

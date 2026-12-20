@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, LoaderCircle, Plus, Search, Trash2, X } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, Stepper, Toggle } from "./dialogs";
-import { AnalogFace } from "./AnalogClock";
+import { ClockSettings } from "./clock/ClockSettings";
 import { PhotoPicker } from "./PhotoFrame";
 import { defaultStorageDetails } from "./SystemWidgets";
 import { IntegrationStatusLine } from "./Integrations";
@@ -31,47 +31,6 @@ function MultiChips<T extends string>({ label, value, options, onChange }: { lab
       })}
     </div>
   </div>;
-}
-
-/* ---------------- clock ---------------- */
-function TimeZonePicker({ value, onChange }: { value?: string; onChange: (zone?: string) => void }) {
-  const [query, setQuery] = useState("");
-  const zones = useMemo(() => { try { return Intl.supportedValuesOf("timeZone"); } catch { return ["UTC", "Europe/Berlin", "Europe/London", "America/New_York", "Asia/Tokyo"]; } }, []);
-  const q = query.trim().toLowerCase().replace(/\s+/g, "_");
-  const matches = q ? zones.filter((z) => z.toLowerCase().includes(q)).slice(0, 30) : [];
-  return <div className="field">
-    <span className="field-label">{t("Zeitzone")}</span>
-    <div className="zone-current">
-      <strong>{value ? value.replace(/_/g, " ") : t("Wie dieser PC")}</strong>
-      {value && <button className="text-button" onClick={() => onChange(undefined)}>{t("Zurücksetzen")}</button>}
-    </div>
-    <input type="search" value={query} placeholder={t("Stadt oder Region suchen, z. B. Tokyo")} aria-label={t("Zeitzone suchen")} onChange={(e) => setQuery(e.target.value)} />
-    {matches.length > 0 && <div className="zone-list">{matches.map((z) => <button key={z} className={z === value ? "active" : ""} onClick={() => { onChange(z); setQuery(""); }}>{z.replace(/_/g, " ")}</button>)}</div>}
-  </div>;
-}
-function ClockSettings({ draft, setDraft }: Props) {
-  const analog = draft.clockStyle === "analog";
-  return <>
-    <ChoiceChips label={t("Uhr")} value={draft.clockStyle ?? "digital"} columns={2} options={[["digital", t("Digital")], ["analog", t("Analog")]] as const}
-      onChange={(clockStyle) => setDraft({ ...draft, clockStyle: clockStyle === "digital" ? undefined : clockStyle })} />
-    {analog && <>
-      <div className="clock-preview" aria-hidden="true"><AnalogFace date={new Date(2026, 0, 1, 10, 9, 36)} config={draft} showSeconds={draft.showSeconds ?? false} /></div>
-      <ChoiceChips label={t("Zifferblatt")} value={draft.clockFace ?? "classic"} columns={4}
-        options={[["classic", t("Klassisch")], ["minimal", t("Minimal")], ["ring", t("Ring")], ["dots", t("Punkte")]] as const}
-        onChange={(clockFace) => setDraft({ ...draft, clockFace: clockFace === "classic" ? undefined : clockFace })} />
-      <ChoiceChips label={t("Zahlen")} value={draft.clockNumbers ?? ((draft.clockFace ?? "classic") === "classic" ? "quarters" : "none")} columns={3}
-        options={[["all", t("Alle")], ["quarters", t("12, 3, 6, 9")], ["none", t("Keine")]] as const}
-        onChange={(clockNumbers) => setDraft({ ...draft, clockNumbers })} />
-      <ChoiceChips label={t("Zeiger")} value={draft.clockHands ?? "classic"} columns={3}
-        options={[["classic", t("Klassisch")], ["slim", t("Schmal")], ["bold", t("Kräftig")]] as const}
-        onChange={(clockHands) => setDraft({ ...draft, clockHands: clockHands === "classic" ? undefined : clockHands })} />
-    </>}
-    <Toggle label={analog ? t("Sekundenzeiger") : t("Sekunden anzeigen")} checked={draft.showSeconds ?? false} onChange={(showSeconds) => setDraft({ ...draft, showSeconds })} />
-    <Toggle label={t("Datum anzeigen")} checked={draft.showDate ?? true} onChange={(showDate) => setDraft({ ...draft, showDate })} />
-    <TimeZonePicker value={draft.timeZone} onChange={(timeZone) => setDraft({ ...draft, timeZone, zoneLabel: timeZone ? draft.zoneLabel : undefined })} />
-    {draft.timeZone && <label className="field">{t("Ortsname")}<input value={draft.zoneLabel ?? ""} maxLength={40} placeholder={draft.timeZone.split("/").at(-1)!.replace(/_/g, " ")}
-      onChange={(e) => setDraft({ ...draft, zoneLabel: e.target.value || undefined })} /></label>}
-  </>;
 }
 
 /* ---------------- photos ---------------- */

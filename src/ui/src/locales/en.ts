@@ -25,6 +25,7 @@ import { enReport } from "./en-report";
 import { enRights } from "./en-rights";
 import { enPhonefit } from "./en-phonefit";
 import { enTours34 } from "./en-tours34";
+import { enClock34 } from "./en-clock34";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -410,7 +411,6 @@ export const en: Record<string, string> = {
   "Datenquelle": "Data source",
   "Datenströme": "Data streams",
   "Datum": "Date",
-  "Datum anzeigen": "Show date",
   "DDC/CI muss vom gewählten Monitor unterstützt werden. Softwareabdunkelung wird nicht als Hardwarehelligkeit ausgegeben.": "The chosen monitor must support DDC/CI. Software dimming is not passed on as hardware brightness.",
   "Deckend": "Solid",
   "Deckende Flächen, klarer Kontrast.": "Solid surfaces, clear contrast.",
@@ -2128,6 +2128,8 @@ export const en: Record<string, string> = {
   ...enPhonefit,
   // Skipped what's-new tours: the card's line and the list in Hilfe & Info (0.34).
   ...enTours34,
+  // Clock designs: the designs, the faces' lines and the clock's settings (0.34).
+  ...enClock34,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

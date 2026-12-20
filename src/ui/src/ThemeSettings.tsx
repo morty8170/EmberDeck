@@ -1,8 +1,9 @@
 // Settings for themes, own backgrounds (picture, video, slideshow, Wallpaper Engine), fonts and card styles.
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Check, Download, Film, FolderOpen, Image as ImageIcon, LoaderCircle, Moon, Palette, RotateCcw, Save, Sparkles, Sun, Trash2, Type, Upload, Wallpaper } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Download, Film, FolderOpen, Image as ImageIcon, LoaderCircle, Moon, Palette, RotateCcw, Save, Sparkles, Sun, Trash2, Type, Upload, Wallpaper } from "lucide-react";
 import { BackgroundArt } from "./Backgrounds";
-import { useDeckActions, useProfile, type Run } from "./DeckContext";
+import { useDeckActions, useProfile } from "./DeckContext";
+import { FontPicker } from "./FontPicker";
 import { ChoiceChips, Dialog, Toggle } from "./dialogs";
 import { uid } from "./profile";
 import { sceneCatalog } from "./Scenes";
@@ -284,22 +285,6 @@ export function LookSettings() {
     {picker && <FontPicker which={picker} run={run} value={s[picker]} onClose={() => setPicker(null)}
       onPick={(font) => { update((p) => { if (font) p.settings[picker] = font; else delete p.settings[picker]; }); setPicker(null); }} />}
   </>;
-}
-
-function FontPicker({ which, value, onPick, onClose, run }: { which: "fontFamily" | "clockFont"; value?: string; onPick: (font: string | undefined) => void; onClose: () => void; run: Run }) {
-  const [fonts, setFonts] = useState<string[] | null>(null);
-  const [search, setSearch] = useState("");
-  useEffect(() => { void run("fonts.list").then((list) => setFonts(Array.isArray(list) ? list : [])); }, [run]);
-  const shown = useMemo(() => (fonts ?? []).filter((f) => f.toLowerCase().includes(search.toLowerCase())).slice(0, 200), [fonts, search]);
-  return <Dialog title={which === "clockFont" ? t("Schrift der Uhr") : t("Schrift der Oberfläche")} subtitle={t("Alle auf diesem PC installierten Schriften.")} onClose={onClose}>
-    <input value={search} placeholder={t("Schrift suchen …")} onChange={(e) => setSearch(e.target.value)} aria-label={t("Schrift suchen")} />
-    <div className="font-list">
-      <button className={!value ? "selected" : ""} onClick={() => onPick(undefined)}>{which === "clockFont" ? t("Wie Oberfläche") : "Segoe UI Variable (Standard)"}</button>
-      {fonts === null ? <p className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Schriften werden gelesen …")}</p>
-        : shown.map((font) => <button key={font} className={value === font ? "selected" : ""} style={{ fontFamily: `"${font}"` }} onClick={() => onPick(font)}>
-          {which === "clockFont" ? `12:34 · ${font}` : font}{value === font && <Check size={16} />}</button>)}
-    </div>
-  </Dialog>;
 }
 
 export type WallpaperItem = { id: string; kind: "video" | "web" | "scene"; title: string; preview: string | null; url: string; online?: boolean };

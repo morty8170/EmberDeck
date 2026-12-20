@@ -1,0 +1,70 @@
+/* Clock designs (0.34), the part that loads at start: the clock's colour, glow and font for every design, and the two
+   analog faces of 0.34 (orbit, sector). The other designs: designs.css (with designs.tsx). Without a choice of its own a
+   clock looks exactly as before. */
+
+/* ---------- colour: the theme's ink, the accent (the widget's or the theme's) or an own colour, made readable ---------- */
+:is(.cf, .clock-content, .analog-clock) { --cf-ink: #f7f8ff; }
+:is(.cf, .clock-content, .analog-clock)[data-color=accent] { --cf-ink: oklch(from var(--accent) max(l, .74) c h); }
+:is(.cf, .clock-content, .analog-clock)[data-color=own] { --cf-ink: oklch(from var(--cf-own) max(l, .74) c h); }
+.app[data-scheme=light] :is(.cf, .clock-content, .analog-clock)[data-color=accent] { --cf-ink: oklch(from var(--accent) min(l, .5) c h); }
+.app[data-scheme=light] :is(.cf, .clock-content, .analog-clock)[data-color=own] { --cf-ink: oklch(from var(--cf-own) min(l, .5) c h); }
+
+/* Digital: the digits take the colour; glow as a soft halo (light themes drop text shadows, themefx.css). */
+.clock-content[data-color] .clock-digits { color: var(--cf-ink); }
+.clock-content[data-glow] .clock-digits { text-shadow: 0 0 .14em color-mix(in oklch, var(--cf-ink) 55%, transparent), 0 0 .42em color-mix(in oklch, var(--cf-ink) 28%, transparent); }
+
+/* Analog: hands, numerals, cap and the side line take the colour; the second hand keeps the accent. */
+.analog-clock[data-color] :is(.ac-hand path, .ac-cap, .ac-numeral, .ac-planet.minute, .ac-sun) { fill: var(--cf-ink); }
+.analog-clock[data-color] .ac-hand line { stroke: var(--cf-ink); }
+.analog-clock[data-color] .ac-trail:not(.hour) { stroke: var(--cf-ink); }
+.analog-clock[data-color] .analog-digital { color: var(--cf-ink); }
+
+/* ---------- analog face "orbit": the hour and the minute as planets on their orbits, the hour's trail in the accent ---------- */
+:is(.face-orbit, .face-sector) .ac-dial { fill: #1d1a1fcc; stroke: none; }
+.ac-orbit { fill: none; stroke: #ffffff1c; stroke-width: 1.2; }
+.ac-orbit.seconds { stroke: #ffffff24; stroke-dasharray: 1.4 4.2; }
+.ac-trail { fill: none; stroke: #fff5ee; stroke-opacity: .42; stroke-width: 2.4; stroke-linecap: round; }
+.ac-trail.hour { stroke: var(--accent); stroke-opacity: .6; stroke-width: 3.6; }
+.ac-planet.hour { fill: var(--accent); }
+.ac-planet.minute { fill: #fff5ee; }
+.ac-planet.second { fill: var(--accent); }
+.ac-sun { fill: #fff5ee; opacity: .92; }
+.face-orbit .ac-numeral { font-size: 15px; fill: #bcb3bd; }
+
+/* ---------- analog face "sector": the twelfth of the current hour lights up, the minutes run round the rim ---------- */
+.ac-sector { fill: #ffffff07; stroke: #1d1a1f; stroke-width: 2.2; }
+.ac-sector.alt { fill: #ffffff0f; }
+.ac-sector.now { fill: color-mix(in oklch, var(--accent) 42%, transparent); }
+.app[data-scheme=light] .ac-sector.now { fill: color-mix(in oklch, var(--accent) 58%, transparent); }
+.ac-minute-dot { fill: #6f6670; }
+.ac-minute-dot.major { fill: #bcb3bd; }
+.ac-minute-dot.past { fill: var(--accent); }
+.face-sector .ac-numeral { font-size: 17px; }
+
+/* ---------- the clock's settings: design grid with still previews, the live preview, the world clock's places ---------- */
+.clock-design-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; }
+.clock-design-tile { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 44px; padding: 6px 6px 8px; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; text-align: center; }
+.clock-design-tile.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.clock-design-name { font-size: 13px; font-weight: 600; line-height: 1.2; }
+/* Each preview is a small clock card of its own (the same container name, so every design scales as in a card). */
+:is(.clock-thumb, .clock-preview-card) { container: deck-widget / size; position: relative; display: block; overflow: hidden; background: linear-gradient(140deg, #ffffff09, transparent), #101b2bc4; }
+.clock-thumb { height: 82px; border-radius: 10px; pointer-events: none; }
+.clock-preview-card { height: 208px; margin: 2px 0 8px; border-radius: var(--card-radius); border: 1px solid #fff4e030; }
+.clock-note { margin: 0 0 12px; }
+.app :is(.clock-thumb, .clock-preview-card) .clock-content { height: 100%; box-sizing: border-box; padding: 12px; justify-content: center; }
+.app .clock-preview-card .clock-digits { font-size: calc(clamp(38px, min(22cqw, 47cqh), 130px) * var(--font-scale)); line-height: .95; }
+.app .clock-thumb .clock-content { padding: 6px; }
+.app .clock-thumb .clock-digits { font-size: min(27cqw, 52cqh); line-height: 1; }
+.clock-thumb .analog-face, .clock-thumb .analog-clock.with-side .analog-face { --face: min(calc(100cqh - 10px), calc(100cqw - 10px)); }
+.clock-own-color { display: block; margin-top: 8px; width: 72px; height: 44px; padding: 2px; }
+.clock-font-button { justify-content: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clock-place-list { display: grid; gap: 6px; margin-bottom: 6px; }
+.clock-place { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 8px; }
+.clock-place label { min-width: 0; }
+.clock-place input { width: 100%; }
+.clock-place small { color: var(--muted); white-space: nowrap; }
+
+@media (forced-colors: active) {
+  .ac-sector, .ac-orbit, .ac-trail { stroke: CanvasText; fill: none; }
+  .ac-sector.now, .ac-planet, .ac-minute-dot.past { fill: Highlight; }
+}

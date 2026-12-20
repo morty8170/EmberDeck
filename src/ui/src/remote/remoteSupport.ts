@@ -45,7 +45,11 @@ const mediaBase = live(["media"], ["media.control", "media.apps", "audio.spectru
 /** What every device gets, whatever its rights. A kind that only a right makes live is "pc-only" here and has its entry
  * in that right's table (it then shows the way to the right, never a bare "only on the PC"). */
 export const remoteSupport: Record<WidgetKind, KindSupport> = {
-  clock: live([], [], ["showSeconds", "showDate", "clockStyle", "clockFace", "clockNumbers", "clockHands", "timeZone", "zoneLabel"]),
+  // The clock designs (0.34): the day arc reads sunrise and sunset with the weather; without the data area Weather the
+  // device's settings carry no weather place, so the clock never asks (clock/designs.tsx) and stays live.
+  clock: live([], ["weather.read"], ["showSeconds", "showDate", "clockStyle", "clockFace", "clockNumbers", "clockHands", "timeZone", "zoneLabel",
+    "clockDesign", "clockColor", "clockOwnColor", "clockFontFamily", "clockHours", "clockDateStyle", "clockWeekday", "clockWeek", "clockGlow", "clockMotion",
+    "clockWords", "clockWordDots", "clockWordRegional", "clockZones"]),
   sensors: live(["system"], ["demand.set"], ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds"]),
   network: live(["system"], ["demand.set", "network.ping"], []),
   storage: live(["system"], ["demand.set"], ["storageDrives", "storageWarn", "storageDetails"]),

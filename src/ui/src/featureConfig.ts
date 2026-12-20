@@ -3,10 +3,11 @@
 // validation and the tests can use it.
 import { localWritesAllowed } from "./localWrites";
 import type { WidgetConfig, WidgetKind } from "./types";
+import { clockFaces, clockHandStyles, validClockFields, validTimeZone } from "./clock/clockConfig";
 
 /* ---------------- shapes ---------------- */
-export const clockFaces = ["classic", "minimal", "ring", "dots"] as const;
-export type ClockFace = (typeof clockFaces)[number];
+// The clock's faces and its time zone check live with the clock designs (clock/clockConfig.ts).
+export { clockFaces, validTimeZone, type ClockFace } from "./clock/clockConfig";
 export interface Note { id: string; title: string; text: string; updated?: number }
 export interface ChecklistItem { id: string; text: string; done: boolean }
 export interface Checklist { id: string; title: string; items: ChecklistItem[] }
@@ -61,11 +62,6 @@ const num = (v: unknown, min: number, max: number) => v === undefined || (typeof
 const list = <T,>(v: unknown, max: number, item: (x: T) => boolean) => v === undefined || (Array.isArray(v) && v.length <= max && v.every((x) => item(x as T)));
 const unique = (v: unknown) => !Array.isArray(v) || new Set(v.map((x) => (x && typeof x === "object" ? (x as { id?: unknown }).id : x))).size === v.length;
 
-/** IANA time zone name the browser knows ("Europe/Berlin", "UTC"). */
-export function validTimeZone(zone: unknown): boolean {
-  if (typeof zone !== "string" || zone.length > 64 || !/^[A-Za-z0-9_+\-/]+$/.test(zone)) return false;
-  try { new Intl.DateTimeFormat("en", { timeZone: zone }); return true; } catch { return false; }
-}
 /** https or http address without credentials (feeds). */
 export function validFeedUrl(url: unknown): boolean {
   if (typeof url !== "string" || url.length > 2000) return false;
@@ -147,7 +143,8 @@ const planId = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4
 export function validFeatureConfig(kind: WidgetKind, c: WidgetConfig): boolean {
   const only = (kinds: WidgetKind[], fields: (keyof WidgetConfig)[]) => kinds.includes(kind) || fields.every((f) => c[f] === undefined);
   return only(["clock"], ["clockStyle", "clockFace", "clockNumbers", "clockHands", "timeZone", "zoneLabel"])
-    && oneOf(c.clockStyle, ["digital", "analog"]) && oneOf(c.clockFace, clockFaces) && oneOf(c.clockNumbers, ["all", "quarters", "none"]) && oneOf(c.clockHands, ["classic", "slim", "bold"])
+    && oneOf(c.clockStyle, ["digital", "analog"]) && oneOf(c.clockFace, clockFaces) && oneOf(c.clockNumbers, ["all", "quarters", "none"]) && oneOf(c.clockHands, clockHandStyles)
+    && validClockFields(kind, c)
     && (c.timeZone === undefined || validTimeZone(c.timeZone)) && (c.zoneLabel === undefined || str(c.zoneLabel, 40))
     && only(["timer"], ["timerMode"]) && oneOf(c.timerMode, ["timer", "sleep"])
     && only(["notes"], ["notes", "noteSize", "notePaper"]) && list(c.notes, limits.notes, validNote) && unique(c.notes) && oneOf(c.noteSize, ["s", "m", "l"]) && bool(c.notePaper)

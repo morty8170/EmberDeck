@@ -56,7 +56,7 @@
 .zone-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 210px; overflow-y: auto; margin-top: 8px; }
 .zone-list button { min-height: 44px; padding: 0 12px; border-radius: 12px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; }
 .zone-list button.active { border-color: var(--accent); }
-.clock-preview { width: 150px; margin: 4px auto 10px; }
+.zone-list button svg { vertical-align: -3px; margin-right: 4px; }
 .photo-source { margin: 0 0 8px; font-weight: 600; }
 
 /* ---------- clock ---------- */
@@ -66,7 +66,6 @@
 /* The card is the container (header included): the face fits the body, and leaves room for the text beside it. */
 .analog-face { --face: min(calc(100cqh - 30px), calc(100cqw - 32px)); height: var(--face); width: var(--face); max-height: 100%; max-width: 100%; flex: 0 0 auto; }
 .analog-clock.with-side .analog-face { --face: min(calc(100cqh - 30px), 54cqw); }
-.clock-preview .analog-face, .clock-preview .analog-clock.with-side .analog-face { --face: 150px; }
 .analog-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 0 1 auto; }
 .analog-zone { flex-wrap: wrap; }
 .analog-digital { font-size: calc(clamp(18px, 9cqh, 40px) * var(--font-scale)); font-variant-numeric: tabular-nums; font-weight: 650; line-height: 1.05; color: #fff5ee; font-family: var(--clock-font, inherit); }

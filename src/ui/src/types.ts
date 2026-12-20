@@ -121,6 +121,23 @@ export interface WidgetConfig {
   clockHands?: "classic" | "slim" | "bold";
   timeZone?: string;
   zoneLabel?: string;
+  /** Clock designs (0.34, clock/clockConfig.ts explains each field): the design (missing = clockStyle), the digits'
+   * colour and own colour, an own font, 12/24 h, the date line's length, weekday and calendar week, glow, animation, the
+   * word clock's language, minute dots and regional German, and the world clock's further places. */
+  clockDesign?: import("./clock/clockConfig").ClockDesign;
+  clockColor?: "accent" | "own";
+  clockOwnColor?: string;
+  clockFontFamily?: string;
+  clockHours?: "12" | "24";
+  clockDateStyle?: "short" | "long";
+  clockWeekday?: boolean;
+  clockWeek?: boolean;
+  clockGlow?: boolean;
+  clockMotion?: "on" | "off";
+  clockWords?: "de" | "en";
+  clockWordDots?: boolean;
+  clockWordRegional?: boolean;
+  clockZones?: { zone: string; label?: string }[];
   /** Timer: kitchen timer (default) or the music sleep timer. */
   timerMode?: "timer" | "sleep";
   /** Notes widget: its notes, text size and paper look. */
@@ -861,6 +878,11 @@ export interface Weather {
       weather_code: number[];
       temperature_2m_max: number[];
       temperature_2m_min: number[];
+      /** Sunrise and sunset at the place ("2026-12-20T08:15", the place's clock) and the seconds of daylight (0.34, the
+       * clock's day arc); missing in weather kept from before. */
+      sunrise?: string[];
+      sunset?: string[];
+      daylight_duration?: number[];
     };
     current_units: { temperature_2m: string };
     /** Offset of the place's clock from UTC (Open-Meteo, timezone=auto). */

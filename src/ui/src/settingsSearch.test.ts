@@ -82,7 +82,7 @@ describe("every global option is in the settings and found by the search", () =>
 });
 
 describe("options of a single card", () => {
-  const cardSources = ["dialogs/WidgetSettings.tsx", "FeatureSettings.tsx"].map((file) => readFileSync(join(__dirname, file), "utf8")).join("\n");
+  const cardSources = ["dialogs/WidgetSettings.tsx", "FeatureSettings.tsx", "clock/ClockSettings.tsx"].map((file) => readFileSync(join(__dirname, file), "utf8")).join("\n");
   it("are found by the search with the card they belong to, labelled as the card's settings show them", () => {
     const cards = settingIndex.filter((e) => e.widget);
     expect(cards.length).toBeGreaterThan(20);
