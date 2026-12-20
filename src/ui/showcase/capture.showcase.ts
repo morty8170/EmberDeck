@@ -1200,6 +1200,8 @@ test("hardware details", async () => {
   const dialog = page.getByRole("dialog").last();
   try {
     if (hardwareScenes.filter((name) => name !== "phone-hardware-sheet").some(wanted)) {
+      await viewport(1280, 900); // taller than the usual 720 so the hour's charts under the stat cards show in full
+      await page.waitForTimeout(1500);
       await page.getByRole("button", { name: t("Details zu {name}", { name: "CPU" }), exact: true }).first().click();
       await expect(dialog.getByRole("tab", { name: "CPU", exact: true })).toHaveAttribute("aria-selected", "true");
       await expect(dialog.locator("figure.hw-chart path.hw-chart-line").first()).toBeVisible({ timeout: 15_000 });
@@ -1216,8 +1218,7 @@ test("hardware details", async () => {
         if (!wanted(name)) continue;
         await dialog.getByRole("tab", { name: tab, exact: true }).click();
         await page.waitForTimeout(2500);
-        // Memory: down to its top programs (by private working set).
-        if (name === "hardware-details-ram") { await dialog.locator(".hw-programs").evaluate((el) => el.scrollIntoView({ block: "end" })); await page.waitForTimeout(600); }
+        // Framed from the top like the processor's view (tabs visible); the dialog is as tall as the window allows.
         await shot(name);
       }
       if (wanted("speedtest") || wanted("speedtest-running")) {

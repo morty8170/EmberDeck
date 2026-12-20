@@ -48,18 +48,16 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     if (!s.kept) { s.kept = true; state.speedHistory.unshift({ ...r, at: s.start + 11_000, provider: "Cloudflare" }); }
     return { ...base, running: false, phase: "done", progress: 1, mbps: null, ...r };
   };
-  // "hardware.history": the last hour drawn from each series' base value and swing, one point per 10 s, with a gap where
-  // the demo PC slept (32 to 38 minutes ago).
+  // "hardware.history": the last hour drawn from each series' base value and swing, one point per 10 s, continuous
+  // (no gap) so the charts read as a calm, plausible hour.
   const historyOf = (group: string) => {
     const spec = (demo.hardware.history as Record<string, Record<string, [string, number, number]>>)[group] ?? {};
     const now = Date.now(), from = now - 3_600_000;
     const keys = Object.keys(spec);
     const times: number[] = [];
     const series: Record<string, any> = Object.fromEntries(keys.map((k) => [k, { unit: spec[k][0], values: [] as (number | null)[] }]));
-    let gap = false;
     for (let i = 0; i < 360; i++) {
-      const t = from + (i + 0.5) * 10_000, ago = (now - t) / 60_000;
-      if (ago > 32 && ago < 38) { if (!gap) { gap = true; times.push(t); keys.forEach((k) => series[k].values.push(null)); } continue; }
+      const t = from + (i + 0.5) * 10_000;
       times.push(t);
       keys.forEach((k, j) => {
         const [unit, base, swing] = spec[k];

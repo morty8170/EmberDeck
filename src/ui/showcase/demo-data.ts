@@ -419,10 +419,10 @@ export const demoHardware = () => {
   const gb = (n: number) => Math.round(n * 1e9);
   return {
     history: {
-      cpu: { "cpu.load": ["%", 24, 14], "cpu.temp": ["°C", 52, 7], "cpu.clock": ["MHz", 4750, 350], "cpu.power": ["W", 66, 22] },
+      cpu: { "cpu.load": ["%", 38, 26], "cpu.temp": ["°C", 52, 7], "cpu.clock": ["MHz", 4750, 350], "cpu.power": ["W", 66, 22] },
       gpu: { "/gpu-demo/0|load": ["%", 40, 28], "/gpu-demo/0|temp": ["°C", 55, 9], "/gpu-demo/0|vram": ["MB", 5200, 900], "/gpu-demo/0|clock": ["MHz", 2380, 260],
         "/gpu-demo/0|power": ["W", 120, 55], "/gpu-demo/0|fan": ["RPM", 1150, 220] },
-      ram: { "ram.load": ["%", 47, 4], "ram.used": ["GB", 15.1, 1.3] },
+      ram: { "ram.load": ["%", 48, 9], "ram.used": ["GB", 15.4, 2.9] },
       net: { "net.down": ["B/s", 3_400_000, 2_600_000], "net.up": ["B/s", 420_000, 300_000], "net.ping": ["ms", 13, 4] },
     } as Record<string, Record<string, [string, number, number]>>,
     processes: {
