@@ -1,0 +1,24 @@
+/* "Eigene Zeit" (OwnDuration.tsx): three number fields with − and +, the length in words, the last own lengths and the
+   buttons. Theme variables and the dialogs' own surfaces, no glass; every control is at least 44 px. */
+.own-duration { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.own-fields { display: flex; justify-content: center; gap: 12px; }
+.own-field { display: grid; justify-items: center; gap: 6px; width: min(96px, 28%); min-width: 72px; }
+.own-step { width: 100%; min-height: 48px; display: grid; place-items: center; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; color: #f4ece8; }
+.own-step:disabled { opacity: .4; }
+.own-input { width: 100%; height: 56px; padding: 0 4px; text-align: center; border-radius: 14px; background: #1c181e; border: 1px solid #51464e; color: #fff;
+  font-size: calc(26px * var(--font-scale)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.own-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent); }
+.own-input[aria-invalid] { border-color: #ff9e8a; }
+.own-unit { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+.own-note { margin: 0; text-align: center; min-height: 1.4em; font-size: calc(15px * var(--font-scale)); color: #d9ccd4; }
+.own-note[data-problem] { color: #ffb4a6; }
+.own-recent h3 { margin: 0 0 8px; font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 600; color: #d9ccd4; }
+.own-recent ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.own-recent-button { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 6px 14px; text-align: left; border-radius: 14px;
+  background: #2a252b; border: 1px solid #51464e; color: #f4ece8; }
+.own-recent-button svg { color: var(--accent); flex: none; }
+.own-recent-button strong { font-size: calc(17px * var(--font-scale)); font-variant-numeric: tabular-nums; }
+.own-recent-button span { min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+.own-empty { margin: 0; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+.own-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.own-actions > button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

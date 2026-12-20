@@ -49,6 +49,7 @@ import { type Panel } from "./shell/panels";
 import { PanelDialogs } from "./shell/PanelDialogs";
 import { settingsStart } from "./dialogs/settingsPlace";
 import { ToastHost } from "./shell/ToastHost";
+import { TimerAlarmBanner } from "./TimerAlarmBanner";
 import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
 import { nightDim, standbyShift } from "./shell/display";
@@ -560,6 +561,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
         </div>
       )}
       <ToastHost />
+      <TimerAlarmBanner />
       {!device && popup && (
         <NotificationBanner
           key={popup.id}

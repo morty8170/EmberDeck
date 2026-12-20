@@ -116,8 +116,6 @@ export const enFeatures: Record<string, string> = {
   "Sleep-Timer beenden": "Stop sleep timer",
   "Pausiert die Wiedergabe nach Ablauf.": "Pauses playback when the time is up.",
   "Startet auch ohne laufende Musik.": "Also starts without music playing.",
-  "Eigene Dauer": "Own duration",
-  "–": "–",
   "Langsam leiser werden": "Fade out slowly",
   "In der letzten Minute wird die Musik leiser; danach stellt EmberDeck die Lautstärke wieder her.": "During the last minute the music gets quieter; afterwards EmberDeck restores the volume.",
   "Sleep-Timer: noch {time}": "Sleep timer: {time} left",

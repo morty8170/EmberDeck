@@ -17,19 +17,38 @@ export type KitchenTimer = {
   dndSet: boolean;
   /** When it last rang (Unix ms, PC clock). */
   rang?: number | null;
+  /** The last own lengths in seconds (the picker's history), the newest first, at most five. */
+  recent?: number[];
+  /** While its alarm repeats ("Alarm wiederholen, bis ich ihn beende"): since when (Unix ms, PC clock), else null. */
+  ringing?: number | null;
 };
 /** What the host answers (TimerService.Read): its clock and the timers (a device: only those of its dashboard). */
 export type KitchenTimers = { now: number | null; timers: Record<string, KitchenTimer> };
 
-export const freshTimer = (): KitchenTimer => ({ duration: 25 * 60, end: null, remaining: 25 * 60, dndSet: false, rang: null });
+export const freshTimer = (): KitchenTimer => ({ duration: 25 * 60, end: null, remaining: 25 * 60, dndSet: false, rang: null, recent: [], ringing: null });
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+/** The longest own length: a day (TimerService.MaxSeconds). */
+export const MAX_OWN_SECONDS = 24 * 60 * 60;
+/** How many own lengths are kept (TimerService.MaxRecent). */
+export const MAX_RECENT = 5;
+/** The own lengths of an answer: whole seconds in range, each once, at most five; anything else is left out. */
+export function recentOf(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const kept: number[] = [];
+  for (const item of value) if (Number.isInteger(item) && item >= 1 && item <= MAX_OWN_SECONDS && !kept.includes(item)) kept.push(item);
+  return kept.slice(0, MAX_RECENT);
+}
+/** The own lengths after `seconds` was chosen: it goes first, the same length only once, at most five (TimerService.Remember). */
+export const rememberOwn = (recent: readonly number[], seconds: number): number[] =>
+  [seconds, ...recent.filter((s) => s !== seconds)].slice(0, MAX_RECENT);
 /** A timer as the host sends it, or null for anything else. */
 function timerOf(value: unknown): KitchenTimer | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
   if (!finite(v.duration) || !finite(v.remaining) || (v.end !== null && !finite(v.end)) || typeof v.dndSet !== "boolean") return null;
-  return { duration: v.duration, end: v.end as number | null, remaining: v.remaining, dndSet: v.dndSet, rang: finite(v.rang) ? v.rang : null };
+  return { duration: v.duration, end: v.end as number | null, remaining: v.remaining, dndSet: v.dndSet, rang: finite(v.rang) ? v.rang : null,
+    recent: recentOf(v.recent), ringing: finite(v.ringing) ? v.ringing : null };
 }
 
 let timers: Readonly<Record<string, KitchenTimer>> = {};
@@ -62,6 +81,13 @@ export function useKitchenTimer(id: string): KitchenTimer {
   return useSyncExternalStore(subscribe, () => timers[id]) ?? fresh;
 }
 const fresh = freshTimer();
+/** The ids of the timers whose alarm repeats right now, one string so React compares it cheaply ("" when none rings). */
+export function useRingingTimers(): string[] {
+  const key = useSyncExternalStore(subscribe, () => Object.entries(timers).filter(([, timer]) => timer.ringing != null).map(([id]) => id).sort().join("\n"));
+  return key ? key.split("\n") : [];
+}
+/** A repeating alarm ends by itself after this long (TimerService.AlarmMaxSeconds). */
+export const ALARM_MAX_MS = 30 * 60 * 1000;
 
 /** Seconds left at `now` (PC clock), rounded up as the widget shows them. */
 export const secondsLeft = (timer: KitchenTimer, now: number) =>

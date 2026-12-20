@@ -9,12 +9,13 @@ import { useEffect } from "react";
 import { subscribe } from "./bridge";
 import { useDeckActions, useProfile } from "./DeckContext";
 import { allPages } from "./deviceLayouts";
-import { knownTimers, takeTimers, type KitchenTimers } from "./kitchenTimer";
+import { knownTimers, recentOf, takeTimers, type KitchenTimers } from "./kitchenTimer";
 import { localWritesAllowed } from "./localWrites";
 import { hostRole } from "./transport";
 import type { Profile } from "./types";
 
-export type TimerState = { duration: number; end: number | null; remaining: number; dndSet: boolean };
+/** `recent`: the own lengths in seconds (the picker's history), kept only when there are any. */
+export type TimerState = { duration: number; end: number | null; remaining: number; dndSet: boolean; recent?: number[] };
 export const timerKey = (id: string) => `emberdeck-timer-${id}`;
 const fresh = (): TimerState => ({ duration: 25 * 60, end: null, remaining: 25 * 60, dndSet: false });
 
@@ -23,8 +24,10 @@ export function storedTimer(id: string): TimerState | null {
   try {
     const v = JSON.parse(localStorage.getItem(timerKey(id)) ?? "null") as Partial<TimerState> | null;
     const number = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-    if (v && number(v.duration) && number(v.remaining) && (v.end === null || number(v.end)) && typeof v.dndSet === "boolean")
-      return { duration: v.duration, end: v.end, remaining: v.remaining, dndSet: v.dndSet };
+    if (v && number(v.duration) && number(v.remaining) && (v.end === null || number(v.end)) && typeof v.dndSet === "boolean") {
+      const recent = recentOf(v.recent);
+      return { duration: v.duration, end: v.end, remaining: v.remaining, dndSet: v.dndSet, ...(recent.length ? { recent } : {}) };
+    }
   } catch { /* storage unavailable */ }
   return null;
 }
@@ -60,7 +63,7 @@ export function useTimerAlarms() {
       const known = knownTimers();
       for (const id of list) {
         const timer = known[id];
-        if (timer) saveTimer(id, { duration: timer.duration, end: timer.end, remaining: timer.remaining, dndSet: timer.dndSet });
+        if (timer) saveTimer(id, { duration: timer.duration, end: timer.end, remaining: timer.remaining, dndSet: timer.dndSet, ...(timer.recent?.length ? { recent: timer.recent } : {}) });
       }
     };
     const off = subscribe("timers", keep);

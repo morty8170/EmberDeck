@@ -2,18 +2,22 @@
 // players), optionally with a slow fade-out. The timer itself runs in the host (SleepTimerService), so it keeps going
 // when the interface is reloaded; this file only shows and steers it.
 import { useEffect, useRef, useState } from "react";
-import { Moon, MoonStar, Pause, Play, Plus, Square, Volume1 } from "lucide-react";
+import { Moon, MoonStar, Pause, Play, Plus, Square, Timer, Volume1 } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "./DeckContext";
-import { Dialog, Stepper, Toggle } from "./dialogs";
+import { Dialog, Toggle } from "./dialogs";
 import { useElementSize, useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
 import { lazyPart } from "./lazyPart";
+import { MAX_RECENT, rememberOwn } from "./kitchenTimer";
+import { OWN_MAX_SLEEP_SECONDS } from "./ownLength";
 import { useControlStyle } from "./widgets/direct/controlStyle";
 
 /** What the sleep timer's normal controls need in a card on a device (the kitchen timer's value, extraWidgets.tsx
  * timerNormalSize); below it, and on a phone by default, its ring is a dial (lane L9t). */
 const sleepNormalSize = { width: 184, height: 51 } as const;
 /** The dial (widgets/TimerDirect.tsx): loaded only on a device that uses it, never on the panel. */
+/** The picker for an own length (OwnDuration.tsx): loaded when first opened. */
+const OwnDuration = lazyPart(() => import("./OwnDuration").then((m) => m.OwnDuration));
 const SleepDial = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.SleepDial), { frame: () => null });
 
 const presets = [15, 30, 45, 60, 90] as const;
@@ -22,6 +26,15 @@ const clock = (s: number) => {
   const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), sec = total % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
 };
+
+/** The last own lengths of the sleep timer (seconds, whole minutes, the newest first, at most five), kept in this browser
+ * only (a per-viewer convenience: the sleep timer itself runs in the host). Anything unreadable there is left out. */
+export function useSleepRecent(): [number[], (seconds: number) => void] {
+  const [stored, setStored] = useStoredState<unknown>("emberdeck-sleep-recent", []);
+  const recent = Array.isArray(stored)
+    ? stored.filter((s): s is number => Number.isInteger(s) && s >= 60 && s <= OWN_MAX_SLEEP_SECONDS && s % 60 === 0).slice(0, MAX_RECENT) : [];
+  return [recent, (seconds) => setStored(rememberOwn(recent, seconds))];
+}
 
 /** Seconds left, counted down smoothly between the host's updates. */
 export function useSleepLeft() {
@@ -44,12 +57,17 @@ export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
   const state = snapshot.sleepTimer;
   const left = useSleepLeft();
   const [fade, setFade] = useStoredState("emberdeck-sleep-fade", 60);
-  const [custom, setCustom] = useState<number | undefined>(undefined);
+  const [own, setOwn] = useState(false);
+  const [recent, remember] = useSleepRecent();
   const media = snapshot.media?.available ? snapshot.media : undefined;
   const start = async (mode: "time" | "track", minutes = 0) => {
     const result = await run("sleep.start", { mode, minutes, fade });
     if (result) toast(mode === "track" ? t("Die Musik stoppt nach diesem Titel.") : t("Die Musik stoppt in {n} Minuten.", { n: minutes }));
   };
+  // "Eigene Zeit": hours and minutes, the last own lengths one tap away; the length starts the timer at once.
+  const startOwn = (seconds: number) => { setOwn(false); remember(seconds); void start("time", seconds / 60); };
+  const picker = own && <OwnDuration title={t("Eigene Zeit")} subtitle={t("Wie lange soll die Musik noch laufen?")} fields="hm" max={OWN_MAX_SLEEP_SECONDS}
+    initial={30 * 60} recent={recent} startLabel={t("Starten")} onStart={startOwn} onClose={() => setOwn(false)} />;
   if (state?.active && left !== null) {
     const progress = state.total > 0 ? 1 - left / state.total : 0;
     const endsAt = state.endsAt && !state.paused ? new Date(state.endsAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : null;
@@ -73,9 +91,9 @@ export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
       {presets.map((m) => <button key={m} onClick={() => void start("time", m)}>{m} {" "}{t("min")}</button>)}
       <button disabled={!media?.playing} onClick={() => void start("track")}>{t("Nach diesem Titel")}</button>
     </div>
+    <button className="secondary-button sleep-own" aria-haspopup="dialog" onClick={() => setOwn(true)}><Timer size={16} aria-hidden="true" />{t("Eigene Zeit")}</button>
+    {picker}
     {!compact && <div className="sleep-options">
-      <Stepper label={t("Eigene Dauer")} unit="min" value={custom} min={1} max={720} step={5} offLabel={t("–")} start={20} onChange={setCustom} />
-      <button className="secondary-button" disabled={!custom} onClick={() => custom && void start("time", custom)}><Play size={16} />{t("Starten")}</button>
       <Toggle label={t("Langsam leiser werden")} detail={t("In der letzten Minute wird die Musik leiser; danach stellt EmberDeck die Lautstärke wieder her.")}
         checked={fade > 0} onChange={(on) => setFade(on ? 60 : 0)} />
     </div>}
