@@ -51,7 +51,7 @@ export function SpeedTest() {
       : <>
         {state && <Outcome state={state} />}
         {askMetered ? <div className="hw-confirm" role="group" aria-label={t("Getaktete Verbindung")} aria-live="polite">
-          <p>{t("Windows zählt diese Verbindung als getaktet. Ein Speedtest überträgt bis zu etwa 75 MB. Trotzdem messen?")}</p>
+          <p>{t("Windows zählt diese Verbindung als getaktet. Ein Speedtest überträgt je nach Leitung bis zu etwa 350 MB. Trotzdem messen?")}</p>
           <div className="hw-actions">
             <button className="secondary-button" onClick={() => setAskMetered(false)}>{t("Abbrechen")}</button>
             <button className="primary-button" onClick={() => void start(true)}>{t("Trotzdem messen")}</button>

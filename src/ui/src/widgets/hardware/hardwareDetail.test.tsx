@@ -168,7 +168,8 @@ describe("the speed test", () => {
     await click(getByRole("button", "Speedtest starten"));
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("speedtest.start", {});
     const ask = getByRole("group", "Getaktete Verbindung");
-    expect(ask.textContent).toContain("bis zu etwa 75 MB");
+    // The upper bounds of the adaptive caps (250 MB down, 100 MB up; SpeedTestOptions).
+    expect(ask.textContent).toContain("je nach Leitung bis zu etwa 350 MB");
     await click(getByRole("button", "Trotzdem messen", ask));
     expect(fakeDeck.actions.run).toHaveBeenLastCalledWith("speedtest.start", { confirmMetered: true });
     expect(queryByRole("group", "Getaktete Verbindung")).toBeNull();

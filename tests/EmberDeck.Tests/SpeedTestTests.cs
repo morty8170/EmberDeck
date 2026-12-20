@@ -79,8 +79,8 @@ public sealed class SpeedTestTests : IDisposable
 
     private static readonly SpeedTestOptions Quick = new()
     {
-        LatencySamples = 6, DownloadStreams = 3, UploadStreams = 2, DownloadCap = 3_000_000, UploadCap = 1_500_000, FirstRequest = 100_000, MaxRequest = 1_000_000,
-        PhaseLimit = TimeSpan.FromSeconds(3), MinPhase = TimeSpan.FromSeconds(0.5), StableFor = TimeSpan.FromSeconds(0.5), Tick = TimeSpan.FromMilliseconds(40),
+        LatencySamples = 6, DownloadStreams = 3, UploadStreams = 2, DownloadMin = 3_000_000, DownloadMax = 6_000_000, UploadMin = 1_500_000, UploadMax = 3_000_000,
+        TargetWindow = TimeSpan.FromSeconds(1), FirstRequest = 100_000, MaxRequest = 1_000_000, PhaseLimit = TimeSpan.FromSeconds(3), MinPhase = TimeSpan.FromSeconds(0.5), StableFor = TimeSpan.FromSeconds(0.5), Tick = TimeSpan.FromMilliseconds(40),
         LatencyTimeout = TimeSpan.FromMilliseconds(300), Stall = TimeSpan.FromMilliseconds(600), LoadedProbe = TimeSpan.FromMilliseconds(60),
     };
 
@@ -142,6 +142,13 @@ public sealed class SpeedTestTests : IDisposable
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
+    /// <summary>The bytes a download request asks for ("__down?bytes=N").</summary>
+    private static long Asked(HttpRequestMessage request)
+    {
+        var uri = request.RequestUri!.ToString();
+        return long.Parse(uri[(uri.IndexOf('=') + 1)..]);
+    }
+
     private static SpeedTestRunner Runner(FakeServer server, SpeedTestOptions? options = null) =>
         new(new CloudflareSpeedProvider(), new HttpClient(server), new HttpClient(server), options ?? Quick);
 
@@ -161,9 +168,9 @@ public sealed class SpeedTestTests : IDisposable
         Assert.True(result.Upload > 0);
         Assert.InRange(result.Ping, 0, 300);
         Assert.True(result.Jitter >= 0);
-        Assert.InRange(result.DownloadBytes, 1, Quick.DownloadCap);
-        Assert.InRange(result.UploadBytes, 1, Quick.UploadCap);
-        Assert.InRange(server.Uploaded, 1, Quick.UploadCap);
+        Assert.InRange(result.DownloadBytes, 1, Quick.DownloadMax);
+        Assert.InRange(result.UploadBytes, 1, Quick.UploadMax);
+        Assert.InRange(server.Uploaded, 1, Quick.UploadMax);
         List<string> phases;
         lock (progress.Seen) phases = progress.Seen.Select(p => p.Phase).Distinct().ToList();
         Assert.Equal(new[] { "latency", "download", "upload" }, phases);
@@ -175,9 +182,65 @@ public sealed class SpeedTestTests : IDisposable
     {
         // About 2 MB/s = 16 Mbit/s per stream, three streams: about 48 Mbit/s.
         var server = new FakeServer { Download = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PacedStream(1_000_000, 2_000_000)) }) };
-        var options = Quick with { DownloadCap = 20_000_000, PhaseLimit = TimeSpan.FromSeconds(2), MinPhase = TimeSpan.FromSeconds(10) };
+        var options = Quick with { DownloadMin = 20_000_000, DownloadMax = 20_000_000, PhaseLimit = TimeSpan.FromSeconds(2), MinPhase = TimeSpan.FromSeconds(10) };
         var result = await Runner(server, options).RunAsync(null, CancellationToken.None);
         Assert.InRange(result.Download, 30, 60);
+    }
+
+    [Fact]
+    public void The_byte_cap_follows_the_measured_rate_within_its_bounds()
+    {
+        const long min = 50_000_000, max = 250_000_000;
+        var window = TimeSpan.FromSeconds(7);
+        // 10 Mbit/s needs 8.75 MB for seven seconds: the lower bound stays.
+        Assert.Equal(min, SpeedTestRunner.NextCap(min, 1_250_000, window, min, max));
+        // 100 Mbit/s: 87.5 MB for seven seconds.
+        Assert.Equal(87_500_000, SpeedTestRunner.NextCap(min, 12_500_000, window, min, max));
+        // 1 Gbit/s would need 875 MB: the upper bound.
+        Assert.Equal(max, SpeedTestRunner.NextCap(min, 125_000_000, window, min, max));
+        // It never shrinks when the rate drops, and nothing odd lifts it.
+        Assert.Equal(87_500_000, SpeedTestRunner.NextCap(87_500_000, 1_000_000, window, min, max));
+        Assert.Equal(min, SpeedTestRunner.NextCap(min, double.NaN, window, min, max));
+        Assert.Equal(min, SpeedTestRunner.NextCap(min, double.PositiveInfinity, window, min, max));
+        Assert.Equal(min, SpeedTestRunner.NextCap(min, -5, window, min, max));
+        // The upload's bounds.
+        Assert.Equal(100_000_000, SpeedTestRunner.NextCap(25_000_000, 125_000_000, window, 25_000_000, 100_000_000));
+        // The defaults: 50-250 MB down, 25-100 MB up, seven seconds: at most 350 MB, as the confirmation says.
+        var defaults = new SpeedTestOptions();
+        Assert.Equal((50_000_000L, 250_000_000L, 25_000_000L, 100_000_000L), (defaults.DownloadMin, defaults.DownloadMax, defaults.UploadMin, defaults.UploadMax));
+        Assert.Equal(TimeSpan.FromSeconds(7), defaults.TargetWindow);
+        Assert.Equal(350_000_000, defaults.DownloadMax + defaults.UploadMax);
+    }
+
+    [Fact]
+    public async Task A_fast_line_gets_a_larger_cap_but_never_more_than_the_upper_bound()
+    {
+        // The fake server answers as fast as the PC copies memory: the lower bound alone would end the direction at once.
+        var server = new FakeServer();
+        var options = Quick with
+        {
+            DownloadMin = 1_000_000, DownloadMax = 8_000_000, UploadMin = 500_000, UploadMax = 2_000_000, TargetWindow = TimeSpan.FromSeconds(2),
+            PhaseLimit = TimeSpan.FromSeconds(4), MinPhase = TimeSpan.FromSeconds(10),
+        };
+        var result = await Runner(server, options).RunAsync(null, CancellationToken.None);
+        Assert.InRange(result.DownloadBytes, options.DownloadMin + 1, options.DownloadMax);
+        Assert.InRange(result.UploadBytes, 1, options.UploadMax);
+        Assert.InRange(server.Uploaded, 1, options.UploadMax);
+    }
+
+    [Fact]
+    public async Task A_slow_line_keeps_the_lower_bound()
+    {
+        // About 250 kB/s per stream, three streams: well under 1 MB in the half-second window, so the cap stays at 1 MB
+        // and the direction ends there (a grown cap would run on until the time limit and move more).
+        var server = new FakeServer { Download = (request, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PacedStream(Asked(request), 250_000)) }) };
+        var options = Quick with
+        {
+            DownloadMin = 1_000_000, DownloadMax = 8_000_000, TargetWindow = TimeSpan.FromSeconds(0.5),
+            PhaseLimit = TimeSpan.FromSeconds(4), MinPhase = TimeSpan.FromSeconds(10), Stall = TimeSpan.FromSeconds(3),
+        };
+        var result = await Runner(server, options).RunAsync(null, CancellationToken.None);
+        Assert.InRange(result.DownloadBytes, 1, options.DownloadMin);
     }
 
     [Fact]

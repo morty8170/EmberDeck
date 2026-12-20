@@ -61,8 +61,8 @@ export const enHardware34: Record<string, string> = {
   "Upload wird gemessen …": "Measuring upload …",
   "Fortschritt des Speedtests": "Speed test progress",
   "Getaktete Verbindung": "Metered connection",
-  "Windows zählt diese Verbindung als getaktet. Ein Speedtest überträgt bis zu etwa 75 MB. Trotzdem messen?":
-    "Windows counts this connection as metered. A speed test transfers up to about 75 MB. Measure anyway?",
+  "Windows zählt diese Verbindung als getaktet. Ein Speedtest überträgt je nach Leitung bis zu etwa 350 MB. Trotzdem messen?":
+    "Windows counts this connection as metered. Depending on the line, a speed test transfers up to about 350 MB. Measure anyway?",
   "Trotzdem messen": "Measure anyway",
   "Messung abgebrochen.": "Measurement cancelled.",
   "Von einem Handy oder Tablet gestartet.": "Started from a phone or tablet.",

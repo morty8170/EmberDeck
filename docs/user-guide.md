@@ -158,8 +158,9 @@ shown.
 ### Speed test
 
 In the **Network** view, **Start speed test** (**Speedtest starten**) measures the PC's internet line: ping and jitter,
-download and upload (several connections at once, at most about 50 MB down and 25 MB up; it stops earlier once the
-speed is steady) and the ping under load. A test takes about 10 to 30 seconds and shows its phase and the current
+download and upload (several connections at once; the data limit follows the measured speed, about 50 MB down and
+25 MB up on slower lines and up to about 250 MB down and 100 MB up on fast ones, so at most about 350 MB in total; it
+stops earlier once the speed is steady) and the ping under load. A test takes about 10 to 30 seconds and shows its phase and the current
 speed; **Cancel** (**Abbrechen**) stops it. Only one test runs at a time, and only when you start it, never on a
 schedule. On a connection that Windows counts as metered (for example a mobile hotspot), EmberDeck first asks whether to
 measure anyway (**Measure anyway**, **Trotzdem messen**).
@@ -168,8 +169,8 @@ The test runs against Cloudflare's speed test servers (`speed.cloudflare.com`): 
 result, as the view says ([privacy](PRIVACY.md#connections-to-the-outside)). The last 50 results (time, download,
 upload, ping, jitter, ping under load, cable, Wi-Fi or mobile) are kept in `speedtest-history.json` in the data folder
 and shown below the button with a small chart. The result depends on Cloudflare's nearest server and on what else uses
-the line; with the limited amount of data, very fast lines (around 1 Gbit/s and more) can be measured lower than they
-are.
+the line; as the data limit ends a direction after a few seconds on very fast lines (around 1 Gbit/s and more), they
+can still be measured somewhat lower than they are.
 
 ## Editing the layout
 
