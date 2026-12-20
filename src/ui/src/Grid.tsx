@@ -379,7 +379,7 @@ export function WidgetGrid({
               data-card={widget.config.cardStyle} style={widget.config.accent ? { "--accent": widget.config.accent } as CSSProperties : undefined}>
               <header className="widget-drag-handle" onContextMenu={event => event.preventDefault()}>
                 {/* A phone or the preview has no large panels to open (they belong to the PC): a plain title there. */}
-                {!editing && !device && ["media", "mixer", "discord", "agents", "notifications", "limits"].includes(widget.kind) ? (
+                {!editing && !device && ["media", "mixer", "discord", "agents", "notifications", "limits", "network"].includes(widget.kind) ? (
                   <button className="widget-heading widget-open" aria-label={widget.kind === "discord" ? t("Discord-Fenster öffnen") : t("{name} öffnen", { name: label })} onClick={() => onOpenWidget(widget)}>
                     {widget.kind === "media" ? <MediaAppIcon size={18}/> : widget.kind === "discord" ? <DiscordServerIcon size={18}/> : <WidgetIcon kind={widget.kind}/>}<span className="widget-heading-text">{label}</span>
                   </button>

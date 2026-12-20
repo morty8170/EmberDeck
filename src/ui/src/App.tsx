@@ -46,6 +46,7 @@ import { t, takeReopen } from "./i18n";
 import { GuidePage } from "./GuidePage";
 import { QuitDialog } from "./QuitDialog";
 import { type Panel } from "./shell/panels";
+import { openHardwareDetail } from "./widgets/hardware/detailTarget";
 import { PanelDialogs } from "./shell/PanelDialogs";
 import { settingsStart } from "./dialogs/settingsPlace";
 import { ToastHost } from "./shell/ToastHost";
@@ -248,6 +249,8 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
     if (device) return;
     const kind = widget.kind;
     if (kind === "agents" && widget.config.agent === "claude") return setPanel("claude");
+    // The network card opens the network's detail view with the speed test (widgets/hardware/).
+    if (kind === "network") return openHardwareDetail({ section: "network" });
     setAudioFrom(kind === "mixer" ? widget.id : null);
     const panels = { media: "media", sensors: "hardware", mixer: "audio", shortcuts: "shortcuts",
       discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", audiodevices: "audio",

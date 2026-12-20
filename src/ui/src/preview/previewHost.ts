@@ -38,14 +38,18 @@ export const defaultPreviewScopes: readonly PreviewScope[] = ["system", "media",
  * the sensor ids keep the structure the device gets too (RemoteProjection.SensorId), so the hardware card shows the same
  * (hardwareProjection.test.tsx). Other values (agent sessions, Home Assistant entities …) are the panel's (BUGS.md). */
 export const previewScopeKeys: Readonly<Record<PreviewScope, readonly (keyof Snapshot)[]>> = {
-  system: ["sensors", "sensorError", "sensorsAt", "sensorsStale", "cpuTemperatureIssue", "hardwareNames", "network", "storage", "batteries", "powerPlan"],
+  system: ["sensors", "sensorError", "sensorsAt", "sensorsStale", "cpuTemperatureIssue", "hardwareNames", "network", "storage", "batteries", "powerPlan", "speedtest"],
   media: ["media", "mediaError", "mediaLast", "audio", "audioError", "sleepTimer"],
   games: ["game", "fps"],
   homeAssistant: ["haStatus", "haControls"],
   agents: ["codex", "claude"],
   discordVoice: ["discord", "discordSpeaking"],
-  weather: [], calendar: [], notes: [], photos: [], notifications: [], friends: [], windows: [],
+  // The hardware detail views' top programs: with "system" as well (previewSnapshot, RemoteProjection.Processes).
+  windows: ["processes"],
+  weather: [], calendar: [], notes: [], photos: [], notifications: [], friends: [],
 };
+/** Keys that need a second data area besides the one they are listed under (the host's projection checks it too). */
+const alsoNeeds: Partial<Record<keyof Snapshot, PreviewScope>> = { processes: "system" };
 export const previewAlwaysKeys: readonly (keyof Snapshot)[] = ["time"];
 
 /** Commands a device that may only look gets (the "View" tier of RemoteCommands.cs, remoteContract.test.ts compares
@@ -58,10 +62,14 @@ export const previewReads: ReadonlySet<string> = new Set<Command>([
   // "PC-Steuerung" (lane L8a): the kitchen timers, the monitors for the PC controls and, with the data area, the windows.
   "timer.read", "display.list", "windows.list",
   "notifications.list", "steam.friends",
+  // The hardware detail views (widgets/hardware/): the hour of history and the speed test's results.
+  "hardware.history", "speedtest.history",
 ]);
 /** Read commands that need data areas of the device, all of them, as on the device itself (the calendars come from Home
  * Assistant: both areas). */
 export const readScopes: Readonly<Partial<Record<string, readonly PreviewScope[]>>> = {
+  "hardware.history": ["system"],
+  "speedtest.history": ["system"],
   "photos.list": ["photos"],
   "ha.events": ["homeAssistant", "calendar"],
   "windows.list": ["windows"],
@@ -90,6 +98,8 @@ export function previewSnapshot(snapshot: Snapshot, scopes: readonly PreviewScop
   for (const key of [...previewAlwaysKeys, ...scopes.flatMap((scope) => previewScopeKeys[scope] ?? [])]) {
     const value = all[key];
     if (value === undefined) continue;
+    const second = alsoNeeds[key];
+    if (second && !scopes.includes(second)) continue;
     const reduce = deviceValue[key];
     if (!reduce || !value || typeof value !== "object") { out[key] = value; continue; }
     if (!reduced.has(value)) reduced.set(value, reduce(value as Record<string, unknown>));

@@ -46,7 +46,10 @@ const mediaBase = live(["media"], ["media.control", "media.apps", "audio.spectru
  * in that right's table (it then shows the way to the right, never a bare "only on the PC"). */
 export const remoteSupport: Record<WidgetKind, KindSupport> = {
   clock: live([], [], ["showSeconds", "showDate", "clockStyle", "clockFace", "clockNumbers", "clockHands", "timeZone", "zoneLabel"]),
-  sensors: live(["system"], ["demand.set"], ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds"]),
+  // A row opens its detail view (widgets/hardware/): the hour of history, the top programs (demand "processes", with the
+  // data area windows as well, else the list says where to share it), the network's speed test ("Bedienen" to start).
+  sensors: live(["system"], ["demand.set", "network.ping", "hardware.history", "speedtest.history", "speedtest.start", "speedtest.cancel"],
+    ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds"]),
   network: live(["system"], ["demand.set", "network.ping"], []),
   storage: live(["system"], ["demand.set"], ["storageDrives", "storageWarn", "storageDetails"]),
   batteries: live(["system"], ["demand.set"], ["batteryDevices", "batteryWarn"]),

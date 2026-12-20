@@ -25,6 +25,7 @@ import { enReport } from "./en-report";
 import { enRights } from "./en-rights";
 import { enPhonefit } from "./en-phonefit";
 import { enTours34 } from "./en-tours34";
+import { enHardware34 } from "./en-hardware34";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -2128,6 +2129,8 @@ export const en: Record<string, string> = {
   ...enPhonefit,
   // Skipped what's-new tours: the card's line and the list in Hilfe & Info (0.34).
   ...enTours34,
+  // Hardware detail views and the speed test (0.34, widgets/hardware/).
+  ...enHardware34,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

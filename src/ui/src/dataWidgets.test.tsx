@@ -27,6 +27,7 @@ vi.mock("./DeckContext", () => {
 import { defaultProfile, newWidget } from "./profile";
 import { GameCover, WidgetContent } from "./widgets";
 import { SymbolEditor } from "./FeatureSettings";
+import { closeHardwareDetail, currentHardwareDetail } from "./widgets/hardware/detailTarget";
 
 type Run = (method: string, args?: unknown, options?: unknown) => Promise<unknown>;
 const emptySnapshot = (): Snapshot => ({
@@ -228,14 +229,27 @@ describe("hardware widget", () => {
   });
 
   it("shows why the sensors fail in the card, with details", async () => {
-    const onOpen = vi.fn();
     setDeck({ snapshot: { ...gpuSensors(), sensorError: "Die Sensoren antworten nicht." } });
-    await render(<WidgetContent widget={widget("sensors", { display: "numbers", sensorIds: chosen })} onOpen={onOpen} />);
+    await render(<WidgetContent widget={widget("sensors", { display: "numbers", sensorIds: chosen })} />);
     const issue = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Die Sensoren antworten nicht."))!;
     expect(issue.textContent).toContain("Details");
     expect(text()).not.toContain("Live · Windows");
+    // On the PC the details are the temperatures of the hardware detail dialog, with the sensor status (0.34).
+    closeHardwareDetail();
     await act(async () => { issue.click(); });
-    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(currentHardwareDetail()).toEqual({ section: "temps" });
+    closeHardwareDetail();
+  });
+
+  it("opens the detail view of the row a tap lands on (0.34)", async () => {
+    setDeck({ snapshot: gpuSensors() });
+    await render(<WidgetContent widget={widget("sensors", { display: "numbers", sensorIds: chosen })} />);
+    const rows = [...container.querySelectorAll<HTMLButtonElement>("button.sensor-open")];
+    expect(rows.length).toBe(chosen.length);
+    expect(rows.every((row) => row.getAttribute("aria-label")?.startsWith("Details zu "))).toBe(true);
+    await act(async () => { rows[0].click(); });
+    expect(currentHardwareDetail()?.section).toBe(rows[0].dataset.detail);
+    closeHardwareDetail();
   });
 });
 

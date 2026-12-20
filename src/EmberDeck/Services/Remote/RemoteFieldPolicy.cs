@@ -125,6 +125,12 @@ public static partial class RemoteFieldPolicy
         ["storage"] = RemoteScopes.System,
         ["batteries"] = RemoteScopes.System,
         ["powerPlan"] = RemoteScopes.System,
+        // The speed test of the network detail view: phase, progress, rates, ping, the connection's kind (no address).
+        ["speedtest"] = RemoteScopes.System,
+        // The top programs of the hardware detail views (names, shares, memory): program names tell what someone does on
+        // the PC like window titles, so the data area Windows here, and RemoteProjection.Processes also needs System (the
+        // processor and memory figures are hardware values; demand "processes" asks for both areas as well).
+        ["processes"] = RemoteScopes.Windows,
         ["audio"] = RemoteScopes.Media,
         ["audioError"] = RemoteScopes.Media,
         ["media"] = RemoteScopes.Media,

@@ -34,6 +34,9 @@ const internal = new Set([
   "request too long",
   "not an adb status",
   "bad length",
+  // ProcessSampler: the regular update logs it ("poll-fail-processes"); the detail views show "Die Programmliste ist
+  // gerade nicht lesbar." instead.
+  "NtQuerySystemInformation: list keeps growing",
 ]);
 
 describe("host texts", () => {

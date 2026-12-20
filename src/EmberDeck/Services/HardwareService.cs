@@ -84,12 +84,24 @@ public sealed class HardwareService : IDisposable
         // adapters with a gateway count (see CountsForThroughput).
         var adapters = NetworkSnapshot.Current();
         var now = adapters.Length > 0 ? adapters[0].At : DateTimeOffset.UtcNow;
-        var bytes = adapters.Where(a => CountsForThroughput(a.Interface.NetworkInterfaceType, a.Interface.Description, a.Interface.GetIPProperties().GatewayAddresses.Count > 0)).Sum(a => a.Received + a.Sent);
+        var counted = adapters.Where(a => CountsForThroughput(a.Interface.NetworkInterfaceType, a.Interface.Description, a.Interface.GetIPProperties().GatewayAddresses.Count > 0)).ToArray();
+        long received = counted.Sum(a => a.Received), sent = counted.Sum(a => a.Sent), bytes = received + sent;
         if (_networkBytes > 0 && now > _lastNetwork && bytes >= _networkBytes)
-            readings.Add(new("windows/network/rate", "Netzwerk gesamt", "Windows", "Throughput", "MB/s", (bytes - _networkBytes) / (now - _lastNetwork).TotalSeconds / 1_000_000));
-        _networkBytes = bytes; _lastNetwork = now;
+        {
+            var seconds = (now - _lastNetwork).TotalSeconds;
+            readings.Add(new("windows/network/rate", "Netzwerk gesamt", "Windows", "Throughput", "MB/s", (bytes - _networkBytes) / seconds / 1_000_000));
+            NetworkRates = (received >= _networkReceived ? (received - _networkReceived) / seconds : null, sent >= _networkSent ? (sent - _networkSent) / seconds : null);
+        }
+        else NetworkRates = (null, null);
+        _networkBytes = bytes; _networkReceived = received; _networkSent = sent; _lastNetwork = now;
         return readings.ToArray();
     }
+
+    /// <summary>Download and upload of the same adapters as "windows/network/rate", in bytes per second, from the last
+    /// read (null before the second read or after a counter reset). Only for the hardware history (SensorHistory): not a
+    /// sensor of its own, so the card's sensor list stays as it was.</summary>
+    public (double? Down, double? Up) NetworkRates { get; private set; }
+    private long _networkReceived, _networkSent;
     /// <summary>Hint when the CPU sensor service delivers a value no running processor can have (and no other CPU
     /// temperature has one).</summary>
     internal const string ImplausibleServiceTemperature = "Der CPU-Sensordienst meldet einen unmöglichen Wert (zum Beispiel 0 °C). Die CPU-Temperatur bleibt deshalb leer.";

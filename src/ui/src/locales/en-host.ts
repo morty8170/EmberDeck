@@ -500,4 +500,15 @@ export const enHost: Record<string, string> = {
   // Switching off the anonymous usage numbers when the decision file can neither be written nor removed (UsageStats).
   "Die Entscheidung konnte nicht gespeichert werden (Datei usage-consent im Datenordner gesperrt oder schreibgeschützt). Bis zum Neustart wird nichts gesendet; bitte noch einmal ausschalten.":
     "The decision could not be saved (the file usage-consent in the data folder is locked or read-only). Nothing is sent until the next start; please switch it off again.",
+  // The hardware detail views (0.34): the top programs (MainWindow.Hardware.cs, GpuProcessCounters) and the speed test
+  // (SpeedTestRunner, SpeedTestService).
+  "Die Programmliste ist gerade nicht lesbar.": "The list of programs cannot be read right now.",
+  "Windows liefert auf diesem PC keine Grafikwerte je Programm.": "Windows reports no graphics values per program on this PC.",
+  "Der Messserver ist nicht erreichbar. Besteht eine Internetverbindung?": "The measurement server cannot be reached. Is there an internet connection?",
+  "Zeitüberschreitung: Der Messserver antwortet nicht.": "Timeout: the measurement server is not responding.",
+  "Der Messserver hat die Messung abgelehnt.": "The measurement server refused the measurement.",
+  "Die Verbindung ist während der Messung stehen geblieben.": "The connection stalled during the measurement.",
+  "Der Messserver hat komprimierte Daten geschickt; die Messung wäre falsch.": "The measurement server sent compressed data; the measurement would be wrong.",
+  "Es läuft schon eine Messung.": "A measurement is already running.",
+  "Die Messung ist fehlgeschlagen.": "The measurement failed.",
 };

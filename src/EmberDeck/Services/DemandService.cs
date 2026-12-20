@@ -4,14 +4,15 @@ namespace EmberDeck.Services;
 /// Host data that is only collected while something on screen shows it (drives, wireless batteries, power plans,
 /// network values, and the regular agent checks: "agents" while an agent or limits widget or the KI-Center is shown; a
 /// shown ping also keeps the network read, see NetworkService.Ping). "sensors" makes the sensors follow every update
-/// instead of every 15 s, "discord" keeps Discord's voice state checked (see HostSchedule).
+/// instead of every 15 s, "discord" keeps Discord's voice state checked (see HostSchedule). "processes" reads the top
+/// programs (ProcessSampler) only while a hardware detail view is open.
 /// A display renews a topic every 10 s ("demand.set"); without a renewal for 25 s its lease is off again, so a
 /// closed or reloaded interface never leaves a reader running. Leases belong to a holder (see <see cref="Holders"/>):
 /// a topic is active while any holder's lease is.
 /// </summary>
 public sealed class DemandService
 {
-    public static readonly string[] Topics = ["storage", "batteries", "power", "network", "agents", "sensors", "discord"];
+    public static readonly string[] Topics = ["storage", "batteries", "power", "network", "agents", "sensors", "discord", "processes"];
     private readonly Dictionary<string, Dictionary<string, DateTimeOffset>> _until = [];
     private readonly Func<DateTimeOffset> _now;
     private readonly object _gate = new();

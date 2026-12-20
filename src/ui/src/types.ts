@@ -737,6 +737,11 @@ export interface Snapshot {
   storage?: import("./featureConfig").StorageState;
   batteries?: import("./featureConfig").BatteryState;
   powerPlan?: import("./featureConfig").PowerPlanState;
+  /** The top programs while a hardware detail view is open (demand "processes", host ProcessSampler): names, processor
+   * share, private working set, graphics load and video memory; never paths, command lines or window titles. */
+  processes?: import("./widgets/hardware/hardwareTypes").ProcessTop;
+  /** The speed test's state, from the first test of this run on (host SpeedTestService). */
+  speedtest?: import("./widgets/hardware/hardwareTypes").SpeedTestState;
 }
 /** An EmberDeck part Windows may stop: "restart" (EmberDeck.exe: start, autostart, after updates), "cpuSensor" (the
  * service for CPU temperature and FPS), "uninstaller", "update" (the update installer), "modules" (libraries

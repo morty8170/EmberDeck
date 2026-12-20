@@ -183,6 +183,11 @@ public partial class MainWindow
         { "security.open", _ => new { opened = WindowsProtection.OpenSmartAppControlSettings() != null } },
         { "demand.set", args => SetDemand(args) },
         { "sensors.resetRange", _ => ResetSensorRange() },
+        // ---- Hardware detail views (MainWindow.Hardware.cs): the hour of history and the speed test ----
+        { "hardware.history", args => HardwareHistory(args) },
+        { "speedtest.start", args => StartSpeedTest(args) },
+        { "speedtest.cancel", _ => _speedTest!.Cancel() },
+        { "speedtest.history", async _ => await Task.Run(_speedTest!.History) },
         { "power.plans", _ => PowerPlanService.Read() },
         { "power.setPlan", args => SetPowerPlan(args) },
         { "photos.pickFolder", _ => _photos.PickFolder(this) },

@@ -36,8 +36,12 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * 562,278). CSS +1,000 (0.31.1: the media card's visible "⋯" button to its sheet beside the title; measured 563,011).
  * CSS +6,000 (0.34, community reports: the picker for an own timer length with its history, 3.4 kB, loaded when first
  * opened but counted here like every part a phone loads; the compact rows and pages of the audio devices card, which the
- * panel has now too, and the timer's own-time and stop buttons; measured 568,845). */
-export const remoteBudget = { js: 1_700_000, css: 569_500 };
+ * panel has now too, and the timer's own-time and stop buttons; measured 568,845). JS +20,000 and CSS +7,500 (0.34,
+ * hardware detail views: the sheets of the hardware card's rows with the hour of history, the top programs and the speed
+ * test, 26 kB JavaScript and 7.6 kB stylesheet in their own part, loaded when a row is first tapped (or preloaded shortly
+ * after the card shows) but counted here like every part a phone loads, and their English texts, 5.7 kB at start;
+ * measured JS 1,718,554 on a base of 1,686,479, CSS 576,474 on 568,845). */
+export const remoteBudget = { js: 1_720_000, css: 577_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

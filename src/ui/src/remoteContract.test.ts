@@ -250,6 +250,10 @@ describe("the live widgets' own sources", () => {
     "widgets/Notifications.tsx": ["notifications"],
     "remote/deviceInbox.ts": ["notifications", "agents"],
     "SteamFriends.tsx": ["friends"],
+    // 0.34: the hardware card's detail views (history, speed test).
+    "widgets/Sensors.tsx": ["sensors"],
+    "widgets/hardware/HardwareDetail.tsx": ["sensors"],
+    "widgets/hardware/SpeedTest.tsx": ["sensors"],
   };
   const pcOnly: Record<string, readonly string[]> = {
     "InfoWidgets.tsx": ["shortcut.run" /* useOpenLink: the PC's browser; a phone opens its own */, "notification.add" /* price alerts: hostRole() === "panel" */],

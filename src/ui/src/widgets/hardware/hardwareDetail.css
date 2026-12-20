@@ -1,0 +1,99 @@
+/* Hardware detail views (HardwareDetail.tsx, 0.34): calm solid surfaces in the dialog or sheet, no glass (DESIGN_SYSTEM.md);
+   lengths follow --font-scale; the charts in the accent. Loaded with the views, never at start. The few colours are set once
+   as variables (every fixed colour becomes a theme formula in the build). */
+.hw-dialog { width: min(980px, calc(100vw - 32px)); }
+.hw-detail { --hw-fs: var(--font-scale, 1); --hw-warn: #f0b45c; --hw-tint: color-mix(in srgb, currentColor 6%, transparent);
+  --hw-track: color-mix(in srgb, currentColor 12%, transparent); --hw-on: color-mix(in srgb, var(--accent) 24%, transparent);
+  display: grid; gap: 14px; min-width: 0; }
+.hw-tabs, .hw-choice, .hw-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.hw-tabs > button, .hw-choice > button { min-height: 44px; padding: 0 14px; border-radius: 12px; color: var(--muted); background: var(--hw-tint);
+  font-size: calc(14px * var(--hw-fs)); font-weight: 600; }
+.hw-tabs > button.active, .hw-choice > button.active { color: inherit; background: var(--hw-on); box-shadow: inset 0 0 0 1px var(--accent); }
+.hw-tabs > button:focus-visible, .hw-choice > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hw-panel { display: grid; gap: 16px; min-width: 0; }
+.hw-panel h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: calc(15px * var(--hw-fs)); font-weight: 650; }
+.hw-panel h4 { margin: 4px 0 0; font-size: calc(14px * var(--hw-fs)); font-weight: 600; }
+.hw-small { margin: 0; font-size: calc(12px * var(--hw-fs)); line-height: 1.35; }
+.hw-note { margin: 0; padding: 8px 10px; border-radius: 10px; color: var(--hw-warn); background: color-mix(in srgb, var(--hw-warn) 12%, transparent);
+  font-size: calc(13px * var(--hw-fs)); overflow-wrap: anywhere; }
+
+/* The value large and its name; the facts and the speed test's results as tiles (label above the value). */
+.hw-big { display: grid; gap: 2px; }
+.hw-big p { display: flex; align-items: baseline; gap: 6px; margin: 0; }
+.hw-big strong { font-size: calc(38px * var(--hw-fs)); font-weight: 650; line-height: 1.05; }
+.hw-big small { color: var(--muted); font-size: calc(16px * var(--hw-fs)); }
+.hw-big.rates { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.hw-big.rates p { align-items: center; }
+.hw-big.rates svg, .hw-speed h3 svg { color: var(--accent); }
+.hw-facts, .hw-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(132px * var(--hw-fs)), 1fr)); gap: 8px; margin: 0; }
+.hw-facts > div, .hw-tiles > div { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 12px; background: var(--hw-tint); }
+.hw-facts dt, .hw-tiles dt { color: var(--muted); font-size: calc(12px * var(--hw-fs)); overflow-wrap: anywhere; hyphens: auto; }
+.hw-facts dd, .hw-tiles dd { margin: 0; overflow-wrap: anywhere; }
+.hw-facts dd { font-size: calc(16px * var(--hw-fs)); font-weight: 600; }
+.hw-tiles strong { font-size: calc(22px * var(--hw-fs)); font-weight: 650; }
+.hw-detail .unavailable { color: var(--muted); font-style: italic; font-weight: 400; }
+
+/* Bars and the progress of the speed test. */
+.hw-bar, .hw-progress { display: block; height: 4px; overflow: hidden; border-radius: 4px; background: var(--hw-track); }
+.hw-bar.large, .hw-progress { height: 9px; }
+.hw-bar i, .hw-progress i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.hw-progress i { transition: width .25s linear; }
+.reduce-motion .hw-progress i { transition: none; }
+@media (prefers-reduced-motion: reduce) { .hw-progress i { transition: none; } }
+
+/* Per-core load: one small column per core, its number below. */
+.hw-core-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(26px * var(--hw-fs)), calc(64px * var(--hw-fs)))); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hw-core-grid li { display: grid; justify-items: center; gap: 3px; color: var(--muted); font-size: calc(11px * var(--hw-fs)); }
+.hw-core-grid li > span:first-child { order: 2; }
+.hw-core-bar { position: relative; width: 100%; height: calc(56px * var(--hw-fs)); overflow: hidden; border-radius: 6px; background: var(--hw-track); }
+.hw-core-bar i { position: absolute; right: 0; bottom: 0; left: 0; border-radius: inherit; background: var(--accent); }
+
+/* Charts of the last hour; the speed test's two small ones. */
+.hw-charts, .hw-programs, .hw-status, .hw-temps, .hw-speed-running, .hw-speed-result, .hw-speed-history { display: grid; gap: 8px; }
+.hw-chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+.hw-chart, .hw-speed-chart { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--hw-tint); font-size: calc(13px * var(--hw-fs)); }
+.hw-chart p, .hw-status p { margin: 0; }
+.hw-chart-plot, .hw-speed-plot { position: relative; height: calc(96px * var(--hw-fs)); color: var(--accent); }
+.hw-speed-plot { height: calc(56px * var(--hw-fs)); }
+.hw-chart-plot svg, .hw-speed-plot svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+.hw-chart-rule { stroke: var(--line); stroke-dasharray: 3 4; }
+.hw-chart-area { fill: currentColor; opacity: .14; }
+.hw-chart-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hw-chart-top, .hw-chart-bottom { position: absolute; right: 2px; padding: 0 4px; border-radius: 4px; color: var(--muted); font-size: calc(11px * var(--hw-fs));
+  background: color-mix(in srgb, var(--surface) 78%, transparent); }
+.hw-chart-top { top: 0; }
+.hw-chart-bottom { bottom: 0; }
+.hw-chart-axis { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); font-size: calc(11px * var(--hw-fs)); }
+.hw-chart-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 0; font-size: calc(12px * var(--hw-fs)); }
+.hw-chart-stats > div { display: grid; gap: 1px; min-width: 0; }
+.hw-chart-stats dt, .hw-program-name small, .hw-speed-list li > span:first-child { color: var(--muted); }
+.hw-chart-stats dd { margin: 0; font-size: calc(14px * var(--hw-fs)); font-weight: 600; overflow-wrap: anywhere; }
+.hw-speed-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.hw-detail :is(.hw-big, .hw-facts, .hw-chart-top, .hw-chart-stats, .hw-program-list, .hw-temp-table, .hw-tiles, .hw-speed-list, .hw-speed-live) { font-variant-numeric: tabular-nums; }
+
+/* Top programs. */
+.hw-program-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hw-program-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; font-size: calc(14px * var(--hw-fs)); }
+.hw-program-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hw-program-list strong { font-weight: 600; text-align: right; }
+.hw-program-list .hw-bar { grid-column: 1 / -1; }
+
+/* Drives and temperatures. */
+.hw-drive { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.hw-temp-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: calc(14px * var(--hw-fs)); }
+.hw-temp-table thead th:first-child { width: 46%; }
+.hw-temp-table :is(th, td) { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 500; }
+.hw-temp-table :is(th[scope="row"], thead th:first-child) { text-align: left; overflow-wrap: anywhere; }
+.hw-temp-table thead th { color: var(--muted); font-size: calc(12px * var(--hw-fs)); }
+
+/* The speed test. */
+.hw-speed { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--hw-tint); }
+.hw-actions { gap: 8px; }
+.hw-actions > button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.hw-speed-live { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; }
+.hw-speed-live strong { font-size: calc(26px * var(--hw-fs)); }
+.hw-speed-live small, .hw-tiles small { color: var(--muted); font-size: .6em; }
+.hw-confirm { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--hw-warn) 12%, transparent); }
+.hw-confirm p { margin: 0; }
+.hw-speed-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: calc(13px * var(--hw-fs)); }
+.hw-speed-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }

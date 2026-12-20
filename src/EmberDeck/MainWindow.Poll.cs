@@ -42,6 +42,8 @@ public partial class MainWindow
                 {
                     _lastSensors = read = _sensorRange.Apply(read); _sensorsAt = DateTimeOffset.UtcNow;
                     Try("sensor-warnings", () => _notifications.CheckSensors(read, _profile));
+                    // The hour of history of the hardware detail views (MainWindow.Hardware.cs).
+                    RecordHistory(read);
                 }
             }
             var sensors = _lastSensors;
@@ -104,6 +106,8 @@ public partial class MainWindow
                 if (network != null) state["network"] = JsonOptions.Node(network);
                 else if (_publisher.Snapshot["network"] is JsonNode lastNetwork && !Stale("network")) state["network"] = lastNetwork.DeepClone();
             }
+            // Top programs while a hardware detail view is open, and the speed test's state (MainWindow.Hardware.cs).
+            await CollectHardwareDetailsAsync(state, Part);
             // Discord's voice state comes by events; it is read again only while something needs it (every 30 s).
             if (!_discordProbe && HostSchedule.DiscordDue(_discordReadAt, DateTimeOffset.UtcNow, DiscordWanted())) ProbeDiscordAsync().Forget("discord-probe");
             var activity = await BoundedAsync("activity", _activityRead is { IsCompleted: false } ? _activityRead : _activityRead = Task.Run<object?>(ActivityService.Read), null);

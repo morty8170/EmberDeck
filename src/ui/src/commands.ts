@@ -17,6 +17,7 @@ import type { RemoteDiagnosticsView } from "./remote/diagnostics";
 import type { ApprovalChoice, DeviceNotification, DeviceRequest } from "./remote/deviceInbox";
 import type { FpsPermitResult } from "./FpsPermit";
 import type { SensorServiceResult } from "./sensorService";
+import type { HardwareHistory, HistoryGroup, SpeedTestHistory, SpeedTestStart } from "./widgets/hardware/hardwareTypes";
 import type { LibraryEntry } from "./gameLibrary";
 import type { Owned, Suggestion } from "./GamesLibrary";
 import type { IssueRow, Listing, PullRow, ReleaseRow, ReposResult, RunRow, Template } from "./GitHubWidget";
@@ -361,6 +362,16 @@ export type Commands = {
   "demand.set": { args: { topic: DemandTopic; enabled: boolean } & LeaseHolder; result: true };
   /** "Min/Max zurücksetzen": the temperatures' lowest and highest values start over (Sensor.min/max). */
   "sensors.resetRange": { args: None; result: true };
+  // ---- Hardware detail views (widgets/hardware/, host MainWindow.Hardware.cs) ----
+  /** One group's series of the last hour (host SensorHistory, in memory only): shared times, a value null at a gap;
+   * at most 360 points (`points`). */
+  "hardware.history": { args: { group: HistoryGroup; points?: number }; result: HardwareHistory };
+  /** Starts the speed test (one at a time; a second start fails with "Es läuft schon eine Messung."). On a connection
+   * Windows counts as metered nothing starts without `confirmMetered`. Its state follows as the state key "speedtest". */
+  "speedtest.start": { args: { confirmMetered?: boolean }; result: SpeedTestStart };
+  "speedtest.cancel": { args: None; result: true };
+  /** The stored results, newest first (the last 50, speedtest-history.json). */
+  "speedtest.history": { args: None; result: SpeedTestHistory };
   "power.plans": { args: None; result: PowerPlanState };
   "power.setPlan": { args: { id: string }; result: PowerPlanState };
   // ---- picture frame and sleep timer ----

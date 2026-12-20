@@ -143,7 +143,13 @@ public sealed partial class RemoteCommandTable
         ["sensors"] = RemoteScopes.System,
         ["agents"] = RemoteScopes.Agents,
         ["discord"] = RemoteScopes.DiscordVoice,
+        // The top programs of a hardware detail view: program names tell what someone does on the PC, like the window
+        // titles of the data area Windows, so both areas (RemoteFieldPolicy: "processes").
+        ["processes"] = RemoteScopes.System | RemoteScopes.Windows,
     }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>The groups of "hardware.history" (SensorHistory.Groups).</summary>
+    private static readonly FrozenSet<string> HistoryGroups = SensorHistory.Groups.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Home Assistant domains a device may switch ("ha.toggle"), checked here before the host's own rules
     /// (SR-15); scripts and scenes in addition with the device's grant. Locks, alarm panels, cameras, thermostats (no
@@ -202,6 +208,10 @@ public sealed partial class RemoteCommandTable
         ["photos.list"] = View(RemoteScopes.Photos, async (t, c) => await t.Host("photos.list", new() { ["id"] = t.PhotoSource(c) })),
         // Appointments of the Home Assistant calendars: both data areas.
         ["ha.events"] = View(RemoteScopes.HomeAssistant | RemoteScopes.Calendar, async (t, c) => await t.Host("ha.events", t.CalendarArgs(c))),
+        // The hardware detail views (0.34): the hour of history of one group (graphics adapters as in the sensor ids) and
+        // the stored speed test results (time, rates, ping, the connection's kind).
+        ["hardware.history"] = View(RemoteScopes.System, async (t, c) => RemoteProjection.HardwareHistory(await t.Host("hardware.history", HistoryArgs(c.Args)), c.Caller.Handles)),
+        ["speedtest.history"] = View(RemoteScopes.System, async (t, _) => RemoteProjection.SpeedTestHistory(await t.Host("speedtest.history", []))),
         // ---- Control ("Bedienen"): granted per device ----
         ["media.control"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.control", MediaControl(c.Args))),
         ["media.source"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.source", MediaSource(c))),
@@ -215,6 +225,11 @@ public sealed partial class RemoteCommandTable
         ["sleep.resume"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.resume", [])),
         ["sleep.extend"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("sleep.extend", new() { ["minutes"] = Arg.Number(c.Args, "minutes", 0) })),
         ["sleep.cancel"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.cancel", [])),
+        // The speed test of the network detail view: "Bedienen" like the sleep timer – it changes nothing on the PC, but
+        // uses its line for about half a minute and asks Cloudflare, so a device that may only look cannot start one. The
+        // device names nothing but the confirmation for a metered connection; the host marks the test as a device's.
+        ["speedtest.start"] = Control(RemoteScopes.System, async (t, c) => RemoteProjection.SpeedTestStarted(await t.Host("speedtest.start", new() { ["confirmMetered"] = Arg.Flag(c.Args, "confirmMetered"), ["source"] = "device" }))),
+        ["speedtest.cancel"] = Control(RemoteScopes.System, async (t, _) => await t.Host("speedtest.cancel", [])),
         // The PC actions widget's actions, only with the device's own grant "PC-Aktionen" (R42, off by default; it lifts
         // ruling R40 for this grant only): over Wi-Fi too; while Windows is locked or away only what Windows itself offers
         // there (PcActionAllowed); the widget asks first on the device as on the panel, a notice names the device.
@@ -652,6 +667,13 @@ public sealed partial class RemoteCommandTable
         }
         return call;
     }
+
+    /// <summary>"hardware.history": one of the groups and at most SensorHistory.MaxPoints points.</summary>
+    private static JsonObject HistoryArgs(JsonObject args) => new()
+    {
+        ["group"] = Choice(args, "group", HistoryGroups),
+        ["points"] = Math.Clamp(Arg.Int(args, "points", SensorHistory.MaxPoints), 10, SensorHistory.MaxPoints),
+    };
 
     private static JsonObject SleepStart(JsonObject args) => new()
     {

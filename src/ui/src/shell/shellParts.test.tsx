@@ -13,6 +13,7 @@ vi.mock("../DeckContext", async () => {
     useProfile: () => profile,
     useToastState: () => ({ message: "", messageAction: null, toasts: deck.toasts }),
     useSnapshotOf: () => deck.snapshot,
+    useSnapshot: <T,>(selector: (snapshot: Snapshot) => T) => selector(deck.snapshot as Snapshot),
   };
 });
 
@@ -47,8 +48,8 @@ describe("ToastHost", () => {
   });
 });
 
-describe("HardwareDialog", () => {
-  it("lists only CPU temperatures and says when a sensor has no value", async () => {
+describe("HardwareDialog (Sensorstatus: the hardware details at the temperatures, 0.34)", () => {
+  it("lists every temperature with the sensor status and says when a sensor has no value", async () => {
     deck.snapshot = {
       sensorsAt: new Date(2026, 11, 12, 8, 0, 0).getTime(),
       sensors: [
@@ -60,20 +61,25 @@ describe("HardwareDialog", () => {
     } as Partial<Snapshot>;
     const onClose = vi.fn();
     await render(<HardwareDialog onClose={onClose} />);
-    const dialog = getByRole("dialog", "Sensorstatus");
+    const dialog = getByRole("dialog", "Temperaturen");
+    expect(getByRole("heading", "Sensorstatus", dialog)).toBeTruthy();
     expect(dialog.textContent).toContain("CPU Package");
     expect(dialog.textContent).toContain("51 °C");
     expect(dialog.textContent).toContain("Core (Tctl)");
     expect(dialog.textContent).toContain("Nicht verfügbar");
-    expect(dialog.textContent).not.toContain("GPU Core");
+    // Every temperature (the graphics card's too), never a load.
+    expect(dialog.textContent).toContain("GPU Core");
     expect(dialog.textContent).not.toContain("CPU Total");
     expect(dialog.textContent).toContain("Letzter Sensorabruf:");
+    // The other views are one tab away.
+    expect(getByRole("tab", "Temperaturen", dialog).getAttribute("aria-selected")).toBe("true");
+    expect(getByRole("tab", "CPU", dialog)).toBeTruthy();
   });
 
   it("shows the reading error openly instead of values", async () => {
     deck.snapshot = { sensors: [], sensorError: "Sensoren nicht verfügbar", cpuTemperatureIssue: "Kein Temperatursensor gefunden" } as Partial<Snapshot>;
     await render(<HardwareDialog onClose={() => undefined} />);
-    const dialog = getByRole("dialog", "Sensorstatus");
+    const dialog = getByRole("dialog", "Temperaturen");
     expect(getByRole("status", undefined, dialog).textContent).toBe("Sensoren nicht verfügbar");
     expect(dialog.textContent).toContain("Kein Temperatursensor gefunden");
     expect(queryByRole("status", "Letzter Sensorabruf:", dialog)).toBeNull();
