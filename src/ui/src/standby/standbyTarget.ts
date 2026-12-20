@@ -8,8 +8,10 @@ import type { Page, Profile } from "../types";
 import { standbyOf } from "./standbyDesign";
 
 /** The Standby page as shown: the first page of layouts.standby, in the fine raster (a coarse page from an older or
- * hand-made profile is doubled, which looks the same). */
-export const standbyPages = (layouts: Page[]): Page[] => layouts.length ? [toFinePage(layouts[0])] : [];
+ * hand-made profile is doubled, which looks the same). None without one: a phone or tablet gets the profile as the PC
+ * projected it, unrepaired, and its layouts carry only the views of its device layout (RemoteProjection.Profile; with
+ * "automatische Ansichten" off only Start, a custom layout none at all). */
+export const standbyPages = (layouts: Page[] | undefined): Page[] => layouts?.length ? [toFinePage(layouts[0])] : [];
 
 export function standbyTarget(profile: Profile, update: ProfileUpdate, portrait: boolean, gap: number,
   pages: Page[] = standbyPages(profile.layouts.standby)): LayoutTarget {

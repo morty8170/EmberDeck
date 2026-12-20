@@ -190,6 +190,14 @@ describe("the Standby page as a layout target", () => {
     expect(standbyPages(legacy)[0].widgets[0]).toMatchObject({ w: legacy[0].widgets[0].w * 2, h: legacy[0].widgets[0].h * 2 });
   });
 
+  it("is none on a phone or tablet whose projected profile has no Standby page (e2e/remote.spec.ts)", () => {
+    // The PC projects only the views of the device layout (RemoteProjection.Profile): with automatic views off only Start,
+    // a custom layout no view at all, and the device takes the profile unrepaired. App works this out on every device.
+    expect(standbyPages(undefined)).toEqual([]);
+    const projected = { ...defaultProfile(), layouts: { standard: defaultProfile().layouts.standard } } as unknown as Profile;
+    expect(standbyTarget(projected, () => undefined, false, 12).pages).toEqual([]);
+  });
+
   it("marks the Standby as custom on a change only, and never writes a second page or none", () => {
     const t = target(withNightstand());
     t.target().write((pages) => pages);
