@@ -25,5 +25,10 @@ export const enDiscord34: Record<string, string> = {
   "Der Ton klingt auf dem PC und auf Handys und Tablets, die den Timer zeigen, immer wieder, bis du ihn beendest – spätestens nach 30 Minuten hört er von selbst auf.":
     "The sound repeats on the PC and on phones and tablets that show the timer until you end it – after 30 minutes at the latest it stops by itself.",
   "Alarm beenden": "End alarm",
-  "Timer abgelaufen – Alarm beenden": "Timer finished – end the alarm",
+  // Inside the timer's ring while it rings (the action is the button "Alarm beenden").
+  "Abgelaufen": "Time's up",
+  // The sleep timer's fade-out choice (SleepTimer.tsx SleepFade): on the card, in the picker and in the widget's settings.
+  "Leiser werden": "Fade out",
+  "Die Musik wird in der gewählten Zeit vor dem Ende leiser, nie länger als der Timer läuft. Danach stellt EmberDeck die Lautstärke wieder her.":
+    "The music gets quieter during the chosen time before the end, never longer than the timer runs. Afterwards EmberDeck restores the volume.",
 };

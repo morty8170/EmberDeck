@@ -24,6 +24,7 @@ import { remoteHaDomains } from "./remote/haDomains";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
 import { OWN_MAX_SECONDS, ownWords } from "./ownLength";
+import { OwnTimeButton } from "./OwnTimeButton";
 import { repeatAlarm } from "./repeatAlarm";
 import { useLinkState } from "./remote/useLink";
 import { lazyPart } from "./lazyPart";
@@ -333,6 +334,7 @@ export function TimerWidget({ widget }: { widget: Widget }) {
   const [own, setOwn] = useState(false);
   const startOwn = async (seconds: number) => {
     setOwn(false); touch();
+    if (role === "preview") return; // the device centre's preview shows the picker and never sends
     const set = await run("timer.set", args({ id: widget.id, seconds }, ["seconds"]));
     if (!set) return;
     take(set);
@@ -350,7 +352,8 @@ export function TimerWidget({ widget }: { widget: Widget }) {
   const alarm = ringing || repeating;
   // An own length with seconds says so ("1 Min 30 s"), a whole number of minutes as it always did.
   const lengthText = state.duration % 60 === 0 ? t("{value} Minuten", { value: state.duration / 60 }) : ownWords(state.duration);
-  const status = repeating ? t("Timer abgelaufen – Alarm beenden") : ringing ? t("Timer abgelaufen") : running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : lengthText;
+  // Inside the ring only a short word fits at every size; the action ("Alarm beenden") is its own button.
+  const status = repeating || ringing ? t("Abgelaufen") : running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : lengthText;
   // The dial: its minutes; up to two hours, or one hour more than the timer's own length when the PC set more (the host
   // allows a day), so its value is always in range and never jumps. Idle it shows the set minutes (one turn an hour, as
   // the sleep timer), started or paused the time left.
@@ -367,9 +370,9 @@ export function TimerWidget({ widget }: { widget: Widget }) {
       ownLabel={t("Eigene Zeit")} onOwn={() => setOwn(true)} />
     {picker}
   </div>;
-  return <div ref={root} className="timer-widget" data-ringing={alarm || undefined} onPointerDown={single ? () => setRinging(false) : undefined}>
+  return <div ref={root} className="timer-widget" data-ringing={alarm || undefined} data-repeating={repeating || undefined} onPointerDown={single ? () => setRinging(false) : undefined}>
     <div className="timer-face" style={{ ["--progress" as string]: `${Math.round(progress * 360)}deg` }}>
-      <strong aria-live="off">{clock(left)}</strong>
+      <strong aria-live="off" data-long={clock(left).length > 5 || undefined}>{clock(left)}</strong>
       <small role={alarm ? "alert" : undefined}>{status}</small>
     </div>
     <div className="timer-actions">
@@ -381,8 +384,11 @@ export function TimerWidget({ widget }: { widget: Widget }) {
       <button className="icon-button timer-own-icon" aria-label={t("Eigene Zeit")} aria-haspopup="dialog" disabled={running} onClick={() => setOwn(true)}><Timer size={22} /></button>
       {state.dndSet && <BellOff size={18} className="timer-dnd" aria-label={t("Nicht stören aktiv")} />}
     </div>
-    <div className="timer-presets">{[5, 15, 25, 45].map((m) => <button key={m} className={state.duration === m * 60 && !running ? "active" : ""} onClick={() => preset(m)} disabled={running}>{m} {" "}{t("min")}</button>)}
-      <button className="timer-own" aria-haspopup="dialog" disabled={running} onClick={() => setOwn(true)}><Timer size={16} aria-hidden="true" />{t("Eigene Zeit")}</button></div>
+    {/* While the alarm repeats, the presets make room for the one thing to do: a large "Alarm beenden". */}
+    {repeating ? <div className="timer-presets timer-ringing-action">
+      <button type="button" className="timer-end" onClick={stopAlarm}><BellOff size={22} aria-hidden="true" />{t("Alarm beenden")}</button></div>
+      : <div className="timer-presets">{[5, 15, 25, 45].map((m) => <button key={m} className={state.duration === m * 60 && !running ? "active" : ""} onClick={() => preset(m)} disabled={running}>{m} {" "}{t("min")}</button>)}
+        <OwnTimeButton disabled={running} onOpen={() => setOwn(true)} /></div>}
     {picker}
   </div>;
 }

@@ -20,10 +20,11 @@
 .audio-devices-list { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px; }
 .audio-devices-list > * { flex: none; }
 .audio-devices-widget[data-paged], .audio-devices-widget[data-paged] .audio-devices-list { overflow: hidden; }
-.audio-devices-more { position: relative; flex: none; align-self: center; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid #ffffff1f;
-  background: #ffffff0d; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
-/* Its touch target is 44 px high (into the gap above and the card's padding below). */
-.audio-devices-more::after { content: ""; position: absolute; inset: -6px -4px; }
+.audio-devices-more { position: relative; flex: none; align-self: center; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid #51464e;
+  background: #2a252b; color: #e9dfe2; font-size: max(12px, calc(13px * var(--font-scale))); }
+/* Its touch target is 44 px high and wider than the pill (an invisible hit area into the gap above and the card's padding
+   below), so the paging maths keeps the 32 px of the pill. Same surface and text as the device rows, so the contrast follows the theme. */
+.audio-devices-more::after { content: ""; position: absolute; inset: -6px -8px; }
 /* Compact rows (the doubled attribute outweighs the device's narrow-card padding in remote.css). */
 .app .audio-devices-widget[data-compact][data-compact] .audio-devices { gap: 6px; }
 .app .audio-devices-widget[data-compact][data-compact] .audio-devices > button { min-height: 44px; gap: 8px; padding: 4px 22px 4px 10px; border-radius: 14px; position: relative; }
@@ -57,8 +58,14 @@
   width: min(36cqw, calc(100cqh - 126px));
   min-width: 84px;
   background: radial-gradient(closest-side, #221e25 82%, transparent 83%), conic-gradient(var(--accent) var(--progress, 0deg), #ffffff14 0); }
-.timer-face strong { font-size: calc(clamp(20px, 9cqh, 40px) * var(--font-scale)); font-variant-numeric: tabular-nums; }
-.timer-face small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+/* The ring is its own container: the time and the status are sized from the ring's width, so they scale with it at every
+   card size (the time never wider than the ring's inside: "10:00" is about 2.9 em wide, "1:05:00" about 4.1 em). */
+.timer-face { container-type: inline-size; container-name: timer-face; }
+.timer-face strong { font-size: min(calc(clamp(14px, 20cqw, 40px) * var(--font-scale)), 21cqw); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.timer-face strong[data-long] { font-size: min(calc(clamp(12px, 14cqw, 32px) * var(--font-scale)), 15cqw); }
+.timer-face small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); max-width: 74cqw; text-align: center; line-height: 1.2; text-wrap: balance; }
+/* Too small a ring for a line under the time. */
+@container timer-face (max-width: 109px) { .timer-face small { display: none; } }
 .timer-actions { display: flex; align-items: center; }
 .timer-actions .play-button { border-radius: 50%; background: #fff2df; color: #36222a; display: grid; place-items: center; width: 52px; min-width: 52px; height: 52px; }
 .timer-dnd { color: var(--accent); }
@@ -110,7 +117,25 @@
 .timer-presets button { min-height: 44px; white-space: nowrap; }
 /* "Eigene Zeit" (OwnDuration.tsx): a wide button under the presets; where the presets are hidden (small cards) the same
    choice is a round icon button beside start and reset. */
-.timer-presets .timer-own { grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* The kitchen timer's last cell spans the row (five cells in two columns). */
+.timer-presets .own-time-button { grid-column: 1 / -1; }
+/* The same cell in both timers' preset grids (OwnTimeButton.tsx): a preset's height, rounding, surface and text, with the
+   timer symbol in front. The label stays on one line. */
+.own-time-button { min-height: 44px; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px;
+  border-radius: 12px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; font-size: max(12px, calc(13px * var(--font-scale))); }
+.own-time-button > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.own-time-button > svg { flex: none; }
+.own-time-button:disabled { opacity: .5; }
+/* While the alarm repeats the presets give way to one large action (no hidden wrap, no clipped text in the ring). */
+.timer-presets.timer-ringing-action { grid-template-columns: minmax(0, 1fr); }
+@container deck-widget (max-width: 379px) { .own-time-button > svg { display: none; } }
+.timer-presets .timer-end { min-height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 16px; border-radius: 14px;
+  background: var(--accent); border: 1px solid var(--accent); color: var(--accent-ink); font-size: calc(17px * var(--font-scale)); font-weight: 700; }
+.timer-presets .timer-end:focus-visible { outline: 3px solid var(--text, #fff); outline-offset: 2px; }
+/* The round stop button beside start is for cards without the large one (their presets are hidden); with it, one is enough. */
+.timer-widget[data-repeating] .timer-actions .timer-stop { background: var(--accent); color: var(--accent-ink); }
+.timer-widget[data-repeating] .timer-actions .timer-stop { display: none; }
+@container deck-widget (max-width: 300px) or (max-height: 230px) { .timer-widget[data-repeating] .timer-actions .timer-stop { display: grid; } }
 .timer-presets button:disabled { opacity: .5; }
 .timer-actions .timer-own-icon { display: none; }
 @container deck-widget (max-width: 300px) or (max-height: 230px) { .app .widget .timer-actions .icon-button.timer-own-icon { display: inline-flex; } }@container deck-widget (max-height: 230px) {
@@ -133,7 +158,6 @@
   .timer-actions .icon-button.timer-plus, .timer-dnd { display: none; }
   .timer-widget { gap: 6px 8px; }
   .timer-face { min-width: 64px; width: min(40cqw, calc(100cqh - 56px)); }
-  .timer-face small { display: none; }
   .timer-actions .play-button { width: 44px; min-width: 44px; height: 44px; }
   .timer-actions .icon-button { width: 44px; min-width: 44px; height: 44px; }
   .network-widget { grid-template-columns: 1fr 1fr; }
@@ -148,7 +172,6 @@
 }
 @container deck-widget (max-width: 220px) {
   .timer-actions { flex-direction: row; gap: 4px; }
-  .timer-face strong { font-size: calc(15px * var(--font-scale)); }
 }
 /* Audit fixes */
 .app .mixer-content .audio-controls > .icon-button, .app .mixer-content.expanded .audio-controls .icon-button { width: 52px; min-width: 52px; height: 52px; }
