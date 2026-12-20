@@ -25,7 +25,8 @@ In scope: the Windows host (`src/EmberDeck`), the interface (`src/ui`), the Embe
 repository. This includes the optional local web interface for phones and tablets (the server on the home network
 with its WebSocket and HTTP fallback, its pairing, sign-in, rights and data areas, the page it serves, and the device
 centre's live preview on the PC) and its Windows Firewall rule, the optional remote access over a private VPN (the
-listener on the PC's Tailscale address, its own firewall rule and how EmberDeck recognises the Tailscale adapter; see
+listener on the PC's Tailscale address, its own firewall rule, how EmberDeck recognises the Tailscale adapter, the
+signed address it gives paired devices and the one-tap handover of a browser page; see
 [docs/remote-access.md](docs/remote-access.md)), and the optional EmberDeck app for Android (`android/`,
 `scripts/android/`: its entrance, JavaScript bridge, key storage and cable proof, and how EmberDeck installs it over
 `adb`).
@@ -40,8 +41,9 @@ can work out that device's key; new devices may do everything by default, so som
 traffic can trigger what a device's rights allow (shortcuts, scripts, PC actions, AI approvals …) unless you restrict
 them or use the USB cable with the EmberDeck app ([limits](docs/phone-and-tablet.md#limits), threat model T20, T22,
 T29, T31 and T32). With the remote access, every device in your own Tailscale network can reach the pairing page (a
-pairing still needs your confirmation on the PC), and the connection is HTTP inside the VPN, which encrypts it
-(threat model T38).
+pairing still needs your confirmation on the PC, a handover the device paired before), someone who sees a handover's
+whole address within its minute and is in your Tailscale network could use it first, and the connection is HTTP inside
+the VPN, which encrypts it (threat model T38).
 
 ## How the project checks security
 

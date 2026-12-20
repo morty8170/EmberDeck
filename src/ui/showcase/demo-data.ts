@@ -284,10 +284,9 @@ export const demoRemote = () => ({
   reason: null as string | null, firewall: "ok", category: "private", isolated: false, startHidden: true,
   pairing: null as null | { url: string; code: string; expires: string; manualExpires: string },
   // What remote.pair.start shows (QR fragment: base64url of "demo-showcase-12", not a real secret).
-  demoPairing: { url: "http://192.0.2.10:47823/#pair=ZGVtby1zaG93Y2FzZS0xMg", code: "K7QF-2M9D-X4TB-H8RW" } as
-    { url: string; code: string; vpnUrl?: string },
-  /** "Fernzugriff" (remote access over a private VPN): off, as in a new installation; the capture's remote-access scene
-   *  turns it on with demoVpn below. */
+  demoPairing: { url: "http://192.0.2.10:47823/#pair=ZGVtby1zaG93Y2FzZS0xMg", code: "K7QF-2M9D-X4TB-H8RW" },
+  /** "Unterwegs (über Tailscale)" (remote access over a private VPN): off, as in a new installation; the capture's
+   *  remote-access scene turns it on with demoVpn below. */
   vpn: { enabled: false, listening: false, address: null as string | null, reason: "off" as string | null, firewall: "missing",
     category: "unknown", adapterFound: false, adapterUp: false, name: null as string | null },
   devices: [
@@ -347,15 +346,13 @@ export const demoRemote = () => ({
   },
 });
 
-/** "Fernzugriff" switched on and ready (the remote-access scene): Tailscale's adapter up with an invented tailnet address
- *  (100.101.102.103, the same artificial sample as the tests; never this PC's), the VPN rule in place, Windows calling the
- *  adapter "Öffentlich" as it usually does, no MagicDNS name, and the self-test passed. The pairing dialog then offers the
- *  VPN address beside the Wi-Fi one. */
+/** "Auch unterwegs erreichbar" switched on and ready (the remote-access scene): Tailscale's adapter up with an invented
+ *  tailnet address (100.101.102.103, the same artificial sample as the tests; never this PC's), the VPN rule in place,
+ *  Windows calling the adapter "Öffentlich" as it usually does, no MagicDNS name, and the self-test passed. */
 export const demoVpn = () => {
   const address = "100.101.102.103";
   return {
     vpn: { enabled: true, listening: true, address, reason: null, firewall: "ok", category: "public", adapterFound: true, adapterUp: true, name: null },
-    vpnUrl: `http://${address}:47823/#pair=ZGVtby1zaG93Y2FzZS0xMg`,
     checks: [
       { id: "vpn-adapter", state: "ok", code: "ok", params: null },
       { id: "vpn-profile", state: "ok", code: "ok", params: { category: "public" } },

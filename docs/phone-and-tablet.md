@@ -6,8 +6,9 @@ EmberDeck can show its dashboard on an iPhone, an iPad or an Android phone or ta
 monitor. This is **optional and off by default**. EmberDeck still runs on your Windows PC; the phone displays the
 dashboard over your home network or a USB cable and, with the rights you leave on, operates it like the panel.
 Everything is set up on the PC. On Android you can use the **EmberDeck app**, which EmberDeck installs over the USB
-cable; iPhone and iPad use the page as a Home Screen app. Away from home, the optional
-[remote access over a private VPN](remote-access.md) (Tailscale) builds on it.
+cable; iPhone and iPad use the page as a Home Screen app. Away from home, the paired devices can use the optional
+[remote access over a private VPN](remote-access.md) (Tailscale, **Settings → Phone & tablet → On the road**), with
+the same pairing.
 
 > [!IMPORTANT]
 > The connection over Wi-Fi is **not encrypted** (plain HTTP in your home network). It is meant for a network you
@@ -621,8 +622,8 @@ makers' installation blocks.
   the cable it uses the cable; without it, it uses the PC's Wi-Fi address, which EmberDeck gave it over the cable (a
   private address only). It is one device in the device centre with one set of rights. Plugging the cable in again
   switches back without a new pairing. Over Wi-Fi the connection is unencrypted, as in a browser. Since app 1.1 it also
-  keeps an optional **address for on the road** for the [remote access over a private VPN](remote-access.md#the-emberdeck-app-android)
-  and tries it after the cable and the Wi-Fi, with the same pairing.
+  learns the **address for on the road** of the [remote access over a private VPN](remote-access.md#on-the-phone) from
+  the PC by itself and tries it after the cable and the Wi-Fi, with the same pairing.
 - **Its own screens instead of browser errors:** **PC not reachable** (**PC nicht erreichbar**) with the code
   `E-APP-UNREACHABLE`, **Try again now** (**Jetzt erneut versuchen**) and **Change Wi-Fi address** (**WLAN-Adresse
   ändern**); it tries again every 5 seconds by itself. Without a PC it knows, the app shows **Connect to your PC**
@@ -870,8 +871,8 @@ check why.** (**Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, wora
    rule** (**Firewall freigeben**), **Open network in Windows** (**Netzwerk in Windows öffnen**), **Choose network
    adapter** (**Netzwerkadapter wählen**), **Open the USB assistant** (**USB-Assistent öffnen**), **Restart
    pairing** (**Kopplung neu starten**), **Show the address to type** (**Adresse zum Abtippen anzeigen**), **Open on
-   the phone again** (**Erneut am Handy öffnen**), **Open remote access** (**Fernzugriff öffnen**), **Allow the
-   firewall for VPN** (**Firewall für VPN freigeben**) or **Check again** (**Erneut prüfen**). What the PC cannot see, such
+   the phone again** (**Erneut am Handy öffnen**), **Open the road settings** (**Unterwegs-Einstellungen öffnen**),
+   **Allow the firewall for VPN** (**Firewall für VPN freigeben**) or **Check again** (**Erneut prüfen**). What the PC cannot see, such
    as a guest Wi-Fi or isolation in the router, is marked **Please check** (**Bitte prüfen**). The help never switches
    the USB cable on itself: with the cable off, its step leads to the USB assistant, where the switch **Allow the USB
    connection** says what EmberDeck then loads from Google.
@@ -916,7 +917,7 @@ Start with [Not working?](#not-working): it runs the checks and names the steps 
 | USB: **Allow on the phone** (**Am Handy erlauben**) | The phone asks whether to allow USB debugging from this PC. Confirm it there (**Always allow**). Nothing shows up at all: use a data cable and check that USB debugging is on. |
 | USB: an `adb` of another version already runs | Another tool (for example Android Studio) runs its own `adb` server. Close it, or choose that tool's `adb` folder with **Choose adb folder** (**adb-Ordner wählen**); with EmberDeck's own copy, **Update the tool** (**Werkzeug aktualisieren**) loads the current one. |
 | USB: the phone is not found | Use a data cable, check that USB debugging is on, try another USB port. Some makers need their USB driver (the assistant links to the driver pages after 20 seconds). |
-| The EmberDeck app shows **PC not reachable** (**PC nicht erreichbar**) | Neither the cable nor the Wi-Fi nor the address for on the road answers. Is EmberDeck running on the PC? On the cable: **Over USB (Android)** on and the forwarding active; on Wi-Fi: same network; on the road: Tailscale connected on the phone and [remote access](remote-access.md) active on the PC. The app tries again every 5 seconds. See [The app's codes](#the-apps-codes). |
+| The EmberDeck app shows **PC not reachable** (**PC nicht erreichbar**) | Neither the cable nor the Wi-Fi nor the address for on the road answers. Is EmberDeck running on the PC? On the cable: **Over USB (Android)** on and the forwarding active; on Wi-Fi: same network; on the road: Tailscale connected on the phone and **Reachable on the road too** ([remote access](remote-access.md)) on at the PC. The app tries again every 5 seconds. See [The app's codes](#the-apps-codes). |
 | The EmberDeck app goes black for a moment | After the cable was out or something else answered on it, the app restarts itself once before it uses the cable again. A pairing that was running then must be started again with **Open and pair**. |
 | The phone's screen goes off while the app shows **PC not reachable** | On purpose: the app's own screens keep the display on for 3 minutes at most, then the phone's screen timeout applies. Tap the phone to wake it; the app connects again by itself. |
 | Back closes a sheet instead of the app | On purpose: back first closes what is open on top of the page. With nothing open it says **Press back again to exit**. |

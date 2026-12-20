@@ -6,8 +6,9 @@ EmberDeck kann sein Dashboard auf einem iPhone, iPad oder Android-Handy bzw. -Ta
 zweiten Monitor. Das ist **freiwillig und standardmäßig aus**. EmberDeck läuft weiter auf deinem Windows-PC; das Handy
 zeigt das Dashboard über dein Heimnetz oder ein USB-Kabel an und bedient es mit den Rechten, die du anlässt, wie das
 Panel. Eingerichtet wird alles am PC. Unter Android kannst du die **EmberDeck-App** nutzen, die EmberDeck per USB-Kabel
-installiert; iPhone und iPad nutzen die Seite als Home-Bildschirm-App. Für unterwegs baut der freiwillige
-[Fernzugriff über ein privates VPN](remote-access.md) (Tailscale, Anleitung auf Englisch) darauf auf.
+installiert; iPhone und iPad nutzen die Seite als Home-Bildschirm-App. Unterwegs nutzen die gekoppelten Geräte auf
+Wunsch den [Fernzugriff über ein privates VPN](remote-access.md) (Tailscale, **Einstellungen → Handy & Tablet →
+Unterwegs**, Anleitung auf Englisch), mit derselben Kopplung.
 
 > [!IMPORTANT]
 > Die Verbindung über WLAN ist **unverschlüsselt** (einfaches HTTP im Heimnetz). Sie ist für ein Netz gedacht, dem du
@@ -610,9 +611,9 @@ der Hersteller.
 - **Ein Gerät für Kabel und WLAN.** Die App bewahrt ihre Kopplung im eigenen Speicher auf, nicht je Seitenadresse. Am
   Kabel nutzt sie das Kabel; ohne Kabel die WLAN-Adresse des PCs, die EmberDeck ihr über das Kabel gegeben hat (nur eine
   private Adresse). In der Gerätezentrale ist sie ein Gerät mit einem Satz Rechte. Wieder eingestecktes Kabel schaltet
-  ohne neue Kopplung zurück. Über WLAN ist die Verbindung unverschlüsselt, wie im Browser. Seit App 1.1 bewahrt sie
-  außerdem eine freiwillige **Adresse für unterwegs** für den [Fernzugriff über ein privates VPN](remote-access.md#the-emberdeck-app-android)
-  auf und versucht sie nach Kabel und WLAN, mit derselben Kopplung.
+  ohne neue Kopplung zurück. Über WLAN ist die Verbindung unverschlüsselt, wie im Browser. Seit App 1.1 lernt sie
+  außerdem die **Adresse für unterwegs** des [Fernzugriffs über ein privates VPN](remote-access.md#on-the-phone) selbst
+  vom PC und versucht sie nach Kabel und WLAN, mit derselben Kopplung.
 - **Eigene Bildschirme statt Fehlerseiten des Browsers:** **PC nicht erreichbar** mit dem Code `E-APP-UNREACHABLE`,
   **Jetzt erneut versuchen** und **WLAN-Adresse ändern**; sie versucht es von selbst alle 5 Sekunden erneut. Ohne
   bekannten PC zeigt die App **Mit dem PC verbinden** (ohne Code) mit dem Feld **WLAN-Adresse vom PC**. Eine dort
@@ -849,8 +850,8 @@ liegt.**
 
 4. Das Ergebnis ist eine geordnete Liste von Schritten. Wo EmberDeck einen Schritt selbst erledigen kann, hat er einen
    Knopf: **Firewall freigeben**, **Netzwerk in Windows öffnen**, **Netzwerkadapter wählen**, **USB-Assistent
-   öffnen**, **Kopplung neu starten**, **Adresse zum Abtippen anzeigen**, **Erneut am Handy öffnen**, **Fernzugriff
-   öffnen**, **Firewall für VPN freigeben** oder **Erneut prüfen**. Was der PC nicht sehen kann, etwa ein Gäste-WLAN oder eine Isolation im Router, ist mit **Bitte
+   öffnen**, **Kopplung neu starten**, **Adresse zum Abtippen anzeigen**, **Erneut am Handy öffnen**,
+   **Unterwegs-Einstellungen öffnen**, **Firewall für VPN freigeben** oder **Erneut prüfen**. Was der PC nicht sehen kann, etwa ein Gäste-WLAN oder eine Isolation im Router, ist mit **Bitte
    prüfen** markiert. Die Hilfe schaltet das USB-Kabel nie selbst ein: Ist es aus, führt sein Schritt zum
    USB-Assistenten, wo der Schalter **USB-Verbindung erlauben** sagt, was EmberDeck dann von Google lädt.
 5. Hilft nichts davon: **Problem melden** erstellt einen Bericht ohne persönliche Daten
@@ -896,7 +897,7 @@ Nach Symptom:
 | USB: **Am Handy erlauben** | Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll. Bestätige dort (**Immer zulassen**). Erscheint gar nichts: ein Datenkabel nutzen und prüfen, ob USB-Debugging an ist. |
 | USB: schon ein `adb` in anderer Version | Ein anderes Werkzeug (zum Beispiel Android Studio) betreibt einen eigenen `adb`-Server. Schließe es oder wähle mit **adb-Ordner wählen** dessen `adb`-Ordner; bei EmberDecks eigener Kopie lädt **Werkzeug aktualisieren** die aktuelle. |
 | USB: Handy wird nicht erkannt | Datenkabel nutzen, prüfen, ob USB-Debugging an ist, einen anderen USB-Anschluss versuchen. Manche Hersteller brauchen ihren USB-Treiber (der Assistent verlinkt die Treiberseiten nach 20 Sekunden). |
-| Die EmberDeck-App zeigt **PC nicht erreichbar** | Weder Kabel noch WLAN noch die Adresse für unterwegs antworten. Läuft EmberDeck am PC? Am Kabel: **Per USB (Android)** an und die Weiterleitung aktiv; im WLAN: dasselbe Netz; unterwegs: Tailscale am Handy verbunden und [Fernzugriff](remote-access.md) am PC aktiv. Die App versucht es alle 5 Sekunden erneut. Siehe [Die Codes der App](#die-codes-der-app). |
+| Die EmberDeck-App zeigt **PC nicht erreichbar** | Weder Kabel noch WLAN noch die Adresse für unterwegs antworten. Läuft EmberDeck am PC? Am Kabel: **Per USB (Android)** an und die Weiterleitung aktiv; im WLAN: dasselbe Netz; unterwegs: Tailscale am Handy verbunden und **Auch unterwegs erreichbar** ([Fernzugriff](remote-access.md)) am PC an. Die App versucht es alle 5 Sekunden erneut. Siehe [Die Codes der App](#die-codes-der-app). |
 | Die EmberDeck-App wird kurz schwarz | War das Kabel ab oder hat etwas anderes darauf geantwortet, startet die App einmal neu, bevor sie das Kabel wieder nutzt. Eine Kopplung, die dabei lief, mit **Öffnen und koppeln** neu starten. |
 | Das Display geht aus, während die App **PC nicht erreichbar** zeigt | Gewollt: Die eigenen Bildschirme der App halten das Display höchstens 3 Minuten an, danach gilt die Zeitsperre des Handys. Handy antippen weckt es; die App verbindet sich von selbst neu. |
 | Zurück schließt ein Blatt statt der App | Gewollt: Zurück schließt zuerst, was über der Seite offen ist. Ist nichts offen, sagt es **Zum Beenden noch einmal drücken**. |
