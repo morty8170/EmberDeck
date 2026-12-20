@@ -12,8 +12,8 @@
 .hw-tabs > button:focus-visible, .hw-choice > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* On a phone's sheet the tabs stay one row that scrolls sideways (the sheet itself scrolls up and down, like the widget
    library's categories); the edge fades where more tabs follow (data-more from the component). The padding keeps the
-   focus ring inside the row. */
-.hw-sheet .hw-tabs { flex-wrap: nowrap; margin: -4px; padding: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+   focus ring inside the row; only the left one is pulled back (on the right the sheet's body would scroll sideways). */
+.hw-sheet .hw-tabs { flex-wrap: nowrap; margin: -4px 0 -4px -4px; padding: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
   touch-action: pan-x; overscroll-behavior-x: contain; }
 .hw-sheet .hw-tabs::-webkit-scrollbar { display: none; }
 .hw-sheet .hw-tabs > button { flex: none; padding: 0 12px; white-space: nowrap; }
