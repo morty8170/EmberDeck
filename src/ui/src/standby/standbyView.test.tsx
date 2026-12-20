@@ -82,6 +82,28 @@ describe("the Standby view", () => {
     expect(getByRole("button", "Bilder wählen", hint)).toBeTruthy();
   });
 
+  it("runs nothing of its own outside Standby: the photos are read when it shows, and stop with it", async () => {
+    const photos = { id: "0123456789abcdef", name: "Urlaub", kind: "folder" as const };
+    fakeDeck.reset({ profile: profileWith((p) => { applyStandbyTemplate(p, "photoFrame", { weather: false, calendar: false }); p.settings.standby!.photoSource = photos; }), snapshot });
+    fakeDeck.actions.run.mockImplementation(async (method: string) => method === "photos.list"
+      ? { found: true, missing: 0, items: [{ url: "https://photos.emberdeck.local/a.jpg", name: "a", date: 0 }, { url: "https://photos.emberdeck.local/b.jpg", name: "b", date: 0 }] } : undefined);
+    const reads = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "photos.list").length;
+    await render(<App />);
+    expect(document.querySelector(".standby-backdrop")).toBeNull();
+    expect(document.querySelector(".standby-stage")).toBeNull();
+    expect(reads()).toBe(0);
+    await showStandby();
+    expect(document.querySelector(".standby-backdrop .standby-photo")).not.toBeNull();
+    // Once (twice in StrictMode's double effect), not per render.
+    const shown = reads();
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThanOrEqual(2);
+    await click(getByRole("button", "Ansichten"));
+    await click([...document.querySelectorAll<HTMLButtonElement>(".view-choices button")].find((b) => b.textContent === "Start")!);
+    expect(document.querySelector(".standby-backdrop")).toBeNull();
+    expect(reads()).toBe(shown);
+  });
+
   it("shows the OLED notice on a designed page without an OLED tile while the protection runs", async () => {
     fakeDeck.reset({ profile: profileWith((p) => applyStandbyTemplate(p, "nightstand", { weather: false, calendar: false })), snapshot: { ...snapshot, oledActive: true } });
     await render(<App />);
