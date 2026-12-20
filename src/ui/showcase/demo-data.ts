@@ -78,6 +78,19 @@ export const sensorBase = [
   { id: "windows/ram/used", name: "RAM belegt", group: "RAM", kind: "Data", unit: "GB", value: 15.1, wobble: .3 },
   { id: "windows/ram/total", name: "RAM gesamt", group: "RAM", kind: "Data", unit: "GB", value: 32, wobble: 0 },
   { id: "/intelcpu/0/temperature/16", name: "CPU Package", group: "Intel Core i7-14700K", kind: "Temperature", unit: "°C", value: 51, wobble: 4, min: 34, max: 83 },
+  // The hardware detail views (0.34): per-core load and clock and the package power; the graphics card's memory, clocks,
+  // power, fan and hot spot; a drive's temperature.
+  ...[31, 18, 44, 12, 27, 9, 36, 15].map((value, i) => ({ id: `/intelcpu/0/load/${i + 1}`, name: `CPU Core #${i + 1}`, group: "Intel Core i7-14700K", kind: "Load", unit: "%", value, wobble: 10 })),
+  ...[5400, 4300, 5300, 4200, 5200, 4100, 5500, 4200].map((value, i) => ({ id: `/intelcpu/0/clock/${i + 1}`, name: `Core #${i + 1}`, group: "Intel Core i7-14700K", kind: "Clock", unit: "MHz", value, wobble: 120 })),
+  { id: "/intelcpu/0/power/0", name: "CPU Package", group: "Intel Core i7-14700K", kind: "Power", unit: "W", value: 64, wobble: 14 },
+  { id: "/gpu-demo/0/smalldata/1", name: "GPU Memory Used", group: "NVIDIA GeForce RTX 4070", kind: "SmallData", unit: "MB", value: 5120, wobble: 60 },
+  { id: "/gpu-demo/0/smalldata/2", name: "GPU Memory Total", group: "NVIDIA GeForce RTX 4070", kind: "SmallData", unit: "MB", value: 12282, wobble: 0 },
+  { id: "/gpu-demo/0/clock/0", name: "GPU Core", group: "NVIDIA GeForce RTX 4070", kind: "Clock", unit: "MHz", value: 2475, wobble: 60 },
+  { id: "/gpu-demo/0/clock/1", name: "GPU Memory", group: "NVIDIA GeForce RTX 4070", kind: "Clock", unit: "MHz", value: 10501, wobble: 0 },
+  { id: "/gpu-demo/0/power/0", name: "GPU Package", group: "NVIDIA GeForce RTX 4070", kind: "Power", unit: "W", value: 118, wobble: 25 },
+  { id: "/gpu-demo/0/fan/1", name: "GPU Fan 1", group: "NVIDIA GeForce RTX 4070", kind: "Fan", unit: "RPM", value: 1180, wobble: 60 },
+  { id: "/gpu-demo/0/temperature/2", name: "GPU Hot Spot", group: "NVIDIA GeForce RTX 4070", kind: "Temperature", unit: "°C", value: 66, wobble: 3, min: 49, max: 84 },
+  { id: "/nvme/0/temperature/0", name: "Composite Temperature", group: "NVMe SSD 2 TB", kind: "Temperature", unit: "°C", value: 43, wobble: 1, min: 36, max: 52 },
 ];
 /** Values while the demo game runs (Gaming view). */
 export const sensorGaming: Record<string, number> = {
@@ -371,6 +384,56 @@ export function demoSpotify() {
   };
 }
 
+/** The hardware detail views (0.34): the shape of each series of the last hour (unit, base value, swing; the shim draws
+ *  the hour from it, with a short gap where the demo PC slept), invented top programs, and invented speed test results
+ *  (the shim never measures; a started test plays a short demo run). */
+export const demoHardware = () => {
+  const gb = (n: number) => Math.round(n * 1e9);
+  return {
+    history: {
+      cpu: { "cpu.load": ["%", 24, 14], "cpu.temp": ["°C", 52, 7], "cpu.clock": ["MHz", 4750, 350], "cpu.power": ["W", 66, 22] },
+      gpu: { "/gpu-demo/0|load": ["%", 40, 28], "/gpu-demo/0|temp": ["°C", 55, 9], "/gpu-demo/0|vram": ["MB", 5200, 900], "/gpu-demo/0|clock": ["MHz", 2380, 260],
+        "/gpu-demo/0|power": ["W", 120, 55], "/gpu-demo/0|fan": ["RPM", 1150, 220] },
+      ram: { "ram.load": ["%", 47, 4], "ram.used": ["GB", 15.1, 1.3] },
+      net: { "net.down": ["B/s", 3_400_000, 2_600_000], "net.up": ["B/s", 420_000, 300_000], "net.ping": ["ms", 13, 4] },
+    } as Record<string, Record<string, [string, number, number]>>,
+    processes: {
+      at: 0, warming: false, gpuError: null, error: null,
+      cpu: [
+        { name: "skyline-drift", count: 1, cpu: 18.4, memory: gb(3.85), gpu: 71, vram: gb(4.6) },
+        { name: "browser", count: 9, cpu: 6.2, memory: gb(1.92), gpu: 4.5, vram: gb(0.42) },
+        { name: "photo-studio", count: 1, cpu: 3.1, memory: gb(1.24), gpu: 0.6, vram: gb(0.31) },
+        { name: "EmberDeck", count: 1, cpu: 1.4, memory: gb(0.29), gpu: 1.2, vram: gb(0.09) },
+        { name: "music-player", count: 2, cpu: 0.8, memory: gb(0.21), gpu: null, vram: null },
+      ],
+      memory: [
+        { name: "skyline-drift", count: 1, cpu: 18.4, memory: gb(3.85), gpu: 71, vram: gb(4.6) },
+        { name: "browser", count: 9, cpu: 6.2, memory: gb(1.92), gpu: 4.5, vram: gb(0.42) },
+        { name: "photo-studio", count: 1, cpu: 3.1, memory: gb(1.24), gpu: 0.6, vram: gb(0.31) },
+        { name: "Memory Compression", count: 1, cpu: 0.1, memory: gb(0.61), gpu: null, vram: null },
+        { name: "EmberDeck", count: 1, cpu: 1.4, memory: gb(0.29), gpu: 1.2, vram: gb(0.09) },
+      ],
+      gpu: [
+        { name: "skyline-drift", count: 1, cpu: 18.4, memory: gb(3.85), gpu: 71, vram: gb(4.6) },
+        { name: "browser", count: 9, cpu: 6.2, memory: gb(1.92), gpu: 4.5, vram: gb(0.42) },
+        { name: "EmberDeck", count: 1, cpu: 1.4, memory: gb(0.29), gpu: 1.2, vram: gb(0.09) },
+        { name: "photo-studio", count: 1, cpu: 3.1, memory: gb(1.24), gpu: 0.6, vram: gb(0.31) },
+      ],
+    },
+    speedHistory: [
+      { daysAgo: 0.2, download: 412.6, upload: 40.8, ping: 11.2, jitter: 1.4, loadedPing: 23.9, connection: "lan" },
+      { daysAgo: 1.1, download: 398.1, upload: 41.5, ping: 10.6, jitter: 1.1, loadedPing: 25.4, connection: "lan" },
+      { daysAgo: 1.9, download: 236.4, upload: 38.2, ping: 15.8, jitter: 3.9, loadedPing: 41.0, connection: "wlan" },
+      { daysAgo: 2.8, download: 421.9, upload: 42.1, ping: 10.9, jitter: 1.2, loadedPing: 22.7, connection: "lan" },
+      { daysAgo: 3.7, download: 389.5, upload: 39.7, ping: 11.8, jitter: 1.6, loadedPing: 27.3, connection: "lan" },
+      { daysAgo: 4.9, download: 251.2, upload: 37.4, ping: 16.4, jitter: 4.4, loadedPing: 44.8, connection: "wlan" },
+      { daysAgo: 5.8, download: 405.3, upload: 41.0, ping: 11.0, jitter: 1.3, loadedPing: 24.1, connection: "lan" },
+      { daysAgo: 6.7, download: 417.8, upload: 40.2, ping: 10.7, jitter: 1.2, loadedPing: 23.5, connection: "lan" },
+    ],
+    speedResult: { download: 418.6, upload: 41.2, ping: 10.8, jitter: 1.3, loadedPing: 24.5, connection: "lan" },
+  };
+};
+
 /** Everything the shim needs, as plain JSON (it runs inside the page). */
 export function demoBundle() {
   return {
@@ -391,6 +454,7 @@ export function demoBundle() {
     heroes: Object.fromEntries(games.map((g) => [g.id, g.hero])),
     calendar: demoCalendar(),
     windows: demoWindows(),
+    hardware: demoHardware(),
   };
 }
 export type DemoBundle = ReturnType<typeof demoBundle>;

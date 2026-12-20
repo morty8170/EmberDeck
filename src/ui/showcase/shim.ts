@@ -25,10 +25,55 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     // The anonymous usage numbers: the demo copy never sends and never asks. Public pictures show no community numbers
     // (they would be invented): the statistic shows its calm "not reachable" line unless a scene sets `community`.
     usageConsent: "unknown" as "unknown" | "granted" | "denied", usageAt: null as string | null,
-    community: null as null | { live: number; day: number; week: number; month: number } };
+    community: null as null | { live: number; day: number; week: number; month: number },
+    // The speed test (0.34): a demo run started by "speedtest.start" or set by a scene (frozen at a moment of the run);
+    // the stored results as the history answers them. Nothing is measured, nothing leaves the PC.
+    speed: null as null | { start: number; frozen: number | null; cancelled: number | null; kept: boolean },
+    speedHistory: demo.hardware.speedHistory.map(({ daysAgo, ...r }: any) => ({ ...r, at: Date.now() - Math.round(daysAgo * 86_400_000), provider: "Cloudflare" })) as any[] };
   w.__showcase = state;
   const emit = (data: unknown) => listeners.slice().forEach((fn) => { try { fn({ data }); } catch (e) { console.error(e); } });
   const t0 = Date.now();
+  // The speed test's demo run (host SpeedTestService's state): ping for 2 s, download for 5 s, upload for 4 s, then the
+  // demo result, which joins the history once.
+  const speedNow = () => {
+    const s = state.speed!;
+    const r = demo.hardware.speedResult;
+    const e = s.cancelled ?? s.frozen ?? (Date.now() - s.start) / 1000;
+    const base = { at: s.start, source: "pc", provider: "Cloudflare", connection: r.connection, metered: false, error: null };
+    const wave = (v: number) => Math.round(v * (0.94 + 0.06 * Math.sin(e * 3.7)) * 10) / 10;
+    if (s.cancelled !== null) return { ...base, running: false, phase: "cancelled", progress: 0, mbps: null };
+    if (e < 2) return { ...base, running: true, phase: "latency", progress: 0.15 * e / 2, mbps: null, ping: e > 0.4 ? r.ping : null };
+    if (e < 7) return { ...base, running: true, phase: "download", progress: 0.15 + 0.45 * (e - 2) / 5, mbps: wave(r.download * Math.min(1, (e - 2) / 1.2)), ping: r.ping, jitter: r.jitter };
+    if (e < 11) return { ...base, running: true, phase: "upload", progress: 0.6 + 0.4 * (e - 7) / 4, mbps: wave(r.upload * Math.min(1, (e - 7) / 1)), ping: r.ping, jitter: r.jitter, download: r.download };
+    if (!s.kept) { s.kept = true; state.speedHistory.unshift({ ...r, at: s.start + 11_000, provider: "Cloudflare" }); }
+    return { ...base, running: false, phase: "done", progress: 1, mbps: null, ...r };
+  };
+  // "hardware.history": the last hour drawn from each series' base value and swing, one point per 10 s, with a gap where
+  // the demo PC slept (32 to 38 minutes ago).
+  const historyOf = (group: string) => {
+    const spec = (demo.hardware.history as Record<string, Record<string, [string, number, number]>>)[group] ?? {};
+    const now = Date.now(), from = now - 3_600_000;
+    const keys = Object.keys(spec);
+    const times: number[] = [];
+    const series: Record<string, any> = Object.fromEntries(keys.map((k) => [k, { unit: spec[k][0], values: [] as (number | null)[] }]));
+    let gap = false;
+    for (let i = 0; i < 360; i++) {
+      const t = from + (i + 0.5) * 10_000, ago = (now - t) / 60_000;
+      if (ago > 32 && ago < 38) { if (!gap) { gap = true; times.push(t); keys.forEach((k) => series[k].values.push(null)); } continue; }
+      times.push(t);
+      keys.forEach((k, j) => {
+        const [unit, base, swing] = spec[k];
+        const v = base + swing * (0.55 * Math.sin(i / 23 + j) + 0.3 * Math.sin(i / 7.3 + j * 2) + 0.15 * Math.sin(i / 2.1 + j));
+        series[k].values.push(Math.round(Math.min(unit === "%" ? 100 : Infinity, Math.max(0, v)) * 100) / 100);
+      });
+    }
+    for (const k of keys) {
+      const values = series[k].values.filter((v: number | null) => v != null) as number[];
+      series[k].min = Math.min(...values); series[k].max = Math.max(...values);
+      series[k].avg = Math.round(values.reduce((a, b) => a + b, 0) / values.length * 100) / 100;
+    }
+    return { now, from, times, series };
+  };
   const snapshot = () => {
     const base = structuredClone(state.gaming ? demo.gamingSnapshot : demo.snapshot) as any;
     const t = (Date.now() - t0) / 1000;
@@ -63,6 +108,10 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
     base.storage.drives[0].read = Math.round(14_000_000 + Math.sin(t / 2) * 6_000_000);
     base.batteries = structuredClone(demo.features.batteries);
     base.powerPlan = { ...structuredClone(demo.features.powerPlan), active: state.plan };
+    // The hardware detail views: the demo top programs (the host reads them only while a detail view is open) and the
+    // speed test's demo run once one was started.
+    base.processes = { ...structuredClone(demo.hardware.processes), at: Date.now() };
+    if (state.speed) base.speedtest = speedNow();
     const s = state.sleep;
     if (s) {
       const left = s.paused ?? Math.max(0, (s.endsAt - Date.now()) / 1000);
@@ -253,6 +302,18 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
       case "sleep.cancel": state.sleep = null; return {};
       // The kitchen timers a phone reads while it shows one (the PC's clock and the demo timers; nothing runs on the host).
       case "timer.read": return { now: Date.now(), timers: structuredClone(state.timers) };
+      // The hardware detail views: the demo hour, and the speed test's demo run and results (nothing is measured).
+      case "hardware.history": return historyOf(String(args?.group ?? ""));
+      case "speedtest.history": return { provider: "Cloudflare", results: structuredClone(state.speedHistory) };
+      case "speedtest.start":
+        // One run at a time, as on the host (a second start leaves the running one alone).
+        if (state.speed && speedNow().running) return { started: true, metered: false };
+        state.speed = { start: Date.now(), frozen: null, cancelled: null, kept: false };
+        setTimeout(() => emit({ event: "patch", data: { speedtest: speedNow() } }), 20);
+        return { started: true, metered: false };
+      case "speedtest.cancel":
+        if (state.speed && speedNow().running) { state.speed.cancelled = (Date.now() - state.speed.start) / 1000; emit({ event: "patch", data: { speedtest: speedNow() } }); }
+        return true;
       // "Handy & Tablet" (see remote above): demo answers in the shape of RemoteStatus.
       case "remote.status": case "remote.adb.choose": return remoteNow();
       case "remote.usage": if (["panel", "devices", "both"].includes(args?.usage)) remote.usage = args.usage; return remoteChanged();
@@ -333,4 +394,11 @@ export function installShim(demo: DemoBundle & { forward?: string[] }) {
   w.__showcaseSetTimers = (timers: typeof state.timers) => { state.timers = structuredClone(timers); };
   /** Changes the demo "Handy & Tablet" status (for example the usage) and tells the page, as the host would. */
   w.__showcaseSetRemote = (patch: Record<string, unknown>) => { Object.assign(remote, patch); remoteChanged(); };
+  // The speed test's demo run goes out as the host pushes it (a patch a few times a second while it runs).
+  setInterval(() => { if (state.speed && state.speed.frozen === null && state.speed.cancelled === null && (Date.now() - state.speed.start) < 12_000) emit({ event: "patch", data: { speedtest: speedNow() } }); }, 400);
+  /** Shows the speed test at a moment of its demo run (seconds since the start; 30: finished), or none (null). */
+  w.__showcaseSetSpeed = (seconds: number | null) => {
+    state.speed = seconds === null ? null : { start: Date.now() - seconds * 1000, frozen: seconds, cancelled: null, kept: false };
+    emit({ event: "snapshot", data: snapshot() });
+  };
 }

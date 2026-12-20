@@ -976,6 +976,100 @@ test("themes", async () => {
   }
 });
 
+// The hardware detail views (0.34): a tap on the hardware card's processor row opens its view (load, cores, the last
+// hour, the top programs), the graphics card one tab further; the network view with the speed test's demo result and its
+// history, and a run in progress; on Demo-Pixel the processor's view as the card's sheet. Demo data only: the shim draws
+// the hour, lists invented programs and plays a short demo run of the speed test (nothing is measured).
+const hardwareScenes = ["hardware-details", "hardware-details-gpu", "hardware-details-ram", "hardware-details-drives", "hardware-details-temps",
+  "speedtest", "speedtest-running", "phone-hardware-sheet"];
+const hardwareLayoutId = "demo-layout-hardware";
+function hardwareLayout(p: Profile): DeviceLayout {
+  const card = (kind: WidgetKind, id: string, portrait: { x: number; y: number; w: number; h: number }): Widget => ({ ...newWidget(kind), id, ...portrait, portrait, config: {} });
+  return { ...pixelLayout(p), id: hardwareLayoutId, name: "Demo-Hardware", pages: [{ id: "demo-hardware-page", name: "Home", widgets: [
+    card("sensors", "demo-phone-sensors", { x: 0, y: 0, w: 6, h: 6 }),
+    card("network", "demo-phone-network", { x: 0, y: 6, w: 6, h: 4 }),
+  ] }] };
+}
+test("hardware details", async () => {
+  test.skip(!hardwareScenes.some(wanted), "not selected");
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(4000);
+  const dialog = page.getByRole("dialog").last();
+  try {
+    if (hardwareScenes.filter((name) => name !== "phone-hardware-sheet").some(wanted)) {
+      await page.getByRole("button", { name: t("Details zu {name}", { name: "CPU" }), exact: true }).first().click();
+      await expect(dialog.getByRole("tab", { name: "CPU", exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(dialog.locator("figure.hw-chart path.hw-chart-line").first()).toBeVisible({ timeout: 15_000 });
+      await page.waitForTimeout(2500);
+      if (wanted("hardware-details")) await shot("hardware-details");
+      if (wanted("hardware-details-gpu")) {
+        await dialog.getByRole("tab", { name: "GPU", exact: true }).click();
+        await expect(dialog.locator("figure.hw-chart path.hw-chart-line").first()).toBeVisible({ timeout: 15_000 });
+        await page.waitForTimeout(1500);
+        await shot("hardware-details-gpu");
+      }
+      // Memory with its top programs, the drives, and the temperatures with the sensor status (the former "Sensorstatus").
+      for (const [tab, name] of [["RAM", "hardware-details-ram"], [t("Laufwerke"), "hardware-details-drives"], [t("Temperaturen"), "hardware-details-temps"]] as const) {
+        if (!wanted(name)) continue;
+        await dialog.getByRole("tab", { name: tab, exact: true }).click();
+        await page.waitForTimeout(2500);
+        // Memory: down to its top programs (by private working set).
+        if (name === "hardware-details-ram") { await dialog.locator(".hw-programs").evaluate((el) => el.scrollIntoView({ block: "end" })); await page.waitForTimeout(600); }
+        await shot(name);
+      }
+      if (wanted("speedtest") || wanted("speedtest-running")) {
+        await dialog.getByRole("tab", { name: t("Netzwerk"), exact: true }).click();
+        // The charts above the speed test first (they push it down once the hour has loaded).
+        await expect(dialog.locator("figure.hw-chart path.hw-chart-line").first()).toBeVisible({ timeout: 15_000 });
+        if (wanted("speedtest")) {
+          await page.evaluate(() => (window as any).__showcaseSetSpeed(30));
+          await expect(dialog.locator(".hw-speed-result")).toBeVisible({ timeout: 10_000 });
+          await dialog.locator(".hw-speed").evaluate((el) => el.scrollIntoView({ block: "start" }));
+          await page.waitForTimeout(1200);
+          await shot("speedtest");
+        }
+        if (wanted("speedtest-running")) {
+          await page.evaluate(() => (window as any).__showcaseSetSpeed(4.6));
+          await expect(dialog.locator(".hw-speed-running")).toBeVisible({ timeout: 10_000 });
+          await dialog.locator(".hw-speed").evaluate((el) => el.scrollIntoView({ block: "start" }));
+          await page.waitForTimeout(900);
+          await shot("speedtest-running");
+        }
+      }
+      await closeDialogs();
+    }
+    if (wanted("phone-hardware-sheet")) {
+      const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
+      const device = page.locator(".preview-device").first();
+      const frame = page.frameLocator(".preview-device iframe").first();
+      await useProfile(demoProfile("balanced", (p) => { p.deviceLayouts = [hardwareLayout(p)]; p.settings.reducedMotion = true; }));
+      await setRemote({ usage: "devices" });
+      await native("remote.device.set", { id: "demo-device-pixel", layoutId: hardwareLayoutId });
+      await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+      await viewport(1920, 1200);
+      await page.getByRole("radio", { name: /^Demo-Pixel,/ }).click();
+      await expect(device).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
+      await page.waitForTimeout(6000);
+      const box = await device.boundingBox();
+      if (box && box.width > box.height) await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
+      await page.waitForTimeout(4000);
+      await page.locator(".preview-device iframe").first().evaluate((el) => el.removeAttribute("inert"));
+      await frame.locator('.grid-stack-item[data-widget-kind="sensors"] .sensor-open').first().click();
+      await expect(frame.getByRole("dialog").last()).toBeVisible({ timeout: 10_000 });
+      await expect(frame.locator(".hw-program-list li").first()).toBeVisible({ timeout: 15_000 });
+      await page.waitForTimeout(1500);
+      await shotOf("phone-hardware-sheet", device);
+      await page.keyboard.press("Escape");
+    }
+  } finally {
+    await page.evaluate(() => (window as any).__showcaseSetSpeed(null)).catch(() => undefined);
+    await viewport(1280, 720).catch(() => undefined);
+    await page.evaluate(() => (window as any).__showcaseSetRemote({ usage: "panel" })).catch(() => undefined);
+    await page.waitForTimeout(1500);
+  }
+});
+
 test("clips", async () => {
   // "-Only clip-views" picks one clip: the group runs, and inside it only the named clips.
   test.skip(!wanted("clip") && !only?.some((o) => o.startsWith("clip-")), "not selected");
