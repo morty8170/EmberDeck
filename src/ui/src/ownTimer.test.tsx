@@ -11,7 +11,7 @@ import { forgetTimers, takeTimers } from "./kitchenTimer";
 import { defaultProfile, newWidget, validateProfile } from "./profile";
 import type { LinkState, RemoteLink } from "./remote/remoteLink";
 import { RemoteLinkContext } from "./remote/useLink";
-import { SleepTimerPanel } from "./SleepTimer";
+import { SleepFade, SleepFadeSetting, SleepTimerPanel } from "./SleepTimer";
 import { emptySnapshot } from "./snapshotStore";
 import { fakeDeck } from "./test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, type as typeInto, blur } from "./test/dom";
@@ -48,7 +48,9 @@ async function show(role: HostRole = "panel", rights: Partial<LinkState> = {}) {
   </RemoteLinkContext.Provider>);
 }
 const runs = (prefix: string) => fakeDeck.actions.run.mock.calls.filter(([method]) => method.startsWith(prefix) && method !== "timer.read").map(([method, args]) => [method, args]);
-const ownButton = () => allByRole("button").find((b) => nameOf(b) === "Eigene Zeit" && b.classList.contains("timer-own"))!;
+const ownButton = () => allByRole("button").find((b) => nameOf(b) === "Eigene Zeit" && b.classList.contains("own-time-button"))!;
+/** "Alarm beenden" while the alarm repeats: the large button and the round one of small cards (CSS shows one of them). */
+const endButton = () => allByRole("button").find((b) => nameOf(b) === "Alarm beenden")!;
 const field = (name: string) => getByRole("textbox", name) as HTMLInputElement;
 const dialog = () => queryByRole("dialog", "Eigene Zeit");
 
@@ -172,9 +174,11 @@ describe("the repeating alarm", () => {
     takeTimers(timerAnswer({ ringing: NOW - 2000 }));
     await settleRun();
     expect(document.querySelector(".timer-widget")?.hasAttribute("data-ringing")).toBe(true);
-    expect(document.body.textContent).toContain("Timer abgelaufen – Alarm beenden");
+    // A short status inside the ring; the action is a button of its own (not a clipped sentence in the ring).
+    expect(document.querySelector(".timer-face small")?.textContent).toBe("Abgelaufen");
+    expect(document.querySelector(".timer-ringing-action .timer-end")?.textContent).toBe("Alarm beenden");
     expect(queryByRole("button", "Start")).toBeNull();
-    await click(getByRole("button", "Alarm beenden"));
+    await click(endButton());
     expect(runs("timer.")).toEqual([["timer.dismiss", { id: kitchen.id }]]);
     expect(queryByRole("button", "Start")).not.toBeNull();
   });
@@ -186,7 +190,7 @@ describe("the repeating alarm", () => {
     await settleRun();
     await act(async () => { vi.advanceTimersByTime(12_100); });
     expect(sound.soundAlarm).toHaveBeenCalledTimes(3);
-    await click(getByRole("button", "Alarm beenden"));
+    await click(endButton());
     expect(runs("timer.")).toEqual([["timer.dismiss", { widget: kitchen.id }]]);
     sound.soundAlarm.mockClear();
     await act(async () => { vi.advanceTimersByTime(20_000); });
@@ -198,7 +202,7 @@ describe("the repeating alarm", () => {
     vi.useFakeTimers({ now: NOW, toFake: ["setInterval", "clearInterval", "Date"] });
     takeTimers({ now: NOW, timers: { [kitchen.id]: { duration: 300, end: null, remaining: 300, dndSet: false, rang: null, recent: [], ringing: NOW - 1000 } } });
     await settleRun();
-    await click(getByRole("button", "Alarm beenden"));
+    await click(endButton());
     expect(runs("timer.")).toEqual([]);
     sound.soundAlarm.mockClear();
     await act(async () => { vi.advanceTimersByTime(20_000); });
@@ -233,5 +237,44 @@ describe("the music sleep timer's own length", () => {
     expect(JSON.parse(localStorage.getItem("emberdeck-sleep-recent")!)).toEqual([4500]);
     await click(getByRole("button", "Eigene Zeit"));
     expect(queryByRole("button", "1 Std 15 Min starten")).not.toBeNull();
+  });
+
+  it("offers the fade-out on the card: one minute by default, Aus / 1 / 3 / 5 Min, used by every start", async () => {
+    await panel();
+    const choice = (name: string) => getByRole("radio", name);
+    expect(allByRole("radio").map((r) => nameOf(r))).toEqual(["Aus", "1 Min", "3 Min", "5 Min"]);
+    expect(choice("1 Min").getAttribute("aria-checked")).toBe("true");
+    await click(choice("3 Min"));
+    expect(choice("3 Min").getAttribute("aria-checked")).toBe("true");
+    await click(getByRole("button", "30 min"));
+    expect(fakeDeck.actions.run).toHaveBeenCalledWith("sleep.start", { mode: "time", minutes: 30, fade: 180 });
+    await click(choice("Aus"));
+    await click(getByRole("button", "15 min"));
+    expect(fakeDeck.actions.run).toHaveBeenCalledWith("sleep.start", { mode: "time", minutes: 15, fade: 0 });
+    // The picker has the same choice (and says the fade never outlasts the timer).
+    await click(getByRole("button", "Eigene Zeit"));
+    expect(allByRole("radio").filter((r) => nameOf(r) === "3 Min")).toHaveLength(2);
+    expect(document.body.textContent).toContain("nie länger als der Timer läuft");
+  });
+
+  it("offers the same choice in the widget's settings and keeps it in step with the card", async () => {
+    asRole("panel");
+    fakeDeck.reset({ profile: defaultProfile(), snapshot: emptySnapshot as Snapshot });
+    await render(<div className="app"><SleepFadeSetting /><SleepFade /></div>);
+    expect(allByRole("radio")).toHaveLength(8);
+    await click(allByRole("radio").filter((r) => nameOf(r) === "5 Min")[0]);
+    expect(allByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true").map((r) => nameOf(r))).toEqual(["5 Min", "5 Min"]);
+    expect(JSON.parse(localStorage.getItem("emberdeck-sleep-fade")!)).toBe(300);
+  });
+
+  it("uses one 'Eigene Zeit' cell for both timers, in the preset grid beside the other cells", async () => {
+    await panel();
+    const sleepCell = getByRole("button", "Eigene Zeit");
+    expect(sleepCell.classList.contains("own-time-button")).toBe(true);
+    expect(sleepCell.parentElement?.classList.contains("sleep-presets")).toBe(true);
+    cleanup();
+    await show();
+    expect(ownButton().parentElement?.classList.contains("timer-presets")).toBe(true);
+    expect(ownButton().innerHTML).toBe(sleepCell.innerHTML);
   });
 });

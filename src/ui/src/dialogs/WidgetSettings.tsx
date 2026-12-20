@@ -17,6 +17,7 @@ import { defaultControlTiles, WidgetIcon } from "../widgets";
 import { cardStyleLabels, cardStyles } from "../themes";
 import { powerActions } from "../PowerWidget";
 import { useRadioGroup } from "../radioGroup";
+import { SleepFadeSetting } from "../SleepTimer";
 import { ActionPicker, CustomWidgetEditor } from "../CustomWidget";
 import { sampleCustom } from "../custom";
 import { sensorDisplaySeconds, sensorDisplaySteps } from "../sensorDisplay";
@@ -278,6 +279,7 @@ export function WidgetSettings({
       {widget.kind === "timer" && draft.timerMode !== "sleep" && <Toggle label={t("Alarm wiederholen, bis ich ihn beende")}
         detail={t("Der Ton klingt auf dem PC und auf Handys und Tablets, die den Timer zeigen, immer wieder, bis du ihn beendest – spätestens nach 30 Minuten hört er von selbst auf.")}
         checked={draft.timerRepeat ?? false} onChange={(timerRepeat) => setDraft({ ...draft, timerRepeat: timerRepeat || undefined })} />}
+      {widget.kind === "timer" && draft.timerMode === "sleep" && <SleepFadeSetting />}
       {widget.kind === "media" && <Toggle label={t("Wetter zeigen, solange nichts läuft")} detail={profile.settings.weather.enabled ? t("Pausierte Wiedergabe bleibt zwei Minuten stehen.") : t("Dafür in den Einstellungen unter Wetter einen Standort wählen.")}
         checked={draft.idleWeather ?? false} onChange={(idleWeather) => setDraft({ ...draft, idleWeather: idleWeather || undefined })} />}
       {widget.kind === "media" && <>

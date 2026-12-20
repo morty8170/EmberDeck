@@ -367,13 +367,6 @@
   .session-list {
     max-height: 300px;
   }
-  .library-card {
-    min-height: 137px;
-    padding: 14px;
-  }
-  .library-grid {
-    gap: 10px;
-  }
   .rail-button.active:before {
     top: 15px;
   }
@@ -407,9 +400,6 @@
   }
   .footer-link {
     display: none;
-  }
-  .library-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .agent-center {
     grid-template-columns: 180px minmax(0, 1fr);

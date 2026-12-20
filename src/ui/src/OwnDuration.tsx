@@ -2,8 +2,9 @@
 // (hours, minutes). Each field is typed (a number keyboard on a phone) or stepped with − and + (touch targets of 44 px and
 // more); the stepping carries (55 s + 5 s = 1 min). Below it the last own lengths, one tap starts one. Start begins the timer
 // with the length, Escape or "Abbrechen" leave it unchanged. The PC shows it as a dialog, a phone or tablet as a sheet
-// (widgets/sheet/WidgetSheet.tsx); the text and the controls are the same. Invented values only in tests.
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+// (widgets/sheet/WidgetSheet.tsx); the text and the controls are the same. Start and Abbrechen stay in view at every size
+// (the body scrolls, the buttons do not); wide dialogs put the fields left and the history right. Invented values only in tests.
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Clock3, Minus, Play, Plus, Timer } from "lucide-react";
 import { Dialog } from "./dialogs/Dialog";
 import { t } from "./i18n";
@@ -29,12 +30,14 @@ export interface OwnDurationProps {
   /** A length was chosen: typed, stepped or from the history. The caller starts and closes. */
   onStart: (seconds: number) => void;
   onClose: () => void;
+  /** Another setting that belongs to this start (the sleep timer's fade-out), shown above the history. */
+  extra?: ReactNode;
 }
 
 const FIELD_NAME: Record<OwnField, () => string> = { h: () => t("Stunden"), m: () => t("Minuten"), s: () => t("Sekunden") };
 const FIELD_SHORT: Record<OwnField, () => string> = { h: () => t("Std"), m: () => t("Min"), s: () => t("Sek") };
 
-export function OwnDuration({ title, subtitle, fields = "hms", max, initial, recent, startLabel, onStart, onClose }: OwnDurationProps) {
+export function OwnDuration({ title, subtitle, fields = "hms", max, initial, recent, startLabel, onStart, onClose, extra }: OwnDurationProps) {
   const [text, setText] = useState<OwnText>(() => textOf(Math.min(max, Math.max(0, initial))));
   const total = secondsOf(text) - (fields === "hm" ? Number(text.s) || 0 : 0);
   const problem = ownProblem(total, max);
@@ -55,6 +58,8 @@ export function OwnDuration({ title, subtitle, fields = "hms", max, initial, rec
     else if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); step(event.currentTarget.dataset.field as OwnField, event.key === "ArrowUp" ? 1 : -1); }
   };
   const body = <div className="own-duration">
+    <div className="own-scroll">
+    <div className="own-main">
     <div className="own-fields" role="group" aria-label={t("Eigene Zeit")}>
       {shown.map((field) => <div key={field} className="own-field">
         <button type="button" className="own-step" aria-label={t("{label} erhöhen", { label: FIELD_NAME[field]() })} disabled={total >= max} onClick={() => step(field, 1)}><Plus size={22} aria-hidden="true" /></button>
@@ -70,6 +75,9 @@ export function OwnDuration({ title, subtitle, fields = "hms", max, initial, rec
         : problem === "toolong" ? (fields === "hm" ? t("Höchstens 12 Stunden.") : t("Höchstens 24 Stunden."))
           : t("Dauer: {time}", { time: ownWords(total) })}
     </p>
+    </div>
+    <div className="own-side">
+    {extra}
     <section className="own-recent" aria-labelledby={`${noteId}-recent`}>
       <h3 id={`${noteId}-recent`}>{t("Zuletzt benutzt")}</h3>
       {recent.length ? <ul>{recent.map((seconds) => <li key={seconds}>
@@ -78,6 +86,8 @@ export function OwnDuration({ title, subtitle, fields = "hms", max, initial, rec
         </button></li>)}</ul>
         : <p className="own-empty">{t("Hier erscheinen deine letzten eigenen Zeiten.")}</p>}
     </section>
+    </div>
+    </div>
     <div className="own-actions">
       <button type="button" className="secondary-button" onClick={onClose}>{t("Abbrechen")}</button>
       <button type="button" className="primary-button" disabled={problem !== null} onClick={go}><Play size={18} aria-hidden="true" />{startLabel}</button>

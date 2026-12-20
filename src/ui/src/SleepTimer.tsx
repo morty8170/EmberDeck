@@ -1,10 +1,13 @@
 // Music sleep timer: pauses whatever plays through the Windows media controls after a while (Spotify, browsers, media
 // players), optionally with a slow fade-out. The timer itself runs in the host (SleepTimerService), so it keeps going
 // when the interface is reloaded; this file only shows and steers it.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Moon, MoonStar, Pause, Play, Plus, Square, Timer, Volume1 } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "./DeckContext";
-import { Dialog, Toggle } from "./dialogs";
+import { Dialog } from "./dialogs";
+import { ChoiceChips } from "./dialogs/controls";
+import { OwnTimeButton } from "./OwnTimeButton";
+import { useRadioGroup } from "./radioGroup";
 import { useElementSize, useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
 import { lazyPart } from "./lazyPart";
@@ -36,6 +39,60 @@ export function useSleepRecent(): [number[], (seconds: number) => void] {
   return [recent, (seconds) => setStored(rememberOwn(recent, seconds))];
 }
 
+/** The fade-out lengths on offer in seconds (the host takes 0–300, SleepTimerService.StartAsync). */
+export const FADE_CHOICES = [0, 60, 180, 300] as const;
+/** The fade-out before the end: "Aus" or 1, 3 or 5 minutes, one minute until it is changed. Kept in this browser (a
+ * per-viewer convenience like the last own lengths); the host never lets it run longer than the timer itself. */
+const FADE_KEY = "emberdeck-sleep-fade";
+const fadeListeners = new Set<() => void>();
+/** Only where the browser's storage refuses: the choice then lasts until the page is closed. */
+let fadeInMemory: number | null = null;
+const readFade = (): number => {
+  let stored: unknown = fadeInMemory;
+  try { const saved = localStorage.getItem(FADE_KEY); if (saved !== null) stored = JSON.parse(saved); } catch { /* storage unavailable */ }
+  return typeof stored === "number" && Number.isFinite(stored) ? Math.min(300, Math.max(0, Math.round(stored))) : 60;
+};
+const subscribeFade = (listener: () => void) => { fadeListeners.add(listener); return () => { fadeListeners.delete(listener); }; };
+const writeFade = (seconds: number) => {
+  fadeInMemory = null;
+  try { localStorage.setItem(FADE_KEY, JSON.stringify(seconds)); } catch { fadeInMemory = seconds; }
+  fadeListeners.forEach((listener) => listener());
+};
+export function useSleepFade(): [number, (seconds: number) => void] {
+  // One shared value: the choice on the card, in the picker and in the settings changes all of them at once.
+  return [useSyncExternalStore(subscribeFade, readFade, () => 60), writeFade];
+}
+const fadeText = (seconds: number) => seconds === 0 ? t("Aus") : t("{n} Min", { n: seconds / 60 });
+const fadeNote = () => t("Die Musik wird in der gewählten Zeit vor dem Ende leiser, nie länger als der Timer läuft. Danach stellt EmberDeck die Lautstärke wieder her.");
+
+/** The same choice in the widget's settings (WidgetSettings.tsx), as chips with the explanation under them. */
+export function SleepFadeSetting() {
+  const [fade, setFade] = useSleepFade();
+  const shown = FADE_CHOICES.reduce((best, c) => Math.abs(c - fade) < Math.abs(best - fade) ? c : best, FADE_CHOICES[0]);
+  return <>
+    <ChoiceChips label={t("Leiser werden")} value={shown} columns={4} options={FADE_CHOICES.map((s) => [s, fadeText(s)] as const)} onChange={setFade} />
+    <p className="muted">{fadeNote()}</p>
+  </>;
+}
+
+/** "Leiser werden": Aus / 1 / 3 / 5 Min, one tap each (radio group, arrow keys move). `hint` adds the line saying the fade
+ * never outlasts the timer. */
+export function SleepFade({ hint = false }: { hint?: boolean }) {
+  const [fade, setFade] = useSleepFade();
+  // A value from an older version that is not on offer shows as the nearest choice.
+  const shown = FADE_CHOICES.reduce((best, c) => Math.abs(c - fade) < Math.abs(best - fade) ? c : best, FADE_CHOICES[0]);
+  const radios = useRadioGroup([...FADE_CHOICES], shown);
+  const note = fadeNote();
+  return <div className="sleep-fade-field">
+    <div className="sleep-fade" role="radiogroup" aria-label={t("Leiser werden")} title={note} onKeyDown={radios.onKeyDown}>
+      <span className="sleep-fade-label" aria-hidden="true">{t("Leiser werden")}</span>
+      {FADE_CHOICES.map((seconds, index) => <button key={seconds} type="button" role="radio" aria-checked={seconds === shown} tabIndex={radios.tabIndex(index)}
+        onClick={() => setFade(seconds)}>{fadeText(seconds)}</button>)}
+    </div>
+    {hint && <small className="sleep-fade-hint">{note}</small>}
+  </div>;
+}
+
 /** Seconds left, counted down smoothly between the host's updates. */
 export function useSleepLeft() {
   const snapshot = useSnapshotOf("sleepTimer");
@@ -51,23 +108,34 @@ export function useSleepLeft() {
 }
 
 /** Start choices and the running timer; used by the timer widget (sleep mode), the media view and its sheet. */
-export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
+/** Starts the sleep timer with the chosen fade-out and says so. */
+function useSleepStart() {
   const { run, toast } = useDeckActions();
-  const snapshot = useSnapshotOf("media", "sleepTimer");
-  const state = snapshot.sleepTimer;
-  const left = useSleepLeft();
-  const [fade, setFade] = useStoredState("emberdeck-sleep-fade", 60);
-  const [own, setOwn] = useState(false);
-  const [recent, remember] = useSleepRecent();
-  const media = snapshot.media?.available ? snapshot.media : undefined;
-  const start = async (mode: "time" | "track", minutes = 0) => {
+  const [fade] = useSleepFade();
+  return async (mode: "time" | "track", minutes = 0) => {
     const result = await run("sleep.start", { mode, minutes, fade });
     if (result) toast(mode === "track" ? t("Die Musik stoppt nach diesem Titel.") : t("Die Musik stoppt in {n} Minuten.", { n: minutes }));
   };
-  // "Eigene Zeit": hours and minutes, the last own lengths one tap away; the length starts the timer at once.
-  const startOwn = (seconds: number) => { setOwn(false); remember(seconds); void start("time", seconds / 60); };
-  const picker = own && <OwnDuration title={t("Eigene Zeit")} subtitle={t("Wie lange soll die Musik noch laufen?")} fields="hm" max={OWN_MAX_SLEEP_SECONDS}
-    initial={30 * 60} recent={recent} startLabel={t("Starten")} onStart={startOwn} onClose={() => setOwn(false)} />;
+}
+
+/** "Eigene Zeit": hours and minutes, the last own lengths one tap away, the fade-out choice; the length starts the timer at once. */
+function SleepOwnPicker({ onClose }: { onClose: () => void }) {
+  const start = useSleepStart();
+  const [recent, remember] = useSleepRecent();
+  const startOwn = (seconds: number) => { onClose(); remember(seconds); void start("time", seconds / 60); };
+  return <OwnDuration title={t("Eigene Zeit")} subtitle={t("Wie lange soll die Musik noch laufen?")} fields="hm" max={OWN_MAX_SLEEP_SECONDS}
+    initial={30 * 60} recent={recent} startLabel={t("Starten")} onStart={startOwn} onClose={onClose} extra={<SleepFade hint />} />;
+}
+
+export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
+  const { run } = useDeckActions();
+  const snapshot = useSnapshotOf("media", "sleepTimer");
+  const state = snapshot.sleepTimer;
+  const left = useSleepLeft();
+  const [own, setOwn] = useState(false);
+  const start = useSleepStart();
+  const media = snapshot.media?.available ? snapshot.media : undefined;
+  const picker = own && <SleepOwnPicker onClose={() => setOwn(false)} />;
   if (state?.active && left !== null) {
     const progress = state.total > 0 ? 1 - left / state.total : 0;
     const endsAt = state.endsAt && !state.paused ? new Date(state.endsAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : null;
@@ -89,14 +157,11 @@ export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
     <div className="sleep-intro"><Moon size={22} /><span><strong>{t("Musik-Sleep-Timer")}</strong><small>{media?.playing ? t("Pausiert die Wiedergabe nach Ablauf.") : t("Startet auch ohne laufende Musik.")}</small></span></div>
     <div className="sleep-presets">
       {presets.map((m) => <button key={m} onClick={() => void start("time", m)}>{m} {" "}{t("min")}</button>)}
-      <button disabled={!media?.playing} onClick={() => void start("track")}>{t("Nach diesem Titel")}</button>
+      <button className="sleep-track" disabled={!media?.playing} onClick={() => void start("track")}>{t("Nach diesem Titel")}</button>
+      <OwnTimeButton onOpen={() => setOwn(true)} />
     </div>
-    <button className="secondary-button sleep-own" aria-haspopup="dialog" onClick={() => setOwn(true)}><Timer size={16} aria-hidden="true" />{t("Eigene Zeit")}</button>
     {picker}
-    {!compact && <div className="sleep-options">
-      <Toggle label={t("Langsam leiser werden")} detail={t("In der letzten Minute wird die Musik leiser; danach stellt EmberDeck die Lautstärke wieder her.")}
-        checked={fade > 0} onChange={(on) => setFade(on ? 60 : 0)} />
-    </div>}
+    <div className="sleep-options"><SleepFade hint={!compact} /></div>
   </div>;
 }
 
@@ -104,9 +169,11 @@ export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
 export function SleepTimerWidget() {
   const { run, toast } = useDeckActions();
   const left = useSleepLeft();
+  const [fade] = useSleepFade();
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
   const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
   const direct = useControlStyle("timer", root, sleepNormalSize) === "direct";
   // The same root element in every variant (one <div>), so the size above keeps following it.
   if (direct) return <div ref={root} className="timer-direct"><SleepDial /></div>;
@@ -117,9 +184,12 @@ export function SleepTimerWidget() {
   if (tiny) return <div ref={root} className="sleep-widget tiny">
     {left !== null ? <button className="sleep-tiny on" onClick={() => setOpen(true)} aria-label={t("Sleep-Timer: noch {time}", { time: clock(left) })}><MoonStar size={22} /><strong>{clock(left)}</strong></button>
       : single ? <button className="sleep-tiny" onClick={() => setOpen(true)} aria-label={t("Sleep-Timer")}><Moon size={22} /><Plus size={16} /></button>
-      : <button className="sleep-tiny" onClick={async () => { if (await run("sleep.start", { mode: "time", minutes: 30, fade: 60 })) toast(t("Die Musik stoppt in {n} Minuten.", { n: 30 })); }}
+      : <button className="sleep-tiny" onClick={async () => { if (await run("sleep.start", { mode: "time", minutes: 30, fade })) toast(t("Die Musik stoppt in {n} Minuten.", { n: 30 })); }}
         aria-label={t("Sleep-Timer 30 Minuten starten")}><Moon size={22} /><strong>30 {t("min")}</strong></button>}
     {!single && <button className="icon-button small sleep-more" aria-label={t("Sleep-Timer")} onClick={() => setOpen(true)}><Plus size={18} /></button>}
+    {/* The own length is one tap away here as on the kitchen timer's small card (its round "Eigene Zeit" button). */}
+    {!single && left === null && <button className="icon-button small sleep-more" aria-label={t("Eigene Zeit")} aria-haspopup="dialog" onClick={() => setOwn(true)}><Timer size={18} /></button>}
+    {own && <SleepOwnPicker onClose={() => setOwn(false)} />}
     {dialog}
   </div>;
   return <div ref={root} className="sleep-widget"><SleepTimerPanel compact /></div>;

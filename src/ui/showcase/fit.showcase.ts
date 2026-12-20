@@ -89,7 +89,14 @@ function finePages(): DeckPage[] {
     card("sensors", 16, 0, 8, 3, { display: "bars" }), card("volume", 0, 3, 4, 3), card("micmute", 4, 3, 4, 3), card("dnd", 8, 3, 4, 3),
     card("sensors", 12, 3, 12, 3, { display: "numbers" }), card("media", 0, 6, 12, 6, { visualizer: "blocks" }), card("weather", 12, 6, 12, 6),
   ] };
-  return [balanced, lowest];
+  // Every clock design (0.34) at the clock's smallest fine size (4 × 3), with seconds and date where a design has them.
+  const designs: WidgetConfig[] = [{}, { clockDesign: "flip" }, { clockDesign: "words" }, { clockDesign: "led" }, { clockDesign: "lcd" }, { clockDesign: "matrix" },
+    { clockDesign: "minimal" }, { clockDesign: "outline" }, { clockDesign: "stacked" }, { clockDesign: "rings" }, { clockStyle: "analog" }, { clockDesign: "binary" },
+    { clockDesign: "dayarc" }, { clockDesign: "world", clockZones: [{ zone: "America/New_York" }, { zone: "Asia/Tokyo" }, { zone: "Europe/London" }] },
+    { clockStyle: "analog", clockDial: "orbit" }, { clockStyle: "analog", clockDial: "sector" }];
+  const clocks: DeckPage = { id: "fit-fine-clocks", name: "Clocks", fine: true,
+    widgets: designs.map((config, i) => card("clock", (i % 6) * 4, Math.floor(i / 6) * 3, 4, 3, { showSeconds: true, ...config })) };
+  return [balanced, lowest, clocks];
 }
 function fineProfile(index: number): Profile {
   const p = demoProfile("balanced", 0);
@@ -297,7 +304,7 @@ for (const preset of presets) {
 
 test("24-column raster", async () => {
   test.skip(!wanted("fine"));
-  for (let index = 0; index < 2; index++) {
+  for (let index = 0; index < finePages().length; index++) {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     await useProfile(fineProfile(index));
     await page.evaluate(() => (window as any).__showcaseSetMedia(true));

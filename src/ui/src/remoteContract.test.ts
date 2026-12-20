@@ -238,6 +238,8 @@ describe("the live widgets' own sources", () => {
     "extraWidgets.tsx": ["homecontrols", "calendar", "timer", "windows"],
     "PhotoFrame.tsx": ["photos"],
     "widgets/Weather.tsx": ["weather"],
+    // The clock designs' day arc reads the weather place's sunrise and sunset (0.34).
+    "clock/designs.tsx": ["clock"],
     // "PC-Steuerung" (lane L8a): the PC controls with their tiles, the power plans, the brightness tile.
     "widgets/Controls.tsx": ["controls", "oled", "dnd", "volume", "micmute"],
     "widgets/Brightness.tsx": ["controls"],

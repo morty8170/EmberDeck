@@ -24,6 +24,7 @@ const allowed: [string, RegExp][] = [
   ["agentStatus.ts", /^Bereit \(pausiert\)$/], // Codex status as the host sends it (compared, shown through t())
   ["sensorServiceHint.tsx", /^Der CPU-Sensordienst ist gestoppt\. /], // CpuSensorAccess.ServiceStopped, compared as it is
   ["tourChapters.ts", /aria-label=/], // tour targets select German aria-labels (the tour translates them)
+  ["clock/wordClock.ts", /^[A-ZÄÖÜ]{12}$/], // the German word clock's letter grid: German words on purpose (hidden from screen readers)
   // The phone page's start notices when its interface file did not load or hangs (E-LOAD-FAILED, E-LOAD-TIMEOUT): no
   // catalog is loaded then, so they bring both languages (also the next step on the PC, the same words as boot.js; the
   // English one names the German button too, since the PC's language may differ from the phone's).

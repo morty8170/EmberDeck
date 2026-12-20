@@ -86,7 +86,8 @@ export function PanelDialogs({
   useEffect(() => {
     // The panel only: a phone never opens the settings, nor does the device centre's preview frame.
     if (hostRole() !== "panel") return;
-    const timer = window.setTimeout(() => { SettingsDialog.preload(); HelpPanel.preload(); }, settingsPreloadMs);
+    // The widget library (dialogs/lazyLibrary.tsx) as well: opened from the layout editor, it then shows at once.
+    const timer = window.setTimeout(() => { SettingsDialog.preload(); HelpPanel.preload(); WidgetLibrary.preload(); }, settingsPreloadMs);
     return () => window.clearTimeout(timer);
   }, []);
   // Opened before the timer ran (a tap in the first moment): the help loads beside the window.

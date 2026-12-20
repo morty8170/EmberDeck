@@ -372,6 +372,8 @@ public static partial class RemoteProjection
             return list;
         }),
         "photoSource" => Pick(value, "id", "name", "kind"),
+        // The world clock's further places: an IANA zone and the own name, nothing else (featureConfig.ts).
+        "clockZones" => Each(value, z => Pick(z, "zone", "label")),
         "marketSymbols" => Each(value, m => Pick(m, "id", "kind", "symbol", "name", "above", "below")),
         // Built widgets without targets (RemoteProjection.Launch.cs, lane L8b).
         "custom" => BuiltWidget(value, ctx),

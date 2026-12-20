@@ -77,7 +77,7 @@ portrait changes and arranges the pages automatically again.
 
 | Widget | Notes |
 | --- | --- |
-| **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, minimal, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
+| **Clock & date** | Fourteen [designs](#clock-designs): digital, Flip, word clock, retro LED, LCD, dot matrix, minimal, outline, stacked, rings, analog (six dials), binary, day arc and world clock. Per clock: colour, font, 12 or 24 hours, seconds, a short or long date with weekday and calendar week, glow; any time zone with a place name |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
 | **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**) |
@@ -123,6 +123,58 @@ on the current page. An app that Windows plays on another output (set in the Win
 Discord on a headset) has its own strip with that device below its name. Changes made outside EmberDeck (volume keys,
 Windows settings, an app that starts playing) show up right away.
 
+### Clock designs
+
+The **Clock & date** widget's settings start with **Design** (**Design**): a small preview of every design at 10:09,
+then a live preview of the chosen one, then only the options that design uses. A new clock and every clock from an
+earlier version stay the digital clock they were until you pick another design.
+
+| Design | What it shows |
+| --- | --- |
+| **Digital** | The clock as before: time, date line, place name |
+| **Flip** | Hours and minutes (and seconds) on split-flap cards; the upper flap falls at every change |
+| **Word clock** (**Wortuhr**) | A grid of letters in which the time's words light up, in five-minute steps ("IT IS TWENTY FIVE PAST TWO", "ES IST FÜNF NACH HALB DREI"); four dots count the minutes in between. On a card too small for the grid, the lit words alone |
+| **Retro LED** (**Retro-LED**) | Glowing seven-segment digits with the unlit segments faintly visible |
+| **LCD** | A calculator or alarm clock display: slanted digits on a panel, the weekdays with today lit, AM/PM and the date in digits |
+| **Dot matrix** (**Punktmatrix**) | Digits of 5 × 7 dots |
+| **Minimal** | Very thin, airy digits |
+| **Outline** (**Kontur**) | Only the outline of the digits: few lit pixels, kind to OLED screens |
+| **Stacked** (**Gestapelt**) | Hours above minutes, large; on a wide card the date beside them |
+| **Rings** (**Ringe**) | Rings that fill up: the hours (over 24 hours, over 12 with 12 h), the minutes and, with seconds, the seconds; the time in the middle |
+| **Analog** | A dial: **Classic** (**Klassisch**), **Minimal**, **Ring**, **Dots** (**Punkte**), **Orbit** (**Umlauf**: hour and minute as planets on their orbits) or **Sector** (**Sektor**: the twelfth of the current hour lights up); **Numbers** (**Zahlen**) and **Hands** (**Zeiger**) as before |
+| **Binary** (**Binär**) | One column of dots per digit (8, 4, 2, 1), the digits below on larger cards |
+| **Day arc** (**Tagesbogen**) | The sun on its arc from sunrise to sunset at your [weather location](integrations.md#weather), below the horizon at night, with the time, both sun times and the daylight left. Polar day and polar night are named as such |
+| **World clock** (**Weltuhr**) | Two to four places side by side (as rows on narrow cards), each with its time, the day (yesterday, today, tomorrow) and its offset to this PC |
+
+Options, each only where the design uses it:
+
+- **Colour** (**Farbe**): **Like theme** (**Wie Theme**), **Accent colour** (**Akzentfarbe**, the widget's own accent from
+  **Look** (**Aussehen**), else the theme's) or **Custom** (**Eigene**) with a colour picker. Light themes darken the colour, dark
+  ones lighten it, so it stays readable.
+- **Font** (**Schrift**): any font installed on the PC, or **Like theme** for the theme's clock font.
+- **Time** (**Uhrzeit**): **As in the settings** (**Wie Einstellungen**, the 12/24 h choice under **Settings →
+  Appearance → Formats**), **12 h** or **24 h** for this clock only.
+- **Show seconds** (**Sekunden anzeigen**; analog: **Second hand**, **Sekundenzeiger**). Only then does the clock wake
+  every second; otherwise once a minute.
+- **Date** (**Datum**): **Off** (**Aus**), **Short** (**Kurz**) or **Long** (**Lang**), with **Weekday** (**Wochentag**)
+  and **Calendar week** (**Kalenderwoche**).
+- **Glow** (**Leuchten**): lit digits, words and dots glow in their colour; dark themes only.
+- **Animation**: **As in the settings** follows **Reduce motion** (**Bewegung reduzieren**, on by default); **On**
+  (**An**) and **Off** (**Aus**) decide for this clock. Changing digits roll in, words and dots fade, rings fill
+  smoothly. The **Flip** always animates, also with **Reduce motion**: the falling flap is the design.
+- Word clock: **Language of the words** (**Sprache der Wörter**: like the interface, German or English), **Minute dots**
+  (**Minutenpunkte**), and for German **"viertel drei" and "dreiviertel drei"** for 2:15 and 2:45 as said in parts of
+  Germany and Austria.
+- World clock: **First place** (**Erster Ort**) is the widget's own time zone (this PC's by default); **More places**
+  (**Weitere Orte**) adds up to three with **Add place** (**Ort hinzufügen**), each with an own name.
+- **Time zone** (**Zeitzone**) and **Place name** (**Ortsname**) as before.
+
+The day arc reads sunrise and sunset with the weather of your location (Open-Meteo, the same request the weather
+widget uses). Without a weather location it shows the time and says so instead of guessing times. Phones and tablets
+show the same designs; a tap on a clock there still opens its details. Screen readers hear each clock as its time and
+date (the world clock as each place with its time); the letter grid, rings and dots are decoration. A clock never
+announces the time by itself.
+
 ## Editing the layout
 
 <p align="center"><img src="media/edit-mode.webp" width="80%" alt="Edit mode: every widget shows a title bar with a drag handle and settings, resize corners, and the bar at the bottom offers undo, redo, Widget, Page and Done"></p>
@@ -138,11 +190,8 @@ Windows settings, an app that starts playing) show up right away.
    drag; there is no need to hold first. While you resize, the card snaps to the size it will get and shows its
    content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
    next to it (cards below move down). If there is no room, the frame turns red with **No room**.
-3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
-   for example "lautstarke" or "sound"; opened with the mouse or the keyboard, the field takes the cursor). Widgets
-   that use an optional service say so on their card (for example **Optional: Home Assistant**). The largest free area
-   is given in cells of the grid you see (in portrait, of the portrait grid). If the new widget does not fit,
-   EmberDeck puts it on a new page; such widgets carry a small page symbol.
+3. **Widget** opens the library, **Extend your dashboard** (**Dein Dashboard erweitern**). See
+   [The widget library](#the-widget-library) below.
 4. **Page** adds a page. An empty page offers to delete it again.
 5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
    tiles: tap to add or remove, the order follows your taps), then **Look** (label, card style, accent colour, title
@@ -160,7 +209,44 @@ Windows settings, an app that starts playing) show up right away.
 If there is no room where you drop or resize a widget, the layout springs back, the widget is marked red and a
 message says why. Outside edit mode, widgets cannot be moved, so tapping a busy panel never rearranges it.
 
-<p align="center"><img src="media/widget-library.webp" width="80%" alt="Widget library with all widget types, each with a short description"></p>
+### The widget library
+
+The library shows each widget before you add it, as it will look on your dashboard:
+
+- **Find a widget.** On the left are the search field (typos and other words are fine, for example "lautstarke" or
+  "sound"; opened with the mouse or the keyboard, the field takes the cursor), the categories **All** (**Alle**),
+  **Custom** (**Eigene**: your templates from the widget builder first, then **Custom widget**), **Time & info**
+  (**Zeit & Info**), **System**, **Media & audio** (**Medien & Audio**), **Control** (**Steuerung**), **Smart home**
+  (**Smart Home**), **Games** (**Spiele**) and **AI & development** (**KI & Entwicklung**), and the list. Widgets that use
+  an optional service say so (for example **Optional: Home Assistant**). The largest free area of the page is given in
+  cells of the grid you see (in portrait, of the portrait grid).
+- **See it live.** On the right is the chosen widget itself: the real widget with your own data in the current theme,
+  at the size it will get in your grid (landscape or portrait, 12 or 24 columns). It is scaled down to fit, never
+  enlarged, and you cannot tap into it. Only this one widget runs; it stops when you choose another one or close the
+  library.
+- **Pick a size.** **Small** (**Klein**) is the smallest size the widget works at, **Medium** (**Mittel**) its usual
+  size and **Large** (**Groß**) up to half again as large, as large as the page still has room for. When only a smaller
+  size fits, **Fitting** (**Passend**) fills the free room. A size with a small page symbol goes onto a new page. The
+  small map beside the sizes shows where the widget goes, and the line under the preview says the same in words.
+- **Quick options.** Some widgets offer one choice right there, for example **Hardware** (**Appearance**: values and
+  bars, numbers or history), **Timer** (kitchen timer or music sleep timer), **AI Center** (Codex or Claude Code),
+  **Usage limits**, **PC actions** (the group or one action), **Audio mixer** and **Clock & date** (the
+  [design](#clock-designs), shown as small clocks). The preview follows at once, and the
+  choice goes into the new widget. Everything else stays in the widget's settings.
+- **Missing connection.** If a widget needs something that is not set up yet (Home Assistant, Discord, a weather
+  location, Codex or Claude Code), the preview shows the widget's real "not connected" state, never made-up data.
+  **Set up** (**Einrichten**) closes the library and opens the matching settings section.
+- **Add** (**Hinzufügen**) puts the widget on the page at the chosen size; if it does not fit there, **Add on a new
+  page** (**Auf neuer Seite hinzufügen**) creates a page right after this one and shows it. **Undo** takes it back.
+
+Keyboard: the arrow keys move through the list (the preview follows), <kbd>Enter</kbd> adds the chosen widget, and
+<kbd>↑</kbd> on the first entry goes back to the search. On small or portrait screens (for example 800 × 480 or a panel
+in portrait) the list comes first; tapping a widget opens its preview as a page of its own with a back arrow. In the
+[device centre](phone-and-tablet.md#the-device-centre) the library adds to the device's own pages with the device's
+grid and its smallest sizes; how the widget looks on the device is shown in the device centre's preview once it is
+added.
+
+<p align="center"><img src="media/widget-library.webp" width="80%" alt="Widget library: search, categories and list on the left, the chosen widget live with its sizes and quick option on the right"></p>
 
 ## The widget builder
 

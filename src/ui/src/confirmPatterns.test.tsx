@@ -24,7 +24,7 @@ vi.mock("./DeckContext", () => {
 import { defaultProfile } from "./profile";
 import { SavedSecret } from "./ServiceStatus";
 import { NotificationCenterDialog } from "./AgentDialogs";
-import { WidgetLibrary } from "./dialogs";
+import { WidgetLibrary } from "./dialogs/WidgetLibrary";
 import { HelpPanel } from "./onboarding/HelpPanel";
 import { sampleCustom } from "./custom";
 import { ThemeSettings } from "./ThemeSettings";

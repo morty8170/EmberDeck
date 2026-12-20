@@ -103,7 +103,7 @@ describe("the kitchen timer on a device", () => {
     await advance(2100);
     await settle();
     expect(document.querySelector(".timer-widget")?.hasAttribute("data-ringing")).toBe(true);
-    expect(getByRole("alert").textContent).toBe("Timer abgelaufen");
+    expect(getByRole("alert").textContent).toBe("Abgelaufen");
     expect(fakeDeck.actions.toast.mock.calls.filter(([text]) => text === "Timer abgelaufen")).toHaveLength(1);
     await advance(3100);
     await settle();

@@ -1,14 +1,20 @@
-// Analog face of the clock widget. Drawn as SVG in a 200 × 200 box, so it stays sharp at every size; colours come
-// from the stylesheet (theme, accent). Seconds only tick while they are shown.
-import { useEffect, useState } from "react";
-import type { Widget } from "./types";
-import { handAngles, zonedParts, zoneOffset } from "./featureConfig";
-import { useProfile } from "./DeckContext";
-import { locale, t } from "./i18n";
+// Analog design of the clock (clock/ClockFace.tsx). Drawn as SVG in a 200 × 200 box, so it stays sharp at every size;
+// colours come from the stylesheet (theme, accent, the clock's own colour). Seconds only tick while they are shown.
+// Faces: classic, minimal, ring and dots (0.23), orbit (hours and minutes as planets on their orbits) and sector (the
+// current hour's twelfth of the dial lights up) since 0.34.
+import { zoneOffset, handAngles, zonedParts } from "./featureConfig";
+import { t } from "./i18n";
+import type { ClockFace, ClockOptions } from "./clock/clockConfig";
+import { dateText, timeText, zoneName } from "./clock/clockTime";
+import { useClockTick } from "./clock/useClockTick";
+import { faceLook } from "./clock/faceLook";
+
+export { msUntilNextTick } from "./clock/useClockTick";
 
 const numerals = Array.from({ length: 12 }, (_, i) => i + 1);
+type HandStyle = ClockOptions["hands"];
 
-function Hand({ angle, kind, style }: { angle: number; kind: "hour" | "minute" | "second"; style: "classic" | "slim" | "bold" }) {
+function Hand({ angle, kind, style }: { angle: number; kind: "hour" | "minute" | "second"; style: HandStyle }) {
   const length = kind === "hour" ? 50 : kind === "minute" ? 72 : 78;
   if (kind === "second") return <g className="ac-second" transform={`rotate(${angle} 100 100)`}>
     <line x1="100" y1="118" x2="100" y2={100 - length} />
@@ -22,13 +28,33 @@ function Hand({ angle, kind, style }: { angle: number; kind: "hour" | "minute" |
   </g>;
 }
 
-/** The face itself; also used as the live preview in the widget settings. */
-export function AnalogFace({ date, config, showSeconds }: { date: Date; config: Widget["config"]; showSeconds: boolean }) {
-  const face = config.clockFace ?? "classic";
-  const numbers = config.clockNumbers ?? (face === "classic" ? "quarters" : "none");
-  const hands = config.clockHands ?? "classic";
-  const { h, m, s } = zonedParts(date, config.timeZone);
+/** A point `r` from the centre at `degrees` (0 = 12 o'clock, clockwise). */
+const at = (degrees: number, r: number) => { const a = degrees * Math.PI / 180; return { x: 100 + Math.sin(a) * r, y: 100 - Math.cos(a) * r }; };
+const f = (n: number) => Math.round(n * 100) / 100;
+
+/** The twelfth of the dial between hour `i` and `i + 1`, a ring segment from r 20 to 84. */
+function sectorPath(i: number) {
+  const a0 = i * 30, a1 = a0 + 30, inner = 20, outer = 84;
+  const p = [at(a0, inner), at(a0, outer), at(a1, outer), at(a1, inner)];
+  return `M ${f(p[0].x)} ${f(p[0].y)} L ${f(p[1].x)} ${f(p[1].y)} A ${outer} ${outer} 0 0 1 ${f(p[2].x)} ${f(p[2].y)} L ${f(p[3].x)} ${f(p[3].y)} A ${inner} ${inner} 0 0 0 ${f(p[0].x)} ${f(p[0].y)} Z`;
+}
+
+export interface AnalogFaceProps {
+  date: Date;
+  face: ClockFace;
+  numbers: ClockOptions["numbers"];
+  hands: HandStyle;
+  zone?: string;
+  showSeconds: boolean;
+}
+
+/** The face itself. */
+export function AnalogFace({ date, face, numbers, hands, zone, showSeconds }: AnalogFaceProps) {
+  const { h, m, s } = zonedParts(date, zone);
   const angle = handAngles(h, m, s);
+  const orbit = face === "orbit";
+  const numeralRadius = face === "ring" ? 64 : face === "classic" ? 70 : face === "orbit" ? 60 : face === "sector" ? 70 : 72;
+  const planet = (degrees: number, r: number) => at(degrees, r);
   return <svg className={`analog-face face-${face}`} viewBox="0 0 200 200" role="img"
     aria-label={t("Analoguhr, {time}", { time: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` })}>
     <circle className="ac-dial" cx="100" cy="100" r="96" />
@@ -44,46 +70,49 @@ export function AnalogFace({ date, config, showSeconds }: { date: Date; config: 
       <line key={i} className={`ac-tick major ${i % 3 === 0 ? "quarter" : ""}`} x1="100" y1="10" x2="100" y2={i % 3 === 0 ? 26 : 20} transform={`rotate(${i * 30} 100 100)`} />)}
     {(face === "dots" || face === "ring") && Array.from({ length: 12 }, (_, i) =>
       <circle key={i} className={`ac-dot ${i % 3 === 0 ? "quarter" : ""}`} cx="100" cy={face === "ring" ? 22 : 14} r={i % 3 === 0 ? 4.2 : 2.4} transform={`rotate(${i * 30} 100 100)`} />)}
+    {face === "sector" && <>
+      {Array.from({ length: 12 }, (_, i) => <path key={i} className={`ac-sector${i % 2 ? " alt" : ""}${i === h % 12 ? " now" : ""}`} d={sectorPath(i)} />)}
+      {Array.from({ length: 60 }, (_, i) => <circle key={`m${i}`} className={`ac-minute-dot${i % 5 === 0 ? " major" : ""}${i <= m ? " past" : ""}`} cx="100" cy="9.5" r={i % 5 === 0 ? 1.9 : 1.1} transform={`rotate(${i * 6} 100 100)`} />)}
+    </>}
+    {orbit && <>
+      <circle className="ac-orbit" cx="100" cy="100" r="46" />
+      <circle className="ac-orbit" cx="100" cy="100" r="76" />
+      <circle className="ac-trail hour" cx="100" cy="100" r="46" pathLength={12} strokeDasharray={`${(h % 12) + m / 60} 12`} transform="rotate(-90 100 100)" />
+      <circle className="ac-trail" cx="100" cy="100" r="76" pathLength={60} strokeDasharray={`${m + s / 60} 60`} transform="rotate(-90 100 100)" />
+      {showSeconds && <circle className="ac-orbit seconds" cx="100" cy="100" r="90" />}
+    </>}
     {numbers !== "none" && numerals.filter((n) => numbers === "all" || n % 3 === 0).map((n) => {
-      const a = (n * 30 - 90) * Math.PI / 180, r = face === "ring" ? 64 : face === "classic" ? 70 : 72;
-      return <text key={n} className="ac-numeral" x={100 + Math.cos(a) * r} y={100 + Math.sin(a) * r} textAnchor="middle" dominantBaseline="central">{n}</text>;
+      const a = (n * 30 - 90) * Math.PI / 180;
+      return <text key={n} className="ac-numeral" x={100 + Math.cos(a) * numeralRadius} y={100 + Math.sin(a) * numeralRadius} textAnchor="middle" dominantBaseline="central">{n}</text>;
     })}
-    <Hand angle={angle.hour} kind="hour" style={hands} />
-    <Hand angle={angle.minute} kind="minute" style={hands} />
-    {showSeconds && <Hand angle={angle.second} kind="second" style={hands} />}
-    <circle className="ac-cap" cx="100" cy="100" r={hands === "bold" ? 7 : 5} />
+    {orbit ? <>
+      <circle className="ac-planet hour" cx={f(planet(angle.hour, 46).x)} cy={f(planet(angle.hour, 46).y)} r="9.5" />
+      <circle className="ac-planet minute" cx={f(planet(angle.minute, 76).x)} cy={f(planet(angle.minute, 76).y)} r="6.5" />
+      {showSeconds && <circle className="ac-planet second" cx={f(planet(angle.second, 90).x)} cy={f(planet(angle.second, 90).y)} r="3.4" />}
+      <circle className="ac-sun" cx="100" cy="100" r="6" />
+    </> : <>
+      <Hand angle={angle.hour} kind="hour" style={hands} />
+      <Hand angle={angle.minute} kind="minute" style={hands} />
+      {showSeconds && <Hand angle={angle.second} kind="second" style={hands} />}
+      <circle className="ac-cap" cx="100" cy="100" r={hands === "bold" ? 7 : 5} />
+    </>}
   </svg>;
 }
 
-/** Milliseconds until just after the next full second or minute (time zones differ by whole minutes only). */
-export const msUntilNextTick = (now: number, step: number) => step - (now % step) + 5;
-
-export function AnalogClock({ widget }: { widget: Widget }) {
-  const profile = useProfile();
-  const showSeconds = widget.config.showSeconds ?? false;
-  const showDate = widget.config.showDate ?? true;
-  const zone = widget.config.timeZone;
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    // Wakes exactly at the next second (with seconds) or minute boundary and plans again from there, so the hands,
-    // the digital time and the date change on time instead of up to 15 s late.
-    const step = showSeconds ? 1000 : 60_000;
-    let timer = 0;
-    const plan = () => { timer = window.setTimeout(() => { setNow(new Date()); plan(); }, msUntilNextTick(Date.now(), step)); };
-    plan();
-    return () => window.clearTimeout(timer);
-  }, [showSeconds]);
-  const hour12 = profile.settings.clock24 === false;
-  const digital = now.toLocaleTimeString(hour12 ? "en-US" : locale(), { hour: hour12 ? "numeric" : "2-digit", minute: "2-digit", hour12, timeZone: zone });
-  const date = now.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", timeZone: zone });
-  const offset = zoneOffset(zone, now);
-  const label = widget.config.zoneLabel || (zone ? zone.split("/").at(-1)!.replace(/_/g, " ") : "");
-  return <div className={`analog-clock ${showDate || label ? "with-side" : ""}`}>
-    <AnalogFace date={now} config={widget.config} showSeconds={showSeconds} />
-    {(showDate || label) && <div className="analog-side">
+/** The analog design with its side line (place, digital time, date). */
+export function AnalogClock({ o, time }: { o: ClockOptions; time?: Date }) {
+  const now = useClockTick(o.seconds ? "second" : "minute", time);
+  const digital = timeText(now, o.zone, o.hour12);
+  const date = dateText(now, o);
+  const offset = zoneOffset(o.zone, now);
+  const label = zoneName(o.zone, o.zoneLabel);
+  const look = faceLook(o);
+  return <div className={`analog-clock ${date || label ? "with-side" : ""}`} {...look.attrs} style={look.style}>
+    <AnalogFace date={now} face={o.face} numbers={o.numbers} hands={o.hands} zone={o.zone} showSeconds={o.seconds} />
+    {(date || label) && <div className="analog-side">
       {label && <span className="analog-zone">{label}{offset && <small>{offset}</small>}</span>}
       <strong className="analog-digital">{digital}</strong>
-      {showDate && <span className="analog-date">{date}</span>}
+      {date && <span className="analog-date">{date}</span>}
     </div>}
   </div>;
 }

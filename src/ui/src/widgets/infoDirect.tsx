@@ -28,6 +28,7 @@ import { PlusChip } from "./direct/PlusChip";
 import { useDirectGesture } from "./direct/useDirectGesture";
 import { GameCover, type LibraryGame } from "./Games";
 import { WidgetSheet } from "./sheet/WidgetSheet";
+import { calendarWeek, timeText, zoneName } from "../clock/clockTime";
 import "./infoDirect.css";
 
 /* ------------------------------------------------ lists ------------------------------------------------ */
@@ -299,41 +300,36 @@ export function LimitsOpen({ provider, name }: { provider: Provider; name: strin
 
 /* ------------------------------------------------ clock ------------------------------------------------ */
 
-/** The ISO calendar week of the day `date` shows in `zone`. */
-export function calendarWeek(date: Date, zone?: string): number {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
-  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  const day = new Date(Date.UTC(part("year"), part("month") - 1, part("day")));
-  const weekday = day.getUTCDay() || 7;
-  day.setUTCDate(day.getUTCDate() + 4 - weekday);
-  const yearStart = Date.UTC(day.getUTCFullYear(), 0, 1);
-  return Math.ceil(((day.getTime() - yearStart) / 86_400_000 + 1) / 7);
-}
+// The ISO calendar week lives with the clock designs (clock/clockTime.ts); kept here for the details below.
+export { calendarWeek } from "../clock/clockTime";
 
-const zoneName = (widget: Widget) => {
-  const zone = widget.config.timeZone;
-  return widget.config.zoneLabel || (zone ? zone.split("/").at(-1)!.replace(/_/g, " ") : "");
-};
+const zoneNameOf = (widget: Widget) => zoneName(widget.config.timeZone, widget.config.zoneLabel);
 
 function ClockDetails({ widget }: { widget: Widget }) {
-  const hour12 = useProfile().settings.clock24 === false;
+  const settings = useProfile().settings;
+  // The clock's own 12/24 h choice (0.34), else the settings'.
+  const hour12 = widget.config.clockHours ? widget.config.clockHours === "12" : settings.clock24 === false;
   const zone = widget.config.timeZone;
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(timer); }, []);
   const offset = zoneOffset(zone, now);
+  const places = widget.config.clockDesign === "world" ? widget.config.clockZones ?? [] : [];
   return <div className="info-detail">
     <strong className="info-detail-big">{now.toLocaleTimeString(hour12 ? "en-US" : locale(), { hour: hour12 ? "numeric" : "2-digit", minute: "2-digit", second: "2-digit", hour12, timeZone: zone })}</strong>
     <p className="info-detail-text">{now.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: zone })}</p>
     <dl className="info-detail-facts">
       <div><dt>{t("Kalenderwoche")}</dt><dd>{calendarWeek(now, zone)}</dd></div>
       {zone && <div><dt>{t("Zeitzone")}</dt><dd>{offset ? `${zone} (${offset})` : zone}</dd></div>}
+      {/* The world clock's further places, each with its time. */}
+      {places.map((place) => <div key={place.zone}><dt>{zoneName(place.zone, place.label)}</dt>
+        <dd>{timeText(now, place.zone, hour12)}{zoneOffset(place.zone, now) && ` (${zoneOffset(place.zone, now)})`}</dd></div>)}
     </dl>
   </div>;
 }
 
 /** The clock: a tap shows the time with seconds, the whole date, the calendar week and the time zone. */
 export function ClockOpen({ widget }: { widget: Widget }) {
-  const name = zoneName(widget);
+  const name = zoneNameOf(widget);
   return <OpenDetails label={name ? t("Uhr {zone} – Details", { zone: name }) : t("Uhr – Details")} title={name || t("Uhr")} icon={<Clock3 size={20} />}>
     <ClockDetails widget={widget} />
   </OpenDetails>;

@@ -26,6 +26,7 @@ import {keepAudioProfiles, validAudioProfiles} from "./audioProfiles";
 import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
+import { repairClockConfig } from "./clock/clockConfig";
 import {appRepository} from "./appRepository";
 import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, validDeviceLayoutHead} from "./deviceLayouts";
 import {validGameSettings} from "./gameLibrary";
@@ -740,6 +741,8 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
         if (w.portrait !== undefined && !validPlacement(w.portrait, w, unit)) delete w.portrait;
         // An unknown card style (e.g. from a newer version) only falls back to the page's style; the widget stays.
         if (repairs && typeof w.config.cardStyle === "string" && !cardStyles.includes(w.config.cardStyle)) { delete w.config.cardStyle; repairs.push(`widget:${kind}`); }
+        // The same for a clock design or analog face of a newer version: the clock stays, digital or classic.
+        if (repairs && w.kind === "clock" && repairClockConfig(w.config)) repairs.push(`widget:${kind}`);
         const field = invalidConfig(w);
         if (field) { where = { ...where, field }; fix(msg("Ungültige Widget-Konfiguration."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
       }
