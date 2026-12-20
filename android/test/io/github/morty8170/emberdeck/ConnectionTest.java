@@ -12,6 +12,21 @@ final class ConnectionTest {
     private static final String VPN = "http://100.101.102.103:47823/";
     private static final String VPN_NAME = "http://pc.example-tailnet.ts.net:47823/";
 
+    void testTheSessionGivesAndTakesTheAddressForOnTheRoadOfTheSamePort() {
+        Profile home = new Profile(47823, LAN);
+        Profile road = Connection.withSessionVpn(home, VPN);
+        check(VPN.equals(road.vpn()) && LAN.equals(road.lan()) && road.port() == 47823, "a session's VPN address becomes the profile's");
+        check(Connection.withSessionVpn(road, VPN) == road, "the same address changes nothing");
+        check(VPN_NAME.equals(Connection.withSessionVpn(road, VPN_NAME).vpn()), "a MagicDNS name of the same port");
+        check(Connection.withSessionVpn(road, "").vpn() == null, "switched off: the address goes");
+        check(Connection.withSessionVpn(home, "") == home, "nothing to remove");
+        check(Connection.withSessionVpn(home, "http://100.101.102.103:47824/") == home, "another port is not this PC's");
+        check(Connection.withSessionVpn(home, LAN) == home, "a Wi-Fi address is no address for on the road");
+        check(Connection.withSessionVpn(home, "http://evil.example:47823/") == home, "another host");
+        check(Connection.withSessionVpn(home, null) == home, "null");
+        check(Connection.withSessionVpn(null, VPN) == null, "no PC known yet");
+    }
+
     void testTheAddressForOnTheRoadIsOnlyATailnetAddressOrATsNetName() {
         check(Connection.validVpn(VPN), "tailnet IPv4");
         check(Connection.validVpn("http://100.64.0.1:1024/"), "first block of the range");

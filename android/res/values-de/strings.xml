@@ -8,8 +8,8 @@
     <string name="setup_wifi_invalid">Das ist keine Heimnetz-Adresse eines PCs. EmberDeck zeigt die richtige unter Einstellungen → Handy &amp; Tablet.</string>
     <string name="setup_vpn_label">Adresse für unterwegs (optional)</string>
     <string name="setup_vpn_hint">100.x.y.z oder …ts.net</string>
-    <string name="setup_vpn_text">Nur mit einem privaten VPN wie Tailscale auf dem PC und diesem Handy. EmberDeck zeigt die Adresse unter Einstellungen → Fernzugriff. Die App versucht erst das Kabel, dann die WLAN-Adresse, dann diese.</string>
-    <string name="setup_vpn_invalid">Das ist keine Adresse eines privaten VPN. EmberDeck zeigt die richtige unter Einstellungen → Fernzugriff.</string>
+    <string name="setup_vpn_text">Meist nicht nötig: Gekoppelt lernt die App sie selbst vom PC. Nur mit Tailscale auf dem PC und diesem Handy; EmberDeck zeigt sie unter Einstellungen → Handy &amp; Tablet → Unterwegs. Die App versucht erst das Kabel, dann die WLAN-Adresse, dann diese.</string>
+    <string name="setup_vpn_invalid">Das ist keine Adresse eines privaten VPN. EmberDeck zeigt die richtige unter Einstellungen → Handy &amp; Tablet → Unterwegs.</string>
     <string name="unreachable_title">PC nicht erreichbar</string>
     <string name="unreachable_text">EmberDeck auf dem PC antwortet nicht. Läuft EmberDeck, und hängt das Handy am USB-Kabel, im selben WLAN wie der PC oder in seinem privaten VPN? Die App versucht es alle 5 Sekunden erneut.</string>
     <string name="cable_proof_text">Am USB-Kabel hat etwas geantwortet, das sich nicht als EmberDeck auf diesem PC ausweisen konnte. Die App nutzt davon nichts und versucht es alle 5 Sekunden erneut. Kabel neu verbinden oder die App über EmberDeck am PC öffnen.</string>

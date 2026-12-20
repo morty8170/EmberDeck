@@ -201,6 +201,26 @@ final class Connection {
         return new Profile(Integer.parseInt(m.group(2)), emptyToNull(lan), emptyToNull(vpn));
     }
 
+    /**
+     * The profile after the PC's signed-in session named its address for on the road (app 1.1: the page checked the
+     * session's MAC and passes it through AppBridge.setVpn): a valid address of the same port becomes the profile's
+     * {@code vpn}, an empty one removes it (the PC switched it off). Anything else, or no profile, changes nothing
+     * ({@code p} itself is answered, also when nothing differs).
+     */
+    static Profile withSessionVpn(Profile p, String url) {
+        if (p == null || url == null) {
+            return p;
+        }
+        if (url.isEmpty()) {
+            return p.vpn() == null ? p : new Profile(p.port(), p.lan(), null);
+        }
+        Matcher m = VPN.matcher(url);
+        if (!validVpn(url) || !m.matches() || Integer.parseInt(m.group(2)) != p.port()) {
+            return p;
+        }
+        return url.equals(p.vpn()) ? p : new Profile(p.port(), p.lan(), url);
+    }
+
     /** The profile from the set-up screen's Wi-Fi address (the cable way uses the same port), or null. */
     static Profile fromManual(String input) {
         return fromManual(input, null);

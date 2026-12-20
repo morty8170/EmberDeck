@@ -1721,6 +1721,27 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         return Connection.via(profile, origin);
     }
 
+    /** The profile as it is now (the bridge's setVpn reads it). */
+    Profile profile() {
+        return profile;
+    }
+
+    /**
+     * App 1.1: the address for on the road the PC's session named (AppBridge.setVpn, after its trust check): stored when
+     * the profile is still the one it was worked out from, so a launch or a typed address meanwhile is never undone.
+     */
+    boolean rememberProfile(Profile before, Profile next) {
+        synchronized (this) {
+            if (profile != before || next == null) {
+                return false;
+            }
+            profile = next;
+        }
+        store.saveProfile(next);
+        trace("profile: address for on the road " + (next.vpn() == null ? "removed" : "kept"));
+        return true;
+    }
+
     /** One of the profile's origins, and on the cable only while the latest cable check was good (cableProven()). */
     private boolean boundAndCurrent() {
         String bound = origin;

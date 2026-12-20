@@ -10,8 +10,8 @@
     <string name="setup_wifi_invalid">That is not a home network address of a PC. EmberDeck shows the right one under Settings → Phone &amp; tablet.</string>
     <string name="setup_vpn_label">Address for on the road (optional)</string>
     <string name="setup_vpn_hint">100.x.y.z or …ts.net</string>
-    <string name="setup_vpn_text">Only with a private VPN such as Tailscale on the PC and on this phone. EmberDeck shows the address under Settings → Remote access. The app tries the cable first, then the Wi-Fi address, then this one.</string>
-    <string name="setup_vpn_invalid">That is not an address of a private VPN. EmberDeck shows the right one under Settings → Remote access.</string>
+    <string name="setup_vpn_text">Usually not needed: once paired, the app learns it from the PC by itself. Only with Tailscale on the PC and on this phone; EmberDeck shows it under Settings → Phone &amp; tablet → On the road. The app tries the cable first, then the Wi-Fi address, then this one.</string>
+    <string name="setup_vpn_invalid">That is not an address of a private VPN. EmberDeck shows the right one under Settings → Phone &amp; tablet → On the road.</string>
     <string name="unreachable_title">PC not reachable</string>
     <string name="unreachable_text">EmberDeck on the PC does not answer. Is EmberDeck running, and is the phone on the USB cable, in the same Wi-Fi as the PC or connected to its private VPN? The app tries again every 5 seconds.</string>
     <string name="cable_proof_text">Something answered on the USB cable that could not prove to be EmberDeck on this PC. The app uses nothing from it and tries again every 5 seconds. Reconnect the cable, or open the app from EmberDeck on the PC.</string>
