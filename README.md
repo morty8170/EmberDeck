@@ -85,7 +85,7 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
   </tr>
 </table>
 
-More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.md).
+More pictures, every theme, the clock designs, the hardware details and the setup: [screenshot gallery](docs/screenshots.md).
 
 ## Features
 

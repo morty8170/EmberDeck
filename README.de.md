@@ -85,7 +85,7 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   </tr>
 </table>
 
-Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshots.md).
+Weitere Bilder, alle Themes, die Uhrendesigns, die Hardware-Details und die Einrichtung: [Bildergalerie](docs/screenshots.md).
 
 ## Funktionen
 
