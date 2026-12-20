@@ -21,6 +21,8 @@ final class CredentialStore {
     private static final String FILE = "emberdeck";
     private static final String PORT = "profile.port";
     private static final String LAN = "profile.lan";
+    /** The address for on the road (app 1.1, Connection.validVpn); an app before 1.1 never reads it. */
+    private static final String VPN = "profile.vpn";
     private static final String DEVICE = "key.device";
     private static final String KEY = "key.key";
     private static final String PAIRING_USED = "pairing.used";
@@ -49,19 +51,25 @@ final class CredentialStore {
             return null;
         }
         String lan = prefs.getString(LAN, null);
-        return new Profile(port, Connection.validLan(lan) ? lan : null);
+        String vpn = prefs.getString(VPN, null);
+        return new Profile(port, Connection.validLan(lan) ? lan : null, Connection.validVpn(vpn) ? vpn : null);
     }
 
     synchronized void saveProfile(Profile p) {
         SharedPreferences.Editor e = prefs.edit();
         if (p == null) {
-            e.remove(PORT).remove(LAN);
+            e.remove(PORT).remove(LAN).remove(VPN);
         } else {
             e.putInt(PORT, p.port());
             if (p.lan() == null) {
                 e.remove(LAN);
             } else {
                 e.putString(LAN, p.lan());
+            }
+            if (p.vpn() == null) {
+                e.remove(VPN);
+            } else {
+                e.putString(VPN, p.vpn());
             }
         }
         e.apply();

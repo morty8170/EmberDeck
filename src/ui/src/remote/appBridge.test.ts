@@ -34,6 +34,9 @@ describe("app bridge", () => {
   it("reads info() only in its shape", () => {
     install({ info: () => JSON.stringify(info) });
     expect(readAppInfo(appBridge()!)).toEqual(info);
+    // App 1.1 names the remote access's VPN as its way.
+    install({ info: () => JSON.stringify({ ...info, via: "vpn" }) });
+    expect(readAppInfo(appBridge()!)?.via).toBe("vpn");
     for (const text of ["", "not json", "null", JSON.stringify({ ...info, api: "1" }), JSON.stringify({ ...info, via: "bluetooth" }), JSON.stringify({ ...info, version: 7 })]) {
       install({ info: () => text });
       expect([text, readAppInfo(appBridge()!)]).toEqual([text, null]);

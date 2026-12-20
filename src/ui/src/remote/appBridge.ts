@@ -7,8 +7,9 @@
 
 /** What `info()` answers, as JSON. `api`: the bridge's level (android/version.properties `bridgeApi`); `version`/`code`:
  * the app's versionName/versionCode; `webview`: the WebView's major version; `via`: whether the page came over the cable
- * (adb reverse to 127.0.0.1) or Wi-Fi. */
-export interface AppBridgeInfo { api: number; version: string; code: number; webview: string; via: "cable" | "wifi" }
+ * (adb reverse to 127.0.0.1), Wi-Fi or (app 1.1) the address for on the road of the PC's remote access over a private
+ * VPN. */
+export interface AppBridgeInfo { api: number; version: string; code: number; webview: string; via: "cable" | "wifi" | "vpn" }
 
 /** The orientations `setOrientation` takes. */
 export type AppOrientation = "auto" | "portrait" | "landscape";
@@ -88,7 +89,7 @@ export function readAppInfo(bridge: AppBridge): AppBridgeInfo | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
   const whole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
-  if (!whole(v.api) || typeof v.version !== "string" || !whole(v.code) || typeof v.webview !== "string" || (v.via !== "cable" && v.via !== "wifi")) return null;
+  if (!whole(v.api) || typeof v.version !== "string" || !whole(v.code) || typeof v.webview !== "string" || (v.via !== "cable" && v.via !== "wifi" && v.via !== "vpn")) return null;
   return { api: v.api, version: v.version, code: v.code, webview: v.webview, via: v.via };
 }
 

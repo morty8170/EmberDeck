@@ -53,6 +53,14 @@ regexes = ['''^(192\.168\.1\.10|192\.168\.1\.11|172\.16\.0\.5|192\.168\.001\.10|
 targetRules = ["emberdeck-private-network-address"]
 
 [[allowlists]]
+description = "ConnectionTest.java (app 1.1) proves that the Android app takes as address for on the road only the tailnet's IPv4 range or a *.ts.net name, in the order cable, Wi-Fi, VPN: only these artificial samples (100.101.102.103 and its neighbour, the range edges 100.64.0.1 and 100.127.255.254, the name pc.example-tailnet.ts.net and its look-alike); no real tailnet."
+condition = "AND"
+paths = ['''android/test/io/github/morty8170/emberdeck/ConnectionTest\.java''']
+regexTarget = "match"
+regexes = ['''(?i)^(100\.101\.102\.103|100\.101\.102\.104|100\.64\.0\.1|100\.127\.255\.254|pc\.example-tailnet\.ts\.net|-pc\.example-tailnet\.ts\.net)$''']
+targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]
+
+[[allowlists]]
 description = "The emulator test bench (Test-AndroidApp.ps1 and its test app android/test/probe/Probe.java) uses 10.0.2.2, the Android emulator's fixed address of the PC it runs on, as a stand-in Wi-Fi address; it is the same on every PC and names no network."
 condition = "AND"
 paths = ['''scripts/android/Test-AndroidApp\.ps1''', '''android/test/probe/Probe\.java''']
