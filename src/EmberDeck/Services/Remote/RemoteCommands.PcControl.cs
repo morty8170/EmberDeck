@@ -55,6 +55,7 @@ public sealed partial class RemoteCommandTable
         entries["timer.reset"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.KitchenTimer(c, "timer.reset"));
         entries["timer.set"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.KitchenTimer(c, "timer.set"));
         entries["timer.extend"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.KitchenTimer(c, "timer.extend"));
+        entries["timer.dismiss"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.KitchenTimer(c, "timer.dismiss"));
         entries["windows.focus"] = Control(RemoteScopes.Windows, Grant.PcControl, (t, c) => t.FocusWindow(c));
     }
 
@@ -125,7 +126,13 @@ public sealed partial class RemoteCommandTable
         var timers = new JsonObject();
         if ((answer as JsonObject)?["timers"] is JsonObject all)
             foreach (var (id, timer) in all)
-                if (ids.Contains(id) && Pick(timer, "duration", "end", "remaining", "dndSet", "rang") is { } kept) timers[id] = kept;
+                if (ids.Contains(id) && Pick(timer, "duration", "end", "remaining", "dndSet", "rang", "ringing") is { } kept)
+                {
+                    // The own lengths (seconds) for one tap; only whole numbers in range, never anything else.
+                    kept["recent"] = new JsonArray((timer?["recent"] as JsonArray ?? []).Select(s => s is JsonValue v && v.TryGetValue<int>(out var seconds) && seconds is >= 1 and <= TimerService.MaxSeconds ? (JsonNode?)JsonValue.Create(seconds) : null)
+                        .Where(s => s != null).Take(TimerService.MaxRecent).ToArray());
+                    timers[id] = kept;
+                }
         return new JsonObject { ["now"] = Number((answer as JsonObject)?["now"]) is { } now ? (long)now : null, ["timers"] = timers };
     }
 
@@ -224,12 +231,21 @@ public sealed partial class RemoteCommandTable
                 break;
             case "timer.pause": what = Loc.T("Küchentimer angehalten", "Kitchen timer paused"); break;
             case "timer.reset": what = Loc.T("Küchentimer zurückgesetzt", "Kitchen timer reset"); break;
+            case "timer.set" when c.Args["seconds"] is not null:
+                // An own length (the picker): whole seconds, 1 second to a day.
+                var length = Arg.Int(c.Args, "seconds", 0);
+                if (length < 1 || length > TimerService.MaxSeconds) throw Arg.Invalid("seconds");
+                args["seconds"] = length;
+                var clock = length >= 3600 ? $"{length / 3600}:{length % 3600 / 60:00}:{length % 60:00}" : $"{length / 60}:{length % 60:00}";
+                what = Loc.T($"Küchentimer auf {clock}", $"Kitchen timer set to {clock}");
+                break;
             case "timer.set":
                 var minutes = Minutes(c.Args, 1, TimerService.MaxSeconds / 60);
                 args["minutes"] = minutes;
                 var shown = Math.Round(minutes).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 what = Loc.T($"Küchentimer auf {shown} Minuten", $"Kitchen timer set to {shown} minutes");
                 break;
+            case "timer.dismiss": what = Loc.T("Küchentimer-Alarm beendet", "Kitchen timer alarm ended"); break;
             default:
                 args["minutes"] = Minutes(c.Args, 0.5, 120);
                 what = Loc.T("Küchentimer verlängert", "Kitchen timer extended");

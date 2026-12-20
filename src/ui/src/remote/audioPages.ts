@@ -1,6 +1,7 @@
-// The audio devices on a phone's or tablet's card (extraWidgets.tsx AudioDevicesWidget): a card shows only whole entries,
-// never a cut-off rest of one. What does not fit goes on further pages of the same card, reached with "+N weitere" (and
-// back with "Zum Anfang"); the page with the active device comes first. The panel keeps its scrolling list.
+// The audio devices on a card (extraWidgets.tsx AudioDevicesWidget, panel and device alike): a card shows only whole
+// entries, never a cut-off rest of one. Compact rows come first (one line each); what still does not fit goes on further
+// pages of the same card, reached with "+N weitere" (and back with "Zum Anfang"); the page with the active device comes
+// first. The card never scrolls.
 import { useCallback, useLayoutEffect, useState, type RefObject } from "react";
 
 /** One row of the list as laid out: an entry (a device) or a heading ("Mikrofon"); top relative to the list. */
@@ -8,7 +9,7 @@ export interface AudioRow { top: number; height: number; heading: boolean; activ
 /** Rows start (inclusive) to end (exclusive) of one page, where it starts in the list and how tall it is. */
 export interface AudioPage { start: number; end: number; top: number; height: number }
 
-/** Height of the "+N weitere" button and the gap above it (remote.css .audio-devices-more, the card's gap). */
+/** Height of the "+N weitere" button and the gap above it (styles/new-widgets.css .audio-devices-more, the card's gap). */
 export const MORE_HEIGHT = 32;
 export const MORE_GAP = 8;
 
@@ -68,8 +69,16 @@ export function useAudioPages(root: RefObject<HTMLElement | null>, list: RefObje
   const measure = useCallback(() => {
     const box = root.current, inner = list.current;
     if (!enabled || !box || !inner) return;
-    const rows = measureRows(inner);
-    const pages = audioPages(rows, box.clientHeight);
+    // Compact rows first when the normal ones need pages (data-compact: styles/new-widgets.css); set and measured again
+    // at once, so nothing is painted in between. Compact rows that still do not fit keep the pages.
+    box.removeAttribute("data-compact");
+    let rows = measureRows(inner);
+    let pages = audioPages(rows, box.clientHeight);
+    if (pages.length > 1) {
+      box.setAttribute("data-compact", "");
+      rows = measureRows(inner);
+      pages = audioPages(rows, box.clientHeight);
+    }
     setState((previous) => same(previous.rows, rows) && same(previous.pages, pages) ? previous : { rows, pages, index: activePage(rows, pages) });
   }, [root, list, enabled]);
   useLayoutEffect(() => {
@@ -81,6 +90,7 @@ export function useAudioPages(root: RefObject<HTMLElement | null>, list: RefObje
     resize?.observe(box);
     const mutation = typeof MutationObserver === "function" ? new MutationObserver(measure) : null;
     mutation?.observe(inner, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-checked"] });
+    // The card's own attribute (set by measure) is outside `inner`: no loop.
     return () => { resize?.disconnect(); mutation?.disconnect(); };
   }, [enabled, measure, root, list]);
   const paged = enabled && state.pages.length > 1;

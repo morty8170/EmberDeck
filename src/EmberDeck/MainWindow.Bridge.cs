@@ -137,7 +137,9 @@ public partial class MainWindow
         { "timer.start", args => StartKitchenTimer(args) },
         { "timer.pause", args => _kitchen.Pause(Arg.Str(args, "id")) },
         { "timer.reset", args => _kitchen.Reset(Arg.Str(args, "id")) },
-        { "timer.set", args => _kitchen.Set(Arg.Str(args, "id"), Arg.Number(args, "minutes", 0)) },
+        // "seconds": an own length in whole seconds (the picker; it joins the last own lengths); "minutes": a preset.
+        { "timer.set", args => args["seconds"] is not null ? _kitchen.SetSeconds(Arg.Str(args, "id"), Arg.Int(args, "seconds", 0)) : _kitchen.Set(Arg.Str(args, "id"), Arg.Number(args, "minutes", 0)) },
+        { "timer.dismiss", args => _kitchen.Dismiss(Arg.Str(args, "id")) },
         { "timer.extend", args => _kitchen.Extend(Arg.Str(args, "id"), Arg.Number(args, "minutes", 0)) },
         { "timer.adopt", args => AdoptKitchenTimer(args) },
         { "autostart.set", args => SetAutostart(args) },

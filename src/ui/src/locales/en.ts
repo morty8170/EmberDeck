@@ -15,6 +15,7 @@ import { enDirectL9x } from "./en-direct-l9x";
 import { enDirectL9p } from "./en-direct-l9p";
 import { enDirectL9l } from "./en-direct-l9l";
 import { enDirectL9i1 } from "./en-direct-l9i1";
+import { enDiscord34 } from "./en-discord34";
 import { enEdit } from "./en-edit";
 import { enLaunch } from "./en-launch";
 import { enPcControl } from "./en-pccontrol";
@@ -2114,6 +2115,8 @@ export const en: Record<string, string> = {
   ...enDirectL9p,
   ...enDirectL9l,
   ...enDirectL9i1,
+  // 0.34 community reports: the timer's own length and repeating alarm.
+  ...enDiscord34,
   // Spotify settings: buttons and toasts that show before the failure help (SpotifyHelp.tsx, en-spotify.ts) is loaded.
   "Weiterleitungs-URI kopieren": "Copy redirect URI",
   "Spotify-Einstellungen prüfen": "Check Spotify settings",

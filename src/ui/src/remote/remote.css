@@ -402,18 +402,10 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .discord-idle-state svg { width: 16px; height: 16px; }
 .discord-idle-state li[data-off] { color: var(--accent); }
 
-/* The audio devices on a device's card (extraWidgets.tsx, remote/audioPages.ts): only whole entries; what does not fit
-   is on the next page behind "+N weitere" (32 px, the card's 8 px gap above it). On a narrow card less padding and a
-   smaller symbol, the active marker in the corner, so the name gets the width for whole words (styles/new-widgets.css:
-   two lines at most); on the narrowest cards the name before the symbol (the marker, the frame and the colour still
-   show the active one). */
-.audio-devices-list { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px; }
-.audio-devices-list > * { flex: none; }
-.audio-devices-widget[data-paged], .audio-devices-widget[data-paged] .audio-devices-list { overflow: hidden; }
-.audio-devices-more { position: relative; flex: none; align-self: center; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid #ffffff1f;
-  background: #ffffff0d; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
-/* Its touch target is 44 px high (into the gap above and the card's padding below). */
-.audio-devices-more::after { content: ""; position: absolute; inset: -6px -4px; }
+/* The audio devices on a device's card (extraWidgets.tsx, remote/audioPages.ts; the list, the pages and "+N weitere" are
+   in styles/new-widgets.css, the panel has them too). On a narrow card less padding and a smaller symbol, the active
+   marker in the corner, so the name gets the width for whole words (two lines at most); on the narrowest cards the name
+   before the symbol (the marker, the frame and the colour still show the active one). */
 @container deck-widget (max-width: 280px) {
   .app[data-role="device"] .audio-devices-widget .audio-devices > button { position: relative; gap: 8px; padding: 8px 18px 8px 10px; }
   .app[data-role="device"] .audio-devices-widget .audio-devices > button > svg { width: 18px; height: 18px; }

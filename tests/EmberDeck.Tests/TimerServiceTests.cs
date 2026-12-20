@@ -198,5 +198,110 @@ public sealed class TimerServiceTests
         Assert.Equal(("Timer", "Timer abgelaufen", "5 Minuten sind um."), (notice.Source, notice.Title, notice.Message));
         Assert.StartsWith("timer-t1-", notice.Id);
         Assert.Equal("5 minutes are up.", TimerService.Notice(new TimerService.Finish("t1", 300, false), Start, english: true).Message);
+        // An own length with seconds as a clock.
+        Assert.Equal("1:30 Minuten sind um.", TimerService.Notice(new TimerService.Finish("t1", 90, false), Start, english: false).Message);
+        Assert.Equal("1:02:03 minutes are up.", TimerService.Notice(new TimerService.Finish("t1", 3723, false), Start, english: true).Message);
+    }
+
+    [Fact]
+    public void Takes_an_own_length_down_to_the_second_and_runs_it_to_the_second()
+    {
+        var (service, clock, finished, _, _) = Make();
+        var timer = Timer(service.SetSeconds("t1", 90), "t1");
+        Assert.Equal(90, timer["duration"]!.GetValue<int>());
+        Assert.Equal(90, timer["remaining"]!.GetValue<int>());
+        Assert.Null(timer["end"]);
+        service.Start("t1", false, false);
+        clock.Advance(89);
+        service.Check();
+        Assert.Empty(finished);
+        clock.Advance(1.2);
+        service.Check();
+        Assert.Equal(new TimerService.Finish("t1", 90, false), Assert.Single(finished));
+        // The longest is a day, the shortest a second; anything else is refused and changes nothing.
+        service.SetSeconds("t1", 1);
+        service.SetSeconds("t1", TimerService.MaxSeconds);
+        foreach (var bad in new[] { 0, -1, TimerService.MaxSeconds + 1 })
+            Assert.Throws<InvalidDataException>(() => service.SetSeconds("t1", bad));
+        Assert.Equal(TimerService.MaxSeconds, Timer(service.Read(), "t1")["duration"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Keeps_the_last_five_own_lengths_newest_first_each_once()
+    {
+        var (service, _, _, _, _) = Make();
+        foreach (var seconds in new[] { 90, 130, 45, 90, 600, 7, 8 }) service.SetSeconds("t1", seconds);
+        var recent = () => Timer(service.Read(), "t1")["recent"]!.AsArray().Select(s => s!.GetValue<int>()).ToArray();
+        Assert.Equal([8, 7, 600, 90, 45], recent());
+        // The presets are no own lengths; they stay out of it.
+        service.Set("t1", 15);
+        Assert.Equal([8, 7, 600, 90, 45], recent());
+        // The panel hands its copy over with the timer (invalid and repeated lengths dropped).
+        Assert.True(service.Adopt("t2", 90, null, 90, false, [90, 0, 130, 90, -4, TimerService.MaxSeconds + 1, 45]));
+        Assert.Equal([90, 130, 45], Timer(service.Read(), "t2")["recent"]!.AsArray().Select(s => s!.GetValue<int>()));
+        Assert.Empty(Timer(service.Read(["never-used"]), "never-used")["recent"]!.AsArray());
+    }
+
+    [Fact]
+    public void A_repeating_alarm_goes_on_until_it_is_ended_or_half_an_hour_has_passed()
+    {
+        var (service, clock, _, _, changes) = Make();
+        service.Start("t1", false, false);
+        clock.Advance(1501);
+        service.Check();
+        Assert.False(service.IsRinging);
+        var before = changes.Count;
+        Assert.True(service.Ring("t1"));
+        Assert.True(service.IsRinging);
+        Assert.Equal(before + 1, changes.Count);
+        Assert.Equal(Ms(clock.Now), Timer(service.Read(), "t1")["ringing"]!.GetValue<long>());
+        // Once only: a second ring does not move its start.
+        Assert.False(service.Ring("t1"));
+        clock.Advance(29 * 60);
+        service.Check();
+        Assert.True(service.IsRinging);
+        // The safety cutoff: it ends by itself, and every reader hears of it.
+        var changed = changes.Count;
+        clock.Advance(61);
+        service.Check();
+        Assert.False(service.IsRinging);
+        Assert.Null(Timer(service.Read(), "t1")["ringing"]);
+        Assert.Equal(changed + 1, changes.Count);
+        // Ended by a tap (the panel's or a device's).
+        Assert.True(service.Ring("t1"));
+        Assert.True(service.Dismiss("t1"));
+        Assert.False(service.IsRinging);
+        Assert.False(service.Dismiss("t1"));
+        Assert.False(service.Ring("nobody"));
+        Assert.False(service.Dismiss("nobody"));
+    }
+
+    [Fact]
+    public void Any_new_action_on_the_timer_ends_its_alarm_and_a_running_timer_never_rings()
+    {
+        var (service, clock, _, _, _) = Make();
+        foreach (var act in new Action<TimerService>[] { s => s.Start("t1", false, false), s => s.Reset("t1"), s => s.Set("t1", 5), s => s.SetSeconds("t1", 30), s => s.Extend("t1", 1) })
+        {
+            service.Reset("t1");
+            Assert.True(service.Ring("t1"));
+            act(service);
+            Assert.False(service.IsRinging);
+        }
+        // It runs now (the last action was "Extend" on a stopped timer; start it): ringing is no state of a running timer.
+        service.Start("t1", false, false);
+        Assert.False(service.Ring("t1"));
+        clock.Advance(1);
+    }
+
+    [Fact]
+    public void Finds_the_kitchen_timers_that_repeat_their_alarm()
+    {
+        var profile = JsonNode.Parse("""
+            {"layouts":{"standard":[{"id":"p","widgets":[{"id":"k1","kind":"timer","config":{"timerRepeat":true}},{"id":"k2","kind":"timer","config":{"timerRepeat":false}},
+              {"id":"s1","kind":"timer","config":{"timerMode":"sleep","timerRepeat":true}},{"id":"k3","kind":"timer","config":{}}]}]},
+             "deviceLayouts":[{"id":"d","mode":"custom","pages":[{"id":"x","widgets":[{"id":"k4","kind":"timer","config":{"timerRepeat":true}}]}]}]}
+            """);
+        Assert.Equal(["k1", "k4"], TimerService.RepeatingIds(profile).Order(StringComparer.Ordinal));
+        Assert.Empty(TimerService.RepeatingIds(null));
     }
 }

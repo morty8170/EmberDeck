@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import {
   AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, LayoutGrid, Lightbulb, LoaderCircle, MonitorUp,
-  Pause, Play, Plus, RotateCcw, Router, Speaker, Thermometer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
+  Pause, Play, Plus, RotateCcw, Router, Speaker, Square, Thermometer, Timer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
 } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { AudioDevices, Empty } from "./widgets";
@@ -23,6 +23,9 @@ import { useAudioPages } from "./remote/audioPages";
 import { remoteHaDomains } from "./remote/haDomains";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
+import { OWN_MAX_SECONDS, ownWords } from "./ownLength";
+import { repeatAlarm } from "./repeatAlarm";
+import { useLinkState } from "./remote/useLink";
 import { lazyPart } from "./lazyPart";
 import { AudioDevicesDirect, audioDevicesNormalSize } from "./widgets/audioDirectParts";
 import { useControlStyle } from "./widgets/direct/controlStyle";
@@ -35,17 +38,17 @@ export function AudioDevicesWidget(_props: { widget: Widget }) {
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const card = useCardSize(root);
-  // A phone or tablet shows whole entries only, in pages ("+N weitere", remote/audioPages.ts); the panel's list scrolls.
+  // Panel, phone and tablet alike show whole entries only: compact rows first, then pages ("+N weitere",
+  // remote/audioPages.ts). The card never scrolls, so no row is cut off at its edge.
   const device = hostRole() !== "panel";
   // A card too small for the list: a tap on a device makes it the default, "+N" opens all of them (AudioDirect.tsx).
   const direct = useControlStyle("audiodevices", root, audioDevicesNormalSize) === "direct";
-  const pages = useAudioPages(root, list, device && !direct);
+  const pages = useAudioPages(root, list, !(device && direct));
   const content = <>
     <AudioDevices flow="Render" />
     {card.height >= 360 && <><h4>{t("Mikrofon")}</h4><AudioDevices flow="Capture" /></>}
   </>;
-  if (!device) return <div ref={root} className="audio-devices-widget">{content}</div>;
-  if (direct) return <div ref={root} className="audio-devices-widget audio-direct"><AudioDevicesDirect /></div>;
+  if (device && direct) return <div ref={root} className="audio-devices-widget audio-direct"><AudioDevicesDirect /></div>;
   return <div ref={root} className="audio-devices-widget" data-paged={pages.paged || undefined}>
     <div ref={list} className="audio-devices-list" style={pages.page ? { height: pages.page.height } : undefined}>{content}</div>
     {pages.paged && <button className="audio-devices-more" onClick={pages.next}
@@ -224,6 +227,8 @@ const RINGING_MS = 60_000;
  * smaller card (and a phone by default) shows the ring as a dial instead (lane L9t, widgets/direct/README.md). */
 export const timerNormalSize = { width: 289, height: 433 } as const;
 /** The dial (widgets/TimerDirect.tsx): loaded only on a device that uses it, never on the panel. */
+/** The picker for an own length (OwnDuration.tsx): loaded when first opened. */
+const OwnDuration = lazyPart(() => import("./OwnDuration").then((m) => m.OwnDuration));
 const TimerDial = lazyPart(() => import("./widgets/TimerDirect").then((m) => m.TimerDial), { frame: () => null });
 /**
  * Shows and sets the kitchen timer the host keeps (TimerService, kitchenTimer.ts): the same timer on the panel and on
@@ -299,10 +304,42 @@ export function TimerWidget({ widget }: { widget: Widget }) {
     const timer = window.setTimeout(() => setRinging(false), RINGING_MS);
     return () => window.clearTimeout(timer);
   }, [ringing]);
+  // ---- the repeating alarm ("Alarm wiederholen, bis ich ihn beende"): the host says since when it rings (state.ringing) ----
+  // The PC's sound is the host's; a phone or tablet repeats its tone until the alarm is ended (here or anywhere) or 30
+  // minutes have passed. `silenced`: the alarm this widget ended itself (a device without the right to end it for the others).
+  const link = useLinkState();
+  const [silenced, setSilenced] = useState<number | null>(null);
+  const alarmSince = state.ringing ?? null;
+  const repeating = alarmSince !== null && silenced !== alarmSince;
+  useEffect(() => {
+    if (role !== "remote" || !repeating || alarmSince === null) return;
+    return repeatAlarm(() => { sound.current?.soundAlarm(); }, alarmSince, hostNow);
+  }, [role, repeating, alarmSince]);
+  /** Whether this widget may tell the host to end the alarm: the panel always, a device with „Bedienen“ and „PC-Steuerung“;
+   * the device centre's preview shows the device and never sends. */
+  const mayEnd = role === "panel" || (role === "remote" && (link?.tier === "control" || link?.tier === "launch") && link.pcControl === true);
   const take = (answer: unknown) => { if (answer) { takeTimers(answer); setNow(hostNow()); } };
   /** A touch on the timer: it ends a device's alarm and lets a tone play later (browsers allow sound after a touch). */
   const touch = () => { setRinging(false); if (role === "remote") sound.current?.prepareAlarmSound(); };
   const send = (answer: Promise<unknown> | unknown) => void Promise.resolve(answer).then(take);
+  /** "Alarm beenden": ends the repeating alarm here at once and, where allowed, everywhere (the PC's sound, other devices). */
+  const stopAlarm = () => {
+    touch();
+    if (alarmSince === null) return;
+    setSilenced(alarmSince);
+    if (mayEnd) send(run("timer.dismiss", args({ id: widget.id })));
+  };
+  // The picker for an own length ("Eigene Zeit"): it sets the length in seconds and starts the timer.
+  const [own, setOwn] = useState(false);
+  const startOwn = async (seconds: number) => {
+    setOwn(false); touch();
+    const set = await run("timer.set", args({ id: widget.id, seconds }, ["seconds"]));
+    if (!set) return;
+    take(set);
+    send(run("timer.start", args({ id: widget.id, dnd: widget.config.timerDnd ?? false, dndOn: profile.settings.dnd })));
+  };
+  const picker = own && <OwnDuration title={t("Eigene Zeit")} subtitle={t("Stelle eine beliebige Dauer ein, bis auf die Sekunde.")} max={OWN_MAX_SECONDS}
+    initial={state.duration} recent={state.recent ?? []} startLabel={t("Starten")} onStart={(seconds) => void startOwn(seconds)} onClose={() => setOwn(false)} />;
   // The panel says its live "Nicht stören" (as before 0.31: a switch not saved yet counts); a device names the widget only.
   const start = () => { touch(); send(run("timer.start", args({ id: widget.id, dnd: widget.config.timerDnd ?? false, dndOn: profile.settings.dnd }))); };
   const pause = () => { touch(); send(run("timer.pause", args({ id: widget.id }))); };
@@ -310,31 +347,43 @@ export function TimerWidget({ widget }: { widget: Widget }) {
   const reset = () => { touch(); send(run("timer.reset", args({ id: widget.id }))); };
   const preset = (minutes: number) => { touch(); send(run("timer.set", args({ id: widget.id, minutes }, ["minutes"]))); };
   const progress = 1 - left / Math.max(1, state.duration);
-  const status = ringing ? t("Timer abgelaufen") : running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : t("{value} Minuten", { value: Math.round(state.duration / 60) });
+  const alarm = ringing || repeating;
+  // An own length with seconds says so ("1 Min 30 s"), a whole number of minutes as it always did.
+  const lengthText = state.duration % 60 === 0 ? t("{value} Minuten", { value: state.duration / 60 }) : ownWords(state.duration);
+  const status = repeating ? t("Timer abgelaufen – Alarm beenden") : ringing ? t("Timer abgelaufen") : running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : lengthText;
   // The dial: its minutes; up to two hours, or one hour more than the timer's own length when the PC set more (the host
   // allows a day), so its value is always in range and never jumps. Idle it shows the set minutes (one turn an hour, as
   // the sleep timer), started or paused the time left.
   const minutes = Math.max(1, Math.round(state.duration / 60));
   const dialMax = minutes > 120 ? Math.min(24 * 60, minutes + 60) : 120;
   const idle = !running && left >= state.duration;
-  if (direct) return <div ref={root} className="timer-direct" data-ringing={ringing || undefined} onPointerDown={ringing ? () => setRinging(false) : undefined}>
+  // A repeating alarm is ended with its own button (a tap anywhere would also press what lies under the finger); the older
+  // single ring still ends with any touch.
+  const single = ringing && !repeating;
+  if (direct) return <div ref={root} className="timer-direct" data-ringing={alarm || undefined} onPointerDown={single ? () => setRinging(false) : undefined}>
     <TimerDial time={clock(left)} status={status} fill={idle ? minutes / 60 : left / Math.max(1, state.duration)} minutes={minutes} min={1} max={dialMax}
-      dialLabel={t("Timer-Minuten")} running={running} toggleLabel={running ? t("Pause") : t("Start")} pauseIcon={running} resetLabel={t("Zurücksetzen")}
-      ringing={ringing} need="pcControl" method="timer.start" onMinutes={preset} onToggle={running ? pause : start} onReset={reset} />
+      dialLabel={t("Timer-Minuten")} running={running} toggleLabel={repeating ? t("Alarm beenden") : running ? t("Pause") : t("Start")} pauseIcon={running} resetLabel={t("Zurücksetzen")}
+      ringing={alarm} need="pcControl" method="timer.start" onMinutes={preset} onToggle={repeating ? stopAlarm : running ? pause : start} onReset={reset}
+      ownLabel={t("Eigene Zeit")} onOwn={() => setOwn(true)} />
+    {picker}
   </div>;
-  return <div ref={root} className="timer-widget" data-ringing={ringing || undefined} onPointerDown={ringing ? () => setRinging(false) : undefined}>
+  return <div ref={root} className="timer-widget" data-ringing={alarm || undefined} onPointerDown={single ? () => setRinging(false) : undefined}>
     <div className="timer-face" style={{ ["--progress" as string]: `${Math.round(progress * 360)}deg` }}>
       <strong aria-live="off">{clock(left)}</strong>
-      <small role={ringing ? "alert" : undefined}>{status}</small>
+      <small role={alarm ? "alert" : undefined}>{status}</small>
     </div>
     <div className="timer-actions">
-      {running ? <button className="play-button" aria-label={t("Pause")} onClick={pause}><Pause size={26} /></button>
-        : <button className="play-button" aria-label={t("Start")} onClick={start}><Play size={26} /></button>}
+      {repeating ? <button className="play-button timer-stop" aria-label={t("Alarm beenden")} onClick={stopAlarm}><Square size={24} /></button>
+        : running ? <button className="play-button" aria-label={t("Pause")} onClick={pause}><Pause size={26} /></button>
+          : <button className="play-button" aria-label={t("Start")} onClick={start}><Play size={26} /></button>}
       <button className="icon-button timer-plus" aria-label={t("Eine Minute mehr")} onClick={more}><Plus size={22} /></button>
       <button className="icon-button" aria-label={t("Zurücksetzen")} onClick={reset}><RotateCcw size={22} /></button>
+      <button className="icon-button timer-own-icon" aria-label={t("Eigene Zeit")} aria-haspopup="dialog" disabled={running} onClick={() => setOwn(true)}><Timer size={22} /></button>
       {state.dndSet && <BellOff size={18} className="timer-dnd" aria-label={t("Nicht stören aktiv")} />}
     </div>
-    <div className="timer-presets">{[5, 15, 25, 45].map((m) => <button key={m} className={state.duration === m * 60 && !running ? "active" : ""} onClick={() => preset(m)} disabled={running}>{m} {" "}{t("min")}</button>)}</div>
+    <div className="timer-presets">{[5, 15, 25, 45].map((m) => <button key={m} className={state.duration === m * 60 && !running ? "active" : ""} onClick={() => preset(m)} disabled={running}>{m} {" "}{t("min")}</button>)}
+      <button className="timer-own" aria-haspopup="dialog" disabled={running} onClick={() => setOwn(true)}><Timer size={16} aria-hidden="true" />{t("Eigene Zeit")}</button></div>
+    {picker}
   </div>;
 }
 

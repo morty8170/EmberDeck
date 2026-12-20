@@ -11,13 +11,15 @@
 // Loaded only where it is used (TimerWidget in extraWidgets.tsx and SleepTimerWidget in SleepTimer.tsx load it lazily), so
 // the PC's panel never loads this file.
 import { useContext, useState } from "react";
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
 import { useStoredState } from "../featureHooks";
 import { locale, t } from "../i18n";
 import type { LinkState } from "../remote/remoteLink";
 import { useLinkState } from "../remote/useLink";
-import { useSleepLeft } from "../SleepTimer";
+import { OwnDuration } from "../OwnDuration";
+import { OWN_MAX_SLEEP_SECONDS } from "../ownLength";
+import { useSleepLeft, useSleepRecent } from "../SleepTimer";
 import { hostRole } from "../transport";
 import { RefusalTextContext } from "../widgetContext";
 import { dismissHint, HintChip, useOnceHint } from "./direct/OnceHint";
@@ -82,6 +84,9 @@ export interface TimerDialProps {
   onMinutes: (minutes: number) => void;
   onToggle: () => void;
   onReset: () => void;
+  /** A small button in the corner opposite the ↺ opens the picker for an own length ("Eigene Zeit"); it waits while the timer runs. */
+  onOwn?: () => void;
+  ownLabel?: string;
 }
 
 /** The dial: the ring (a slider), the middle (start/pause) and the small ↺. */
@@ -113,6 +118,9 @@ export function TimerDial(p: TimerDialProps) {
         <span className="timer-dial-icon" aria-hidden="true">{p.pauseIcon ? <Pause size={16} /> : <Play size={16} />}</span>
       </button>
     </div>
+    {p.onOwn && <button type="button" className="timer-dial-own" aria-label={p.ownLabel} title={p.ownLabel} aria-haspopup="dialog" disabled={p.running} onClick={guard(p.onOwn)}>
+      <Timer size={18} aria-hidden="true" />
+    </button>}
     <button type="button" className="timer-dial-reset" aria-label={p.resetLabel} title={p.resetLabel} disabled={p.resetDisabled} onClick={guard(p.onReset)}>
       <RotateCcw size={18} aria-hidden="true" />
     </button>
@@ -135,12 +143,21 @@ export function SleepDial() {
   const endsAt = on?.endsAt && !on.paused ? new Date(on.endsAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : null;
   const status = !on ? t("Sleep-Timer") : on.paused ? t("Angehalten") : on.fading ? t("Wird leiser …")
     : on.mode === "track" ? t("Nach diesem Titel") : endsAt ? t("Stoppt um {time}", { time: endsAt }) : t("Läuft");
-  return <TimerDial time={on ? clock(left ?? 0) : clock(minutes * 60)} status={status}
+  // "Eigene Zeit": hours and minutes beyond the dial's range (5 minutes to 3 hours); the length starts the timer at once.
+  const [own, setOwn] = useState(false);
+  const [recent, remember] = useSleepRecent();
+  const startOwn = async (seconds: number) => {
+    setOwn(false); remember(seconds);
+    if (await run("sleep.start", { mode: "time", minutes: seconds / 60, fade })) toast(t("Die Musik stoppt in {n} Minuten.", { n: seconds / 60 }));
+  };
+  return <><TimerDial time={on ? clock(left ?? 0) : clock(minutes * 60)} status={status}
     fill={on ? (on.total > 0 ? (left ?? 0) / on.total : 0) : minutes / TURN}
     minutes={minutes} min={5} max={180} step={5} dialLabel={t("Sleep-Timer-Minuten")} running={!!on}
     toggleLabel={!on ? t("Sleep-Timer {n} Minuten starten", { n: minutes }) : on.paused ? t("Sleep-Timer fortsetzen") : t("Sleep-Timer anhalten")}
     pauseIcon={!!on && !on.paused} resetLabel={t("Sleep-Timer beenden")} resetDisabled={!on} need="control" method="sleep.start" localMinutes
     onMinutes={setMinutes}
     onToggle={() => void (!on ? start() : run(on.paused ? "sleep.resume" : "sleep.pause"))}
-    onReset={() => void run("sleep.cancel")} />;
+    onReset={() => void run("sleep.cancel")} ownLabel={t("Eigene Zeit")} onOwn={() => setOwn(true)} />
+    {own && <OwnDuration title={t("Eigene Zeit")} subtitle={t("Wie lange soll die Musik noch laufen?")} fields="hm" max={OWN_MAX_SLEEP_SECONDS} initial={minutes * 60}
+      recent={recent} startLabel={t("Starten")} onStart={(seconds) => void startOwn(seconds)} onClose={() => setOwn(false)} />}</>;
 }

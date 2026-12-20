@@ -98,6 +98,8 @@ export interface WidgetConfig {
   haEntities?: string[];
   /** Timer: switch on "Nicht stören" while running. */
   timerDnd?: boolean;
+  /** Timer: the alarm repeats until somebody ends it (or 30 minutes have passed); missing = rings once. */
+  timerRepeat?: boolean;
   /** Media: show the weather while nothing plays (default on, needs a weather location). */
   idleWeather?: boolean;
   /** Card look of this widget; missing = the theme's card style. */

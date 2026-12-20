@@ -253,10 +253,11 @@
 .sleep-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .sleep-presets button { min-height: 44px; border-radius: 12px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; font-size: max(12px, calc(13px * var(--font-scale))); padding: 0 6px; }
 .sleep-presets button:disabled { opacity: .45; }
+.sleep-own { align-self: flex-start; min-height: 44px; display: inline-flex; gap: 6px; align-items: center; }
 .sleep-options { display: flex; flex-direction: column; gap: 10px; }
 .sleep-options > .secondary-button { align-self: flex-start; min-height: 44px; display: inline-flex; gap: 6px; align-items: center; }
 .sleep-panel.compact .sleep-presets { grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); }
-@container deck-widget (max-height: 200px) { .sleep-panel.compact .sleep-intro small { display: none; } .sleep-panel.compact .sleep-presets button:nth-child(n+4):not(:last-child) { display: none; } }
+@container deck-widget (max-height: 200px) { .sleep-panel.compact .sleep-own { display: none; } .sleep-panel.compact .sleep-intro small { display: none; } .sleep-panel.compact .sleep-presets button:nth-child(n+4):not(:last-child) { display: none; } }
 @container deck-widget (max-width: 260px) { .sleep-panel.running { flex-direction: column; gap: 8px; } .sleep-panel.compact .sleep-intro { display: none; } }
 .sleep-button { display: inline-flex; align-items: center; gap: 6px; min-height: 48px; min-width: 48px; padding: 0 12px; border-radius: 24px; background: #00000040; border: 1px solid #ffffff22; color: #fff /* keep-color */; backdrop-filter: blur(8px); }
 .sleep-button.on { background: color-mix(in srgb, var(--accent) 35%, #00000060); border-color: var(--accent); }

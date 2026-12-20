@@ -1,18 +1,37 @@
 /* Widgets added later (audio devices, home controls, network, timer, calendar …), their size fixes, audit fixes,
    the compact settings strip, quick controls. */
 /* ===== New widgets ===== */
-/* The list scrolls (wheel, touch, keyboard, focus) without a visible scroll bar: on a small card two outputs showed one
-   (Discord report). Standard engines and WebView2/Chromium alike. */
+/* Safety net: should anything overflow, the card scrolls (wheel, touch, keyboard, focus) without a visible scroll bar
+   (Discord report). Normally nothing does: the rows are measured and paged below. */
 .audio-devices-widget { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: none; }
 .audio-devices-widget::-webkit-scrollbar { display: none; }
 .audio-devices-widget h4 { margin: 6px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; }
 /* A device's name: at most two lines ending with "…" (the button carries the full name as its name and tooltip), broken
    only between words (Audio.tsx nameWords: each word its own box); a single word wider than the card ends with "…"
-   instead of breaking inside it. The button grows with it and the list scrolls. Panel and device alike. */
+   instead of breaking inside it. The button grows with it; what does not fit goes on the next page. Panel and device alike. */
 .audio-devices-widget .audio-devices > button { flex: none; }
 .audio-devices-widget .audio-device-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   line-height: 1.22; overflow-wrap: normal; word-break: normal; -webkit-hyphens: manual; hyphens: manual; }
 .audio-devices-widget .audio-device-word { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+/* Whole entries only, on the panel and on a device (extraWidgets.tsx, remote/audioPages.ts): the list is measured, a card
+   that cannot hold the normal rows gets compact ones (data-compact: one line, a smaller symbol, 44 px high), and what
+   still does not fit is on the next page behind "+N weitere" (32 px, the card's 8 px gap above it). A card with pages
+   never scrolls. */
+.audio-devices-list { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.audio-devices-list > * { flex: none; }
+.audio-devices-widget[data-paged], .audio-devices-widget[data-paged] .audio-devices-list { overflow: hidden; }
+.audio-devices-more { position: relative; flex: none; align-self: center; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid #ffffff1f;
+  background: #ffffff0d; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+/* Its touch target is 44 px high (into the gap above and the card's padding below). */
+.audio-devices-more::after { content: ""; position: absolute; inset: -6px -4px; }
+/* Compact rows (the doubled attribute outweighs the device's narrow-card padding in remote.css). */
+.app .audio-devices-widget[data-compact][data-compact] .audio-devices { gap: 6px; }
+.app .audio-devices-widget[data-compact][data-compact] .audio-devices > button { min-height: 44px; gap: 8px; padding: 4px 22px 4px 10px; border-radius: 14px; position: relative; }
+.app .audio-devices-widget[data-compact][data-compact] .audio-devices > button > svg { width: 18px; height: 18px; }
+.app .audio-devices-widget[data-compact][data-compact] .audio-devices > button > .status-dot { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); }
+.app .audio-devices-widget[data-compact][data-compact] .audio-devices > button > span:nth-child(2) { flex-direction: row; align-items: baseline; gap: 6px; }
+.app .audio-devices-widget[data-compact][data-compact] .audio-device-name { flex: 0 1 auto; min-width: 0; -webkit-line-clamp: 1; line-clamp: 1; }
+.app .audio-devices-widget[data-compact][data-compact] .audio-devices > button small { flex: 1 1 0; min-width: 0; }
 .home-controls { height: 100%; overflow-y: auto; display: grid; gap: 8px; align-content: start; }
 .home-control { display: flex; text-align: left; background: #2a252b; border: 1px solid #51464e; border-radius: 16px; color: #e9dfe2; min-width: 0; }
 .home-control > span { font-size: calc(14px * var(--font-scale)); font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; flex: 1; min-width: 0; -webkit-line-clamp: 2; }
@@ -35,7 +54,7 @@
 @container deck-widget (max-width: 340px) { .network-widget { grid-template-columns: 1fr 1fr; } .net-ping { grid-column: 1 / -1; } }
 .timer-widget { height: 100%; display: grid; grid-template-rows: 1fr auto; gap: 10px 16px; align-items: center; grid-template-columns: auto minmax(0, 1fr); }
 .timer-face { grid-row: 1 / span 2; aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  width: min(36cqw, calc(100cqh - 76px));
+  width: min(36cqw, calc(100cqh - 126px));
   min-width: 84px;
   background: radial-gradient(closest-side, #221e25 82%, transparent 83%), conic-gradient(var(--accent) var(--progress, 0deg), #ffffff14 0); }
 .timer-face strong { font-size: calc(clamp(20px, 9cqh, 40px) * var(--font-scale)); font-variant-numeric: tabular-nums; }
@@ -89,7 +108,12 @@
 .timer-actions { gap: 8px; flex-wrap: nowrap; }
 .timer-actions .icon-button { width: 46px; min-width: 46px; height: 46px; }
 .timer-presets button { min-height: 44px; white-space: nowrap; }
-@container deck-widget (max-height: 230px) {
+/* "Eigene Zeit" (OwnDuration.tsx): a wide button under the presets; where the presets are hidden (small cards) the same
+   choice is a round icon button beside start and reset. */
+.timer-presets .timer-own { grid-column: 1 / -1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.timer-presets button:disabled { opacity: .5; }
+.timer-actions .timer-own-icon { display: none; }
+@container deck-widget (max-width: 300px) or (max-height: 230px) { .app .widget .timer-actions .icon-button.timer-own-icon { display: inline-flex; } }@container deck-widget (max-height: 230px) {
   .timer-widget { grid-template-rows: 1fr; }
   .timer-presets { display: none; }
   .timer-face { grid-row: 1; width: min(34cqw, calc(100cqh - 64px)); }

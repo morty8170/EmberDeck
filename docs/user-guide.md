@@ -83,13 +83,13 @@ portrait changes and arranges the pages automatically again.
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card). **Visualizer** (off by default) adds a live spectrum behind the title and buttons while music plays, in the colours of the cover: bars, line, blocks or wave. Like the media page's spectrum and the audio island, it also runs with **Reduce motion** |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
-| **Audio device** | Switch the default output with one tap |
+| **Audio device** | Switch the default output with one tap. A row is never cut off at the card's edge: a small card shows compact one-line rows, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
 | **Shortcuts** | Programs, folders, websites, key combinations, scripts |
 | **Windows** | Bring open programs to the front or move them to a screen |
-| **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), optionally with do not disturb, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
+| **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), an [own time](#kitchen-timer-own-time-and-repeating-alarm) down to the second, optionally with do not disturb and a repeating alarm, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
 | **Notes** | Several notes, saved as you type; a tap on the text or the pencil in the corner opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
 | **Checklist** | Several lists; tick, reorder and delete tasks, with a progress bar. On very small cards, the progress ring opens the list |
@@ -376,10 +376,28 @@ little quieter) or "Speakers". Open the **Mixer** in the menu bar; below the dev
   whose Windows ID changed (for example after a driver update) is found by its exact name.
 - The refresh button saves the current state into an existing profile; deleting asks once more.
 
+### Kitchen timer: own time and repeating alarm
+
+Besides the presets, the **Timer** widget has an **Own time** button (**Eigene Zeit**; on small cards a round timer icon
+beside start and reset). It opens a window with hours, minutes and seconds: type a number (a phone shows its number
+keyboard) or step with **−** and **+** (hours and minutes by 1, seconds by 5; stepping carries over, 55 seconds plus a
+step is a minute). **Start** sets that length, from 1 second up to 24 hours, and starts the timer; **Enter** does the
+same, **Escape** or **Cancel** (**Abbrechen**) leaves the timer unchanged. Under the fields, **Recently used**
+(**Zuletzt benutzt**) lists your last five own times, newest first; one tap starts one again. The list is kept by
+EmberDeck, so the PC and every phone or tablet that shows the timer offer the same five.
+
+In the widget's settings, **Repeat the alarm until I end it** (**Alarm wiederholen, bis ich ihn beende**) makes the
+alarm sound again and again once the countdown has run out: a short Windows sound every few seconds on the PC, and the
+tone on every phone or tablet that shows the timer. **End alarm** (**Alarm beenden**) stops it everywhere. The button is
+on the timer itself and, on the PC, also at the bottom of the window on every page and view, so the alarm can be ended
+when the timer is not in view. Starting or changing the timer ends the alarm too. As a safety cutoff the alarm stops by
+itself after 30 minutes. Without this setting the timer rings once, as before.
+
 ### Music sleep timer
 
 The moon button in the Media view, or a **Timer** widget set to **Music sleep timer**, pauses the music after a while:
-15, 30, 45, 60 or 90 minutes, an **Own duration** or **After this track**. While it runs you can pause it, add **10
+15, 30, 45, 60 or 90 minutes, an **Own time** (**Eigene Zeit**: hours and minutes, up to 12 hours, with your last five
+own times to start again with one tap) or **After this track**. While it runs you can pause it, add **10
 minutes longer** or stop it. **Fade out slowly** lowers the volume of the playing apps in the last minute and restores
 it afterwards. The timer works with every player that Windows' media controls reach. On small cards, one tap starts
 30 minutes and **+** (or a tap on the running timer) opens all choices; on the narrowest cards the single button
