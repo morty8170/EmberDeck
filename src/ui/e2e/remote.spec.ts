@@ -255,7 +255,8 @@ test.describe("setup by device type", () => {
     const help = panel.locator(".trouble-dialog");
     await expect(help).toBeVisible({ timeout: 10_000 });
     await expect(help.getByRole("radiogroup", { name: "Welches Gerät?" })).toHaveCount(0);
-    await expect(help.getByText("iPhone und iPad verbinden sich nur per WLAN.")).toBeVisible();
+    // Since 0.34 an iPhone also reaches the PC on the road over the remote access's VPN, never over the cable.
+    await expect(help.getByText("iPhone und iPad verbinden sich per WLAN oder unterwegs per VPN, nicht per Kabel.")).toBeVisible();
     const symptoms = help.getByRole("radiogroup", { name: "Was siehst du am Handy?" });
     // No "not recognised on the cable" for an iPhone.
     await expect(symptoms.getByRole("radio", { name: /Kabel/ })).toHaveCount(0);
