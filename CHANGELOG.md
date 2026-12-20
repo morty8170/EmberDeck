@@ -6,6 +6,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Documentation
+
+- Both READMEs name the phone and tablet display (iPhone, iPad, Android) right in the opening text and under
+  **Why EmberDeck**, and show a **Join our Discord** button below the download button.
+
 ## [0.33.1] - 2026-12-18
 
 ### Changed

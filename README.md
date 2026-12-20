@@ -8,9 +8,11 @@
 <h3 align="center">Your second screen, put to work.</h3>
 
 <p align="center">
-  EmberDeck turns a small touchscreen, a spare monitor or, if you like, a phone or tablet in your home network into a
-  live dashboard for your Windows PC: performance, music, audio, games and shortcuts at a glance, each one tap or
-  click away.
+  EmberDeck turns a small touchscreen or a spare monitor into a live dashboard for your Windows PC: performance,
+  music, audio, games and shortcuts at a glance, each one tap or click away.
+  <br>
+  <b>Also on your phone or tablet:</b> iPhone and iPad as a Home Screen app, Android with the optional EmberDeck app
+  or in the browser – in your own home network, no app store and no account.
 </p>
 
 <p align="center">
@@ -19,6 +21,12 @@
   Not code-signed yet: if Windows SmartScreen warns, choose <b>More info → Run anyway</b>.
   <br>
   For Windows 10 and 11 (64-bit) · <a href="../../releases/latest">Release notes and all files</a>
+</p>
+
+<p align="center">
+  <a href="https://discord.gg/T2rCt2Tjvh"><img src="docs/assets/discord-en.png" width="300" alt="Join the EmberDeck community on Discord"></a>
+  <br>
+  Questions, ideas, bug reports and release news
 </p>
 
 <p align="center">
@@ -51,6 +59,9 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
 - **Made for small screens, by touch or mouse.** Large touch targets, swipe gestures, a fixed menu bar and layouts
   checked at 800 × 480, 1024 × 600 and 1280 × 720, with an own arrangement for portrait screens. Everything works with mouse and keyboard as well; tapping a touch
   panel leaves your mouse cursor on the main screen.
+- **Also in your hand.** No second monitor? Your iPhone, iPad or Android phone or tablet can show the same dashboard,
+  with its own layout and rights you choose per device. Your PC serves it only in your home network; off by default.
+  More under [Phone and tablet](#phone-and-tablet-optional).
 - **Follows what you do, if you want.** Switch on the automatic views and EmberDeck changes on its own: Gaming while a
   game runs, Media while music plays, Development while AI coding agents work, Standby when you step away. Off by
   default; every rule can be changed, and any view can follow programs or times of day you choose.

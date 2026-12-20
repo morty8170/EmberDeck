@@ -8,9 +8,11 @@
 <h3 align="center">Dein zweiter Bildschirm bekommt eine Aufgabe.</h3>
 
 <p align="center">
-  EmberDeck macht aus einem kleinen Touchscreen, einem übrigen Monitor oder, wenn du willst, einem Handy oder Tablet im
-  Heimnetz ein Live-Dashboard für deinen Windows-PC: Leistung, Musik, Audio, Spiele und Shortcuts auf einen Blick,
-  alles nur einen Tipp entfernt.
+  EmberDeck macht aus einem kleinen Touchscreen oder einem übrigen Monitor ein Live-Dashboard für deinen Windows-PC:
+  Leistung, Musik, Audio, Spiele und Shortcuts auf einen Blick, alles nur einen Tipp entfernt.
+  <br>
+  <b>Auch auf Handy und Tablet:</b> iPhone und iPad als Home-Bildschirm-App, Android mit der optionalen EmberDeck-App
+  oder im Browser – nur in deinem Heimnetz, ohne App Store und ohne Konto.
 </p>
 
 <p align="center">
@@ -19,6 +21,12 @@
   Noch nicht signiert: Warnt Windows SmartScreen, <b>Weitere Informationen → Trotzdem ausführen</b> wählen.
   <br>
   Für Windows 10 und 11 (64 Bit) · <a href="../../releases/latest">Versionshinweise und alle Dateien</a>
+</p>
+
+<p align="center">
+  <a href="https://discord.gg/T2rCt2Tjvh"><img src="docs/assets/discord-de.png" width="300" alt="Der EmberDeck-Community auf Discord beitreten"></a>
+  <br>
+  Fragen, Ideen, Fehlermeldungen und Neuigkeiten zu Versionen
 </p>
 
 <p align="center">
@@ -51,6 +59,9 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
 - **Für kleine Bildschirme, per Touch oder Maus.** Große Bedienflächen, Wischgesten, eine feste Menüleiste und
   Layouts, geprüft bei 800 × 480, 1024 × 600 und 1280 × 720, mit eigener Anordnung für Hochformat-Bildschirme. Alles geht genauso mit Maus und Tastatur; beim Antippen
   eines Touchpanels bleibt der Mauszeiger auf dem Hauptbildschirm.
+- **Auch in deiner Hand.** Kein zweiter Monitor? Dein iPhone, iPad oder Android-Handy oder -Tablet kann dasselbe
+  Dashboard zeigen, mit eigenem Layout und Rechten, die du pro Gerät festlegst. Dein PC stellt es nur im Heimnetz
+  bereit; standardmäßig aus. Mehr unter [Handy und Tablet](#handy-und-tablet-freiwillig).
 - **Folgt dem, was du tust, wenn du willst.** Mit den automatischen Ansichten wechselt EmberDeck von selbst: Gaming,
   wenn ein Spiel läuft, Medien bei Musik, Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist.
   Standardmäßig aus; jede Regel lässt sich ändern, und jede Ansicht kann Programmen oder Uhrzeiten deiner Wahl folgen.
