@@ -25,11 +25,14 @@
 /* The history: compact chips in a grid (at most five), not a row each. */
 .own-recent h3 { margin: 0 0 8px; font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 600; color: #d9ccd4; }
 .own-recent ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 6px; }
-.own-recent-button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 4px 10px; text-align: left; border-radius: 12px;
+.own-recent-button { position: relative; width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 4px 10px; text-align: left; border-radius: 12px;
   background: #2a252b; border: 1px solid #51464e; color: #f4ece8; }
 .own-recent-button svg { color: var(--accent); flex: none; }
 .own-recent-button strong { font-size: calc(16px * var(--font-scale)); font-variant-numeric: tabular-nums; }
-.own-recent-button span { min-width: 0; margin-left: auto; flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+/* The words are shown whole or not at all (RecentChip measures the chip): when they do not fit they stay laid out, invisible,
+   so the next measurement still knows their width. */
+.own-recent-button span { margin-left: auto; flex: none; white-space: nowrap; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+.own-recent-button span[data-hidden] { position: absolute; visibility: hidden; pointer-events: none; }
 .own-empty { margin: 0; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .own-actions { flex: 0 0 auto; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding: 12px 0 16px; border-top: 1px solid #ffffff14; }
 .own-actions > button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

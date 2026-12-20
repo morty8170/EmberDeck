@@ -4,13 +4,13 @@
 // with the length, Escape or "Abbrechen" leave it unchanged. The PC shows it as a dialog, a phone or tablet as a sheet
 // (widgets/sheet/WidgetSheet.tsx); the text and the controls are the same. Start and Abbrechen stay in view at every size
 // (the body scrolls, the buttons do not); wide dialogs put the fields left and the history right. Invented values only in tests.
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Clock3, Minus, Play, Plus, Timer } from "lucide-react";
 import { Dialog } from "./dialogs/Dialog";
 import { t } from "./i18n";
 import { hostRole } from "./transport";
 import { WidgetSheet } from "./widgets/sheet/WidgetSheet";
-import { digitsOf, OWN_FIELD_LENGTH, ownClock, ownProblem, ownWords, secondsOf, stepped, textOf, type OwnField, type OwnText } from "./ownLength";
+import { digitsOf, OWN_FIELD_LENGTH, ownClock, ownProblem, ownWords, secondsOf, stepped, textOf, wordsFit, type OwnField, type OwnText } from "./ownLength";
 import "./ownDuration.css";
 
 export interface OwnDurationProps {
@@ -32,6 +32,32 @@ export interface OwnDurationProps {
   onClose: () => void;
   /** Another setting that belongs to this start (the sleep timer's fade-out), shown above the history. */
   extra?: ReactNode;
+}
+
+/** One chip of the history: the clock always, the length in words only where it fits in full (never "1 Min 1…"); the
+ *  button's accessible name carries the words either way. Measured against the chip's own width, so a narrow grid cell
+ *  (800 x 480, phone sheet) shows the clock alone and a roomy one both. */
+function RecentChip({ seconds, onStart }: { seconds: number; onStart: (seconds: number) => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [showWords, setShowWords] = useState(true);
+  useLayoutEffect(() => {
+    const element = button.current;
+    if (!element) return;
+    const measure = () => {
+      const style = getComputedStyle(element);
+      const inner = element.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      const parts = Array.from(element.children, (child) => child.getBoundingClientRect().width); // the icon is an SVG: no offsetWidth
+      setShowWords(wordsFit(inner, parts, parseFloat(style.columnGap) || 0));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [seconds]);
+  return <button ref={button} type="button" className="own-recent-button" aria-label={t("{time} starten", { time: ownWords(seconds) })} onClick={() => onStart(seconds)}>
+    <Clock3 size={18} aria-hidden="true" /><strong>{ownClock(seconds)}</strong><span data-hidden={showWords ? undefined : ""} aria-hidden={showWords ? undefined : true}>{ownWords(seconds)}</span>
+  </button>;
 }
 
 const FIELD_NAME: Record<OwnField, () => string> = { h: () => t("Stunden"), m: () => t("Minuten"), s: () => t("Sekunden") };
@@ -80,10 +106,7 @@ export function OwnDuration({ title, subtitle, fields = "hms", max, initial, rec
     {extra}
     <section className="own-recent" aria-labelledby={`${noteId}-recent`}>
       <h3 id={`${noteId}-recent`}>{t("Zuletzt benutzt")}</h3>
-      {recent.length ? <ul>{recent.map((seconds) => <li key={seconds}>
-        <button type="button" className="own-recent-button" aria-label={t("{time} starten", { time: ownWords(seconds) })} onClick={() => onStart(seconds)}>
-          <Clock3 size={18} aria-hidden="true" /><strong>{ownClock(seconds)}</strong><span>{ownWords(seconds)}</span>
-        </button></li>)}</ul>
+      {recent.length ? <ul>{recent.map((seconds) => <li key={seconds}><RecentChip seconds={seconds} onStart={onStart} /></li>)}</ul>
         : <p className="own-empty">{t("Hier erscheinen deine letzten eigenen Zeiten.")}</p>}
     </section>
     </div>

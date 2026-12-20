@@ -2,7 +2,7 @@
 // and the repeating alarm's ticking (repeatAlarm.ts). Pure functions; fake timers for the alarm.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALARM_MAX_MS, forgetTimers, knownTimers, MAX_RECENT, recentOf, rememberOwn, takeTimers } from "./kitchenTimer";
-import { digitsOf, OWN_MAX_SECONDS, ownClock, ownProblem, ownWords, secondsOf, stepped, textOf } from "./ownLength";
+import { digitsOf, OWN_MAX_SECONDS, ownClock, ownProblem, ownWords, secondsOf, stepped, textOf, wordsFit } from "./ownLength";
 import { REPEAT_MS, repeatAlarm } from "./repeatAlarm";
 
 describe("the fields of an own length", () => {
@@ -111,5 +111,15 @@ describe("the repeating alarm", () => {
     vi.advanceTimersByTime(REPEAT_MS * 2 + 10);
     expect(broken).toHaveBeenCalledTimes(2);
     stop();
+  });
+});
+
+describe("the words of a history chip", () => {
+  it("are shown only when they fit in full next to the icon and the clock", () => {
+    // 18 px icon, 34 px clock, 70 px words, two 8 px gaps = 138 px.
+    expect(wordsFit(138, [18, 34, 70], 8)).toBe(true);
+    expect(wordsFit(137, [18, 34, 70], 8)).toBe(false);
+    expect(wordsFit(100, [18, 34, 70], 8)).toBe(false);
+    expect(wordsFit(0, [], 8)).toBe(true);
   });
 });
