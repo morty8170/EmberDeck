@@ -10,7 +10,7 @@ import { useRadioGroup } from "../radioGroup";
 import { language, t } from "../i18n";
 import type { Widget } from "../types";
 import { ClockFace } from "./ClockFace";
-import { clockDesigns, designHas, designOf, maxClockZones, withDesign, type ClockDesign } from "./clockConfig";
+import { clockDesigns, designHas, designOf, faceOf, maxClockZones, withDesign, withFace, type ClockDesign } from "./clockConfig";
 import { zoneName } from "./clockTime";
 
 type Config = Widget["config"];
@@ -39,27 +39,31 @@ export function TimeZonePicker({ value, onChange, label, adding = false }: { val
   </div>;
 }
 
-/** The design picker: one radio group, one tab stop, arrows choose (radioGroup.ts). */
-function DesignPicker({ draft, setDraft }: Props) {
-  const design = designOf(draft);
+/** The design picker: a still preview of every design with its name, one radio group with one tab stop, arrows
+ * choose (radioGroup.ts). Also the widget library's quick option for the clock (clockQuickOption.tsx, `compact`). */
+export function ClockDesignGrid({ config, onChoose, label = t("Design"), compact = false }: { config: Config; onChoose: (design: ClockDesign) => void; label?: string; compact?: boolean }) {
+  const design = designOf(config);
   const ids = clockDesigns.map((d) => d.id);
   const radios = useRadioGroup(ids, design);
   const time = useMemo(sampleTime, []);
   return <div className="field">
-    <span className="field-label">{t("Design")}</span>
-    <div className="clock-design-grid" role="radiogroup" aria-label={t("Design")} onKeyDown={radios.onKeyDown}>
+    <span className="field-label">{label}</span>
+    <div className={`clock-design-grid${compact ? " compact" : ""}`} role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown}>
       {clockDesigns.map((d, index) => {
         const chosen = d.id === design;
         return <button key={d.id} role="radio" aria-checked={chosen} aria-label={t(d.label)} tabIndex={radios.tabIndex(index)} className={`clock-design-tile${chosen ? " active" : ""}`}
-          onClick={() => setDraft(withDesign(draft, d.id))}>
-          <span className="clock-thumb" aria-hidden="true" style={draft.accent ? { "--accent": draft.accent } as CSSProperties : undefined}>
-            <ClockFace config={withDesign(draft, d.id)} time={time} thumb />
+          onClick={() => onChoose(d.id)}>
+          <span className="clock-thumb" aria-hidden="true" style={config.accent ? { "--accent": config.accent } as CSSProperties : undefined}>
+            <ClockFace config={withDesign(config, d.id)} time={time} thumb />
           </span>
           <span className="clock-design-name">{t(d.label)}</span>
         </button>;
       })}
     </div>
   </div>;
+}
+function DesignPicker({ draft, setDraft }: Props) {
+  return <ClockDesignGrid config={draft} onChoose={(design) => setDraft(withDesign(draft, design))} />;
 }
 
 /** The world clock's further places (beside the widget's own zone): name each, remove, add up to three. */
@@ -97,7 +101,7 @@ export function ClockSettings({ draft, setDraft }: Props) {
   const [fonts, setFonts] = useState(false);
   const design = designOf(draft);
   const has = (option: Parameters<typeof designHas>[1]) => designHas(design, option);
-  const face = draft.clockFace ?? "classic";
+  const face = faceOf(draft);
   const date = draft.showDate === false ? "off" : draft.clockDateStyle ?? "long";
   return <>
     <DesignPicker draft={draft} setDraft={setDraft} />
@@ -108,7 +112,7 @@ export function ClockSettings({ draft, setDraft }: Props) {
     {design === "analog" && <>
       <ChoiceChips label={t("Zifferblatt")} value={face} columns={3}
         options={[["classic", t("Klassisch")], ["minimal", t("Minimal")], ["ring", t("Ring")], ["dots", t("Punkte")], ["orbit", t("Umlauf")], ["sector", t("Sektor")]] as const}
-        onChange={(clockFace) => setDraft({ ...draft, clockFace: clockFace === "classic" ? undefined : clockFace })} />
+        onChange={(dial) => setDraft(withFace(draft, dial))} />
       <ChoiceChips label={t("Zahlen")} value={draft.clockNumbers ?? (face === "classic" ? "quarters" : "none")} columns={3}
         options={[["all", t("Alle")], ["quarters", t("12, 3, 6, 9")], ["none", t("Keine")]] as const}
         onChange={(clockNumbers) => setDraft({ ...draft, clockNumbers })} />

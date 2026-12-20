@@ -93,7 +93,7 @@ function finePages(): DeckPage[] {
   const designs: WidgetConfig[] = [{}, { clockDesign: "flip" }, { clockDesign: "words" }, { clockDesign: "led" }, { clockDesign: "lcd" }, { clockDesign: "matrix" },
     { clockDesign: "minimal" }, { clockDesign: "outline" }, { clockDesign: "stacked" }, { clockDesign: "rings" }, { clockStyle: "analog" }, { clockDesign: "binary" },
     { clockDesign: "dayarc" }, { clockDesign: "world", clockZones: [{ zone: "America/New_York" }, { zone: "Asia/Tokyo" }, { zone: "Europe/London" }] },
-    { clockStyle: "analog", clockFace: "orbit" }, { clockStyle: "analog", clockFace: "sector" }];
+    { clockStyle: "analog", clockDial: "orbit" }, { clockStyle: "analog", clockDial: "sector" }];
   const clocks: DeckPage = { id: "fit-fine-clocks", name: "Clocks", fine: true,
     widgets: designs.map((config, i) => card("clock", (i % 6) * 4, Math.floor(i / 6) * 3, 4, 3, { showSeconds: true, ...config })) };
   return [balanced, lowest, clocks];

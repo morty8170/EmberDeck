@@ -49,7 +49,7 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   // device's settings carry no weather place, so the clock never asks (clock/designs.tsx) and stays live.
   clock: live([], ["weather.read"], ["showSeconds", "showDate", "clockStyle", "clockFace", "clockNumbers", "clockHands", "timeZone", "zoneLabel",
     "clockDesign", "clockColor", "clockOwnColor", "clockFontFamily", "clockHours", "clockDateStyle", "clockWeekday", "clockWeek", "clockGlow", "clockMotion",
-    "clockWords", "clockWordDots", "clockWordRegional", "clockZones"]),
+    "clockWords", "clockWordDots", "clockWordRegional", "clockZones", "clockDial"]),
   sensors: live(["system"], ["demand.set"], ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds"]),
   network: live(["system"], ["demand.set", "network.ping"], []),
   storage: live(["system"], ["demand.set"], ["storageDrives", "storageWarn", "storageDetails"]),

@@ -116,7 +116,7 @@ export interface WidgetConfig {
   longPress?: import("./custom").Action;
   /** Clock: digital (default) or analog face, its look and an optional other time zone (IANA name). */
   clockStyle?: "digital" | "analog";
-  clockFace?: import("./featureConfig").ClockFace;
+  clockFace?: import("./clock/clockConfig").ClassicClockFace;
   clockNumbers?: "all" | "quarters" | "none";
   clockHands?: "classic" | "slim" | "bold";
   timeZone?: string;
@@ -138,6 +138,8 @@ export interface WidgetConfig {
   clockWordDots?: boolean;
   clockWordRegional?: boolean;
   clockZones?: { zone: string; label?: string }[];
+  /** Clock: an analog dial of 0.34 (orbit, sector); wins over clockFace, which stays one 0.33 knows (clock/clockConfig.ts). */
+  clockDial?: import("./clock/clockConfig").ClockDial;
   /** Timer: kitchen timer (default) or the music sleep timer. */
   timerMode?: "timer" | "sleep";
   /** Notes widget: its notes, text size and paper look. */

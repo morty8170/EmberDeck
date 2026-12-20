@@ -424,7 +424,7 @@ test("clock designs", async () => {
   const designs: Widget["config"][] = [
     { clockDesign: "flip" }, { clockDesign: "words" }, { clockDesign: "led" }, { clockDesign: "lcd" },
     { clockDesign: "matrix" }, { clockDesign: "minimal" }, { clockDesign: "outline", clockGlow: true }, { clockDesign: "stacked" },
-    { clockDesign: "rings", showSeconds: true }, { clockStyle: "analog", clockFace: "orbit" }, { clockDesign: "dayarc" },
+    { clockDesign: "rings", showSeconds: true }, { clockStyle: "analog", clockDial: "orbit" }, { clockDesign: "dayarc" },
     { clockDesign: "world", clockZones: [{ zone: "America/New_York", label: "New York" }, { zone: "Asia/Tokyo", label: "Tokyo" }] },
   ];
   await useProfile(demoProfile("balanced", (p) => {

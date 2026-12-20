@@ -160,12 +160,13 @@ describe("clock settings", () => {
     expect(queryByRole("radiogroup", "Animation")).not.toBeNull();
   });
 
-  it("offer the six analog faces and write analog the older way", async () => {
+  it("offer the six analog faces and write analog and the new dials the way older versions keep", async () => {
     const setDraft = await settings({ clockStyle: "analog" });
     expect(allByRole("radio", getByRole("radiogroup", "Zifferblatt"))).toHaveLength(6);
     expect(toggle("Sekundenzeiger")).not.toBeNull();
     await click(getByRole("radio", "Umlauf"));
-    expect(setDraft).toHaveBeenLastCalledWith({ clockStyle: "analog", clockFace: "orbit" });
+    // Saved so that 0.33 keeps the clock: clockFace stays on a dial it knows, the new dial goes into clockDial.
+    expect(setDraft).toHaveBeenLastCalledWith({ clockStyle: "analog", clockDial: "orbit" });
   });
 
   it("say that the Flip moves anyway and offer it no animation choice", async () => {

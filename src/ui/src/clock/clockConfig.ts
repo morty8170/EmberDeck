@@ -14,16 +14,35 @@
 //   clockWords       word clock language "de" | "en" (missing = the interface language), clockWordDots (minute dots,
 //                    missing = on), clockWordRegional (German "viertel drei / dreiviertel drei", missing = off)
 //   clockZones       the world clock's further places (1-3) beside the widget's own time zone
-// The analog face keeps clockFace, clockNumbers and clockHands; clockFace knows two more faces ("orbit", "sector").
+//   clockDial        an analog dial of 0.34 ("orbit", "sector"); it wins over clockFace, which then stays one of the
+//                    four dials 0.33 knows (missing = classic), so an older version keeps the clock (with a classic dial)
+// The analog face keeps clockFace (the four dials of 0.23), clockNumbers and clockHands.
 import { msg } from "../i18n";
 import type { WidgetConfig, WidgetKind } from "../types";
 
 /* ---------------- designs ---------------- */
 export const clockDesignIds = ["digital", "flip", "words", "led", "lcd", "matrix", "minimal", "outline", "stacked", "rings", "analog", "binary", "dayarc", "world"] as const;
 export type ClockDesign = (typeof clockDesignIds)[number];
-/** Analog faces: the four of 0.23 and two of 0.34. */
-export const clockFaces = ["classic", "minimal", "ring", "dots", "orbit", "sector"] as const;
+/** Analog dials: the four of 0.23, saved in `clockFace` (older versions check it against exactly these), and the two of
+ * 0.34, saved in `clockDial` (unknown to older versions, which ignore it and draw the classic dial instead of leaving
+ * the clock out). */
+export const classicClockFaces = ["classic", "minimal", "ring", "dots"] as const;
+export type ClassicClockFace = (typeof classicClockFaces)[number];
+export const clockDials = ["orbit", "sector"] as const;
+export type ClockDial = (typeof clockDials)[number];
+export const clockFaces = [...classicClockFaces, ...clockDials] as const;
 export type ClockFace = (typeof clockFaces)[number];
+/** The dial a clock draws: its 0.34 dial, else its older face. */
+export const faceOf = (config: WidgetConfig): ClockFace => config.clockDial ?? config.clockFace ?? "classic";
+/** The fields the editor writes for a dial: a dial of 0.34 in `clockDial` with `clockFace` left at classic, an older
+ * one in `clockFace` as before. */
+export function withFace(config: WidgetConfig, face: ClockFace): WidgetConfig {
+  const next: WidgetConfig = { ...config };
+  delete next.clockDial; delete next.clockFace;
+  if ((clockDials as readonly string[]).includes(face)) next.clockDial = face as ClockDial;
+  else if (face !== "classic") next.clockFace = face as ClassicClockFace;
+  return next;
+}
 export const clockHandStyles = ["classic", "slim", "bold"] as const;
 
 /** Options the editor offers for a design (only these are shown). "zone": time zone and place name. */
@@ -118,7 +137,7 @@ export function clockOptions(config: WidgetConfig, ctx: ClockContext): ClockOpti
   const design = designOf(config);
   const spec = designSpec(design);
   const has = (option: ClockOption) => spec.options.includes(option);
-  const face = config.clockFace ?? "classic";
+  const face = faceOf(config);
   const motion = spec.alwaysAnimates ? true : !has("motion") ? false
     : config.clockMotion === "on" ? true : config.clockMotion === "off" ? false : !ctx.reducedMotion;
   return {
@@ -164,7 +183,7 @@ const validPlace = (p: unknown) => !!p && typeof p === "object" && !Array.isArra
   && Object.keys(p).every((key) => key === "zone" || key === "label");
 /** The clock fields added in 0.34 (the older ones: featureConfig.ts). A widget of another kind never carries them. */
 export const clockFields = ["clockDesign", "clockColor", "clockOwnColor", "clockFontFamily", "clockHours", "clockDateStyle", "clockWeekday", "clockWeek",
-  "clockGlow", "clockMotion", "clockWords", "clockWordDots", "clockWordRegional", "clockZones"] as const satisfies readonly (keyof WidgetConfig)[];
+  "clockGlow", "clockMotion", "clockWords", "clockWordDots", "clockWordRegional", "clockZones", "clockDial"] as const satisfies readonly (keyof WidgetConfig)[];
 export function validClockFields(kind: WidgetKind, c: WidgetConfig): boolean {
   if (kind !== "clock") return clockFields.every((field) => c[field] === undefined);
   const zones = c.clockZones;
@@ -172,18 +191,26 @@ export function validClockFields(kind: WidgetKind, c: WidgetConfig): boolean {
     && (c.clockOwnColor === undefined || (typeof c.clockOwnColor === "string" && /^#[\da-f]{6}$/i.test(c.clockOwnColor)))
     && (c.clockFontFamily === undefined || validFont(c.clockFontFamily)) && oneOf(c.clockHours, ["12", "24"]) && oneOf(c.clockDateStyle, ["short", "long"])
     && bool(c.clockWeekday) && bool(c.clockWeek) && bool(c.clockGlow) && oneOf(c.clockMotion, ["on", "off"]) && oneOf(c.clockWords, ["de", "en"])
-    && bool(c.clockWordDots) && bool(c.clockWordRegional)
+    && bool(c.clockWordDots) && bool(c.clockWordRegional) && oneOf(c.clockDial, clockDials)
     && (zones === undefined || (Array.isArray(zones) && zones.length <= maxClockZones && zones.every(validPlace) && new Set(zones.map((p) => p.zone)).size === zones.length));
 }
-/** Loading a profile from a newer version: a design, face or hand style this version does not know falls back to the
- * default (digital, classic) instead of the widget being left out. True when something was taken out. */
+/** Loading a profile: a dial of 0.34 found in `clockFace` (written by a build before the dials moved to `clockDial`)
+ * moves to `clockDial`; a design, dial, face or hand style this version does not know (a newer version's) falls back to
+ * the default (digital, classic) instead of the widget being left out. True when something changed. */
 export function repairClockConfig(c: WidgetConfig): boolean {
   let changed = false;
-  const drop = (field: "clockDesign" | "clockFace" | "clockHands", allowed: readonly string[]) => {
+  const face = c.clockFace as string | undefined;
+  if (face !== undefined && (clockDials as readonly string[]).includes(face)) {
+    if (c.clockDial === undefined) c.clockDial = face as ClockDial;
+    delete c.clockFace;
+    changed = true;
+  }
+  const drop = (field: "clockDesign" | "clockFace" | "clockDial" | "clockHands", allowed: readonly string[]) => {
     if (typeof c[field] === "string" && !allowed.includes(c[field] as string)) { delete c[field]; changed = true; }
   };
   drop("clockDesign", clockDesignIds);
-  drop("clockFace", clockFaces);
+  drop("clockFace", classicClockFaces);
+  drop("clockDial", clockDials);
   drop("clockHands", clockHandStyles);
   return changed;
 }

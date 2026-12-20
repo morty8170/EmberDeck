@@ -660,7 +660,7 @@ public sealed partial class RemoteProjectionTests
         var profile = Profile(Widget("w1", "clock", """
             {"clockDesign":"world","clockColor":"own","clockOwnColor":"#55aaff","clockFontFamily":"Bahnschrift","clockHours":"12","clockDateStyle":"short",
              "clockWeekday":false,"clockWeek":true,"clockGlow":true,"clockMotion":"on","clockWords":"en","clockWordDots":false,"clockWordRegional":true,
-             "clockZones":[{"zone":"Asia/Tokyo","label":"Tokio","x":1},{"zone":"America/New_York","label":{"x":1}}]}
+             "clockDial":"orbit","clockZones":[{"zone":"Asia/Tokyo","label":"Tokio","x":1},{"zone":"America/New_York","label":{"x":1}}]}
             """));
         var config = FirstWidget(RemoteProjection.Profile(profile, RemoteScopes.Default, new RemoteHandles(), Base, null))["config"]!;
         Same("""[{"zone":"Asia/Tokyo","label":"Tokio"},{"zone":"America/New_York"}]""", config["clockZones"]);
@@ -668,6 +668,7 @@ public sealed partial class RemoteProjectionTests
         Assert.Equal("#55aaff", config["clockOwnColor"]!.GetValue<string>());
         Assert.Equal("Bahnschrift", config["clockFontFamily"]!.GetValue<string>());
         Assert.True(config["clockWordRegional"]!.GetValue<bool>());
+        Assert.Equal("orbit", config["clockDial"]!.GetValue<string>());
     }
 
     private static void Same(string expected, JsonNode? actual) =>

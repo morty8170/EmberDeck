@@ -286,6 +286,7 @@ public static partial class RemoteFieldPolicy
         ["clockWordDots"] = RemoteScopes.None,
         ["clockWordRegional"] = RemoteScopes.None,
         ["clockZones"] = RemoteScopes.None,
+        ["clockDial"] = RemoteScopes.None,
         ["notes"] = RemoteScopes.Notes,
         ["noteSize"] = RemoteScopes.None,
         ["notePaper"] = RemoteScopes.None,

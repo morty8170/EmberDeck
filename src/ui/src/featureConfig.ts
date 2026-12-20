@@ -3,7 +3,7 @@
 // validation and the tests can use it.
 import { localWritesAllowed } from "./localWrites";
 import type { WidgetConfig, WidgetKind } from "./types";
-import { clockFaces, clockHandStyles, validClockFields, validTimeZone } from "./clock/clockConfig";
+import { classicClockFaces, clockHandStyles, validClockFields, validTimeZone } from "./clock/clockConfig";
 
 /* ---------------- shapes ---------------- */
 // The clock's faces and its time zone check live with the clock designs (clock/clockConfig.ts).
@@ -143,7 +143,7 @@ const planId = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4
 export function validFeatureConfig(kind: WidgetKind, c: WidgetConfig): boolean {
   const only = (kinds: WidgetKind[], fields: (keyof WidgetConfig)[]) => kinds.includes(kind) || fields.every((f) => c[f] === undefined);
   return only(["clock"], ["clockStyle", "clockFace", "clockNumbers", "clockHands", "timeZone", "zoneLabel"])
-    && oneOf(c.clockStyle, ["digital", "analog"]) && oneOf(c.clockFace, clockFaces) && oneOf(c.clockNumbers, ["all", "quarters", "none"]) && oneOf(c.clockHands, clockHandStyles)
+    && oneOf(c.clockStyle, ["digital", "analog"]) && oneOf(c.clockFace, classicClockFaces) && oneOf(c.clockNumbers, ["all", "quarters", "none"]) && oneOf(c.clockHands, clockHandStyles)
     && validClockFields(kind, c)
     && (c.timeZone === undefined || validTimeZone(c.timeZone)) && (c.zoneLabel === undefined || str(c.zoneLabel, 40))
     && only(["timer"], ["timerMode"]) && oneOf(c.timerMode, ["timer", "sleep"])

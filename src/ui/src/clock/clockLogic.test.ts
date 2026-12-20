@@ -2,7 +2,7 @@
 // the regional German), the binary columns, 12/24 h, the world clock's offsets, the sun on the day arc (polar day and
 // night, missing times), the validation of the new fields and the mapping of older clocks. Pure functions, Node.
 import { describe, expect, it } from "vitest";
-import { clockDesignIds, clockOptions, designOf, repairClockConfig, validClockFields, withDesign } from "./clockConfig";
+import { clockDesignIds, clockOptions, designOf, faceOf, repairClockConfig, validClockFields, withDesign, withFace } from "./clockConfig";
 import { calendarWeek, dateText, offsetText, timeParts, utcOffsetMinutes, worldPlaces } from "./clockTime";
 import { arcPoint, binaryColumns, matrixDigits, minutesOf, sevenSegments, sunFromWeather, sunState } from "./clockMath";
 import { englishGrid, germanGrid, litCells, minuteDots, sentence, wordsFor, type WordGrid, type WordKey } from "./wordClock";
@@ -254,18 +254,18 @@ describe("clock fields in a profile", () => {
   it("accept the new fields only on a clock and only in their shape", () => {
     const good: WidgetConfig = { clockDesign: "world", clockColor: "own", clockOwnColor: "#55aaff", clockFontFamily: "Bahnschrift", clockHours: "12", clockDateStyle: "short",
       clockWeekday: false, clockWeek: true, clockGlow: true, clockMotion: "on", clockWords: "en", clockWordDots: false, clockWordRegional: true,
-      clockZones: [{ zone: "Asia/Tokyo", label: "Tokio" }, { zone: "America/New_York" }], clockFace: "orbit" };
+      clockZones: [{ zone: "Asia/Tokyo", label: "Tokio" }, { zone: "America/New_York" }], clockDial: "orbit" };
     expect(validFeatureConfig("clock", { ...good })).toBe(true);
     for (const id of clockDesignIds) expect(validClockFields("clock", { clockDesign: id })).toBe(true);
     expect(validFeatureConfig("weather", { clockDesign: "flip" })).toBe(false);
     for (const bad of [{ clockDesign: "hologram" }, { clockColor: "red" }, { clockOwnColor: "blue" }, { clockFontFamily: "x\";}" }, { clockHours: "13" },
       { clockDateStyle: "medium" }, { clockWeek: "yes" }, { clockMotion: "sometimes" }, { clockWords: "fr" },
       { clockZones: [{ zone: "Mars/Olympus" }] }, { clockZones: [{ zone: "UTC" }, { zone: "UTC" }] }, { clockZones: [{ zone: "UTC", label: "x".repeat(41) }] },
-      { clockZones: [{ zone: "UTC" }, { zone: "Asia/Tokyo" }, { zone: "Europe/Paris" }, { zone: "Europe/Rome" }] }, { clockZones: [{ zone: "UTC", secret: 1 }] }, { clockFace: "square" }])
+      { clockZones: [{ zone: "UTC" }, { zone: "Asia/Tokyo" }, { zone: "Europe/Paris" }, { zone: "Europe/Rome" }] }, { clockZones: [{ zone: "UTC", secret: 1 }] }, { clockFace: "square" }, { clockFace: "orbit" }, { clockDial: "ring" }, { clockDial: "spiral" }])
       expect(validFeatureConfig("clock", bad as never), JSON.stringify(bad)).toBe(false);
   });
   it("keep a clock of a newer version with a design this one does not know, as a digital clock", () => {
-    expect(repairClockConfig({ clockDesign: "aurora" as never, clockFace: "orbit", clockHands: "needle" as never })).toBe(true);
+    expect(repairClockConfig({ clockDesign: "aurora" as never, clockDial: "spiral" as never, clockHands: "needle" as never })).toBe(true);
     const profile = defaultProfile();
     const clock = profile.layouts.standard[0].widgets.find((w) => w.kind === "clock")!;
     clock.config = { clockDesign: "aurora" as never, clockFace: "spiral" as never, showDate: false };
@@ -273,5 +273,42 @@ describe("clock fields in a profile", () => {
     const kept = loaded.layouts.standard[0].widgets.find((w) => w.id === clock.id)!;
     expect(kept.config).toEqual({ showDate: false });
     expect(repairs).toContain("widget:clock");
+  });
+});
+
+describe("the analog dials of 0.34 and older versions", () => {
+  /** The clock rule of 0.33's featureConfig.ts: clockFace one of its four dials; fields it does not know are ignored. */
+  const valid033 = (c: WidgetConfig) => c.clockFace === undefined || ["classic", "minimal", "ring", "dots"].includes(c.clockFace);
+  it("keep clockFace on a dial 0.33 knows and put orbit and sector into clockDial", () => {
+    for (const dial of ["orbit", "sector"] as const) {
+      const written = withFace({ clockStyle: "analog", clockFace: "ring", clockNumbers: "all" }, dial);
+      expect(written).toEqual({ clockStyle: "analog", clockNumbers: "all", clockDial: dial });
+      expect(valid033(written)).toBe(true);
+      expect(validFeatureConfig("clock", written)).toBe(true);
+      // 0.34 reads the new dial; 0.33 draws its classic dial instead of leaving the clock out.
+      expect(clockOptions(written, ctx).face).toBe(dial);
+      expect(faceOf({ ...written, clockDial: undefined })).toBe("classic");
+    }
+  });
+  it("go back to an older dial without leaving the new one behind", () => {
+    expect(withFace({ clockStyle: "analog", clockDial: "orbit" }, "ring")).toEqual({ clockStyle: "analog", clockFace: "ring" });
+    expect(withFace({ clockStyle: "analog", clockDial: "sector" }, "classic")).toEqual({ clockStyle: "analog" });
+    expect(withFace({ clockStyle: "analog", clockFace: "dots" }, "classic")).toEqual({ clockStyle: "analog" });
+  });
+  it("read profiles of 0.33 and earlier as before", () => {
+    expect(clockOptions({ clockStyle: "analog", clockFace: "dots" }, ctx)).toMatchObject({ design: "analog", face: "dots", numbers: "none" });
+    expect(clockOptions({ clockStyle: "analog" }, ctx)).toMatchObject({ face: "classic", numbers: "quarters" });
+  });
+  it("survive saving and loading, and move a dial written into clockFace by an earlier build to clockDial", () => {
+    const profile = defaultProfile();
+    const clock = profile.layouts.standard[0].widgets.find((w) => w.kind === "clock")!;
+    clock.config = withFace({ clockStyle: "analog" }, "sector");
+    let loaded = loadRepairedProfile(JSON.parse(JSON.stringify(profile)));
+    expect(loaded.repairs).toEqual([]);
+    expect(loaded.profile.layouts.standard[0].widgets.find((w) => w.id === clock.id)!.config).toEqual({ clockStyle: "analog", clockDial: "sector" });
+    clock.config = { clockStyle: "analog", clockFace: "orbit" as never };
+    loaded = loadRepairedProfile(JSON.parse(JSON.stringify(profile)));
+    expect(loaded.profile.layouts.standard[0].widgets.find((w) => w.id === clock.id)!.config).toEqual({ clockStyle: "analog", clockDial: "orbit" });
+    expect(loaded.repairs).toContain("widget:clock");
   });
 });
