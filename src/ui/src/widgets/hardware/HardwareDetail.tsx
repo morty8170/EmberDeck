@@ -4,7 +4,7 @@
 // top programs (TopPrograms, demand "processes" only while shown); the network view has the speed test. A value the PC
 // does not report says so ("Nicht verfügbar"), nothing is estimated. The temperatures keep the former "Sensorstatus".
 // Loaded the first time a view opens (hardwareDetailParts.tsx).
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { ArrowDownToLine, ArrowUpToLine, HardDrive, Thermometer, Wifi } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot } from "../../DeckContext";
 import { CpuIcon, GpuIcon, RamIcon } from "../../DeckIcons";
@@ -63,16 +63,40 @@ export function DetailBody({ target, onTarget }: { target: DetailTarget; onTarge
   useDemand("sensors");
   const id = useId();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const row = useRef<HTMLDivElement>(null);
+  // On a phone's sheet the tabs stay one row that scrolls sideways: the edge fades where more tabs follow, and the
+  // chosen tab (also one chosen by arrow key or opened from a row) is scrolled into the row, never the sheet.
+  const [more, setMore] = useState("");
+  const measure = () => {
+    const el = row.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setMore([left && "left", right && "right"].filter(Boolean).join(" "));
+  };
+  useEffect(() => {
+    const el = row.current, tab = tabs.current[detailSections.indexOf(target.section)];
+    if (el && tab && el.scrollWidth > el.clientWidth) {
+      const box = el.getBoundingClientRect(), place = tab.getBoundingClientRect();
+      if (place.left < box.left + 24) el.scrollLeft -= box.left + 24 - place.left;
+      else if (place.right > box.right - 24) el.scrollLeft += place.right - (box.right - 24);
+    }
+    measure();
+  }, [target.section]);
+  useEffect(() => {
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
   const move = (event: KeyboardEvent, index: number) => {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : event.key === "Home" ? -index
+      : event.key === "End" ? detailSections.length - 1 - index : 0;
     if (!step) return;
     event.preventDefault();
     const next = (index + step + detailSections.length) % detailSections.length;
     onTarget({ section: detailSections[next] });
-    tabs.current[next]?.focus();
+    tabs.current[next]?.focus({ preventScroll: true });
   };
   return <div className="hw-detail">
-    <div className="hw-tabs" role="tablist" aria-label={t("Hardware-Bereiche")}>
+    <div ref={row} className="hw-tabs" role="tablist" aria-label={t("Hardware-Bereiche")} data-more={more || undefined} onScroll={measure}>
       {detailSections.map((section, index) => <button key={section} ref={(el) => { tabs.current[index] = el; }} type="button" role="tab" id={`${id}-${section}`}
         aria-selected={target.section === section} aria-controls={`${id}-panel`} tabIndex={target.section === section ? 0 : -1}
         className={target.section === section ? "active" : ""} onKeyDown={(event) => move(event, index)} onClick={() => onTarget({ section })}>
@@ -148,11 +172,45 @@ function Charts({ group, charts }: { group: HistoryGroup; charts: ChartSpec[] })
 /* ---------------- processor ---------------- */
 
 const cpuSensor = (s: Sensor) => /^\/(intelcpu|amdcpu)\//.test(s.id);
-/** Per-core loads ("CPU Core #3"), else per thread ("CPU Core #3 Thread #1"); never the total or the maximum. */
-export function coreLoads(sensors: Sensor[]): { loads: Sensor[]; threads: boolean } {
-  const loads = sensors.filter((s) => cpuSensor(s) && s.kind === "Load");
-  const cores = loads.filter((s) => /core #\d+$/i.test(s.name));
-  return cores.length ? { loads: cores, threads: false } : { loads: loads.filter((s) => /thread #\d+$/i.test(s.name)), threads: true };
+/** One physical core with the loads of its threads (one entry for a core without a second thread). */
+export type CoreLoad = { key: string; core: number; threads: { thread: number | null; sensor: Sensor }[] };
+const coreLoadName = /^cpu core #(\d+)(?: thread #(\d+))?$/i;
+/** The per-core loads, grouped by physical core: the sensors report a core with one thread as "CPU Core #9" and one
+ * with two as "CPU Core #1 Thread #1" and "… Thread #2" (a hybrid processor has both); never the total or the
+ * maximum. `threads` counts the logical processors, `cores` the physical ones (each processor package on its own). */
+export function coreLoads(sensors: Sensor[]): { cores: CoreLoad[]; threads: number } {
+  const byCore = new Map<string, CoreLoad>();
+  for (const sensor of sensors) {
+    const m = cpuSensor(sensor) && sensor.kind === "Load" ? coreLoadName.exec(sensor.name) : null;
+    if (!m) continue;
+    const packageId = sensor.id.split("/").slice(0, 3).join("/");
+    const key = `${packageId}#${m[1]}`;
+    const entry = byCore.get(key) ?? { key, core: Number(m[1]), threads: [] };
+    entry.threads.push({ thread: m[2] ? Number(m[2]) : null, sensor });
+    byCore.set(key, entry);
+  }
+  const cores = [...byCore.values()].sort((a, b) => a.key.split("#")[0].localeCompare(b.key.split("#")[0]) || a.core - b.core);
+  for (const core of cores) core.threads.sort((a, b) => (a.thread ?? 0) - (b.thread ?? 0));
+  return { cores, threads: cores.reduce((sum, core) => sum + core.threads.length, 0) };
+}
+/** Columns for the core grid: rows of at most `most` cores, filled evenly (28 cores in 16 → two rows of 14). */
+export const coreColumns = (count: number, most: number) => Math.max(1, Math.ceil(count / Math.max(1, Math.ceil(count / most))));
+const percent = (value: number | null | undefined) => `${Math.max(0, Math.min(100, value ?? 0))}%`;
+
+/** Load per physical core: one column per core, a core with two threads split into two thin bars. Many cores get
+ * shorter columns in even rows (up to 32 a row in the dialog, 16 on a narrow sheet), never a scrolling list. */
+function CoreGrid({ cores }: { cores: CoreLoad[] }) {
+  const many = cores.length > 16;
+  const style = { "--hw-cols": coreColumns(cores.length, 32), "--hw-cols-narrow": coreColumns(cores.length, 16) } as CSSProperties;
+  return <ol className={many ? "hw-core-grid many" : "hw-core-grid"} style={style}>{cores.map((core) => {
+    const reading = (s: Sensor) => s.value == null ? unavailable() : pct(s.value);
+    const label = core.threads.length === 1 ? `${t("Kern {core}", { core: core.core })}: ${reading(core.threads[0].sensor)}`
+      : `${t("Kern {core}", { core: core.core })}: ${core.threads.map((th, i) => `${t("Thread {thread}", { thread: th.thread ?? i + 1 })} ${reading(th.sensor)}`).join(", ")}`;
+    return <li key={core.key} title={label} aria-label={label}>
+      <span aria-hidden="true">{core.core}</span>
+      <span className="hw-core-bar" aria-hidden="true">{core.threads.map((th) => <b key={th.sensor.id}><i style={{ height: percent(th.sensor.value) }} /></b>)}</span>
+    </li>;
+  })}</ol>;
 }
 
 function CpuView() {
@@ -164,7 +222,7 @@ function CpuView() {
   const clocks = cpu.filter((s) => s.kind === "Clock" && s.value != null && s.value > 0 && !/bus/i.test(s.name)).map((s) => s.value!);
   const power = cpu.filter((s) => s.kind === "Power" && s.value != null);
   const packagePower = power.find((s) => /package/i.test(s.name)) ?? power[0];
-  const { loads: cores, threads } = coreLoads(sensors);
+  const { cores, threads } = coreLoads(sensors);
   return <>
     <Big value={load == null ? "—" : num(load, 0)} unit={load == null ? undefined : "%"} label={names?.cpu ?? cpu[0]?.group ?? null} />
     <Facts rows={[
@@ -172,15 +230,14 @@ function CpuView() {
       [t("Schnellster Kern"), clocks.length ? ghz(Math.max(...clocks)) : null],
       [t("Temperatur"), temperature?.value == null ? null : celsius(temperature.value)],
       [t("Leistungsaufnahme"), packagePower?.value == null ? null : watts(packagePower.value)],
-      [threads ? t("Threads") : t("Kerne"), cores.length ? String(cores.length) : null],
+      [t("Kerne"), cores.length ? String(cores.length) : null],
+      // The logical processors only where they differ from the cores (a processor with two threads per core).
+      ...(threads > cores.length ? [[t("Threads"), String(threads)] satisfies [string, string]] : []),
     ]} />
-    <section className="hw-cores" aria-label={threads ? t("Auslastung je Thread") : t("Auslastung je Kern")}>
-      <h3>{threads ? t("Auslastung je Thread") : t("Auslastung je Kern")}</h3>
-      {cores.length ? <ol className="hw-core-grid">{cores.map((core, i) => <li key={core.id} title={t(core.name)}
-        aria-label={`${t(core.name)}: ${core.value == null ? unavailable() : pct(core.value)}`}>
-        <span aria-hidden="true">{i + 1}</span>
-        <span className="hw-core-bar" aria-hidden="true"><i style={{ height: `${Math.max(0, Math.min(100, core.value ?? 0))}%` }} /></span>
-      </li>)}</ol> : <p className="muted">{t("Werte je Kern liefert dieser PC nicht.")}</p>}
+    <section className="hw-cores" aria-label={t("Auslastung je Kern")}>
+      <h3>{t("Auslastung je Kern")}</h3>
+      {threads > cores.length && <p className="hw-small muted">{t("Kerne mit zwei Threads zeigen zwei schmale Balken.")}</p>}
+      {cores.length ? <CoreGrid cores={cores} /> : <p className="muted">{t("Werte je Kern liefert dieser PC nicht.")}</p>}
     </section>
     <Charts group="cpu" charts={[
       { key: "cpu.load", title: t("Auslastung"), format: pct, range: [0, 100] },

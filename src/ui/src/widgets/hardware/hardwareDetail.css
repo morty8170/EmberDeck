@@ -10,6 +10,16 @@
   font-size: calc(14px * var(--hw-fs)); font-weight: 600; }
 .hw-tabs > button.active, .hw-choice > button.active { color: inherit; background: var(--hw-on); box-shadow: inset 0 0 0 1px var(--accent); }
 .hw-tabs > button:focus-visible, .hw-choice > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* On a phone's sheet the tabs stay one row that scrolls sideways (the sheet itself scrolls up and down, like the widget
+   library's categories); the edge fades where more tabs follow (data-more from the component). The padding keeps the
+   focus ring inside the row. */
+.hw-sheet .hw-tabs { flex-wrap: nowrap; margin: -4px; padding: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  touch-action: pan-x; overscroll-behavior-x: contain; }
+.hw-sheet .hw-tabs::-webkit-scrollbar { display: none; }
+.hw-sheet .hw-tabs > button { flex: none; padding: 0 12px; white-space: nowrap; }
+.hw-sheet .hw-tabs[data-more="right"] { mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
+.hw-sheet .hw-tabs[data-more="left"] { mask-image: linear-gradient(90deg, transparent, #000 32px); }
+.hw-sheet .hw-tabs[data-more="left right"] { mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 .hw-panel { display: grid; gap: 16px; min-width: 0; }
 .hw-panel h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: calc(15px * var(--hw-fs)); font-weight: 650; }
 .hw-panel h4 { margin: 4px 0 0; font-size: calc(14px * var(--hw-fs)); font-weight: 600; }
@@ -41,12 +51,23 @@
 .reduce-motion .hw-progress i { transition: none; }
 @media (prefers-reduced-motion: reduce) { .hw-progress i { transition: none; } }
 
-/* Per-core load: one small column per core, its number below. */
-.hw-core-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(26px * var(--hw-fs)), calc(64px * var(--hw-fs)))); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.hw-core-grid li { display: grid; justify-items: center; gap: 3px; color: var(--muted); font-size: calc(11px * var(--hw-fs)); }
+/* Per-core load: one small column per physical core, its number below; a core with two threads splits its column into two
+   thin bars. The columns come from the component (--hw-cols, even rows of at most 32; --hw-cols-narrow, at most 16 on a
+   narrow sheet), so 28 to 64 cores stay a few calm rows instead of a long list. */
+.hw-cores { container: hw-cores / inline-size; }
+.hw-core-grid { display: grid; grid-template-columns: repeat(var(--hw-cols, 8), minmax(0, calc(64px * var(--hw-fs)))); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hw-core-grid li { display: grid; justify-items: center; gap: 3px; min-width: 0; color: var(--muted); font-size: calc(11px * var(--hw-fs)); }
 .hw-core-grid li > span:first-child { order: 2; }
-.hw-core-bar { position: relative; width: 100%; height: calc(56px * var(--hw-fs)); overflow: hidden; border-radius: 6px; background: var(--hw-track); }
+.hw-core-bar { display: flex; gap: 2px; width: 100%; height: calc(56px * var(--hw-fs)); }
+.hw-core-bar b { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: 6px; background: var(--hw-track); }
 .hw-core-bar i { position: absolute; right: 0; bottom: 0; left: 0; border-radius: inherit; background: var(--accent); }
+.hw-core-grid.many { gap: 6px 4px; }
+.hw-core-grid.many li { font-size: calc(10px * var(--hw-fs)); }
+.hw-core-grid.many .hw-core-bar { height: calc(34px * var(--hw-fs)); gap: 1px; }
+.hw-core-grid.many .hw-core-bar b { border-radius: 3px; }
+@container hw-cores (max-width: 560px) {
+  .hw-core-grid { grid-template-columns: repeat(var(--hw-cols-narrow, 8), minmax(0, calc(64px * var(--hw-fs)))); }
+}
 
 /* Charts of the last hour; the speed test's two small ones. */
 .hw-charts, .hw-programs, .hw-status, .hw-temps, .hw-speed-running, .hw-speed-result, .hw-speed-history { display: grid; gap: 8px; }

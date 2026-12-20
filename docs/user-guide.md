@@ -128,12 +128,13 @@ Windows settings, an app that starts playing) show up right away.
 
 A tap on a row of a **Hardware** card opens its detail view: on the PC in a window, on a phone or tablet in the card's
 sheet. The tabs **CPU**, **GPU**, **RAM**, **Drives** (**Laufwerke**), **Network** (**Netzwerk**) and **Temperatures**
-(**Temperaturen**) switch between the views without closing it (the arrow keys work too). On the PC the title of a
+(**Temperaturen**) switch between the views without closing it (the arrow keys work too, Home and End jump to the first
+and last). On a phone they stay in one row that you swipe sideways. On the PC the title of a
 **Network** card opens the network view, and **Sensor status** in the settings opens the temperatures.
 
 | View | Shows |
 | --- | --- |
-| **CPU** | Load, average clock and fastest core, temperature, power draw, load per core (per thread where Windows reports no cores), the last hour, the programs with the most processor load |
+| **CPU** | Load, average clock and fastest core, temperature, power draw, the number of cores (and of threads where a core runs two), load per core (a core with two threads shows two narrow bars; many cores stay a few even rows), the last hour, the programs with the most processor load |
 | **GPU** | Load, video memory, temperature and hot spot, core and memory clock, power draw and fan; with more than one graphics adapter a choice at the top. The last hour, the programs with the most graphics load and their video memory |
 | **RAM** | Used, free and total memory and the memory type, the last hour, the programs with the most memory |
 | **Drives** | Each drive's usage and free space, read and write speed, temperature, health and remaining life where the drive reports them |

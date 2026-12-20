@@ -1,11 +1,15 @@
 // The hardware detail views (0.34): which view a row opens, the chart of the last hour with its gaps and figures, the
 // views with what the PC reports (and "Nicht verfügbar" for what it does not), the top programs (on a device only with
 // the data area windows), the speed test's states and the phone's sheet. Invented data, no host.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../DeckContext", async (original) => ({ ...(await original()), ...(await import("../../test/fakeDeck")).fakeDeckHooks }));
 import { defaultProfile } from "../../profile";
 import { emptySnapshot } from "../../snapshotStore";
 import { fakeDeck } from "../../test/fakeDeck";
+import { cssRules } from "../../test/cssRules";
 import { allByRole, cleanup, click, getByRole, queryByRole, render, settle } from "../../test/dom";
 import { asRole } from "../../test/roles";
 import type { HostRole } from "../../transport";
@@ -14,7 +18,7 @@ import { RemoteLinkContext } from "../../remote/useLink";
 import type { LinkState, RemoteLink } from "../../remote/remoteLink";
 import { SensorWidget } from "../Sensors";
 import { detailOf } from "./detailTarget";
-import { HardwareDetailDialog } from "./HardwareDetail";
+import { coreColumns, HardwareDetailDialog, HardwareDetailSheet } from "./HardwareDetail";
 import { chartPaths, HistoryChart } from "./HistoryChart";
 import type { HardwareHistory, ProcessTop, SpeedTestState } from "./hardwareTypes";
 import { SpeedTest } from "./SpeedTest";
@@ -120,6 +124,8 @@ describe("the detail views on the PC", () => {
     expect(fact("Takt (Durchschnitt)")).toBe("4,50 GHz");
     expect(fact("Schnellster Kern")).toBe("4,80 GHz");
     expect(fact("Kerne")).toBe("2");
+    // One thread per core: no separate thread count.
+    expect(fact("Threads")).toBeUndefined();
     expect(fact("Leistungsaufnahme")).toBe("Nicht verfügbar");
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("hardware.history", { group: "cpu" }, { quiet: true });
     expect(dialog.querySelectorAll("figure.hw-chart").length).toBe(4);
@@ -127,6 +133,38 @@ describe("the detail views on the PC", () => {
     expect(top.textContent).toContain("Videoschnitt · 3 Prozesse");
     expect(top.textContent).toContain("22 %");
     expect(top.textContent).toContain("Editor4,2 %");
+  });
+
+  it("counts cores and threads of a hybrid processor and keeps 20 cores, 28 threads to a few rows", async () => {
+    // Eight cores with two threads ("CPU Core #1 Thread #1"), twelve with one ("CPU Core #9"), the total and the maximum.
+    const loads: Sensor[] = [sensor("/intelcpu/0/load/0", "CPU Total", "Load", "%", 40), sensor("/intelcpu/0/load/99", "CPU Core Max", "Load", "%", 90)];
+    let id = 1;
+    for (let core = 1; core <= 8; core++)
+      for (let thread = 1; thread <= 2; thread++) loads.push(sensor(`/intelcpu/0/load/${id++}`, `CPU Core #${core} Thread #${thread}`, "Load", "%", core * 10 + thread));
+    for (let core = 9; core <= 20; core++) loads.push(sensor(`/intelcpu/0/load/${id++}`, `CPU Core #${core}`, "Load", "%", 5));
+    setup("panel", { sensors: [...sensors.filter((s) => !s.id.startsWith("/intelcpu/0/load/")), ...loads.reverse()] });
+    await render(<HardwareDetailDialog target={{ section: "cpu" }} onClose={() => undefined} />);
+    const dialog = getByRole("dialog", "Prozessor");
+    const fact = (label: string) => [...dialog.querySelectorAll(".hw-facts > div")].find((row) => row.querySelector("dt")?.textContent === label)?.querySelector("dd")?.textContent;
+    expect(fact("Kerne")).toBe("20");
+    expect(fact("Threads")).toBe("28");
+    const grid = dialog.querySelector<HTMLElement>(".hw-core-grid")!;
+    // One column per core in order, the first eight split into two bars; even rows: 20 in one row, two of ten when narrow.
+    const columns = [...grid.querySelectorAll("li")];
+    expect(columns).toHaveLength(20);
+    expect(grid.classList.contains("many")).toBe(true);
+    expect(grid.style.getPropertyValue("--hw-cols")).toBe("20");
+    expect(grid.style.getPropertyValue("--hw-cols-narrow")).toBe("10");
+    expect(columns.map((li) => li.querySelectorAll(".hw-core-bar b").length)).toEqual([...Array(8).fill(2), ...Array(12).fill(1)]);
+    expect(columns[0].getAttribute("aria-label")).toBe("Kern 1: Thread 1 11 %, Thread 2 12 %");
+    expect(columns[19].getAttribute("aria-label")).toBe("Kern 20: 5 %");
+    expect(columns[0].querySelector("span")?.textContent).toBe("1");
+    expect(dialog.textContent).toContain("Kerne mit zwei Threads zeigen zwei schmale Balken.");
+  });
+
+  it("splits many cores into even rows", () => {
+    expect([coreColumns(8, 32), coreColumns(28, 32), coreColumns(28, 16), coreColumns(64, 32), coreColumns(64, 16), coreColumns(20, 16), coreColumns(0, 16)])
+      .toEqual([8, 28, 14, 32, 16, 10, 1]);
   });
 
   it("switches views with the tabs, also by arrow keys", async () => {
@@ -227,5 +265,41 @@ describe("the phone's sheet", () => {
     expect(sheet.textContent).toContain("Programmnamen sind für dieses Gerät nicht freigegeben.");
     expect(sheet.textContent).toContain("„Testhandy“ → Datenbereiche → Fenster");
     expect(sheet.textContent).not.toContain("Videoschnitt");
+  });
+
+  it("keeps the view tabs in one row that scrolls sideways, by touch and by keyboard", async () => {
+    setup("remote", { processes: programs });
+    // Opened by a tap like on the device, so the sheet finds the app it opens in from the start.
+    function Opener() {
+      const [open, setOpen] = useState(false);
+      return <><button type="button" onClick={() => setOpen(true)}>Öffnen</button>
+        {open && <HardwareDetailSheet target={{ section: "cpu" }} onClose={() => setOpen(false)} />}</>;
+    }
+    await render(<div className="app"><RemoteLinkContext.Provider value={link({ tier: "view", scopes: ["system"] })}><Opener /></RemoteLinkContext.Provider></div>);
+    await click(getByRole("button", "Öffnen"));
+    const row = getByRole("tablist", "Hardware-Bereiche", getByRole("dialog", "Prozessor"));
+    // One row inside the sheet (which scrolls up and down): the row itself scrolls sideways, with a touch of its own.
+    const css = cssRules(readFileSync(join(__dirname, "hardwareDetail.css"), "utf8"));
+    const decl = (prop: string) => css.find((r) => r.selector === ".hw-sheet .hw-tabs")?.declarations.find((d) => d.prop === prop)?.value;
+    expect([decl("flex-wrap"), decl("overflow-x"), decl("touch-action")]).toEqual(["nowrap", "auto", "pan-x"]);
+    // Six tabs wider than the phone: the edge fades where more tabs follow, on both sides once scrolled.
+    let scrolled = 0;
+    Object.defineProperties(row, { scrollWidth: { value: 480 }, clientWidth: { value: 320 }, scrollLeft: { get: () => scrolled, set: (v: number) => { scrolled = v; } } });
+    row.dispatchEvent(new Event("scroll"));
+    await settle();
+    expect(row.getAttribute("data-more")).toBe("right");
+    scrolled = 80;
+    row.dispatchEvent(new Event("scroll"));
+    await settle();
+    expect(row.getAttribute("data-more")).toBe("left right");
+    // End and Home jump to the last and the first view, the focus goes along.
+    getByRole("tab", "CPU", row).dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    await settle();
+    expect(getByRole("dialog", "Temperaturen")).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Temperaturen");
+    getByRole("tab", "Temperaturen", row).dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    await settle();
+    expect(getByRole("dialog", "Prozessor")).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("CPU");
   });
 });

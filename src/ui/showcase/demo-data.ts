@@ -80,8 +80,12 @@ export const sensorBase = [
   { id: "/intelcpu/0/temperature/16", name: "CPU Package", group: "Intel Core i7-14700K", kind: "Temperature", unit: "°C", value: 51, wobble: 4, min: 34, max: 83 },
   // The hardware detail views (0.34): per-core load and clock and the package power; the graphics card's memory, clocks,
   // power, fan and hot spot; a drive's temperature.
-  ...[31, 18, 44, 12, 27, 9, 36, 15].map((value, i) => ({ id: `/intelcpu/0/load/${i + 1}`, name: `CPU Core #${i + 1}`, group: "Intel Core i7-14700K", kind: "Load", unit: "%", value, wobble: 10 })),
-  ...[5400, 4300, 5300, 4200, 5200, 4100, 5500, 4200].map((value, i) => ({ id: `/intelcpu/0/clock/${i + 1}`, name: `Core #${i + 1}`, group: "Intel Core i7-14700K", kind: "Clock", unit: "MHz", value, wobble: 120 })),
+  // Named like the sensor service on this processor: 8 performance cores with two threads ("CPU Core #1 Thread #1"), 12
+  // efficient cores with one ("CPU Core #9"), so 20 cores and 28 threads.
+  ...[31, 12, 18, 7, 44, 21, 12, 4, 27, 10, 9, 3, 36, 14, 15, 6].map((value, i) => ({ id: `/intelcpu/0/load/${i + 2}`, name: `CPU Core #${Math.floor(i / 2) + 1} Thread #${(i % 2) + 1}`, group: "Intel Core i7-14700K", kind: "Load", unit: "%", value, wobble: 10 })),
+  ...[22, 9, 17, 5, 26, 11, 8, 14, 19, 6, 12, 24].map((value, i) => ({ id: `/intelcpu/0/load/${i + 18}`, name: `CPU Core #${i + 9}`, group: "Intel Core i7-14700K", kind: "Load", unit: "%", value, wobble: 8 })),
+  ...[5400, 4300, 5300, 4200, 5200, 4100, 5500, 4200, 4100, 4000, 4200, 3900, 4100, 4000, 4200, 3900, 4100, 4000, 4200, 3900]
+    .map((value, i) => ({ id: `/intelcpu/0/clock/${i + 1}`, name: `Core #${i + 1}`, group: "Intel Core i7-14700K", kind: "Clock", unit: "MHz", value, wobble: 120 })),
   { id: "/intelcpu/0/power/0", name: "CPU Package", group: "Intel Core i7-14700K", kind: "Power", unit: "W", value: 64, wobble: 14 },
   { id: "/gpu-demo/0/smalldata/1", name: "GPU Memory Used", group: "NVIDIA GeForce RTX 4070", kind: "SmallData", unit: "MB", value: 5120, wobble: 60 },
   { id: "/gpu-demo/0/smalldata/2", name: "GPU Memory Total", group: "NVIDIA GeForce RTX 4070", kind: "SmallData", unit: "MB", value: 12282, wobble: 0 },

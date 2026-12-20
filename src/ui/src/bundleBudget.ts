@@ -43,8 +43,9 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * and the speed test, 26 kB JavaScript and 7.6 kB stylesheet in their own part, loaded when a row is first tapped (or
  * preloaded shortly after the card shows) but counted here like every part a phone loads, and their English texts,
  * 5.7 kB at start; measured on its own base JS 1,718,554 on 1,686,479, CSS 576,474 on 568,845; merged with the timer
- * polish and the widget library JS 1,716,984, CSS 578,526). */
-export const remoteBudget = { js: 1_720_000, css: 579_000 };
+ * polish and the widget library JS 1,716,984, CSS 578,526). CSS +1,000 (0.34 follow-up: the core grid in even rows with
+ * split columns for two threads and the phone's sideways tab row; measured JS 1,718,875, CSS 579,550). */
+export const remoteBudget = { js: 1_720_000, css: 580_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
