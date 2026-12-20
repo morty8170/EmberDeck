@@ -85,11 +85,12 @@ export const tours: Record<string, TourStep[]> = {
     later,
   ],
   // 0.34: the widget library with its live preview (and the clock design chosen there), the hardware card's detail views
-  // with the speed test, and the optional way for paired devices on the road. Three steps leave room for one skipped
-  // tour on the card (maxNewsSteps). The hardware card may not be on the first page: then its card is centred.
+  // with the speed test, and the optional way for paired devices on the road. and the Standby's template picker. Four steps leave room
+  // for one skipped tour on the card (maxNewsSteps). The hardware card may not be on the first page: then its card is centred.
   "0.34.0": [
     { enter: "edit", target: '[data-tour="add-widget"]', title: msg("Widget-Bibliothek mit Vorschau"), text: msg("Die Bibliothek zeigt jedes Widget vor dem Hinzufügen live mit deinen Daten, in drei Größen. Bei der Uhr wählst du gleich eines der 14 Designs.") },
     { enter: "start", target: '[data-widget-kind="sensors"]', title: msg("Hardware-Details und Speedtest"), text: msg("Ein Tipp auf eine Zeile der Hardware-Karte öffnet die Details: die letzte Stunde, jeden Kern und die Programme mit der größten Last. In der Netzwerk-Ansicht misst „Speedtest starten“ deinen Anschluss gegen Cloudflare, nur auf deinen Tipp.") },
+    { enter: "settings-pages", target: '[data-tour="standby-templates"]', fallback: '[data-tour="settings-tab-pages"]', title: msg("Standby zum Gestalten"), text: msg("Unter Feste Seiten → Standby wählst du eine Vorlage mit Live-Vorschau: Klassisch, Nachttisch, Uhr + Wetter, Info-Wand, Minimal OLED oder Fotorahmen. „Anpassen“ öffnet sie im Layout-Editor.") },
     { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("Unterwegs über Tailscale (optional)"), text: msg("Unter Handy & Tablet erreichen gekoppelte Geräte EmberDeck auch außerhalb deines WLANs, über dein eigenes Tailscale. Standardmäßig aus; Tailscale richtest du selbst ein. Bisher nur mit automatischen Tests geprüft.") },
     later,
   ],

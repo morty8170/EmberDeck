@@ -55,7 +55,8 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
   game runs, Media while music plays, Development while AI coding agents work, Standby when you step away. Off by
   default; every rule can be changed, and any view can follow programs or times of day you choose.
 - **Yours to arrange.** Pick a ready-made dashboard, then move, resize and add widgets, build your own widgets
-  without code, and choose from ten themes in light and dark.
+  without code, and choose from ten themes in light and dark. Even Standby is yours to design: six templates with live
+  previews, your own background and any widget.
 - **Local and honest.** No account, no cloud service for your data; anonymous usage numbers (a random ID and the
   version) only if you agree. Values that are not available are shown as unavailable, never made up. Smart home, AI agents and Discord are optional add-ons, not requirements.
 

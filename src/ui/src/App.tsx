@@ -413,6 +413,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
     if (action === "settings-integrations") { setEditing(false); openSettings("integrations"); }
     if (action === "settings-automation") { setEditing(false); openSettings("automation"); }
     if (action === "settings-layouts") { setEditing(false); openSettings("layouts"); }
+    if (action === "settings-pages") { setEditing(false); openSettings("pages"); }
     if (action === "settings-display") { setEditing(false); openSettings("display"); }
     if (action === "settings-remote") { setEditing(false); openSettings("remote"); }
     if (action === "close-dialogs") { setPanel(null); setSettingsTab(""); }
