@@ -78,6 +78,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 - **The audio device widget cut off the second device** on smaller cards (community report). Rows are now compact
   one-liners, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest.
+- **Settings:** the actions in the left column (for example **Quit EmberDeck**, **EmberDeck beenden**) wrap onto a
+  second line instead of adding a small horizontal scrollbar in German.
 
 ## [0.33.1] - 2026-12-18
 
