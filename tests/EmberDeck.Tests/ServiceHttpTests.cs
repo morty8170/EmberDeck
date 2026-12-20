@@ -266,6 +266,30 @@ public sealed class ServiceHttpTests
         Assert.NotNull(WeatherService.Checked(JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(WeatherAnswer()))!));
     }
 
+    [Fact]
+    public async Task WeatherAsksForSunriseAndSunsetForTheClocksDayArc()
+    {
+        // 0.34: the day arc of the clock draws the sun between sunrise and sunset at the weather's place. The request
+        // names them (and the seconds of daylight, for polar day and night); the answer reaches the interface as it came.
+        string? asked = null;
+        var answer = new
+        {
+            current = new { time = "2026-12-12T12:00", temperature_2m = 3.5, weather_code = 1, is_day = 1 },
+            hourly = new { time = new[] { "2026-12-12T12:00" }, temperature_2m = new[] { 3.5 }, weather_code = new[] { 1 } },
+            daily = new { time = new[] { "2026-12-12" }, weather_code = new[] { 2 }, temperature_2m_max = new[] { 6.0 }, temperature_2m_min = new[] { 1.0 },
+                sunrise = new[] { "2026-12-12T08:09" }, sunset = new[] { "2026-12-12T15:51" }, daylight_duration = new[] { 27_720.5 } },
+        };
+        using var scope = new FakeScope(new FakeHttp(request => { asked = request.RequestUri!.ToString(); return Answer(FakeHttp.Json(answer)); }));
+        var weather = await new WeatherService { Fresh = TimeSpan.Zero }.ReadAsync(new JsonObject { ["latitude"] = 52.5, ["longitude"] = 13.4 });
+        Assert.Contains("daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration&", asked);
+        Assert.Contains("timezone=auto", asked);
+        Assert.Equal("2026-12-12T08:09", weather["data"]!["daily"]!["sunrise"]![0]!.GetValue<string>());
+        Assert.Equal("2026-12-12T15:51", weather["data"]!["daily"]!["sunset"]![0]!.GetValue<string>());
+        Assert.Equal(27_720.5, weather["data"]!["daily"]!["daylight_duration"]![0]!.GetValue<double>());
+        // An answer without them (an older cached form) is still a valid weather answer: the clock then says so.
+        Assert.NotNull(WeatherService.Checked(JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(WeatherAnswer()))!));
+    }
+
     /* ---------------- Steam ---------------- */
     [Fact]
     public async Task SteamMarksOldAndIncompleteFriendLists()

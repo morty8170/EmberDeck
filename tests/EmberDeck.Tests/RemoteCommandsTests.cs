@@ -894,10 +894,13 @@ public sealed class RemoteCommandsTests
             { "provider": "Open-Meteo", "attribution": "Wetterdaten: Open-Meteo · CC BY 4.0", "updatedAt": "2026-12-13T10:00:00Z",
               "data": { "latitude": 52.12, "longitude": 13.65, "elevation": 40, "timezone": "Europe/Berlin", "utc_offset_seconds": 3600,
                         "current": { "time": "t", "temperature_2m": 3.5, "weather_code": 3, "is_day": 1 }, "current_units": { "temperature_2m": "°C" },
-                        "hourly": { "time": [], "temperature_2m": [], "weather_code": [] }, "daily": { "time": [], "weather_code": [], "temperature_2m_max": [], "temperature_2m_min": [] } } }
+                        "hourly": { "time": [], "temperature_2m": [], "weather_code": [] },
+                        "daily": { "time": ["2026-12-13"], "weather_code": [3], "temperature_2m_max": [4], "temperature_2m_min": [1], "sunrise": ["2026-12-13T08:10"], "sunset": ["2026-12-13T15:52"], "daylight_duration": [27700] } } }
             """);
         var table = host.Table();
         var answer = await table.RunAsync(new Caller(RemoteTier.View), "weather.read", A("""{"latitude":1,"longitude":2,"unit":"fahrenheit"}"""));
+        // The clock's day arc on a device (0.34): sunrise and sunset come with the days.
+        Assert.Equal("2026-12-13T08:10", answer!["data"]!["daily"]!["sunrise"]![0]!.GetValue<string>());
         var place = host.Only("weather.read").Args;
         Assert.Equal(52.123456, place["latitude"]!.GetValue<double>());
         Assert.Equal(13.654321, place["longitude"]!.GetValue<double>());

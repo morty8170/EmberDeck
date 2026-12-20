@@ -38,7 +38,8 @@ public sealed class WeatherService
         (latitude, longitude) = (Coarse(latitude), Coarse(longitude));
         var key = FormattableString.Invariant($"{latitude},{longitude},{unit}");
         if (_key == key && _cached != null && DateTimeOffset.UtcNow - _updated < Fresh) return _cached.DeepClone();
-        var url = string.Create(CultureInfo.InvariantCulture, $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit={unit}&forecast_days=5&timezone=auto");
+        // Sunrise, sunset and the seconds of daylight (0.34) for the clock's day arc; in the place's clock (timezone=auto).
+        var url = string.Create(CultureInfo.InvariantCulture, $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration&temperature_unit={unit}&forecast_days=5&timezone=auto");
         JsonNode response;
         try { response = Checked(JsonNode.Parse(await LimitedAsync(url)) ?? throw new InvalidDataException("Leere Wetterantwort.")); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidDataException)
