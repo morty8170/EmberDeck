@@ -40,8 +40,11 @@ type Place = { x: number; y: number; w: number; h: number };
  * room unused, its own portrait place (12 × 24). */
 interface Slot { kind: WidgetKind; land: Place; portrait?: Place; config?: WidgetConfig }
 const at = (x: number, y: number, w: number, h: number): Place => ({ x, y, w, h });
-/** Frameless and without a title row: text and figures stand on the background (calm, and dark on an OLED screen). */
+/** The big clock of a template that is about it: frameless and without a title row, the figures stand on the background
+ * (calm, and dark on an OLED screen). The other widgets keep the card of the theme: on the Standby's own background a
+ * calm, dark one with a quiet rim (standbyStage.css), on the theme's background the theme's own. */
 const bare: WidgetConfig = { cardStyle: "clear", hideTitle: true };
+const untitled: WidgetConfig = { hideTitle: true };
 
 /** Klassisch as widgets: the big clock on the left, weather, appointments and status beside it, as the fixed view
  * arranges them (its four switches decide the same parts). The status card is the notifications widget here. */
@@ -61,19 +64,19 @@ function classicSlots(o: PageOptions): Slot[] {
 
 function nightstandSlots(caps: StandbyCaps): Slot[] {
   const clock = (land: Place, portrait: Place): Slot => ({ kind: "clock", land, portrait, config: { ...bare, clockDesign: "minimal", showDate: true } });
-  const weather = (land: Place, portrait: Place): Slot => ({ kind: "weather", land, portrait, config: { ...bare } });
-  const calendar = (land: Place, portrait: Place): Slot => ({ kind: "calendar", land, portrait, config: { ...bare } });
+  const weather = (land: Place, portrait: Place): Slot => ({ kind: "weather", land, portrait, config: { ...untitled } });
+  const calendar = (land: Place, portrait: Place): Slot => ({ kind: "calendar", land, portrait, config: { ...untitled } });
   if (caps.weather && caps.calendar) return [clock(at(0, 0, 24, 7), at(0, 0, 12, 14)), weather(at(0, 7, 9, 5), at(0, 14, 12, 5)), calendar(at(9, 7, 15, 5), at(0, 19, 12, 5))];
   if (caps.weather) return [clock(at(0, 0, 24, 7), at(0, 0, 12, 16)), weather(at(6, 7, 12, 5), at(0, 16, 12, 8))];
   if (caps.calendar) return [clock(at(0, 0, 24, 7), at(0, 0, 12, 16)), calendar(at(5, 7, 14, 5), at(0, 16, 12, 8))];
   return [clock(at(0, 0, 24, 12), at(0, 0, 12, 24))];
 }
 
-/** A flip clock without a card beside the weather on glass, both large; the weather card stays without a place: it is
- * half of this template and says how to choose one. */
+/** A flip clock without a card (its digits are cards of their own) beside the weather on its card, both large; the
+ * weather card stays without a place: it is half of this template and says how to choose one. */
 const clockWeatherSlots = (): Slot[] => [
   { kind: "clock", land: at(0, 0, 14, 12), portrait: at(0, 0, 12, 12), config: { ...bare, clockDesign: "flip", showDate: true } },
-  { kind: "weather", land: at(14, 3, 10, 6), portrait: at(0, 13, 12, 9), config: { hideTitle: true } },
+  { kind: "weather", land: at(14, 3, 10, 6), portrait: at(0, 13, 12, 9), config: { ...untitled } },
 ];
 
 /** Top row: clock, weather and appointments where they can show something; below music and the hardware. */
@@ -95,8 +98,8 @@ const minimalOledSlots = (): Slot[] => [
   { kind: "clock", land: at(4, 2, 16, 8), portrait: at(1, 7, 10, 10), config: { ...bare, clockDesign: "outline", showDate: true, clockDateStyle: "short" } },
 ];
 
-/** The photos are the background (settings.standby.photoSource); a small clock on glass in the lower left corner, in
- * the bold digits that stay readable on any picture. */
+/** The photos are the background (settings.standby.photoSource); a small clock on its card in the lower left corner
+ * (on photos a dark card that blurs the picture behind it), in the bold digits that stay readable on any picture. */
 const photoFrameSlots = (): Slot[] => [
   { kind: "clock", land: at(0, 9, 7, 3), portrait: at(0, 20, 8, 4), config: { showDate: true, clockDateStyle: "short", hideTitle: true } },
 ];

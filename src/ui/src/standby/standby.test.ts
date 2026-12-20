@@ -8,7 +8,7 @@ import { validPlacement } from "../portrait";
 import { oledNoticeVisible } from "../oled";
 import { standbyDrift, standbyShift, nightDim } from "../shell/display";
 import type { Page, Profile } from "../types";
-import { repairStandbyDesign, standbyDesigned, standbyOf, standbyTemplateIds, standbyTemplateLooks, validStandbyDesign } from "./standbyDesign";
+import { repairStandbyDesign, standbyBackgrounds, standbyDarkBackground, standbyDesigned, standbyOf, standbySurface, standbyTemplateIds, standbyTemplateLooks, validStandbyDesign } from "./standbyDesign";
 import { applyStandbyTemplate, classicPage, photoSourceInProfile, standbyCaps, templatePage, type StandbyCaps } from "./standbyTemplates";
 import { standbyPages, standbyTarget } from "./standbyTarget";
 
@@ -107,6 +107,24 @@ describe("Standby templates", () => {
     expect(design("infoWall")).toBeUndefined();
     expect(design("minimalOled")).toBe("outline");
     expect(design("photoFrame")).toBeUndefined(); // digital: bold digits on any picture
+  });
+
+  it("leave only the big clocks of Nachttisch, Uhr + Wetter and Minimal OLED frameless; every other widget keeps its card", () => {
+    const both = { weather: true, calendar: true };
+    for (const id of standbyTemplateIds) for (const w of templatePage(id, both).widgets) {
+      const frameless = w.kind === "clock" && ["nightstand", "clockWeather", "minimalOled"].includes(id);
+      expect(w.config.cardStyle, `${id} ${w.kind}`).toBe(frameless ? "clear" : undefined);
+    }
+    // Nachttisch: weather and appointments on their (calm) cards, without a title row.
+    expect(templatePage("nightstand", both).widgets.filter((w) => w.kind !== "clock").map((w) => w.config)).toEqual([{ hideTitle: true }, { hideTitle: true }]);
+  });
+
+  it("give the cards their calm Standby surface on an own background, and keep the dark palette on black and photos", () => {
+    expect(standbySurface("theme")).toBe("");
+    expect(standbySurface("black")).toBe("own-bg bg-black");
+    expect(standbySurface("gradient")).toBe("own-bg bg-gradient");
+    expect(standbySurface("photo")).toBe("own-bg bg-photo");
+    expect(standbyBackgrounds.filter(standbyDarkBackground)).toEqual(["black", "photo"]);
   });
 
   it("make Klassisch of exactly the parts its four switches show", () => {

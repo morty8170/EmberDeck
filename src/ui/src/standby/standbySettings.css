@@ -14,6 +14,11 @@
 .standby-thumb-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; isolation: isolate; pointer-events: none; }
 .standby-thumb-stage > .mode-page { position: absolute; inset: 0; }
 .standby-thumb-stage .grid-stack { height: 100% !important; }
+/* A preview on black or photos keeps the dark palette (StandbySettings.tsx useDarkPalette sets its variables here): the
+   tokens the document root computed with the palette of the moment are computed again inside it. */
+.standby-thumb-stage.dark-island { color-scheme: dark; color: #f3f5fa; --surface: #242025; --line: #ffffff20;
+  --muted: oklch(from #b6c0d0 var(--tc-ml, l) var(--tc-nc, c) var(--tc-nh, h)) /* keep-color */;
+  --flat-card: initial; --flat-edge: initial; }
 /* "Wie Theme": the theme's own background colour stands in for the wallpaper (the preview draws no second wallpaper). */
 .standby-thumb-theme { position: absolute; inset: 0; z-index: -1;
   background: radial-gradient(120% 100% at 20% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 60%), #10151f; }

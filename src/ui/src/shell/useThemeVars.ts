@@ -11,15 +11,16 @@ import { applyRootTheme, defaultWallBase, themeVars, wallValues } from "./theme"
 /** The look of the dashboard for `mode`: the view's own theme if it has one, otherwise the normal settings; slider
  * previews apply on top, the evening profile dims the wallpaper inside its hours. Puts the palette on the document
  * root before paint and returns what App needs to draw: the style (`decor`), the scheme, the wallpaper values and the
- * CSS variables for the app element. Reads only the artwork for the automatic accent from the live data. */
-export function useThemeVars(settings: Profile["settings"], mode: Mode, preview: BackgroundPreview, hour: number, textScale: number) {
+ * CSS variables for the app element. Reads only the artwork for the automatic accent from the live data. `forceDark`
+ * takes the style's dark palette whatever the person chose (a Standby on black or photos: light text on a dark ground). */
+export function useThemeVars(settings: Profile["settings"], mode: Mode, preview: BackgroundPreview, hour: number, textScale: number, forceDark = false) {
   const look = appearanceFor(settings, mode);
   const wall = wallValues(look, preview, settings.evening, hour);
   // Automatic accent: the album cover while music plays, otherwise the running game's artwork.
   const accentArt = useSnapshot((s) => (s.media?.available && s.media.playing ? s.media.cover : null) ?? s.game?.artwork ?? null);
   const dynamicColor = useImageColor(settings.autoAccent ? accentArt : null);
   // The style: palette (light/dark), scene, mascot, particles and feedback, with the person's adjustments.
-  const decor = resolveDecor(look.style, look.decor);
+  const decor = resolveDecor(look.style, forceDark ? { ...look.decor, scheme: "dark" } : look.decor);
   const scheme = decor.scheme;
   const palette = decor.pack.palettes[scheme];
   // A light theme needs a darker accent, a dark one a brighter accent; an own choice is adjusted, not replaced.
