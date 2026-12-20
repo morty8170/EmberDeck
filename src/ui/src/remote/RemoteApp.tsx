@@ -29,6 +29,7 @@ import { cablePage } from "./pairing";
 import type { PreviewEditing } from "./previewEdit";
 import type { RemoteLink } from "./remoteLink";
 import { AppUpdateNotice } from "./AppUpdateNotice";
+import { HandoverNotice } from "./HandoverNotice";
 import { layoutOrientation, turnTo, useAppOrientation, useScreenShape } from "./orientation";
 import { RemoteGate } from "./RemoteWidgets";
 import { RotateHint } from "./RotateHint";
@@ -152,6 +153,7 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
       {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} />}
       {phone && <AppUpdateNotice shipped={state?.appShipped} />}
+      {phone && <HandoverNotice link={link} device={device} />}
     </Standby>
     {phone && <IdentifyOverlay />}
   </WidgetGateContext.Provider>;

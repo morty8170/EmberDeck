@@ -1,22 +1,23 @@
-// Einstellungen → System → "Fernzugriff" (plan 14): EmberDeck from the road over a private VPN of the Tailscale kind. The
-// person installs Tailscale themselves on the PC and the phone (official links, opened in the PC's browser), signs in
-// with the same account on both and switches "Zugriff über VPN erlauben" on (off by default). The host then runs a second
-// listener on the PC's tailnet address with its own firewall rule (RemoteController.Vpn.cs); EmberDeck never installs,
-// calls or asks Tailscale – it only finds its network adapter. The checklist shows what the host knows (adapter, address,
-// rule, listener) and the diagnosis's self-test ("Verbindung prüfen", remote.diagnose); the MagicDNS name is optional.
-// Rights are the same as at home: pairing and every command go through the same server.
+// Einstellungen → Handy & Tablet → "Unterwegs (über Tailscale)": the devices paired at home reach EmberDeck on the road
+// too, over a private VPN of the Tailscale kind, with the same pairing and the same rights – no second pairing, no address
+// to handle. The person installs Tailscale themselves on the PC and the phone (official links in the folded guide, opened
+// in the PC's browser), signs in with the same account on both and switches "Auch unterwegs erreichbar" on (off by
+// default). The host then runs a listener on the PC's tailnet address with its own firewall rule
+// (RemoteController.Vpn.cs) and tells every signed-in device that address in its session (RemoteServer.VpnFrame): the
+// Android app keeps it and switches by itself, a browser page offers "Auch unterwegs nutzen" (remote/handover.ts).
+// EmberDeck never installs, calls or asks Tailscale – it only finds its network adapter. The checklist shows what the host
+// knows (adapter, address, rule, listener) and the diagnosis's self-test ("Verbindung prüfen"); the MagicDNS name is
+// optional. Diagnostics stay in "Es klappt nicht?".
 import "../locales/en-remote-pc";
 import "../locales/en-vpn34";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { Check, CircleDashed, ExternalLink, Globe, LoaderCircle, QrCode, ShieldCheck, ShieldOff, Stethoscope, X } from "lucide-react";
+import { Check, CircleDashed, ExternalLink, LoaderCircle, ShieldCheck, ShieldOff, Stethoscope, X } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import type { RemoteStatus, RemoteVpnStatus } from "../commands";
-import { openPairing } from "../devices/openDeviceCenter";
 import { notListeningReason } from "../devices/statusLine";
-import { useRemoteStatus } from "../devices/useRemoteStatus";
+import type { useRemoteStatus } from "../devices/useRemoteStatus";
 import { msg, t } from "../i18n";
 import { useOpenLink } from "../InfoWidgets";
-import { openSettingsTab } from "../IntegrationGuide";
 import { Toggle } from "./controls";
 import { TroubleshootButton } from "./TroubleshootButton";
 
@@ -52,12 +53,12 @@ export function vpnReason(s: RemoteStatus, vpn: RemoteVpnStatus): string | null 
   }
 }
 
-/** The line at the top: what is true now (the switch shows the wish). */
+/** The line under the switch: what is true now (the switch shows the wish). */
 export function vpnStatusLine(s: RemoteStatus): { tone: "ok" | "off" | "warn"; text: string } {
   const vpn = s.vpn;
   if (s.usage === "panel") return { tone: "off", text: t("Aus. EmberDeck zeigt nur auf dem zweiten Bildschirm.") };
   if (!vpn || !vpn.enabled) return { tone: "off", text: t("Aus.") };
-  if (vpn.listening) return { tone: "ok", text: t("Bereit. Geräte in deinem VPN können sich verbinden.") };
+  if (vpn.listening) return { tone: "ok", text: t("Bereit. Gekoppelte Geräte erreichen EmberDeck auch unterwegs.") };
   if (!s.enabled) return { tone: "off", text: t("Pausiert, solange Handy & Tablet aus ist.") };
   if (vpn.reason === null) return { tone: "off", text: t("Startet …") };
   const reason = vpnReason(s, vpn);
@@ -83,9 +84,11 @@ function Row({ state, label, detail, children }: { state: RowState; label: strin
   </li>;
 }
 
-/** The actions of the section; each takes the status the host answers with. `declined`: the last "Freigeben" came back
+type Take = ReturnType<typeof useRemoteStatus>["take"];
+
+/** The actions of the sub-area; each takes the status the host answers with. `declined`: the last "Freigeben" came back
  * without the rule (the Windows prompt was declined or closed). */
-function useVpnActions(take: ReturnType<typeof useRemoteStatus>["take"]) {
+function useVpnActions(take: Take) {
   const { run, toast } = useDeckActions();
   const [declined, setDeclined] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -142,38 +145,16 @@ function DnsName({ vpn, onSave }: { vpn: RemoteVpnStatus; onSave: (name: string 
     </div>
     <p id={noteId} className={invalid ? "remote-error" : "muted"} role={invalid ? "alert" : undefined}>
       {invalid ? t("Den Namen so eingeben, wie ihn die Tailscale-App beim PC zeigt; er endet auf „.ts.net“.")
-        : t("Optional. Steht in der Tailscale-App beim PC. EmberDeck nimmt dann auch Aufrufe über diesen Namen an; ohne Namen gilt nur die VPN-Adresse.")}</p>
+        : t("Optional. Steht in der Tailscale-App beim PC. Geräte öffnen EmberDeck unterwegs dann über diesen Namen; ohne Namen über die VPN-Adresse.")}</p>
   </details>;
 }
 
-/** Einstellungen → Fernzugriff. */
-export function RemoteAccessSettings() {
-  const remote = useRemoteStatus();
-  const actions = useVpnActions(remote.take);
+/** The guide, folded: what it is and is not, the steps with the official links, the pricing line and the limits. */
+function Guide() {
   const open = useOpenLink();
-  const statusId = useId();
-  const status = remote.status;
-  if (!status) return <div className="remote-access">
-    {remote.failed ? <div className="info-box remote-hint" role="note">
-      <p>{t("Der Stand von Handy & Tablet ließ sich nicht lesen.")}</p>
-      <button className="secondary-button" onClick={() => void remote.read()}>{t("Erneut lesen")}</button>
-    </div> : <p className="muted">{t("Der Stand von Handy & Tablet wird gelesen …")}</p>}
-  </div>;
-  const vpn = status.vpn;
-  const line = vpnStatusLine(status);
-  const panel = status.usage === "panel";
-  const selfTest = status.diagnostics?.checks.find((c) => c.id === "vpn-self-reach");
-  const declined = !!vpn && vpn.firewall !== "ok" && (actions.declined || (status.diagnostics?.checks ?? []).some((c) => c.id === "vpn-firewall" && c.code === "uac-declined"));
-  const host = vpn?.address ? (vpn.address.includes(":") ? `[${vpn.address}]` : vpn.address) : null;
-
-  return <div className="remote-access">
-    <h3>{t("Dein EmberDeck von unterwegs")}</h3>
-    <p className="muted">{t("Mit einem privaten VPN erreichst du EmberDeck auch außerhalb deines WLANs, zum Beispiel unterwegs mit mobilen Daten. EmberDeck unterstützt dafür Tailscale: Du installierst es selbst auf PC und Handy, beide melden sich mit demselben Konto an, und nur deine eigenen Geräte sehen sich.")}</p>
-    <p className="info-box vpn-not" role="note"><strong>{t("Was es nicht ist")}</strong>{" "}
-      <span>{t("Keine Portweiterleitung im Router, kein offener Zugang ins Internet und keine Cloud von EmberDeck. EmberDeck installiert und steuert Tailscale nicht; es erkennt nur dessen Netzwerkadapter.")}</span></p>
-
-    <h3>{t("So richtest du es ein")}</h3>
-    <ol className="vpn-guide" aria-label={t("Einrichtung des Fernzugriffs")}>
+  return <details className="mode-more vpn-guide-more">
+    <summary>{t("So richtest du Tailscale ein")}</summary>
+    <ol className="vpn-guide" aria-label={t("Einrichtung für unterwegs")}>
       <li><strong>{t("Tailscale auf dem PC installieren und anmelden.")}</strong>
         <div className="vpn-links"><button className="secondary-button" onClick={() => open(TAILSCALE_LINKS.windows)}>
           <ExternalLink size={16} aria-hidden="true" />{t("Tailscale für Windows")}</button></div></li>
@@ -182,31 +163,47 @@ export function RemoteAccessSettings() {
           <button className="secondary-button" onClick={() => open(TAILSCALE_LINKS.android)}><ExternalLink size={16} aria-hidden="true" />{t("Für Android")}</button>
           <button className="secondary-button" onClick={() => open(TAILSCALE_LINKS.ios)}><ExternalLink size={16} aria-hidden="true" />{t("Für iPhone und iPad")}</button>
         </div></li>
-      <li><strong>{t("Hier „Zugriff über VPN erlauben“ einschalten und die Firewall für VPN freigeben.")}</strong></li>
-      <li><strong>{t("Das Handy einmal über die VPN-Adresse koppeln.")}</strong>
-        <p className="muted">{t("Unter „Gerät koppeln“ die Adresse „Über VPN“ wählen. Die EmberDeck-App lernt die Adresse für unterwegs über das USB-Kabel von selbst.")}</p></li>
+      <li><strong>{t("Hier „Auch unterwegs erreichbar“ einschalten und die Firewall für VPN freigeben.")}</strong></li>
+      <li><strong>{t("Fertig: Gekoppelte Geräte nutzen den Weg von selbst.")}</strong>
+        <p className="muted">{t("Die EmberDeck-App wechselt selbst zwischen Kabel, WLAN und unterwegs. Im Browser einmal am Gerät auf „Auch unterwegs nutzen“ tippen.")}</p></li>
     </ol>
     <p className="muted vpn-price">{t("Tailscale ist für private Nutzung kostenlos – Bedingungen auf der Tailscale-Website.")}</p>
+    <p className="info-box vpn-not" role="note"><strong>{t("Was es nicht ist")}</strong>{" "}
+      <span>{t("Keine Portweiterleitung im Router, kein offener Zugang ins Internet und keine Cloud von EmberDeck. EmberDeck installiert und steuert Tailscale nicht; es erkennt nur dessen Netzwerkadapter.")}</span></p>
+    <ul className="vpn-limits" aria-label={t("Gut zu wissen")}>
+      <li>{t("Der PC muss eingeschaltet sein und EmberDeck laufen.")}</li>
+      <li>{t("Am Handy muss die VPN-App verbunden bleiben. Handys erlauben nur ein VPN zur selben Zeit.")}</li>
+      <li>{t("Unterwegs verbraucht EmberDeck mobile Daten, solange die Seite offen ist.")}</li>
+      <li>{t("EmberDeck nutzt hier kein HTTPS. Die Verbindung verschlüsselt das VPN.")}</li>
+      <li>{t("Ein Gerät darf unterwegs genau das, was es zu Hause darf. Rechte änderst du unter Geräte & Layouts.")}</li>
+    </ul>
+  </details>;
+}
 
-    <div className="section-divider" />
-    {panel ? <div className="info-box remote-hint" role="note">
-      <p>{t("Erst „Handy & Tablet“ als Nutzungsart wählen.")}</p>
-      <button className="secondary-button" onClick={() => openSettingsTab("remote")}>{t("Handy & Tablet öffnen")}</button>
-    </div> : <Toggle label={t("Zugriff über VPN erlauben")} checked={!!vpn?.enabled} disabled={!vpn}
+/** Einstellungen → Handy & Tablet → "Unterwegs (über Tailscale)" (RemoteSettings.tsx shows it unless the usage is the
+ * panel alone). */
+export function RemoteAccessSettings({ status, take }: { status: RemoteStatus; take: Take }) {
+  const actions = useVpnActions(take);
+  const statusId = useId();
+  const headingId = useId();
+  const vpn = status.vpn;
+  const line = vpnStatusLine(status);
+  const selfTest = status.diagnostics?.checks.find((c) => c.id === "vpn-self-reach");
+  const declined = !!vpn && vpn.firewall !== "ok" && (actions.declined || (status.diagnostics?.checks ?? []).some((c) => c.id === "vpn-firewall" && c.code === "uac-declined"));
+
+  return <section className="remote-access" aria-labelledby={headingId}>
+    <h3 id={headingId}>{t("Unterwegs (über Tailscale)")}</h3>
+    <p className="muted">{t("Gekoppelte Geräte erreichen EmberDeck dann auch außerhalb deines WLANs, zum Beispiel mit mobilen Daten – mit derselben Kopplung und denselben Rechten. Dafür brauchen PC und Handy die App Tailscale mit demselben Konto.")}</p>
+    <Toggle label={t("Auch unterwegs erreichbar")} checked={!!vpn?.enabled} disabled={!vpn}
       onChange={(enabled) => void actions.setEnabled(enabled)}
-      detail={vpn?.enabled ? t("An: Geräte in deinem privaten VPN dürfen sich verbinden – mit denselben Rechten wie im WLAN.")
-        : t("Aus: kein Zugang über das VPN. Standard.")} />}
+      detail={vpn?.enabled ? t("An: Gekoppelte Geräte nutzen den Weg über Tailscale von selbst – ohne neues Koppeln.")
+        : t("Aus: nur im WLAN und per Kabel. Standard.")} />
     <p id={statusId} className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
-    {vpn?.listening && host && <div className="remote-address-box">
-      <small>{t("Adresse für unterwegs")}</small>
-      <p className="remote-address">{`http://${host}:${status.port}`}</p>
-      {vpn.name && <p className="remote-address vpn-name-address">{`http://${vpn.name}:${status.port}`}</p>}
-    </div>}
 
-    {vpn && <ul className="vpn-checks" aria-label={t("Stand des Fernzugriffs")}>
+    {vpn?.enabled && <ul className="vpn-checks" aria-label={t("Stand für unterwegs")}>
       <Row state={vpn.adapterFound && vpn.adapterUp ? "ok" : "fail"} label={t("Tailscale-Adapter gefunden")}
         detail={vpn.adapterFound && vpn.adapterUp ? undefined : vpn.adapterFound ? t("Tailscale ist installiert, aber nicht verbunden. Tailscale am PC öffnen und anmelden.")
-          : t("Auf diesem PC ist kein Tailscale-Adapter zu finden. Tailscale installieren (Schritt 1).")} />
+          : t("Auf diesem PC ist kein Tailscale-Adapter zu finden. Tailscale installieren (siehe „So richtest du Tailscale ein“).")} />
       <Row state={vpn.address ? "ok" : "fail"} label={t("VPN-Adresse vorhanden")}
         detail={vpn.address ? t("Adresse des PCs im VPN: {address}", { address: vpn.address }) : t("Noch keine Adresse im VPN. Tailscale am PC anmelden.")} />
       <Row state={vpn.firewall === "ok" ? "ok" : vpn.firewall === "missing" ? "fail" : "off"} label={t("Firewall-Freigabe für VPN")}
@@ -219,34 +216,23 @@ export function RemoteAccessSettings() {
           : <button className="secondary-button" aria-label={t("Firewall für VPN freigeben")} onClick={() => void actions.firewall("add")}>
             <ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>}
       </Row>
-      <Row state={vpn.listening ? "ok" : vpn.enabled && !panel ? "fail" : "off"} label={t("Zugang über VPN aktiv")}
-        detail={vpn.listening ? t("EmberDeck nimmt Verbindungen über die VPN-Adresse an.") : vpn.enabled ? vpnReason(status, vpn) ?? undefined : t("Aus: „Zugriff über VPN erlauben“ ist ausgeschaltet.")} />
+      <Row state={vpn.listening ? "ok" : "fail"} label={t("Zugang über VPN aktiv")}
+        detail={vpn.listening ? t("Gekoppelte Geräte bekommen den Weg für unterwegs automatisch.") : vpnReason(status, vpn) ?? undefined} />
       <Row state={actions.checking || selfTest?.state === "running" ? "wait" : selfTest?.state === "ok" ? "ok" : selfTest?.state === "fail" ? "fail" : "off"}
         label={t("Selbsttest über die VPN-Adresse")}
         detail={selfTest?.state === "ok" ? t("EmberDeck antwortet über seine VPN-Adresse.")
           : selfTest?.state === "fail" ? t("EmberDeck antwortet nicht über seine VPN-Adresse. Tailscale am PC neu verbinden, EmberDeck neu starten und erneut prüfen.")
           : t("Noch nicht geprüft. „Verbindung prüfen“ wählen.")} />
     </ul>}
-    {vpn?.address && <p className="muted vpn-profile">{vpn.category === "domain"
+    {vpn?.enabled && vpn.address && <p className="muted vpn-profile">{vpn.category === "domain"
       ? t("Netzwerkprofil des VPN-Adapters in Windows: {profile}. Die Freigabe für VPN gilt nur für private und öffentliche Netzwerke.", { profile: t(categoryNames.domain) })
-      : t("Netzwerkprofil des VPN-Adapters in Windows: {profile}. Für den Fernzugriff ist das in Ordnung.", { profile: t(categoryNames[vpn.category]) })}</p>}
-    <div className="help-actions">
-      <button className="secondary-button" disabled={actions.checking || panel} onClick={() => void actions.check()}>
+      : t("Netzwerkprofil des VPN-Adapters in Windows: {profile}. Für unterwegs ist das in Ordnung.", { profile: t(categoryNames[vpn.category]) })}</p>}
+    {vpn?.enabled && <div className="help-actions">
+      <button className="secondary-button" disabled={actions.checking} onClick={() => void actions.check()}>
         {actions.checking ? <LoaderCircle size={16} className="spin" aria-hidden="true" /> : <Stethoscope size={16} aria-hidden="true" />}{t("Verbindung prüfen")}</button>
-      {vpn?.listening && <button className="primary-button" onClick={openPairing}><QrCode size={18} aria-hidden="true" />{t("Gerät über VPN koppeln")}</button>}
-      {vpn?.enabled && !panel && <TroubleshootButton via="vpn" />}
-    </div>
-    {vpn && !panel && <DnsName vpn={vpn} onSave={actions.setName} />}
-
-    <div className="section-divider" />
-    <h3><Globe size={18} aria-hidden="true" className="vpn-heading-icon" />{t("Gut zu wissen")}</h3>
-    <ul className="vpn-limits">
-      <li>{t("Der PC muss eingeschaltet sein und EmberDeck laufen.")}</li>
-      <li>{t("Am Handy muss die VPN-App verbunden bleiben. Handys erlauben nur ein VPN zur selben Zeit.")}</li>
-      <li>{t("Unterwegs verbraucht EmberDeck mobile Daten, solange die Seite offen ist.")}</li>
-      <li>{t("Browser merken sich die Kopplung je Adresse: Über die VPN-Adresse einmal neu koppeln. Die EmberDeck-App behält ihre Kopplung.")}</li>
-      <li>{t("EmberDeck nutzt hier kein HTTPS. Die Verbindung verschlüsselt das VPN.")}</li>
-      <li>{t("Ein Gerät darf unterwegs genau das, was es zu Hause darf. Rechte änderst du unter Geräte & Layouts.")}</li>
-    </ul>
-  </div>;
+      <TroubleshootButton via="vpn" />
+    </div>}
+    <Guide />
+    {vpn && <DnsName vpn={vpn} onSave={actions.setName} />}
+  </section>;
 }

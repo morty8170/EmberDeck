@@ -116,7 +116,7 @@ function AddressBox({ status, via }: { status: RemoteStatus; via: TroubleVia }) 
   const address = via === "usb" ? `http://127.0.0.1:${status.port}`
     : via === "vpn" ? vpnHost && `http://${vpnHost}:${status.port}`
     : status.listening && status.address ? `http://${status.address}:${status.port}` : null;
-  if (!address) return <p className="muted">{via === "vpn" ? t("Der Fernzugriff läuft gerade nicht, deshalb gibt es keine VPN-Adresse.")
+  if (!address) return <p className="muted">{via === "vpn" ? t("Der Zugang für unterwegs läuft gerade nicht, deshalb gibt es keine VPN-Adresse.")
     : t("Der Server läuft gerade nicht im Heimnetz, deshalb gibt es keine Adresse.")}</p>;
   return <div className="remote-address-box trouble-address">
     <small>{t("Am Handy in die Adresszeile des Browsers eintippen:")}</small>
@@ -274,7 +274,8 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
       }
       case "retry": start(); return;
       case "vpn-settings":
-        openSettingsTab("access");
+        // The sub-area "Unterwegs (über Tailscale)" of Handy & Tablet.
+        openSettingsTab("remote");
         onClose();
         revealInSettings(".remote-access");
         return;

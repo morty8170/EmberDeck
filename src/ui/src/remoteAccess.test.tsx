@@ -1,8 +1,9 @@
-// Component and rule tests (happy-dom, no host) of the remote access over a private VPN ("Fernzugriff", plan 14): the
-// settings section (guide with the official links, the switch off by default, the checklist, the firewall rule, the
-// check, the MagicDNS name), its place in the settings window and the search, the pairing dialog's address choice, and
-// the help's VPN steps. The host is a stand-in answering the remote.* commands like the contract (commands.ts). Every
-// address and name is invented (documentation range 192.0.2.x, 100.101.102.103, pc.example-tailnet.ts.net).
+// Component and rule tests (happy-dom, no host) of the remote access over a private VPN: the sub-area "Unterwegs (über
+// Tailscale)" of Handy & Tablet (the switch off by default, the folded guide with the official links, the checklist, the
+// firewall rule, the check, the MagicDNS name) and the search, the pairing dialog without an address choice, the page's
+// VPN route and handover helpers, and the help's VPN steps. The host is a stand-in answering the remote.* commands like
+// the contract (commands.ts). Every address and name is invented (documentation range 192.0.2.x, 100.101.102.103,
+// pc.example-tailnet.ts.net).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const remoteEvents = vi.hoisted(() => ({ status: new Set<(status: unknown) => void>() }));
@@ -13,7 +14,7 @@ vi.mock("./remote/remoteApi", async (original) => ({
 }));
 
 import { fakeDeck } from "./test/fakeDeck";
-import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, settle, type } from "./test/dom";
+import { cleanup, click, getByRole, queryByRole, render, settle, type } from "./test/dom";
 import { emptySnapshot } from "./snapshotStore";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { TAILSCALE_LINKS, validTailnetName, vpnStatusLine } from "./dialogs/RemoteAccessSettings";
@@ -85,23 +86,36 @@ const open = (tab: string) => render(<SettingsDialog mode="standard" initialTab=
 const pane = () => document.querySelector<HTMLElement>(".settings-pane")!;
 const checks = () => [...pane().querySelectorAll<HTMLElement>(".vpn-check")].map((li) => `${li.querySelector("strong")!.textContent}=${li.dataset.state}`);
 
-describe("Einstellungen → Fernzugriff", () => {
-  it("sits under System next to Handy & Tablet and the search reaches its controls", async () => {
-    await open("access");
-    const tab = document.querySelector<HTMLElement>('nav [data-tour="settings-tab-access"]')!;
-    expect(tab.textContent).toBe("Fernzugriff");
-    expect(tab.getAttribute("aria-current")).toBe("page");
-    expect(tab.previousElementSibling?.getAttribute("data-tour")).toBe("settings-tab-remote");
-    const entries = settingIndex.filter((e) => e.tab === "access");
-    expect(entries.map((e) => e.label)).toEqual(["Zugriff über VPN erlauben", "Firewall-Freigabe für VPN", "Tailscale-Name des PCs"]);
-    for (const entry of entries) expect(findLabel(pane(), t(entry.label)), entry.label).not.toBeNull();
+const road = () => pane().querySelector<HTMLElement>(".remote-access")!;
+
+describe("Einstellungen → Handy & Tablet → Unterwegs (über Tailscale)", () => {
+  it("is a sub-area of Handy & Tablet, no section of its own, and the search reaches it", async () => {
+    await open("remote");
+    expect(road().querySelector("h3")!.textContent).toBe("Unterwegs (über Tailscale)");
+    expect(document.querySelector('[data-tour="settings-tab-access"]')).toBeNull();
+    const entries = settingIndex.filter((e) => /Tailscale|unterwegs/.test(e.label) || /Tailscale/.test(e.words ?? ""));
+    expect(entries.map((e) => e.label)).toEqual(["Auch unterwegs erreichbar", "So richtest du Tailscale ein", "Tailscale-Name des PCs"]);
+    for (const entry of entries) {
+      expect(entry.tab).toBe("remote");
+      expect(entry.words).toMatch(/Fernzugriff/);
+      expect(findLabel(pane(), t(entry.label)), entry.label).not.toBeNull();
+    }
   });
 
-  it("explains what it is and is not, links the official downloads and is off by default", async () => {
-    await open("access");
-    expect(pane().textContent).toContain("Dein EmberDeck von unterwegs");
-    expect(pane().textContent).toContain("Keine Portweiterleitung im Router, kein offener Zugang ins Internet und keine Cloud von EmberDeck.");
-    expect(pane().textContent).toContain("Tailscale ist für private Nutzung kostenlos – Bedingungen auf der Tailscale-Website.");
+  it("says what it does, folds the guide with the official downloads away and is off by default", async () => {
+    await open("remote");
+    expect(road().textContent).toContain("mit derselben Kopplung und denselben Rechten");
+    const toggle = getByRole("switch", "Auch unterwegs erreichbar") as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(road().querySelector(".remote-status")!.textContent).toBe("Aus.");
+    // Off: no checklist, no address, nothing to handle.
+    expect(checks()).toEqual([]);
+    const guide = road().querySelector<HTMLDetailsElement>("details.vpn-guide-more")!;
+    expect(guide.querySelector("summary")!.textContent).toBe("So richtest du Tailscale ein");
+    expect(guide.open).toBe(false);
+    expect(guide.textContent).toContain("Keine Portweiterleitung im Router, kein offener Zugang ins Internet und keine Cloud von EmberDeck.");
+    expect(guide.textContent).toContain("Tailscale ist für private Nutzung kostenlos – Bedingungen auf der Tailscale-Website.");
+    guide.open = true;
     await click(getByRole("button", "Tailscale für Windows"));
     await click(getByRole("button", "Für Android"));
     await click(getByRole("button", "Für iPhone und iPad"));
@@ -111,30 +125,30 @@ describe("Einstellungen → Fernzugriff", () => {
       { type: "url", target: "https://tailscale.com/download/ios" },
     ]);
     expect(Object.values(TAILSCALE_LINKS).every((url) => url.startsWith("https://tailscale.com/download/"))).toBe(true);
-    const toggle = getByRole("switch", "Zugriff über VPN erlauben") as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    expect(pane().querySelector(".remote-status")!.textContent).toBe("Aus.");
-    // The limits are said plainly.
+    // No second pairing and no address choice to understand: the paired devices take the way themselves.
+    expect(guide.textContent).toContain("Fertig: Gekoppelte Geräte nutzen den Weg von selbst.");
     for (const limit of ["Der PC muss eingeschaltet sein und EmberDeck laufen.", "Handys erlauben nur ein VPN zur selben Zeit.",
-      "Über die VPN-Adresse einmal neu koppeln.", "EmberDeck nutzt hier kein HTTPS. Die Verbindung verschlüsselt das VPN."])
-      expect(pane().textContent).toContain(limit);
+      "EmberDeck nutzt hier kein HTTPS. Die Verbindung verschlüsselt das VPN."])
+      expect(guide.textContent).toContain(limit);
+    expect(pane().textContent).not.toContain("Über VPN koppeln");
+    expect(queryByRole("button", "Gerät über VPN koppeln")).toBeNull();
   });
 
-  it("switches on, allows the firewall and then shows the address for the road", async () => {
-    await open("access");
-    expect(checks()).toEqual(["Tailscale-Adapter gefunden=ok", "VPN-Adresse vorhanden=ok", "Firewall-Freigabe für VPN=fail", "Zugang über VPN aktiv=off", "Selbsttest über die VPN-Adresse=off"]);
-    await click(getByRole("switch", "Zugriff über VPN erlauben"));
+  it("switches on, allows the firewall and is then ready for the paired devices", async () => {
+    await open("remote");
+    await click(getByRole("switch", "Auch unterwegs erreichbar"));
     expect(calls("remote.vpn")).toEqual([{ enabled: true }]);
-    expect(pane().querySelector(".remote-status")!.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Die Firewall-Freigabe für VPN fehlt.");
+    expect(road().querySelector(".remote-status")!.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Die Firewall-Freigabe für VPN fehlt.");
+    expect(checks()).toEqual(["Tailscale-Adapter gefunden=ok", "VPN-Adresse vorhanden=ok", "Firewall-Freigabe für VPN=fail", "Zugang über VPN aktiv=fail", "Selbsttest über die VPN-Adresse=off"]);
     await click(getByRole("button", "Firewall für VPN freigeben"));
     expect(calls("remote.vpn.firewall")).toEqual([{ action: "add" }]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Firewall-Freigabe für VPN angelegt.");
-    expect(pane().querySelector(".remote-status")!.textContent).toBe("Bereit. Geräte in deinem VPN können sich verbinden.");
-    expect(pane().querySelector(".remote-address")!.textContent).toBe("http://100.101.102.103:47823");
+    expect(road().querySelector(".remote-status")!.textContent).toBe("Bereit. Gekoppelte Geräte erreichen EmberDeck auch unterwegs.");
     expect(checks()).toContain("Zugang über VPN aktiv=ok");
-    expect(getByRole("button", "Gerät über VPN koppeln")).toBeTruthy();
+    expect(road().textContent).toContain("Gekoppelte Geräte bekommen den Weg für unterwegs automatisch.");
+    expect(road().textContent).toContain("Adresse des PCs im VPN: 100.101.102.103");
     // The profile is information only.
-    expect(pane().textContent).toContain("Netzwerkprofil des VPN-Adapters in Windows: Öffentlich. Für den Fernzugriff ist das in Ordnung.");
+    expect(road().textContent).toContain("Netzwerkprofil des VPN-Adapters in Windows: Öffentlich. Für unterwegs ist das in Ordnung.");
     // "Verbindung prüfen" runs the diagnosis; the self-test row follows it.
     await click(getByRole("button", "Verbindung prüfen"));
     expect(calls("remote.diagnose")).toEqual([{ run: true }]);
@@ -143,46 +157,40 @@ describe("Einstellungen → Fernzugriff", () => {
 
   it("names what is missing when Tailscale is not there or not connected", async () => {
     current = status({ vpn: vpnOf({ enabled: true, adapterFound: false, adapterUp: false, address: null, reason: "noVpnAdapter" }) });
-    await open("access");
+    await open("remote");
     expect(checks().slice(0, 2)).toEqual(["Tailscale-Adapter gefunden=fail", "VPN-Adresse vorhanden=fail"]);
-    expect(pane().textContent).toContain("Auf diesem PC ist kein Tailscale-Adapter zu finden. Tailscale installieren (Schritt 1).");
-    expect(pane().querySelector(".remote-status")!.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Am PC ist kein Tailscale-Adapter zu finden.");
+    expect(road().textContent).toContain("Auf diesem PC ist kein Tailscale-Adapter zu finden. Tailscale installieren (siehe „So richtest du Tailscale ein“).");
+    expect(road().querySelector(".remote-status")!.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Am PC ist kein Tailscale-Adapter zu finden.");
     cleanup();
     current = status({ vpn: vpnOf({ enabled: true, adapterUp: false, address: null, reason: "noVpnAdapter" }) });
-    await open("access");
-    expect(pane().textContent).toContain("Tailscale ist installiert, aber nicht verbunden. Tailscale am PC öffnen und anmelden.");
+    await open("remote");
+    expect(road().textContent).toContain("Tailscale ist installiert, aber nicht verbunden. Tailscale am PC öffnen und anmelden.");
   });
 
   it("takes only a valid MagicDNS name and can remove it", async () => {
     current = status({ vpn: vpnOf({ enabled: true, firewall: "ok", listening: true, reason: null }) });
-    await open("access");
+    await open("remote");
     const field = getByRole("textbox", "Tailscale-Name des PCs") as HTMLInputElement;
     await type(field, "evil.example");
     await click(getByRole("button", "Name übernehmen"));
     expect(calls("remote.vpn")).toEqual([]);
-    expect(getByRole("alert", undefined, pane()).textContent).toContain("er endet auf „.ts.net“");
+    expect(getByRole("alert", undefined, road()).textContent).toContain("er endet auf „.ts.net“");
     await type(field, "PC.Example-Tailnet.ts.net");
     await click(getByRole("button", "Name übernehmen"));
     expect(calls("remote.vpn")).toEqual([{ name: "pc.example-tailnet.ts.net" }]);
-    expect([...pane().querySelectorAll(".remote-address")].map((p) => p.textContent)).toEqual(["http://100.101.102.103:47823", "http://pc.example-tailnet.ts.net:47823"]);
     await click(getByRole("button", "Name entfernen"));
     expect(calls("remote.vpn")).toEqual([{ name: "pc.example-tailnet.ts.net" }, { name: null }]);
   });
 
-  it("waits for the usage with phones and tablets", async () => {
+  it("is not there while EmberDeck shows on the panel alone", async () => {
     current = status({ usage: "panel", listening: false, reason: "off" });
-    await open("access");
-    expect(queryByRole("switch", "Zugriff über VPN erlauben")).toBeNull();
-    expect(pane().textContent).toContain("Erst „Handy & Tablet“ als Nutzungsart wählen.");
-  });
-
-  it("is pointed to from Handy & Tablet", async () => {
     await open("remote");
-    expect(getByRole("button", "Von unterwegs verbinden: Fernzugriff")).toBeTruthy();
+    expect(queryByRole("switch", "Auch unterwegs erreichbar")).toBeNull();
+    expect(pane().querySelector(".remote-access")).toBeNull();
   });
 });
 
-describe("the pairing dialog's address", () => {
+describe("the pairing dialog", () => {
   const pairing = (over: Partial<NonNullable<RemoteStatus["pairing"]>> = {}) => ({ url: "http://192.0.2.20:47823/#pair=TESTSECRET", code: "ABCD-EFGH-JKMN-PQRS",
     expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString(), ...over });
   function pairingHost(initial: RemoteStatus, over: Partial<NonNullable<RemoteStatus["pairing"]>>) {
@@ -195,36 +203,25 @@ describe("the pairing dialog's address", () => {
   }
   const address = () => document.querySelector(".device-pair-address")!.textContent;
 
-  it("lets the person choose Wi-Fi or VPN while both listeners run", async () => {
-    pairingHost(status({ vpn: vpnOf({ enabled: true, listening: true, firewall: "ok", reason: null }) }), { vpnUrl: "http://100.101.102.103:47823/#pair=TESTSECRET" });
+  it("pairs at home as before, with no address choice while the way on the road runs", async () => {
+    pairingHost(status({ vpn: vpnOf({ enabled: true, listening: true, firewall: "ok", reason: null }) }), {});
     await render(<PairDialog onClose={() => undefined} onSetUp={() => undefined} />);
     await settle();
-    const choice = getByRole("radiogroup", "Adresse im QR-Code");
-    expect(allByRole("radio", choice).map(nameOf)).toEqual(["Über WLAN", "Über VPN"]);
+    expect(document.querySelector('[role="radiogroup"]')).toBeNull();
     expect(address()).toBe("http://192.0.2.20:47823");
     expect(document.body.textContent).toContain("Ein Handy oder Tablet im selben WLAN verbinden.");
-    await click(getByRole("radio", "Über VPN", choice));
-    expect(address()).toBe("http://100.101.102.103:47823");
-    expect(document.body.textContent).toContain("Ein Handy oder Tablet über dein privates VPN verbinden.");
-    expect(document.body.textContent).toContain("Am Handy muss das VPN (zum Beispiel Tailscale) verbunden sein.");
-    // The short code is the same window's.
+    expect(document.body.textContent).not.toContain("VPN");
     expect(document.body.textContent).toContain("ABCD-EFGH-JKMN-PQRS");
   });
 
-  it("offers no choice without the VPN, and only the VPN address while only that listener runs", async () => {
-    pairingHost(status(), {});
-    await render(<PairDialog onClose={() => undefined} onSetUp={() => undefined} />);
-    await settle();
-    expect(queryByRole("radiogroup", "Adresse im QR-Code")).toBeNull();
-    cleanup();
+  it("shows the host's only address while only the VPN listener runs", async () => {
     pairingHost(status({ listening: false, address: null, reason: "publicProfile", category: "public", vpn: vpnOf({ enabled: true, listening: true, firewall: "ok", reason: null }) }),
-      { url: "http://100.101.102.103:47823/#pair=TESTSECRET", vpnUrl: "http://100.101.102.103:47823/#pair=TESTSECRET" });
+      { url: "http://100.101.102.103:47823/#pair=TESTSECRET" });
     await render(<PairDialog onClose={() => undefined} onSetUp={() => undefined} />);
     await settle();
-    expect(calls("remote.pair.start")).toHaveLength(2);
-    expect(queryByRole("radiogroup", "Adresse im QR-Code")).toBeNull();
+    expect(calls("remote.pair.start")).toHaveLength(1);
+    expect(document.querySelector('[role="radiogroup"]')).toBeNull();
     expect(address()).toBe("http://100.101.102.103:47823");
-    expect(document.body.textContent).toContain("Ein Handy oder Tablet über dein privates VPN verbinden.");
   });
 });
 

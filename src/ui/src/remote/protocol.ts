@@ -58,6 +58,25 @@ export const commandMac = (Ks: Uint8Array, seq: number, method: string, a: strin
  * close may let the device forget its key (integration review M-1). */
 export const closeMac = (Ks: Uint8Array, code: number) => b64u(hmacParts(Ks, "close", code));
 
+/** The remote access's address as the PC's signed-in session names it ({"t":"vpn"}, RemoteServer.VpnFrame): only a frame
+ * with this MAC over both addresses (null as "") counts, so nothing on the network can point the device elsewhere. */
+export const vpnMac = (Ks: Uint8Array, origin: string | null, named: string | null) => b64u(hmacParts(Ks, "vpn", origin ?? "", named ?? ""));
+/** The handover token of a nonce (RemoteHandover.Token): Hmac(K, "handover", nonce) with the key this page signed in with. */
+export const handoverToken = (K: Uint8Array, nonce: string) => hmacParts(K, "handover", nonce);
+/** The proof a page on the VPN address sends with its handover (RemoteHandover.Redeem). */
+export const redeemProof = (token: Uint8Array, nonceS: string, nonceC: string) => b64u(hmacParts(token, "redeem", nonceS, nonceC));
+/** The device's VPN key out of the PC's {"t":"handedOver"} answer: `key` XOR Hmac(t,"wrap",nonceS,nonceC), checked with
+ * its `mac` = Hmac(VpnKey,"handedOver",nonceS,nonceC). Null for anything else. */
+export function unwrapHandover(token: Uint8Array, nonceS: string, nonceC: string, wrapped: unknown, mac: unknown): Uint8Array | null {
+  if (typeof wrapped !== "string") return null;
+  let bytes: Uint8Array;
+  try { bytes = fromB64u(wrapped); } catch { return null; }
+  if (bytes.length !== 32) return null;
+  const wrap = hmacParts(token, "wrap", nonceS, nonceC);
+  const key = bytes.map((b, i) => b ^ wrap[i]);
+  return sameMac(mac, b64u(hmacParts(key, "handedOver", nonceS, nonceC))) ? key : null;
+}
+
 /** The six digits both screens show while pairing: first 4 bytes of Hmac(S,"cmp",nonceS,nonceC), big-endian, mod 10^6. */
 export function compareCode(S: Uint8Array, nonceS: string, nonceC: string): string {
   const m = hmacParts(S, "cmp", nonceS, nonceC);

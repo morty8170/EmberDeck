@@ -22,6 +22,7 @@ function refusedText(reason: PairReason | null | undefined): string {
     case "declined": return t("Die Kopplung wurde am PC abgelehnt oder dort nicht rechtzeitig bestätigt. Neu koppeln und am PC bestätigen, wenn er dieselben Ziffern zeigt.");
     case "wrong": return t("Der Code passt nicht zu diesem PC. Den Code vom PC noch einmal genau abtippen oder am PC einen neuen öffnen.");
     case "locked": return t("Zu viele falsche Versuche. Am PC das Koppeln schließen und neu öffnen, dann den neuen Code nehmen.");
+    case "handover": return t("Die Übergabe für unterwegs hat nicht geklappt: Sie war abgelaufen oder schon benutzt. Auf der Seite im WLAN noch einmal „Auch unterwegs nutzen“ tippen – oder hier mit dem kurzen Code vom PC koppeln.");
     default: return t("Kopplung nicht möglich: Der Code ist abgelaufen, schon benutzt oder wurde am PC abgelehnt. Am PC einen neuen Code öffnen.");
   }
 }

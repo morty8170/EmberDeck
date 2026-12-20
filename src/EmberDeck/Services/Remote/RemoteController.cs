@@ -1173,14 +1173,11 @@ public sealed partial class RemoteController : IDisposable
         var binding = _server is { Listening: true } server ? server.Binding : null;
         var loopback = _server?.LoopbackBinding;
         var vpn = _server?.VpnBinding;
-        // The pairing address on the LAN; over the cable when only the USB mode runs; over the VPN when only the remote
-        // access runs. The VPN's own address beside it while that listener runs (the pairing dialog offers the choice).
+        // The pairing address on the LAN; over the cable when only the USB mode runs; over the VPN only when the remote access
+        // runs alone (no address choice: a device paired at home gets the way on the road from its session, RemoteServer.VpnFrame).
         var pairAt = binding ?? loopback;
         var pairing = offer != null && (pairAt ?? vpn) != null && _server!.Pairing.IsOpen(_now())
             ? new RemotePairingInfo(pairAt != null ? PairUrl(pairAt, offer.QrSecretB64) : VpnPairUrl(vpn!, offer.QrSecretB64), offer.ManualCode, offer.Expires, offer.ManualExpires)
-            {
-                VpnUrl = vpn != null ? VpnPairUrl(vpn, offer.QrSecretB64) : null,
-            }
             : null;
         var sessions = _hub.Sessions;
         var devices = _devices.All.Select(d =>

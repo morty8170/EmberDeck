@@ -97,6 +97,12 @@ public sealed class RemoteSession : IRemoteCaller
         init => _listener = RemoteListeners.All.Contains(value) ? value : null;
     }
     private readonly string? _listener;
+    /// <summary>Signs a frame of the host with this session's key (RemoteAuth.Sign), for the remote access's "vpn" frame;
+    /// null: frames of this session cannot be signed (tests), so none goes out.</summary>
+    public Func<string[], string?>? Sign { get; init; }
+    /// <summary>The session signed in with the device's VPN key (a page handed over to the VPN address,
+    /// RemoteHandover): its own handover then works with that key.</summary>
+    public bool VpnKey { get; init; }
     /// <summary>The page is in front on the device (last vis frame).</summary>
     public bool Visible => _visible;
     /// <summary>The device's CSS viewport (hello, then vis frames).</summary>

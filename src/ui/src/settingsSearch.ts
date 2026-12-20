@@ -64,10 +64,11 @@ export const settingIndex: SettingEntry[] = [
   { tab: "remote", label: msg("Firewall-Freigabe"), words: "Firewall Windows Freigabe Regel freigeben entfernen Netzwerk öffentlich privat" },
   { tab: "remote", label: msg("Unsichtbar im Infobereich starten"), words: "Autostart Infobereich Tray versteckt unsichtbar ohne Fenster" },
   { tab: "remote", label: msg("Port"), words: "Port Netzwerkadapter Schnittstelle Erweitert 47823 Adapter" },
-  // "Fernzugriff": phones and tablets from the road over a private VPN (Tailscale); host-kept (remote.json) like the above.
-  { tab: "access", label: msg("Zugriff über VPN erlauben"), words: "Fernzugriff unterwegs VPN Tailscale mobil mobile Daten außer Haus Internet remote access" },
-  { tab: "access", label: msg("Firewall-Freigabe für VPN"), words: "Firewall VPN Tailscale Freigabe Regel freigeben" },
-  { tab: "access", label: msg("Tailscale-Name des PCs"), words: "MagicDNS Name ts.net Tailscale Adresse unterwegs Erweitert" },
+  // "Unterwegs (über Tailscale)", the sub-area of Handy & Tablet: the paired devices from the road over a private VPN;
+  // host-kept (remote.json) like the above.
+  { tab: "remote", label: msg("Auch unterwegs erreichbar"), words: "Fernzugriff unterwegs VPN Tailscale mobil mobile Daten außer Haus Internet remote access" },
+  { tab: "remote", label: msg("So richtest du Tailscale ein"), words: "Fernzugriff Tailscale VPN Anleitung installieren Download Firewall Freigabe unterwegs" },
+  { tab: "remote", label: msg("Tailscale-Name des PCs"), words: "Fernzugriff MagicDNS Name ts.net Tailscale VPN Adresse unterwegs Erweitert" },
   { tab: "layouts", label: msg("Raster"), words: "Spalten Zeilen grid 24 12 6 fein feiner kleiner halbe Höhe", keys: ["columns"] },
   { tab: "layouts", label: msg("Ausrichtung"), words: "Hochformat Querformat portrait landscape drehen", keys: ["orientation"] },
   { tab: "layouts", label: msg("Hochformat neu anordnen"), words: "Hochformat zurücksetzen" },

@@ -21,5 +21,13 @@
     "compareCode":  "690690",
     "manualCodeBytes":  "MDEyMzQ1Njc4OQ",
     "manualCode":  "60RK-4CSM-6MV3-EE1S",
-    "manualPairProof":  "3D6c_5gUgT-jh65E-OtDyQiU4BM6hnXQdliaG7HywFo"
+    "manualPairProof":  "3D6c_5gUgT-jh65E-OtDyQiU4BM6hnXQdliaG7HywFo",
+    "vpnOrigin":  "http://vpn.example:47823",
+    "vpnFrameMac":  "_VnJ8ddtdyLBRImt1ZNlnEkVNIg40fyl5kydAjN_vyQ",
+    "handoverNonce":  "MDEyMzQ1Njc4OWFiY2RlZg",
+    "vpnKey":  "rfsxXjL8l4XMreAkKLBhU4XwwKy0BNnXy3lPxmrCozo",
+    "handoverToken":  "_2U4FD_XxjSBBmcHbOCfQzCWT_WPZZhqHgKNqsKVMpE",
+    "handoverProof":  "wNg7n_7rXR6ZD3ruZo9e2hi6oIpOyBBrl4c-O1rLuqA",
+    "handedOverKey":  "xvFYivfYJlu8NUEL7qnSaQ3qv9IUCTOXAxEugOJgzLc",
+    "handedOverMac":  "LrwzdkAZsFzxsQvvFmxn1muNk9H4agcJJj3eKa8Yb0Y"
 }

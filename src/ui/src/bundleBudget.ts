@@ -42,10 +42,12 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * +29,500 (0.34, lane clock, merged with the widget library: the twelve clock designs beside digital and analog with
  * their stylesheet, loaded when a clock shows one (clock/designs.tsx, about 20 kB JS and 25 kB CSS) but counted here like
  * every part a phone loads, the clock's settings and start part, and its design picker in the library; measured JS
- * 1,723,136, CSS 602,612; the panel's start measured JS 1,475,638, CSS 474,472, within its budget). Unchanged for the
- * 0.34 remote access over a private VPN (lane vpn merged with the above: the app bridge's "vpn" route and the phone's VPN
- * chip, remote/route.ts; measured JS 1,724,060, CSS 602,612; the panel's start JS 1,475,950, CSS 474,472). */
-export const remoteBudget = { js: 1_730_000, css: 603_500 };
+ * 1,723,136, CSS 602,612; the panel's start measured JS 1,475,638, CSS 474,472, within its budget). JS +3,000 (0.34,
+ * remote access over a private VPN, lane vpn merged with the above: the phone keeps the way on the road its session names
+ * (the signed "vpn" frame in both transports, the app bridge's setVpn), the one-tap handover to the VPN address
+ * (remote/handover.ts, the handover frames, HandoverNotice.tsx with its home-screen note) and the VPN chip
+ * (remote/route.ts); measured JS 1,731,141, CSS 602,875; the panel's start JS 1,477,208, CSS 474,472). */
+export const remoteBudget = { js: 1_733_000, css: 603_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

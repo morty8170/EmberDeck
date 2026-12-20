@@ -10,7 +10,7 @@ import { msg } from "../i18n";
 import { timeoutFor } from "../layoutRules";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
-import { authMac, b64u, closeMac, commandMac, fromB64u, randomBytes, readyMac, sameMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { authMac, b64u, closeMac, commandMac, fromB64u, randomBytes, readyMac, sameMac, sessionKey, vpnMac, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
 import { backoffMs, buildVersion, socketTransport, type ReadyInfo, type SocketCredentials, type SocketOptions, type SocketTransport } from "./socketTransport";
 
@@ -348,6 +348,15 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
       case "pong": clearTimeout(pongTimer); if (open) setState("open"); return;
       case "identify":
       case "bye": options.onControl?.(f as { t: string }); return; // a bye is followed by the close frame with its code
+      // The remote access's address, only with this session key's MAC (as over the socket).
+      case "vpn": {
+        const s = session;
+        const origin = typeof f.origin === "string" ? f.origin : null;
+        const named = typeof f.named === "string" ? f.named : null;
+        if (!open || !s || (f.origin != null && origin === null) || (f.named != null && named === null)) return;
+        if (sameMac(f.mac, vpnMac(s.Ks, origin, named))) options.onControl?.({ t: "vpn", origin, named });
+        return;
+      }
       // A close proves the PC only with its MAC over the code, signed with this session's key (a frame put into the
       // stream by anything else is a close, but no reason to forget the key).
       case "close": {

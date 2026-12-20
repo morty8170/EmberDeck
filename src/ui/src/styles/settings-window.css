@@ -129,8 +129,9 @@
 .remote-port .field { flex: 1 1 160px; margin: 0; }
 .remote-port > button { min-height: 48px; }
 .remote-error { color: #f0a08f; font-size: calc(13.5px * var(--font-scale)); }
-/* "Fernzugriff" (dialogs/RemoteAccessSettings.tsx): the guide, the checklist and the limits; calm surfaces like the rest. */
-.remote-to-access { margin: 2px 0 8px; }
+/* "Unterwegs (über Tailscale)" in Handy & Tablet (dialogs/RemoteAccessSettings.tsx): the checklist, the folded guide and
+   the limits; calm surfaces like the rest. */
+.vpn-guide-more { margin: 10px 0 4px; }
 .vpn-not strong { display: block; margin-bottom: 2px; }
 .vpn-guide { margin: 8px 0 4px; padding-left: 22px; display: grid; gap: 10px; }
 .vpn-guide > li { line-height: 1.45; }
@@ -147,6 +148,4 @@
 .vpn-check-text p { margin: 2px 0 4px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
 .vpn-check-text > button { margin-top: 4px; }
 .vpn-profile { margin: 4px 0 10px; }
-.vpn-name-address { font-size: calc(18px * var(--font-scale)); }
-.vpn-heading-icon { vertical-align: -3px; margin-right: 8px; color: var(--accent); }
 .vpn-limits { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); line-height: 1.45; }

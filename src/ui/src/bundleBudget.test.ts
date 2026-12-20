@@ -66,8 +66,9 @@ describe("start budget", () => {
     // (bundleBudget.ts), and in 0.34 for the picker of an own timer length and the audio devices' compact rows (measured
     // 568,845) and for its polish (the ring's text, the shared "Eigene Zeit" cell, the sleep timer's grid with the fade-out
     // choice, the picker's two columns; measured 573,562) and for the clock designs (merged with the widget library:
-    // measured JS 1,723,136, CSS 602,612); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(1_730_000);
+    // measured JS 1,723,136, CSS 602,612); the JavaScript in 0.34 for the remote access's way on the road and its one-tap
+    // handover (measured JS 1,731,141); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(1_733_000);
     expect(remoteBudget.css).toBeLessThanOrEqual(603_500);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });

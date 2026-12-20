@@ -4,12 +4,10 @@
 // in the list, and the dialog says what it found (phone or tablet) and leads to its settings. Closing before that ends
 // the pairing window. "Per USB-Kabel (Android)" shows the USB assistant instead (dialogs/RemoteUsb.tsx).
 import "../locales/en-remote-pc";
-import "../locales/en-vpn34";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CheckCircle2, RefreshCw, Smartphone, Tablet, Usb } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { Dialog } from "../dialogs";
-import { ChoiceChips } from "../dialogs/controls";
 import { RemoteUsb } from "../dialogs/RemoteUsb";
 import { TroubleshootButton } from "../dialogs/TroubleshootButton";
 import { locale, t } from "../i18n";
@@ -80,17 +78,9 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
     return () => { queueMicrotask(() => { if (mountedAs.current === token) cancel(); }); };
   }, [cancel]);
   const close = () => { cancel(); onClose(); };
-  // The remote access over a private VPN: the same pairing on the VPN listener's address (the person chooses which one the
-  // QR code carries; browsers keep a pairing per address). Only the VPN listener runs: its address is the only one.
-  const [address, setAddress] = useState<"lan" | "vpn">("lan");
-  const vpnUrl = pairing?.vpnUrl ?? null;
-  const both = !!vpnUrl && vpnUrl !== pairing?.url;
-  const vpnOnly = !!vpnUrl && vpnUrl === pairing?.url;
-  const overVpn = vpnOnly || (both && address === "vpn");
-  const shownUrl = pairing ? (overVpn && vpnUrl ? vpnUrl : pairing.url) : null;
   // The address as the pairing link has it (an IPv6 address keeps its brackets).
   let origin: string | null = null;
-  try { origin = shownUrl ? new URL(shownUrl).origin : null; } catch { origin = null; }
+  try { origin = pairing ? new URL(pairing.url).origin : null; } catch { origin = null; }
 
   let body;
   if (paired) {
@@ -127,14 +117,10 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
         <button className="secondary-button" onClick={start}><RefreshCw size={16} aria-hidden="true" />{t("Neu starten")}</button></div>;
   } else {
     const until = new Date(pairing.manualExpires);
-    body = <>{both && <div className="device-pair-address-choice">
-      <ChoiceChips label={t("Adresse im QR-Code")} value={address} columns={2}
-        options={[["lan", t("Über WLAN")], ["vpn", t("Über VPN")]] as const} onChange={setAddress} />
-    </div>}
-    <div className="device-pair-body">
+    body = <div className="device-pair-body">
       <div className="device-pair-qr">
         {qrLeft > 0 ? <>
-          <PairingQr value={shownUrl ?? pairing.url} size={220} label={t("QR-Code zum Koppeln")} />
+          <PairingQr value={pairing.url} size={220} label={t("QR-Code zum Koppeln")} />
           <div className="device-pair-expiry" role="progressbar" aria-label={t("QR-Code gültig")} aria-valuemin={0} aria-valuemax={QR_SECONDS}
             aria-valuenow={qrLeft} aria-valuetext={t("noch {s} s", { s: qrLeft })}>
             <span style={{ width: `${(qrLeft / QR_SECONDS) * 100}%` }} />
@@ -151,14 +137,13 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
         <small>{codeLeft > 0 && !Number.isNaN(until.getTime())
           ? t("Der Code gilt bis {time}.", { time: until.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })
           : t("Der Code ist abgelaufen.")}</small>
-        {overVpn && <p className="muted">{t("Am Handy muss das VPN (zum Beispiel Tailscale) verbunden sein. Browser merken sich die Kopplung je Adresse: über diese Adresse einmal koppeln.")}</p>}
         {status.usb?.listening && <p className="muted">{t("Per USB-Kabel (Android): am Handy http://127.0.0.1:{port} öffnen und auf dieser Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>}
         <p className="device-pair-wait" role="status">{t("Warte auf das Gerät … Zeigt es einen Vergleichscode, bestätige ihn am PC.")}</p>
       </div>
-    </div></>;
+    </div>;
   }
   return <Dialog wide className="pair-dialog" title={t("Gerät koppeln")}
-    subtitle={cable ? t("Ein Android-Gerät per USB-Kabel verbinden.") : overVpn ? t("Ein Handy oder Tablet über dein privates VPN verbinden.") : t("Ein Handy oder Tablet im selben WLAN verbinden.")} onClose={close}>
+    subtitle={cable ? t("Ein Android-Gerät per USB-Kabel verbinden.") : t("Ein Handy oder Tablet im selben WLAN verbinden.")} onClose={close}>
     {body}
     {status && !paired && !cable && <button className="secondary-button device-pair-cable" onClick={() => setCable(true)}>
       <Usb size={16} aria-hidden="true" />{t("Per USB-Kabel (Android)")}</button>}

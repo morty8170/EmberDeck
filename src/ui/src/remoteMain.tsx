@@ -20,6 +20,7 @@ import { setTransport } from "./transport";
 import { bootGerman, bootState, LOAD_TIMEOUT_MS, markBoot } from "./remote/bootCodes";
 import { forgetSlowStart } from "./remote/bootLog";
 import { currentDevice } from "./remote/device";
+import { takeHandover } from "./remote/handover";
 import { handleLoadFailure, showLoadTimeout } from "./remote/loadFailure";
 import { pageRole, PANEL_ORIGIN } from "./remote/pageRole";
 import { cablePage, socketUrl, takePairSecret } from "./remote/pairing";
@@ -53,7 +54,9 @@ if (tooOld) {
     .then((m) => m.attachPreviewEditing(preview.transport), () => undefined);
 } else if (role === "remote") {
   pairSecret = takePairSecret(window);
-  link = createSocketLink({ url: socketUrl(location), form: currentDevice().form });
+  // The remote access's one-tap handover from the page at home (#handover=, removed from the address at once).
+  const handover = takeHandover(window);
+  link = createSocketLink({ url: socketUrl(location), form: currentDevice().form, handover });
 }
 if (link && role !== "inert") {
   setTransport(link.transport, role);

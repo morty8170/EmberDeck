@@ -1484,6 +1484,175 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Null(server.VpnBinding);
     }
 
+    /// <summary>A LAN server whose VPN listener starts too (both on 127.0.0.1, each with its own port).</summary>
+    private async Task<RemoteServer> StartLanAndVpn()
+    {
+        var server = await Start();
+        server.VpnBindable = address => address.Equals(IPAddress.Loopback);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true }));
+        return server;
+    }
+
+    /// <summary>Frames of a signed-in session until one of type <paramref name="type"/> (the others are skipped).</summary>
+    private static async Task<JsonObject> NextOf(Client client, string type)
+    {
+        while (await client.Next() is { } frame)
+            if (frame["t"]?.GetValue<string>() == type || (type == "" && frame["id"] != null)) return frame;
+        throw new Xunit.Sdk.XunitException($"closed before a \"{type}\" frame");
+    }
+
+    private static string VpnMac(byte[] sessionKey, string? origin, string? named) =>
+        RemoteCrypto.B64Url(RemoteCrypto.Hmac(sessionKey, "vpn", origin ?? "", named ?? ""));
+
+    [Fact]
+    public async Task A_signed_in_device_hears_the_vpn_address_signed_and_when_it_goes()
+    {
+        var server = await StartLanAndVpn();
+        var origin = "http://127.0.0.1:" + server.VpnBinding!.Port;
+        var signedIn = await SignIn(server);
+        var vpn = await NextOf(signedIn.Client, "vpn");
+        Assert.Equal(origin, vpn["origin"]!.GetValue<string>());
+        Assert.Null(vpn["named"]);
+        Assert.Equal(VpnMac(signedIn.SessionKey, origin, null), vpn["mac"]!.GetValue<string>());
+        // The switch goes off: the device drops the way on the road (signed as well).
+        await server.StopVpnAsync("stopped");
+        var gone = await NextOf(signedIn.Client, "vpn");
+        Assert.Null(gone["origin"]);
+        Assert.Equal(VpnMac(signedIn.SessionKey, null, null), gone["mac"]!.GetValue<string>());
+        // On again, with a MagicDNS name: both addresses.
+        const string name = "pc.example-tailnet.ts.net";
+        Assert.Equal(RemoteStartResult.Ok, await server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true, DnsName = name }));
+        var port = server.VpnBinding!.Port;
+        var back = await NextOf(signedIn.Client, "vpn");
+        Assert.Equal("http://127.0.0.1:" + port, back["origin"]!.GetValue<string>());
+        Assert.Equal("http://" + name + ":" + port, back["named"]!.GetValue<string>());
+        Assert.Equal(VpnMac(signedIn.SessionKey, "http://127.0.0.1:" + port, "http://" + name + ":" + port), back["mac"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task The_app_hears_that_the_way_on_the_road_is_off_and_a_browser_hears_nothing()
+    {
+        var server = await Start();
+        // The EmberDeck app (its hello names it): told that there is no way on the road, so it drops one it kept.
+        var (app, nonceS) = await Challenge(Connect(server));
+        var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        await app.Send(new JsonObject { ["t"] = "hello", ["w"] = 412, ["h"] = 915, ["dpr"] = 2, ["form"] = "phone",
+            ["client"] = new JsonObject { ["app"] = 1, ["version"] = "1.1.0", ["webview"] = "124" } });
+        await app.Send(new JsonObject { ["t"] = "auth", ["device"] = DeviceId, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(Key, "auth", nonceS, nonceC)) });
+        Assert.Equal("ready", (await app.Next())!["t"]!.GetValue<string>());
+        var off = await NextOf(app, "vpn");
+        Assert.Null(off["origin"]);
+        Assert.Equal(VpnMac(RemoteCrypto.Hmac(Key, "sess", nonceS, nonceC), null, null), off["mac"]!.GetValue<string>());
+        // A browser page hears nothing while the way is off (it has nothing to drop).
+        var browser = await SignIn(server);
+        await browser.Command("c1", "init");
+        var before = new List<JsonObject>();
+        while (await browser.Client.Next() is { } frame && frame["id"] == null) before.Add(frame);
+        Assert.DoesNotContain(before, f => f["t"]?.GetValue<string>() == "vpn");
+    }
+
+    [Fact]
+    public async Task A_connection_that_has_not_signed_in_never_hears_the_vpn_address()
+    {
+        var server = await StartLanAndVpn();
+        var (client, _) = await Challenge(Connect(server));
+        await client.Send(new JsonObject { ["t"] = "hello", ["w"] = 390, ["h"] = 844, ["dpr"] = 3, ["form"] = "phone" });
+        await client.Send(new JsonObject { ["t"] = "auth", ["device"] = DeviceId, ["nonceC"] = RemoteCrypto.B64Url(RemoteCrypto.Random(16)), ["mac"] = RemoteCrypto.B64Url(new byte[32]) });
+        var frames = await client.UntilClosed();
+        Assert.DoesNotContain(frames, f => f["t"]?.GetValue<string>() == "vpn");
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)client.CloseStatus!);
+    }
+
+    /// <summary>The device asks for a handover nonce over its signed-in session.</summary>
+    private static async Task<string?> HandoverNonce(SignedIn signedIn, string id = "h1")
+    {
+        await signedIn.Command(id, RemoteHandover.StartMethod);
+        var answer = await NextOf(signedIn.Client, "");
+        return answer["result"] is JsonObject result ? result["nonce"]!.GetValue<string>() : null;
+    }
+
+    /// <summary>A new connection to <paramref name="host"/> that redeems the handover with the page's token.</summary>
+    private async Task<(Client Client, string NonceS, string NonceC)> Redeem(RemoteServer server, string host, string nonce, byte[] pageKey, string device = DeviceId)
+    {
+        var (client, nonceS) = await Challenge(Connect(server, host: host));
+        var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        var token = RemoteCrypto.Hmac(pageKey, "handover", nonce);
+        await client.Send(new JsonObject { ["t"] = "hello", ["w"] = 390, ["h"] = 844, ["dpr"] = 3, ["form"] = "phone" });
+        await client.Send(new JsonObject
+        {
+            ["t"] = "handover", ["device"] = device, ["nonce"] = nonce, ["nonceC"] = nonceC,
+            ["proof"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(token, "redeem", nonceS, nonceC)),
+        });
+        return (client, nonceS, nonceC);
+    }
+
+    [Fact]
+    public async Task A_paired_page_hands_over_to_the_vpn_address_and_signs_in_there_with_its_own_credential()
+    {
+        var server = await StartLanAndVpn();
+        var vpnHost = "127.0.0.1:" + server.VpnBinding!.Port;
+        var lan = await SignIn(server);
+        await NextOf(lan.Client, "vpn");
+        var nonce = (await HandoverNonce(lan))!;
+        var (client, nonceS, nonceC) = await Redeem(server, vpnHost, nonce, Key);
+        var frames = await client.UntilClosed();
+        var handed = Assert.Single(frames, f => f["t"]?.GetValue<string>() == "handedOver");
+        Assert.Equal(RemoteCloseCodes.Paired, (int)client.CloseStatus!);
+        var token = RemoteCrypto.Hmac(Key, "handover", nonce);
+        var wrap = RemoteCrypto.Hmac(token, "wrap", nonceS, nonceC);
+        var vpnKey = RemoteCrypto.FromB64Url(handed["key"]!.GetValue<string>()).Select((b, i) => (byte)(b ^ wrap[i])).ToArray();
+        Assert.Equal(RemoteHandover.VpnKey(Key), vpnKey);
+        Assert.Equal(RemoteCrypto.B64Url(RemoteCrypto.Hmac(vpnKey, "handedOver", nonceS, nonceC)), handed["mac"]!.GetValue<string>());
+        // Still one device: the same record signs in on the VPN listener with the new credential, same rights.
+        Assert.Single(_devices.All);
+        var there = await SignIn(server, vpnKey, host: vpnHost);
+        Assert.Equal("view", there.Ready["tier"]!.GetValue<string>());
+        // That credential is worth nothing on the LAN listener.
+        var (refused, _, _) = await SendAuth(server, vpnKey);
+        Assert.Empty(await refused.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)refused.CloseStatus!);
+        // The nonce was used once.
+        var (again, _, _) = await Redeem(server, vpnHost, nonce, Key);
+        Assert.DoesNotContain(await again.UntilClosed(), f => f["t"]?.GetValue<string>() == "handedOver");
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)again.CloseStatus!);
+        // A page on the VPN address hands over once more with its own credential (an iPhone's home-screen app).
+        await NextOf(there.Client, "vpn");
+        await Task.Delay(RemoteHandover.StartGap);
+        var second = (await HandoverNonce(there, "h2"))!;
+        var (home, _, _) = await Redeem(server, vpnHost, second, vpnKey);
+        Assert.Contains(await home.UntilClosed(), f => f["t"]?.GetValue<string>() == "handedOver");
+    }
+
+    [Fact]
+    public async Task A_handover_is_redeemed_only_on_the_vpn_listener_for_its_own_device()
+    {
+        var server = await StartLanAndVpn();
+        var vpnHost = "127.0.0.1:" + server.VpnBinding!.Port;
+        var other = new RemoteDevice("dev-BBBBBBBBBBBBBBBBBBBB", "Zweites", "phone", RemoteTier.View, RemoteScopes.Default, false, null, null,
+            [.. Enumerable.Range(40, 32).Select(i => (byte)i)], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+        _devices.Add(other);
+        var lan = await SignIn(server);
+        await NextOf(lan.Client, "vpn");
+        // On the LAN listener a handover frame is refused (and uses its connection's challenge).
+        var nonce = (await HandoverNonce(lan))!;
+        var (onLan, _, _) = await Redeem(server, HostOf(server), nonce, Key);
+        Assert.Empty(await onLan.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)onLan.CloseStatus!);
+        Assert.Equal(RemoteRefusalCodes.Auth, server.Refusals.Last!.Code);
+        // The offer is still there for the VPN listener, but only for its own device.
+        var (wrongDevice, _, _) = await Redeem(server, vpnHost, nonce, other.Key, other.Id);
+        Assert.Empty(await wrongDevice.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)wrongDevice.CloseStatus!);
+        // Without the VPN listener no nonce is given.
+        await server.StopVpnAsync("stopped");
+        await NextOf(lan.Client, "vpn");
+        await Task.Delay(RemoteHandover.StartGap);
+        await lan.Command("h3", RemoteHandover.StartMethod);
+        var refused = await NextOf(lan.Client, "");
+        Assert.Null(refused["result"]);
+        Assert.Equal("Für dieses Gerät nicht freigegeben.", refused["error"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task A_device_pairs_over_the_vpn_listener_like_over_the_lan_and_its_session_is_not_secure()
     {

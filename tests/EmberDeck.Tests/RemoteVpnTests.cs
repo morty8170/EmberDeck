@@ -479,19 +479,16 @@ public sealed class RemoteVpnTests : IDisposable
     }
 
     [Fact]
-    public async Task Pairing_offers_the_vpn_address_beside_the_wifi_address()
+    public async Task Pairing_stays_on_the_wifi_address_and_uses_the_vpn_only_alone()
     {
         _network.SetTailnet(true, true, Tailnet);
         var controller = Controller(vpn: true);
         await controller.Start();
-        var status = controller.StartPairing();
-        var pairing = status.Pairing!;
+        // No address choice: a device pairs at home; the way on the road comes over its session (RemoteServer.VpnFrame).
+        var pairing = controller.StartPairing().Pairing!;
         Assert.StartsWith("http://192.168.0.20:47823/#pair=", pairing.Url);
-        Assert.StartsWith("http://100.101.102.103:47823/#pair=", pairing.VpnUrl);
-        Assert.Equal(pairing.Url[pairing.Url.IndexOf('#')..], pairing.VpnUrl![pairing.VpnUrl.IndexOf('#')..]);
-        // With a MagicDNS name the VPN address uses it.
         await controller.SetVpnName(Name);
-        Assert.StartsWith("http://" + Name + ":47823/#pair=", controller.Status().Pairing!.VpnUrl);
+        Assert.StartsWith("http://192.168.0.20:47823/#pair=", controller.Status().Pairing!.Url);
         // Stopping the LAN listener keeps the window open while the VPN listener runs; then the VPN address is the one.
         _network.SetCategory(Home, NetworkCategory.Public);
         await controller.NetworkChanged();
@@ -512,7 +509,6 @@ public sealed class RemoteVpnTests : IDisposable
         Assert.False(controller.Listening);
         var pairing = controller.StartPairing().Pairing!;
         Assert.StartsWith("http://100.101.102.103:47823/#pair=", pairing.Url);
-        Assert.Equal(pairing.Url, pairing.VpnUrl);
         // The VPN listener going away ends the window (no listener is left).
         await controller.SetVpn(false);
         Assert.False(_server.Pairing.IsOpen(T0));

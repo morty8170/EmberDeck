@@ -26,10 +26,13 @@ export interface RawAppBridge {
   loadKey?(): string;
   saveKey?(json: string): boolean;
   clearKey?(): void;
+  /** App 1.1: the address for on the road the PC's signed-in session named (handover.ts appVpnUrl, "http://host:port/";
+   * "" drops it). The app checks it (Connection.validVpn) and keeps it only from a page it trusts with the key. */
+  setVpn?(url: string): boolean;
 }
 
 /** The bridge as the page uses it: every method there, a missing or failing one does nothing (`loadKey` then answers
- * "", `saveKey` false). */
+ * "", `saveKey` and `setVpn` false). */
 export interface AppBridge {
   info(): string;
   setKeepAwake(on: boolean): void;
@@ -38,6 +41,7 @@ export interface AppBridge {
   loadKey(): string;
   saveKey(json: string): boolean;
   clearKey(): void;
+  setVpn(url: string): boolean;
 }
 
 /** The phone page's hello carries this in the app (`client`; host: RemoteDevice.LastClient after filtering, display and
@@ -67,6 +71,7 @@ export function appBridge(): AppBridge | null {
   const loadKey = bind("loadKey") as (() => string) | undefined;
   const saveKey = bind("saveKey") as ((json: string) => boolean) | undefined;
   const clearKey = bind("clearKey") as (() => void) | undefined;
+  const setVpn = bind("setVpn") as ((url: string) => boolean) | undefined;
   return {
     info: () => { const text = attempt(info, ""); return typeof text === "string" ? text : ""; },
     setKeepAwake: (on) => attempt(setKeepAwake && (() => setKeepAwake(on)), undefined),
@@ -75,6 +80,7 @@ export function appBridge(): AppBridge | null {
     loadKey: () => { const text = attempt(loadKey, ""); return typeof text === "string" ? text : ""; },
     saveKey: (json) => attempt(saveKey && (() => saveKey(json)), false) === true,
     clearKey: () => attempt(clearKey, undefined),
+    setVpn: (url) => attempt(setVpn && (() => setVpn(url)), false) === true,
   };
 }
 

@@ -124,6 +124,14 @@ paths = ['''src/ui/src/remoteAccess\.test\.tsx''']
 targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]
 
 [[allowlists]]
+description = "handover.test.ts checks the remote access's signed vpn frame and the one-tap handover on the phone page with the same artificial tailnet samples as the other tests (100.101.102.103, pc.example-tailnet.ts.net); only these values."
+condition = "AND"
+paths = ['''src/ui/src/remote/handover\.test\.ts''']
+regexTarget = "match"
+regexes = ['''(?i)^(100\.101\.102\.103|pc\.example-tailnet\.ts\.net)$''']
+targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]
+
+[[allowlists]]
 description = "The showcase's remote access scene (demo-data.ts demoVpn and its note in capture.showcase.ts) shows the same invented tailnet address as the tests instead of anything of this PC; only that one artificial value."
 condition = "AND"
 paths = ['''src/ui/showcase/demo-data\.ts''', '''src/ui/showcase/capture\.showcase\.ts''']

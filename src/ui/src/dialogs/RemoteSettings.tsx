@@ -9,8 +9,8 @@
 import "../locales/en-remote-pc";
 import "../locales/en-vpn34";
 import { useEffect, useId, useState } from "react";
-import { Globe, LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletSmartphone, Trash2, Wifi } from "lucide-react";
-import { openSettingsTab } from "../IntegrationGuide";
+import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletSmartphone, Trash2, Wifi } from "lucide-react";
+import { RemoteAccessSettings } from "./RemoteAccessSettings";
 import { useDeckActions } from "../DeckContext";
 import type { DeviceDefaults, RemoteDeviceInfo, RemoteStatus, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
@@ -299,9 +299,6 @@ export function RemoteSettings() {
     <RemoteHints status={status} actions={actions} />
     <p className="info-box remote-plain" role="note"><strong>{t("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen")}</strong>{" "}
       <span>{t("Andere im selben Netz könnten mitlesen. Nicht in Gast-, Hotel- oder Firmennetzen einschalten.")}</span></p>
-    {/* From the road: the remote access over a private VPN has its own section (RemoteAccessSettings.tsx). */}
-    {status.usage !== "panel" && <button className="text-button remote-to-access" onClick={() => openSettingsTab("access")}>
-      <Globe size={16} aria-hidden="true" />{status.vpn?.listening ? t("Fernzugriff") : t("Von unterwegs verbinden: Fernzugriff")}</button>}
     <div className="help-actions">
       <button className="primary-button" disabled={!canPair(status)} aria-describedby={blocked ? blockedId : undefined} onClick={openPairing}>
         <QrCode size={18} aria-hidden="true" />{t("Gerät koppeln")}</button>
@@ -323,6 +320,9 @@ export function RemoteSettings() {
         {devices.length > 1 && <button className="text-button" onClick={() => setRemoving("all")}>{t("Alle Geräte entfernen")}</button>}
       </> : <p className="muted">{t("Noch kein Gerät gekoppelt.")}</p>}
     </div>
+
+    {/* The same devices on the road, over Tailscale: a sub-area of its own (RemoteAccessSettings.tsx). */}
+    {status.usage !== "panel" && <><div className="section-divider" /><RemoteAccessSettings status={status} take={remote.take} /></>}
 
     <div className="section-divider" />
     <DefaultsSection />

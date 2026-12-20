@@ -17,12 +17,7 @@ public sealed record RemoteDeviceInfo(
 }
 
 /// <summary>A running pairing offer: the address to open, the code, and when each expires.</summary>
-public sealed record RemotePairingInfo(string Url, string Code, DateTimeOffset Expires, DateTimeOffset ManualExpires)
-{
-    /// <summary>The same pairing over the remote access's VPN listener (its tailnet address or the MagicDNS name the person
-    /// set), while it runs; null otherwise. The pairing dialog lets the person choose which address the QR code carries.</summary>
-    public string? VpnUrl { get; init; }
-}
+public sealed record RemotePairingInfo(string Url, string Code, DateTimeOffset Expires, DateTimeOffset ManualExpires);
 
 /// <summary>The optional remote access over a private VPN ("Fernzugriff"; commands.ts: RemoteVpnStatus): the switch
 /// ("Zugriff über VPN erlauben", <paramref name="Enabled"/>), whether the VPN listener runs (<paramref name="Listening"/>)

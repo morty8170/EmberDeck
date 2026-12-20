@@ -54,7 +54,7 @@ export type TroubleAction = "firewall" | "network" | "adapter" | "usb-show" | "p
 export const actionLabels: Record<TroubleAction, string> = {
   // The remote access over a private VPN: its own firewall rule and its own section.
   "vpn-firewall": msg("Firewall für VPN freigeben"),
-  "vpn-settings": msg("Fernzugriff öffnen"),
+  "vpn-settings": msg("Unterwegs-Einstellungen öffnen"),
   firewall: msg("Firewall freigeben"),
   network: msg("Netzwerk in Windows öffnen"),
   adapter: msg("Netzwerkadapter wählen"),
@@ -226,7 +226,7 @@ const STEPS = {
   notReachedWlan: (r: number) => s("not-reached", r, msg("Vom Handy kommt nichts am PC an"),
     msg("Die Anfrage des Handys erreicht den PC nicht. Meist liegt es am Netz: Gäste-WLAN, Isolation im Router oder ein anderes Netz.")),
   networkCheck: (r: number) => s("network-check", r, msg("Netz prüfen"),
-    msg("Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. Ein VPN, das allen Verkehr umleitet, an PC und Handy ausschalten und am Handy WLAN statt mobiler Daten nutzen. Für unterwegs gibt es „Fernzugriff“."), { verify: true }),
+    msg("Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. Ein VPN, das allen Verkehr umleitet, an PC und Handy ausschalten und am Handy WLAN statt mobiler Daten nutzen. Für unterwegs gibt es unter Handy & Tablet „Auch unterwegs erreichbar“."), { verify: true }),
   switchUsb: (r: number, usbOn: boolean) => s("switch-usb", r, msg("Auf das USB-Kabel wechseln"),
     usbOn ? msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN.")
       : msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN. Im USB-Assistenten „USB-Verbindung erlauben“ einschalten."),
@@ -252,10 +252,10 @@ const STEPS = {
   appNoCode: (r: number) => s("app-no-code", r, msg("Code der App nachsehen"),
     msg("Zeigt die App einen Code wie E-APP-UNREACHABLE, ihn unter „Fehlermeldung mit Code“ wählen. Sonst helfen die Prüfungen am PC weiter unten, oder das Handy im Browser verbinden."), { action: "app-browser" }),
   // ---- On the road over the remote access's private VPN (host: Checks/VpnChecks.cs) ----
-  vpnOff: (r: number) => s("vpn-off", r, msg("Fernzugriff einschalten"),
-    msg("Unter „Fernzugriff“ „Zugriff über VPN erlauben“ einschalten."), { action: "vpn-settings" }),
+  vpnOff: (r: number) => s("vpn-off", r, msg("„Auch unterwegs erreichbar“ einschalten"),
+    msg("Unter Handy & Tablet → „Unterwegs (über Tailscale)“ „Auch unterwegs erreichbar“ einschalten."), { action: "vpn-settings" }),
   vpnNoAdapter: (r: number) => s("vpn-no-adapter", r, msg("Tailscale am PC installieren"),
-    msg("EmberDeck findet keinen Tailscale-Adapter. Tailscale für Windows installieren und anmelden; der Bereich „Fernzugriff“ verlinkt die offizielle Seite."), { action: "vpn-settings" }),
+    msg("EmberDeck findet keinen Tailscale-Adapter. Tailscale für Windows installieren und anmelden; „So richtest du Tailscale ein“ unter Handy & Tablet verlinkt die offizielle Seite."), { action: "vpn-settings" }),
   vpnAdapterDown: (r: number) => s("vpn-adapter-down", r, msg("Tailscale am PC verbinden"),
     msg("Tailscale ist installiert, aber nicht verbunden. Tailscale am PC öffnen und anmelden; danach geht es von selbst weiter.")),
   vpnNoAddress: (r: number) => s("vpn-no-address", r, msg("Tailscale-Anmeldung prüfen"),
@@ -266,14 +266,14 @@ const STEPS = {
     msg("Ohne sie erreicht kein Gerät aus dem VPN den PC. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für Adressen aus dem VPN."), { action: "vpn-firewall" }),
   vpnProfileDomain: (r: number) => s("vpn-profile-domain", r, msg("Firmennetz am VPN-Adapter"),
     msg("Windows führt den Tailscale-Adapter als Firmennetz (Domäne). Die Firewall-Freigabe für VPN gilt nur für private und öffentliche Netzwerke.")),
-  vpnNotListening: (r: number) => s("vpn-not-listening", r, msg("Fernzugriff läuft nicht"),
-    msg("Der Zugang über das VPN nimmt gerade nichts an. Den Grund nennt „Fernzugriff“."), { action: "vpn-settings" }),
+  vpnNotListening: (r: number) => s("vpn-not-listening", r, msg("Der Zugang für unterwegs läuft nicht"),
+    msg("Der Zugang über das VPN nimmt gerade nichts an. Den Grund nennt „Unterwegs (über Tailscale)“ unter Handy & Tablet."), { action: "vpn-settings" }),
   vpnSelfUnreachable: (r: number) => s("vpn-self-unreachable", r, msg("Server antwortet nicht über die VPN-Adresse"),
     msg("EmberDeck erreicht sich selbst nicht über seine VPN-Adresse. Tailscale am PC neu verbinden, EmberDeck neu starten und erneut prüfen."), { action: "retry" }),
   vpnPhone: (r: number) => s("vpn-phone", r, msg("VPN am Handy prüfen"),
     msg("Tailscale am Handy eingeschaltet und mit demselben Konto angemeldet wie am PC? Handys erlauben nur ein VPN gleichzeitig: ein anderes VPN am Handy ausschalten."), { verify: true }),
-  vpnPair: (r: number) => s("vpn-pair", r, msg("Über die VPN-Adresse koppeln"),
-    msg("Browser merken sich die Kopplung je Adresse. Unter „Gerät koppeln“ die Adresse „Über VPN“ wählen und einmal neu koppeln. Die EmberDeck-App lernt die Adresse über das USB-Kabel."), { action: "pair" }),
+  vpnPair: (r: number) => s("vpn-pair", r, msg("Im Browser einmal „Auch unterwegs nutzen“ tippen"),
+    msg("Ein Browser merkt sich die Kopplung je Adresse: Zu Hause im WLAN am Gerät einmal „Auch unterwegs nutzen“ tippen – die Seite öffnet sich dann über das VPN, ohne neues Koppeln. Die EmberDeck-App nutzt den Weg von selbst."), { verify: true }),
 } as const;
 
 const refusalStep = (code: RemoteRefusalCode, rank: number): TroubleStep => {

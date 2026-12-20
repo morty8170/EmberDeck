@@ -167,6 +167,38 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// across restarts, so a lock after wrong proofs holds.</summary>
     public RemotePairing Pairing { get; } = new();
 
+    /// <summary>The one-tap handover of a paired browser page to the remote access's VPN address (RemoteHandover).</summary>
+    public RemoteHandover Handover { get; } = new();
+
+    /// <summary>The remote access's address for a signed-in session, signed with its key:
+    /// <c>{"t":"vpn","origin","named","mac":Hmac(Ks,"vpn",origin,named)}</c> (origin <c>http://&lt;tailnet address&gt;:&lt;port&gt;</c>,
+    /// named the same with the MagicDNS name the person set; both null while the VPN listener does not run; the page checks
+    /// the MAC, protocol.ts vpnMac). Sent after ready while the VPN listener runs and whenever it starts or stops, so an
+    /// already paired device learns the way on the road without a new pairing; never to a connection that has not signed
+    /// in. Null when the session cannot sign frames.</summary>
+    internal JsonObject? VpnFrame(RemoteSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var vpn = VpnBinding;
+        string? origin = null, named = null;
+        if (vpn != null)
+        {
+            var port = vpn.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var host = vpn.Address.AddressFamily == AddressFamily.InterNetworkV6 ? "[" + vpn.Address + "]" : vpn.Address.ToString();
+            origin = "http://" + host + ":" + port;
+            named = vpn.DnsName is { } name ? "http://" + name + ":" + port : null;
+        }
+        if (session.Sign?.Invoke(["vpn", origin ?? "", named ?? ""]) is not { } mac) return null;
+        return new JsonObject { ["t"] = "vpn", ["origin"] = origin, ["named"] = named, ["mac"] = mac };
+    }
+
+    /// <summary>Tells every signed-in session the remote access's address as it is now (<see cref="VpnFrame"/>).</summary>
+    private void PushVpn()
+    {
+        foreach (var session in _hub.Sessions)
+            if (VpnFrame(session) is { } frame) session.SendControl(frame);
+    }
+
     /// <summary>A device signed in (its stored name, for the PC's notification). Raised through <c>runOnUi</c>.</summary>
     public event Action<string>? SessionOpened;
 
@@ -269,6 +301,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
             if (_vpn != null) throw new InvalidOperationException("Der lokale Server läuft schon.");
             var (result, running) = await ListenAsync(binding, address).ConfigureAwait(false);
             _vpn = running;
+            // The devices signed in now learn the way on the road at once (the app keeps it, a browser offers the handover).
+            if (running != null) PushVpn();
             return result;
         }
         finally { _lifecycle.Release(); }
@@ -411,6 +445,12 @@ public sealed partial class RemoteServer : IAsyncDisposable
             var running = _vpn;
             _vpn = null;
             await StopListenerAsync(running, reason).ConfigureAwait(false);
+            if (running != null)
+            {
+                // No handover into a listener that is gone; the devices still signed in drop the way on the road.
+                Handover.Clear();
+                PushVpn();
+            }
         }
         finally { _lifecycle.Release(); }
     }
@@ -856,6 +896,17 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 }
                 if (stored.LayoutId != session.LayoutId) _hub.Reassign(stored.Id, stored.LayoutId);
 
+                // The remote access's one-tap handover: a nonce for this device only, only while the VPN listener runs
+                // (every paired device may ask: it moves the same device to the VPN address, with no right of its own).
+                if (method == RemoteHandover.StartMethod)
+                {
+                    var nonce = VpnBinding == null ? null : Handover.Issue(stored.Id, session.VpnKey, DateTimeOffset.UtcNow);
+                    if (nonce == null) { session.Respond(id, null, RemoteRefused.NotGranted().Message); return; }
+                    Log.Info(Area, "handover offered");
+                    session.Respond(id, new JsonObject { ["nonce"] = nonce, ["seconds"] = (int)RemoteHandover.Lifetime.TotalSeconds }, null);
+                    return;
+                }
+
                 var name = RemoteCommandTable.Names.Contains(method, StringComparer.Ordinal) ? method : "unbekannt";
                 try
                 {
@@ -880,7 +931,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
     private sealed class Connection(RemoteServer server, Running running, RemoteBinding binding, WebSocket socket, UnsignedPlace unsigned, IPAddress? source)
     {
         private readonly byte[] _buffer = new byte[MaxMessage + 1];
-        private readonly RemoteAuth _auth = new();
+        // On the VPN listener a handed-over page signs in with the device's VPN key too (RemoteHandover).
+        private readonly RemoteAuth _auth = new() { AcceptVpnKey = binding.Vpn };
         private readonly TaskCompletionSource _readerDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile Task? _closing;
         private Viewport? _viewport;
@@ -1045,6 +1097,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     case "pair":
                         await PairAsync(json).ConfigureAwait(false);
                         return null;
+                    case "handover":
+                        await HandoverAsync(json).ConfigureAwait(false);
+                        return null;
                 }
                 pending = ReceiveAsync();
             }
@@ -1160,6 +1215,49 @@ public sealed partial class RemoteServer : IAsyncDisposable
             }
         }
 
+        /* ---------- handover (remote access) ---------- */
+
+        /// <summary>A paired browser page redeems its handover on the VPN address (RemoteHandover): only on the VPN listener;
+        /// the answer carries the device's VPN key for this page, then the close 4000 lets it sign in with it. Logged with
+        /// fixed words only.</summary>
+        private async Task HandoverAsync(JsonObject frame)
+        {
+            var nonceS = _auth.TakeChallenge();
+            if (nonceS == null) { await CloseAsync(RemoteCloseCodes.AuthFailed, null).ConfigureAwait(false); return; }
+            if (!binding.Vpn)
+            {
+                Log.Info(Area, "handover refused: listener");
+                server.NoteRefusal(RemoteRefusalCodes.Auth, RemoteRouteClasses.Ws, binding);
+                await CloseAsync(RemoteCloseCodes.AuthFailed, null).ConfigureAwait(false);
+                return;
+            }
+            HandoverResult result;
+            JsonObject? answer;
+            try { result = server.Handover.Redeem(nonceS, frame, server._devices, DateTimeOffset.UtcNow, out answer); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or CryptographicException)
+            {
+                Log.Info(Area, "handover: " + ex.GetType().Name);
+                await CloseAsync(RemoteSession.Failed, null).ConfigureAwait(false);
+                return;
+            }
+            if (result != HandoverResult.Ok || answer == null)
+            {
+                Log.Info(Area, "handover refused: " + result.ToString().ToLowerInvariant());
+                server.NoteRefusal(result == HandoverResult.Revoked ? RemoteRefusalCodes.Revoked : result == HandoverResult.Locked ? RemoteRefusalCodes.Rate : RemoteRefusalCodes.Auth,
+                    RemoteRouteClasses.Ws, binding);
+                await CloseAsync(result switch
+                {
+                    HandoverResult.Revoked => RemoteCloseCodes.Revoked,
+                    HandoverResult.Locked => RemoteCloseCodes.TooManyAttempts,
+                    _ => RemoteCloseCodes.AuthFailed,
+                }, null).ConfigureAwait(false);
+                return;
+            }
+            Log.Info(Area, "handover");
+            await SendAsync(answer).ConfigureAwait(false);
+            await CloseAsync(RemoteCloseCodes.Paired, null).ConfigureAwait(false);
+        }
+
         /// <summary>Reads (and ignores) frames while the PC decides; the device leaving cancels <paramref name="gone"/>.</summary>
         private async Task WatchAsync(CancellationTokenSource gone)
         {
@@ -1191,9 +1289,12 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 else if (server._hub.Sessions.Count(s => s.Device.Id == device.Id) < MaxSessionsPerDevice)
                 {
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
-                        secure: binding.Loopback) { Listener = RemoteListeners.Of(binding) };
-                    // Ready goes first: whatever the hub publishes comes after it.
+                        secure: binding.Loopback) { Listener = RemoteListeners.Of(binding), Sign = _auth.Sign, VpnKey = _auth.VpnKeyUsed };
+                    // Ready goes first: whatever the hub publishes comes after it. The remote access's address follows, signed.
                     admitted.SendControl(ReadyFrame(device, admitted, appShipped, _auth.ReadyMac));
+                    // While the VPN listener runs every device hears it; the EmberDeck app (its hello names it) also hears
+                    // that it is off, so it drops an address for on the road it kept from an earlier session.
+                    if ((server.VpnBinding != null || _client != null) && server.VpnFrame(admitted) is { } vpn) admitted.SendControl(vpn);
                     running.Sessions.TryAdd(admitted, 0);
                     server._hub.Add(admitted);
                 }
