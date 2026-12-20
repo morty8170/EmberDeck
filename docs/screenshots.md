@@ -68,16 +68,31 @@ the hardware widget and the media widget's **Visualizer** (all optional, off by 
 
 ## Widget library, clock designs and hardware details
 
-Pictures of these parts come with the next update of the gallery. What they show, with the guide to read:
+The hardware values, drive names and speed test results are invented demonstration data.
 
-- **The widget library** with the chosen widget live on the right, its sizes and quick option, a widget that needs a
-  connection with **Set up**, and the list-first view on a small panel:
-  [The widget library](user-guide.md#the-widget-library).
-- **Clock designs**: the 14 designs side by side, and a clock's settings with the small previews, the live preview and
-  the options of the chosen design: [Clock designs](user-guide.md#clock-designs).
-- **Hardware details**: the **CPU**, **GPU**, **RAM**, **Drives** and **Temperatures** views, the **Network** view with
-  the **Speed test** (finished and running), and the same details in a phone's sheet:
-  [Hardware details and speed test](user-guide.md#hardware-details-and-speed-test).
+| | |
+| --- | --- |
+| ![Widget library with the Hardware widget live on the right, its sizes and quick options](media/widget-library.webp) | ![Widget library with Home switches chosen while Home Assistant is not connected: the real not-connected state and Set up](media/widget-library-setup.webp) |
+| [The widget library](user-guide.md#the-widget-library): the chosen widget live, its sizes and quick option | A widget that needs a connection says so and offers **Set up** |
+| ![Twelve clock designs side by side](media/clock-designs.webp) | ![The clock's settings with the design picker](media/clock-editor.webp) |
+| [Clock designs](user-guide.md#clock-designs) | A clock's settings: a small preview of every design |
+| ![Processor detail view with load per core and the last hour](media/hardware-details.webp) | ![Network view with a finished speed test and the recent measurements](media/speedtest.webp) |
+| [Hardware details](user-guide.md#hardware-details-and-speed-test): CPU, GPU, RAM, drives, network, temperatures | The **Speed test** in the network view |
+| ![The library on a small 800 by 480 panel with the preview as a page of its own](media/widget-library-small.webp) | ![The processor details in a phone's sheet](media/phone-hardware-sheet.webp) |
+| The library on a small panel | The same details on a phone |
+
+## Standby
+
+| | |
+| --- | --- |
+| ![Settings, Fixed pages, Standby: the six templates as live previews](media/standby-templates.webp) | ![The layout editor on the Standby page](media/standby-editor.webp) |
+| [Standby templates](user-guide.md#standby) in **Settings → Fixed pages** | **Customise**: any widget on the Standby page |
+| ![Standby with the Bedside template](media/standby-nightstand.webp) | ![Standby with the Clock + weather template](media/standby-clockweather.webp) |
+| **Bedside** | **Clock + weather** |
+| ![Standby with the Info wall template](media/standby-infowall.webp) | ![Standby with the Minimal OLED template](media/standby-oled.webp) |
+| **Info wall** | **Minimal OLED** |
+| ![Standby with the Photo frame template and a drawn demo picture](media/standby-photo.webp) | ![The clock screensaver of a phone in the device centre with its clock choices and preview](media/phone-screensaver.webp) |
+| **Photo frame** | [The clock screensaver](phone-and-tablet.md#the-clock-screensaver) of a phone or tablet |
 
 ## First-run setup
 
@@ -123,9 +138,10 @@ connection dot and **Unencrypted (Wi-Fi)** appear only on a real phone or tablet
 
 ### On the road (optional)
 
-Pictures of **Settings → Phone & tablet → On the road (via Tailscale)** (the switch, the checks and the firewall rule)
-and of the pairing dialog's note about the road come with the next update of the gallery:
-[Remote access](remote-access.md).
+| |
+| --- |
+| ![Settings, Phone and tablet, On the road via Tailscale: the switch is on and the checks are done](media/remote-access.webp) |
+| **Settings → Phone & tablet → On the road (via Tailscale)** with demo values: the switch, the checks and the firewall rule ([Remote access](remote-access.md)) |
 
 ## Clips
 

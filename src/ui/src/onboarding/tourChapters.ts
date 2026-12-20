@@ -10,7 +10,7 @@ import { localize, msg } from "../i18n";
 
 /** `devices`: the device centre where it belongs, the main view with the usage "devices", else its dialog. */
 export type TourAction = "start" | "edit" | "leave-edit" | "settings" | "settings-themes" | "settings-help" | "settings-integrations"
-  | "settings-automation" | "settings-layouts" | "settings-display" | "settings-remote" | "close-dialogs" | "views" | "mixer"
+  | "settings-automation" | "settings-layouts" | "settings-pages" | "settings-display" | "settings-remote" | "close-dialogs" | "views" | "mixer"
   | "mode-discord" | "mode-media" | "devices";
 export interface TourStep {
   /** Control to highlight; missing or not found = centred card. */

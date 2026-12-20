@@ -8,6 +8,9 @@ export const enWhatsNew34: Record<string, string> = {
   "Hardware-Details und Speedtest": "Hardware details and speed test",
   "Ein Tipp auf eine Zeile der Hardware-Karte öffnet die Details: die letzte Stunde, jeden Kern und die Programme mit der größten Last. In der Netzwerk-Ansicht misst „Speedtest starten“ deinen Anschluss gegen Cloudflare, nur auf deinen Tipp.":
     "A tap on a row of the hardware card opens its details: the last hour, every core and the programs with the highest load. In the network view, “Start speed test” measures your line against Cloudflare, only when you tap it.",
+  "Standby zum Gestalten": "Design your Standby",
+  "Unter Feste Seiten → Standby wählst du eine Vorlage mit Live-Vorschau: Klassisch, Nachttisch, Uhr + Wetter, Info-Wand, Minimal OLED oder Fotorahmen. „Anpassen“ öffnet sie im Layout-Editor.":
+    "Under Fixed pages → Standby you choose a template with a live preview: Classic, Bedside, Clock + weather, Info wall, Minimal OLED or Photo frame. “Customise” opens it in the layout editor.",
   "Unterwegs über Tailscale (optional)": "On the road via Tailscale (optional)",
   "Unter Handy & Tablet erreichen gekoppelte Geräte EmberDeck auch außerhalb deines WLANs, über dein eigenes Tailscale. Standardmäßig aus; Tailscale richtest du selbst ein. Bisher nur mit automatischen Tests geprüft.":
     "Under Phone & tablet, paired devices reach EmberDeck outside your Wi-Fi too, through your own Tailscale. Off by default; you set Tailscale up yourself. So far checked with automated tests only.",

@@ -346,6 +346,8 @@ test("first-run setup", async () => {
   if (!all) return;
   await page.getByRole("radio", { name: new RegExp(`^${t("Zweiter Bildschirm")}`) }).click();
   await page.locator(".setup-next").click();
+  // The screen step renders a moment after the click (it is only there with more than one monitor): wait for it.
+  await page.locator(".display-step").waitFor({ timeout: 4000 }).catch(() => undefined);
   if (await page.locator(".display-step").count()) { await page.waitForTimeout(800); await shot("setup-display"); await page.locator(".setup-next").click(); }
   for (const name of ["Gaming", "Musik & Medien", "Systemüberwachung", "Smart Home", "Kommunikation"]) await page.getByRole("button", { name: exact(name) }).click();
   await page.waitForTimeout(500);
@@ -443,8 +445,11 @@ test("clock designs", async () => {
     if (wanted("clock-editor")) {
       await page.evaluate((id) => window.dispatchEvent(new CustomEvent("emberdeck:open-widget-settings", { detail: { id, focus: "" } })), "demo-clock-1");
       await expect(page.getByRole("radiogroup", { name: t("Design"), exact: true })).toBeVisible();
+      // A taller window, so the picker's last row (Day arc, World clock) is not cut by the dialog's footer.
+      await viewport(1280, 900);
       await page.waitForTimeout(1500);
       await shot("clock-editor");
+      await viewport(1280, 720);
       await closeDialogs();
     }
   } finally {

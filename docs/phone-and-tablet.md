@@ -617,6 +617,8 @@ device → Standby**:
 - **How the screensaver looks** (**So sieht der Bildschirmschoner aus**): a preview in the shape of the device's
   screen, with the PC's data.
 
+<p align="center"><img src="media/phone-screensaver.webp" width="80%" alt="The device centre, Standby of the demo iPhone: the screensaver clock choices as small previews (Flip chosen), the preview of the screensaver with the date, weather and next event below the clock, and the switches under Below the clock"></p>
+
 A line shows only what the device may see: the weather needs the data area **Weather**, the next event **Smart Home**
 and **Calendar** (**Datenbereiche**). Without them the line stays empty on the device, and the device centre says which
 data area is off. A line also stays empty while the PC has nothing to show (no weather location, no appointment in

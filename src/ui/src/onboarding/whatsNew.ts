@@ -20,11 +20,13 @@ export const releases: Release[] = [
     "Ein Tipp auf die Hardware-Karte öffnet Details: letzte Stunde, jeder Kern, Programme mit der größten Last. In der Netzwerk-Ansicht misst ein Speedtest (nur auf deinen Tipp, über Cloudflare) deinen Anschluss.",
     "Neu und freiwillig: Unterwegs über Tailscale erreichen gekoppelte Geräte EmberDeck auch außerhalb deines WLANs. Aus, bis du es einschaltest; bisher nur mit automatischen Tests geprüft.",
     "Timer: eigene Zeit und ein Alarm, der sich wiederholt, bis du ihn beendest; der Sleep-Timer hat eine eigene Zeit und „Leiser werden“. Die Audiogerät-Karte schneidet kein Gerät mehr ab.",
+    "Standby zum Gestalten: sechs Vorlagen mit Live-Vorschau (Klassisch, Nachttisch, Uhr + Wetter, Info-Wand, Minimal OLED, Fotorahmen), eigene Hintergründe und jedes Widget nachträglich. „Klassisch“ bleibt Standard.",
   ], [
     "The widget library shows each widget live with your own data before you add it, in three sizes. The clock has 14 designs with their own options, from flip and word clock to day arc.",
     "A tap on the hardware card opens details: the last hour, every core, the programs with the highest load. In the network view a speed test (only when you tap it, through Cloudflare) measures your line.",
     "New and optional: on the road through Tailscale, paired devices reach EmberDeck outside your Wi-Fi too. Off until you switch it on; so far checked with automated tests only.",
     "Timer: your own time and an alarm that repeats until you end it; the sleep timer has a time of your own and “Fade out”. The audio device card no longer cuts off a device.",
+    "Design your Standby: six templates with live previews (Classic, Bedside, Clock + weather, Info wall, Minimal OLED, Photo frame), your own backgrounds and any widget afterwards. “Classic” stays the default.",
   ], {
     de: {
       added: [
@@ -36,6 +38,10 @@ export const releases: Release[] = [
         "Unterwegs über Tailscale (freiwillig, standardmäßig aus): Unter Einstellungen › Handy & Tablet › „Unterwegs (über Tailscale)“ schaltest du „Auch unterwegs erreichbar“ ein, und schon gekoppelte Geräte erreichen EmberDeck mit derselben Kopplung und denselben Rechten über dein privates Tailscale-Netz. Tailscale installierst und meldest du selbst an; EmberDeck installiert und ruft es nie auf, öffnet keinen Router-Port und antwortet nur im Tailscale-Netz über eine eigene Firewall-Regel. Die Android-App lernt den Weg selbst (App 1.1), ein Browser braucht zu Hause einen Tipp auf „Auch unterwegs nutzen“. Bisher nur mit automatischen Tests geprüft; eine iPhone-Home-Bildschirm-App braucht eventuell eine Kopplung mit dem kurzen Code.",
         "Timer: „Eigene Zeit“ (1 Sekunde bis 24 Stunden, die letzten fünf zum Wiederstarten) und „Alarm wiederholen, bis ich ihn beende“ mit einem großen „Alarm beenden“ (spätestens nach 30 Minuten ist Schluss).",
         "Musik-Sleep-Timer: eigene Zeit (bis 12 Stunden, die letzten fünf gemerkt) und „Leiser werden“ mit „Aus“, „1“, „3“ oder „5 Min“ direkt auf der Karte.",
+        "Standby zum Gestalten (Einstellungen › Feste Seiten › Standby): Vorlage mit Live-Vorschau wählen („Klassisch“, „Nachttisch“, „Uhr + Wetter“, „Info-Wand“, „Minimal OLED“, „Fotorahmen“), dann mit „Anpassen“ im Layout-Editor beliebige Widgets hinzufügen. „Klassisch“ ist der Standard und sieht aus wie bisher; was eine nicht eingerichtete Integration braucht, fehlt einfach.",
+        "Standby-Hintergründe: „Wie Theme“, „Schwarz“, „Farbverlauf“ aus deiner Akzentfarbe oder deine „Fotos“ als Diashow (alle 30 Sekunden bis 15 Minuten; die Bilder bleiben, wo sie sind), auf Wunsch mit dem unscharfen Albumcover, solange Musik läuft.",
+        "„Langsam wandern“ als freiwillige Ergänzung zur Pixelverschiebung (bei „Minimal OLED“ an); Vorlagen, die OLED-Bildschirme dunkel halten, tragen „OLED-schonend“.",
+        "Handy und Tablet: Der Bildschirmschoner „Uhr“ kann jedes Uhrendesign nutzen und darunter Datum, Wetter und den nächsten Termin aus Home Assistant zeigen (jeweils nur mit den Datenbereichen des Geräts), mit Vorschau in der Gerätezentrale.",
         "Frühere Neuheiten-Touren: Unter Einstellungen › Hilfe & Info stehen die Touren, die du noch nicht gesehen hast (etwa nach einem Update ohne Karte), jede startbar; „Liste ausblenden“ räumt auf.",
       ],
       changed: [
@@ -59,6 +65,10 @@ export const releases: Release[] = [
         "On the road through Tailscale (optional, off by default): under Settings › Phone & tablet › “On the road (via Tailscale)” you switch on “Reachable on the road too”, and devices you already paired reach EmberDeck with the same pairing and rights through your private Tailscale network. You install Tailscale and sign in yourself; EmberDeck never installs or calls it, opens no router port and answers only on the Tailscale network through a firewall rule of its own. The Android app learns the way by itself (app 1.1), a browser needs one tap on “Use on the road too” at home. So far checked with automated tests only; an iPhone Home Screen app may need one pairing with the short code.",
         "Timer: “Own time” (1 second to 24 hours, the last five to start again) and “Repeat the alarm until I end it” with a large “End alarm” (it stops by itself after 30 minutes).",
         "Music sleep timer: a time of your own (up to 12 hours, the last five kept) and “Fade out” with “Off”, “1”, “3” or “5 min” right on the card.",
+        "Design your Standby (Settings › Fixed pages › Standby): choose a template with a live preview (“Classic”, “Bedside”, “Clock + weather”, “Info wall”, “Minimal OLED”, “Photo frame”), then add any widget with “Customise” in the layout editor. “Classic” is the default and looks as before; what needs an integration you have not set up is simply left out.",
+        "Standby backgrounds: “Like theme”, “Black”, a “Gradient” from your accent colour or your “Photos” as a slideshow (every 30 seconds to 15 minutes; the pictures stay where they are), optionally with the blurred album cover while music plays.",
+        "“Drift slowly” as an optional addition to the pixel shift (on with “Minimal OLED”); templates that keep OLED screens dark are marked “Easy on OLED”.",
+        "Phones and tablets: the “Clock” screensaver can use any clock design and show the date, the weather and the next Home Assistant appointment below it (each only with the device's data areas), with a preview in the device centre.",
         "Earlier what's-new tours: under Settings › Help & info you find the tours you have not seen yet (for example after an update without a card), each one startable; “Hide list” tidies up.",
       ],
       changed: [

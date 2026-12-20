@@ -90,6 +90,8 @@ The VPN address also works at home, as long as Tailscale is connected on the pho
 
 ## State and checks
 
+<p align="center"><img src="media/remote-access.webp" width="80%" alt="Settings, Phone and tablet, On the road (via Tailscale): the switch Reachable on the road too is on, and the checks show the adapter, the VPN address, the firewall rule, access over the VPN and the self-test as done (demo values)"></p>
+
 **Not working?** (**Es klappt nicht?**) has the way **On the road (VPN)** (**Unterwegs (VPN)**). Its checks only read:
 
 | Check | What it looks at |

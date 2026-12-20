@@ -89,7 +89,7 @@ function TemplatePicker({ look, caps, options, current, onChoose }: {
   const label = t("Standby-Vorlage");
   return <div className="field">
     <span className="field-label">{label}</span>
-    <div className="standby-templates" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown}>
+    <div className="standby-templates" data-tour="standby-templates" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown}>
       {ids.map((id, index) => {
         const chosen = id === look.template;
         const info = id === "custom" ? { name: t("Eigene Anpassung"), detail: t("Deine eigene Standby-Seite.") } : standbyTemplateInfo[id];

@@ -58,6 +58,21 @@ behaviour; a patch version (0.x.y) only fixes things.
   last five kept) next to the presets, and **Fade out** (**Leiser werden**: **Off**, **1**, **3** or **5 min**) as one
   choice on the card, in the picker and in the widget's settings.
   [Kitchen timer and sleep timer](docs/user-guide.md#kitchen-timer-own-time-and-repeating-alarm).
+- **Standby can be designed.** Under **Settings → Fixed pages → Standby** (**Einstellungen → Feste Seiten → Standby**)
+  choose a template with a live preview: **Classic** (**Klassisch**, the default, looks as before), **Bedside**
+  (**Nachttisch**), **Clock + weather** (**Uhr + Wetter**), **Info wall** (**Info-Wand**), **Minimal OLED** or **Photo
+  frame** (**Fotorahmen**). **Customise** (**Anpassen**) opens the layout editor on the Standby page, where any widget
+  can be added, moved and resized. A part that needs an optional integration is left out when it is not set up.
+  [Standby](docs/user-guide.md#standby).
+- **Standby backgrounds:** **Like theme** (**Wie Theme**), **Black** (**Schwarz**), a **Gradient** (**Farbverlauf**) from
+  your accent colour, or your **Photos** (**Fotos**) as a slideshow (a folder or single pictures, changing every 30
+  seconds to 15 minutes; the pictures stay where they are). **Album cover with music** (**Albumcover bei Musik**, off by
+  default) lays the blurred cover behind everything while music plays.
+- **Optional slow drift for Standby** (**Langsam wandern**) on top of the pixel shift, on with **Minimal OLED**;
+  templates that keep an OLED screen mostly dark are marked **Easy on OLED** (**OLED-schonend**).
+- **Phones and tablets: the clock screensaver can use any clock design** (**Uhr des Bildschirmschoners**) and show the
+  date, the weather and the next Home Assistant appointment (**Unter der Uhr**), each only with the device's data areas,
+  with a preview in the device centre. [The clock screensaver](docs/phone-and-tablet.md#the-clock-screensaver).
 - **Skipped what's-new tours.** **Settings → Help & info** lists **Earlier what's-new tours** (**Frühere
   Neuheiten-Touren**) you have not seen yet, for example after a release without a card such as 0.33.1, each one
   startable; a started tour leaves the list, and **Hide list** (**Liste ausblenden**) clears it.

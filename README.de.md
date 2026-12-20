@@ -55,7 +55,8 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   wenn ein Spiel läuft, Medien bei Musik, Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist.
   Standardmäßig aus; jede Regel lässt sich ändern, und jede Ansicht kann Programmen oder Uhrzeiten deiner Wahl folgen.
 - **Ganz nach deinem Geschmack.** Fertige Vorlage wählen, dann Widgets verschieben, vergrößern und ergänzen, eigene
-  Widgets ohne Code bauen und aus zehn Themes in Hell und Dunkel wählen.
+  Widgets ohne Code bauen und aus zehn Themes in Hell und Dunkel wählen. Auch Standby gestaltest du selbst: sechs
+  Vorlagen mit Live-Vorschau, eigener Hintergrund und jedes Widget.
 - **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst für deine Daten; anonyme Nutzungszahlen (eine zufällige ID
   und die Version) nur, wenn du zustimmst. Fehlende Werte werden als nicht verfügbar gezeigt, nie erfunden. Smart Home, KI-Agenten und Discord sind freiwillige Erweiterungen.
 
@@ -84,7 +85,7 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   </tr>
 </table>
 
-Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshots.md).
+Weitere Bilder, alle Themes, die Uhrendesigns, die Hardware-Details und die Einrichtung: [Bildergalerie](docs/screenshots.md).
 
 ## Funktionen
 

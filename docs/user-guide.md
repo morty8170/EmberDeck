@@ -62,6 +62,8 @@ location](integrations.md#weather), the next appointment without a calendar in [
 choose a location. **Easy on OLED** (**OLED-schonend**) marks the templates that keep an OLED screen mostly dark. The
 clock of each template is a normal **Clock & date** widget in a fitting [design](#clock-designs).
 
+<p align="center"><img src="media/standby-templates.webp" width="80%" alt="Settings, Fixed pages, Standby: the six templates Classic, Bedside, Clock plus weather, Info wall, Minimal OLED and Photo frame as live previews"></p>
+
 **Customise** (**Anpassen**) opens the layout editor on the Standby page, in the extra fine grid (24 × 12, portrait
 12 × 24) whatever grid your Home pages use: add any widget from the [library](#the-widget-library), move and resize
 widgets and change their settings as on Home. The Standby is one page, so the editor offers no **Page** button there.
@@ -69,6 +71,8 @@ From **Classic** the page starts as the same view made of widgets; leaving the e
 **Discard**) brings the fixed view back. Once changed, the picker shows **Customised** (**Eigene Anpassung**); choosing a
 template again replaces your page, and the message offers **Undo** (**Rückgängig**). In normal use nothing on the
 Standby page can be moved; editing starts only from the settings.
+
+<p align="center"><img src="media/standby-editor.webp" width="70%" alt="The layout editor on the Standby page: a large outline clock, the weather and the calendar, with the edit bar below"></p>
 
 - **Standby background** (**Hintergrund im Standby**): **Like theme** (**Wie Theme**, the default), **Black**
   (**Schwarz**, pure black also in light themes), **Gradient** (**Farbverlauf**, from the accent colour) or **Photos**
@@ -177,6 +181,9 @@ The **Clock & date** widget's settings start with **Design** (**Design**): a sma
 then a live preview of the chosen one, then only the options that design uses. A new clock and every clock from an
 earlier version stay the digital clock they were until you pick another design.
 
+<p align="center"><img src="media/clock-designs.webp" width="80%" alt="Twelve clock designs side by side on one page: flip, word clock, retro LED, LCD, dot matrix, minimal, outline, stacked, rings, analog with orbit dial, day arc and world clock"></p>
+<p align="center"><img src="media/clock-editor.webp" width="80%" alt="The clock's settings with the design picker: a small preview of every design and the Word clock chosen"></p>
+
 | Design | What it shows |
 | --- | --- |
 | **Digital** | The clock as before: time, date line, place name |
@@ -231,6 +238,16 @@ sheet. The tabs **CPU**, **GPU**, **RAM**, **Drives** (**Laufwerke**), **Network
 and last). On a phone they stay in one row that you swipe sideways. On the PC the title of a
 **Network** card opens the network view, and **Sensor status** in the settings opens the temperatures.
 
+<p align="center"><img src="media/hardware-details.webp" width="80%" alt="Detail view Processor: load, clock, temperature, power draw, cores and threads, one bar per core and the history of the last hour"></p>
+<p align="center">
+  <img src="media/hardware-details-gpu.webp" width="49%" alt="Detail view Graphics card with video memory, temperatures, clocks, power draw and fan, and the last hour as charts">
+  <img src="media/hardware-details-ram.webp" width="49%" alt="Detail view Memory with the last hour and the five programs with the most memory, by name only">
+</p>
+<p align="center">
+  <img src="media/hardware-details-drives.webp" width="49%" alt="Detail view Drives with usage, read and write speed, temperature and health of three demo drives">
+  <img src="media/hardware-details-temps.webp" width="49%" alt="Detail view Temperatures with every sensor's current, lowest and highest value">
+</p>
+
 | View | Shows |
 | --- | --- |
 | **CPU** | Load, average clock and fastest core, temperature, power draw, the number of cores (and of threads where a core runs two), load per core (one bar per core, a core with two threads shows their average; many cores stay a few even rows), the last hour, the programs with the most processor load |
@@ -271,6 +288,12 @@ upload, ping, jitter, ping under load, cable, Wi-Fi or mobile) are kept in `spee
 and shown below the button with a small chart. The result depends on Cloudflare's nearest server and on what else uses
 the line; as the data limit ends a direction after a few seconds on very fast lines (around 1 Gbit/s and more), they
 can still be measured somewhat lower than they are.
+
+<p align="center">
+  <img src="media/speedtest.webp" width="49%" alt="The network view with a finished speed test: download, upload, ping, jitter and ping under load, and the recent measurements with two small charts">
+  <img src="media/speedtest-running.webp" width="49%" alt="A speed test in progress: the phase Measuring download with the current speed, a progress bar and Cancel">
+</p>
+<p align="center"><img src="media/phone-hardware-sheet.webp" width="30%" alt="The same processor details in a phone's sheet, in a generic phone frame, with the tabs in one row that swipes sideways"></p>
 
 ## Editing the layout
 
@@ -344,6 +367,10 @@ grid and its smallest sizes; how the widget looks on the device is shown in the 
 added.
 
 <p align="center"><img src="media/widget-library.webp" width="80%" alt="Widget library: search, categories and list on the left, the chosen widget live with its sizes and quick option on the right"></p>
+<p align="center">
+  <img src="media/widget-library-setup.webp" width="49%" alt="The library with Home switches chosen while Home Assistant is not connected: the preview shows the real not-connected state and a Set up button">
+  <img src="media/widget-library-small.webp" width="40%" alt="The library on a small 800 by 480 panel: the preview of the Timer as a page of its own with sizes, the page map and the kind of timer">
+</p>
 
 ## The widget builder
 
