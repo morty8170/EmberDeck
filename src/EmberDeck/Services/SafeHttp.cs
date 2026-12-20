@@ -28,7 +28,9 @@ public static class SafeHttp
     /// confirmed fingerprint); null keeps Windows' check.</param>
     /// <param name="cookies">false: the client neither keeps nor sends cookies (the anonymous usage numbers: nothing a
     /// server answers can link one request to the next).</param>
-    public static HttpClient Create(bool publicOnly, TimeSpan timeout, bool redirects = true, System.Net.Security.RemoteCertificateValidationCallback? certificate = null, bool cookies = true)
+    /// <param name="decompress">false: the client asks for no compression and unpacks nothing (the speed test counts the
+    /// bytes that really travel; a compressed answer would count more than arrived).</param>
+    public static HttpClient Create(bool publicOnly, TimeSpan timeout, bool redirects = true, System.Net.Security.RemoteCertificateValidationCallback? certificate = null, bool cookies = true, bool decompress = true)
     {
         if (TestHandler.Value is { } fake)
         {
@@ -38,7 +40,7 @@ public static class SafeHttp
         }
         var handler = new SocketsHttpHandler
         {
-            AllowAutoRedirect = redirects, MaxAutomaticRedirections = 4, AutomaticDecompression = DecompressionMethods.All,
+            AllowAutoRedirect = redirects, MaxAutomaticRedirections = 4, AutomaticDecompression = decompress ? DecompressionMethods.All : DecompressionMethods.None,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(8),
             UseCookies = cookies,
         };

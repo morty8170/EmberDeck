@@ -36,7 +36,8 @@ describe("PanelDialogs", () => {
   });
 
   it("opens exactly the dialog the panel names", async () => {
-    const expected: [Panel, string][] = [["shortcuts", "Alle Shortcuts"], ["hardware", "Sensorstatus"], ["media", "Mediensteuerung"], ["audio", "Dein Audiomixer"]];
+    // "Sensorstatus" opens the hardware details at the temperatures, which keep the sensor status (0.34).
+    const expected: [Panel, string][] = [["shortcuts", "Alle Shortcuts"], ["hardware", "Temperaturen"], ["media", "Mediensteuerung"], ["audio", "Dein Audiomixer"]];
     for (const [panel, title] of expected) {
       await render(<PanelDialogs {...routes({ panel })} />);
       expect(openDialogs()).toEqual([title]);

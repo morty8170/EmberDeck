@@ -73,6 +73,9 @@ public sealed class NetworkService
     /// <summary>True while any holder's request is valid.</summary>
     internal bool Wanted(DateTimeOffset now) { lock (_gate) return _wanted.Values.Any(until => now < until); }
 
+    /// <summary>The last internet ping in ms while something shows a ping, else null (the hardware history keeps it).</summary>
+    public double? PingInternet { get { lock (_gate) return _pingInternet; } }
+
     /// <summary>True when <see cref="Read"/> at <paramref name="now"/> would start a ping; pure, for tests.</summary>
     internal bool PingDue(DateTimeOffset now) { lock (_gate) return Wanted(now) && !_pinging && now - _pinged > Interval; }
 

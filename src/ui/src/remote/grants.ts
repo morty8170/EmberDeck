@@ -67,6 +67,8 @@ export const grantLabels = {
 export const controlCommands: ReadonlySet<string> = new Set([
   "media.control", "media.source", "spotify.act", "audio.set", "audio.default", "ha.toggle", "ha.call",
   "sleep.start", "sleep.pause", "sleep.resume", "sleep.extend", "sleep.cancel", "power.action",
+  // The speed test of the hardware card's network view (widgets/hardware/SpeedTest.tsx).
+  "speedtest.start", "speedtest.cancel",
 ]);
 export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "custom.run", "games.launch", "media.launch", "media.resume", "steam.open"]);
 

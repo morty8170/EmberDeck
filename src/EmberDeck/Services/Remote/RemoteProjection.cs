@@ -94,6 +94,9 @@ public static partial class RemoteProjection
         ["storage"] = (n, _) => Storage(n),
         ["batteries"] = Batteries,
         ["powerPlan"] = PowerPlan,
+        // The hardware detail views (RemoteProjection.Hardware.cs).
+        ["speedtest"] = (n, _) => SpeedTest(n),
+        ["processes"] = Processes,
         ["audio"] = Audio,
         ["audioError"] = (n, _) => Text(n),
         ["media"] = Media,

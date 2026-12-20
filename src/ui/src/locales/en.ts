@@ -26,6 +26,7 @@ import { enRights } from "./en-rights";
 import { enPhonefit } from "./en-phonefit";
 import { enTours34 } from "./en-tours34";
 import { enClock34 } from "./en-clock34";
+import { enHardware34 } from "./en-hardware34";
 import { enLibrary34 } from "./en-library34";
 
 export const en: Record<string, string> = {
@@ -2125,6 +2126,8 @@ export const en: Record<string, string> = {
   ...enTours34,
   // Clock designs: the designs, the faces' lines and the clock's settings (0.34).
   ...enClock34,
+  // Hardware detail views and the speed test (0.34, widgets/hardware/).
+  ...enHardware34,
   // The widget library with its live preview (0.34): categories, sizes, the page map, setting up an integration.
   ...enLibrary34,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).

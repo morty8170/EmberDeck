@@ -745,6 +745,11 @@ public sealed class RemoteCommandsTests
             ["github.stars"] = (RemoteTier.View, RemoteScopes.None),
             ["spotify.read"] = (RemoteTier.View, RemoteScopes.Media),
             ["photos.list"] = (RemoteTier.View, RemoteScopes.Photos),
+            // The hardware detail views (0.34, RemoteHardwareTests).
+            ["hardware.history"] = (RemoteTier.View, RemoteScopes.System),
+            ["speedtest.history"] = (RemoteTier.View, RemoteScopes.System),
+            ["speedtest.start"] = (RemoteTier.Control, RemoteScopes.System),
+            ["speedtest.cancel"] = (RemoteTier.Control, RemoteScopes.System),
             ["media.control"] = (RemoteTier.Control, RemoteScopes.Media),
             ["media.source"] = (RemoteTier.Control, RemoteScopes.Media),
             ["spotify.act"] = (RemoteTier.Control, RemoteScopes.Media),

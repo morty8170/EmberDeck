@@ -42,8 +42,11 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * +29,500 (0.34, lane clock, merged with the widget library: the twelve clock designs beside digital and analog with
  * their stylesheet, loaded when a clock shows one (clock/designs.tsx, about 20 kB JS and 25 kB CSS) but counted here like
  * every part a phone loads, the clock's settings and start part, and its design picker in the library; measured JS
- * 1,723,136, CSS 602,612; the panel's start measured JS 1,475,638, CSS 474,472, within its budget). */
-export const remoteBudget = { js: 1_730_000, css: 603_500 };
+ * 1,723,136, CSS 602,612; the panel's start measured JS 1,475,638, CSS 474,472, within its budget). JS +30,000 and CSS
+ * +8,500 (0.34, hardware detail views merged on top: the sheets of the hardware card's rows with the hour of history, the
+ * top programs and the speed test, about 26 kB JS and 8 kB CSS in their own part, loaded when a row is first tapped but
+ * counted here like every part a phone loads, and their English texts; measured JS 1,757,189, CSS 611,202). */
+export const remoteBudget = { js: 1_760_000, css: 612_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

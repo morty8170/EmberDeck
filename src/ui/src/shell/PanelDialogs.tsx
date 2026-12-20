@@ -19,6 +19,7 @@ import { addBreadcrumb } from "../report/breadcrumbs";
 import { hostRole } from "../transport";
 import { modeLabels, modes, type Mode, type Page, type Usage } from "../types";
 import { MediaWidget, ShortcutsWidget } from "../widgets";
+import { HardwareDetailHost } from "../widgets/hardware/hardwareDetailParts";
 import { HardwareDialog } from "./HardwareDialog";
 import { modeIcons, type Panel } from "./panels";
 
@@ -102,6 +103,8 @@ export function PanelDialogs({
     </Dialog>}
     {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded /></Dialog>}
     {panel === "hardware" && <HardwareDialog onClose={close} />}
+    {/* A row of a hardware card or the network card's title (widgets/hardware/detailTarget.ts). */}
+    <HardwareDetailHost />
     {panel === "media" && <Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={close}><MediaWidget expanded/></Dialog>}
     {panel === "settings" && <SettingsClose.Provider value={() => { close(); onSettingsTab(""); }}>
       <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { close(); onSettingsTab(""); }}

@@ -24,9 +24,10 @@ import { SensorWidget } from "./Sensors";
 import { WeatherWidget } from "./Weather";
 
 /** The register's switch for the five kinds (widgets/ never imports the register, widgetRegister.test.ts). */
-function WidgetContent({ widget: w, onOpen }: { widget: Widget; onOpen?: () => void }) {
+function WidgetContent({ widget: w }: { widget: Widget }) {
   switch (w.kind) {
-    case "sensors": return <SensorWidget widget={w} onOpen={onOpen} />;
+    // The hardware card opens its own detail views (0.34).
+    case "sensors": return <SensorWidget widget={w} />;
     case "network": return <NetworkWidget />;
     case "storage": return <StorageWidget widget={w} />;
     case "batteries": return <BatteriesWidget widget={w} />;
@@ -68,8 +69,8 @@ const weather: Weather = { provider: "Open-Meteo", attribution: "CC BY 4.0", upd
 const snapshot = { ...emptySnapshot, sensors, network, storage: { drives, at: 1 }, batteries: { devices, unsupported: [{ name: "", reason: "Eigenes Protokoll" }], at: 1, failedProviders: ["Logitech HID++"] } } as unknown as Snapshot;
 
 /** A card of `width` × `height` px with one widget, on a device with a layout of `form` (or the panel). */
-async function card(w: Widget, { role, form = "phone", width = 240, height = 180, controlMode, snap, onOpen }:
-  { role: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"]; snap?: Partial<Snapshot>; onOpen?: () => void }) {
+async function card(w: Widget, { role, form = "phone", width = 240, height = 180, controlMode, snap }:
+  { role: HostRole; form?: DeviceLayout["form"]; width?: number; height?: number; controlMode?: DeviceLayout["controlMode"]; snap?: Partial<Snapshot> }) {
   asRole(role);
   const profile = defaultProfile();
   profile.settings.weather = { ...profile.settings.weather, enabled: true, name: "Demo-Stadt", latitude: 50, longitude: 8 };
@@ -78,7 +79,7 @@ async function card(w: Widget, { role, form = "phone", width = 240, height = 180
   fakeDeck.actions.run.mockImplementation(async (method: string) => method === "weather.read" ? weather : undefined);
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
-  await render(<div className="app"><div className="grid-stack-item-content"><WidgetContent widget={w} onOpen={onOpen} /></div></div>);
+  await render(<div className="app"><div className="grid-stack-item-content"><WidgetContent widget={w} /></div></div>);
 }
 const label = (el: Element | null) => el?.getAttribute("aria-label");
 const stateOf = (el: Element | null) => el?.querySelector(".info-tile-state")?.textContent;
@@ -214,11 +215,12 @@ describe("hardware values that are old, missing or failing", () => {
     expect(document.querySelector(".sensor-row")?.textContent).toContain("Nicht verfügbar");
   });
 
-  it("keeps the way to the failure's details", async () => {
-    const onOpen = vi.fn();
-    await card(widget("sensors", three), { role: "remote", onOpen, snap: { sensorError: "Die Sensoren antworten nicht." } as Partial<Snapshot> });
+  it("keeps the way to the failure's details: the temperatures' sheet with the sensor status (0.34)", async () => {
+    await card(widget("sensors", three), { role: "remote", snap: { sensorError: "Die Sensoren antworten nicht." } as Partial<Snapshot> });
     await click(getByRole("button", "Die Sensoren antworten nicht. · Details"));
-    expect(onOpen).toHaveBeenCalledTimes(1);
+    const sheet = getByRole("dialog", "Temperaturen");
+    expect(sheet.textContent).toContain("Sensorstatus");
+    expect(sheet.textContent).toContain("Die Sensoren antworten nicht.");
   });
 });
 

@@ -123,7 +123,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "weather":
       return <WeatherWidget />;
     case "sensors":
-      return <SensorWidget widget={widget} onOpen={onOpen} />;
+      return <SensorWidget widget={widget} />;
     case "media":
       return <MediaCard widget={widget} />;
     case "mixer":

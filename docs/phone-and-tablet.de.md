@@ -49,7 +49,11 @@ verbindet sich von selbst neu.
   Handy.
 - Die Hardware-Karte zeigt am Handy dasselbe wie die Vorschau in der Gerätezentrale: Prozessor, Grafikkarte und
   Arbeitsspeicher mit Modell und den belegten RAM (Laufwerksnamen, der WLAN-Name und die Namen von Akku-Geräten bleiben
-  am PC; die Akku-Karte nennt sie nach ihrer Art, etwa **Maus** oder **Headset**). Mit den Knöpfen (auf einem Tablet
+  am PC; die Akku-Karte nennt sie nach ihrer Art, etwa **Maus** oder **Headset**). Ein Tipp auf eine ihrer Zeilen
+  öffnet die Hardware-Details in einem Blatt: die letzte Stunde, wie der PC sie mitschreibt, die Top-Programme (nur mit
+  dem Datenbereich **Fenster**, sonst sagt das Blatt, wo das freigegeben wird) und in der Netzwerk-Ansicht den
+  Speedtest. Der Speedtest misst immer die Leitung des PCs, wie das Blatt sagt (**Gemessen wird die Leitung des PCs,
+  nicht die dieses Geräts.**); Starten und Abbrechen braucht **Bedienen**. Mit den Knöpfen (auf einem Tablet
   oder mit **Knöpfe wie am PC**) öffnen **+N** im Audiomixer und der Name der Kachel **Lautstärke** am Handy den Mixer
   als Liste; der Balken der Lautstärke-Kachel stellt die Lautstärke ein (Antippen oder seitlich ziehen; Scrollen über
   einen Balken ändert nichts). Lautstärke ändern braucht **Bedienen**; mit **Nur ansehen** zeigen Kachel und Mixer, auch
@@ -335,7 +339,8 @@ Was jedes Widget direkt bedient:
 | **Timer** und der Musik-Sleep-Timer | Am Ring drehen stellt die Minuten (eine Umdrehung ist eine Stunde, wie bei einem Küchenwecker; der Sleep-Timer geht in 5-Minuten-Schritten), die Mitte antippen startet oder pausiert; der kleine Knopf setzt den Küchentimer zurück bzw. beendet den Sleep-Timer. Solange ein Timer läuft, wartet der Ring. Der Küchentimer braucht **PC-Steuerung**, der Sleep-Timer **Bedienen**. |
 | **Notizen** | Die Notiz antippen und im Blatt ganz lesen; weitere Notizen hinter **+N**. Auf dem Gerät nur lesend. |
 | **Checkliste** | Die Einträge, die passen, **+N** für alle. Ein Tipp auf einen Eintrag sagt **Abhaken geht nur am PC.** |
-| **Hardware**, **Laufwerke**, **Akkus** | Werte und Einträge als Kacheln: einen Hardware-Wert antippen für seinen Verlauf, ein Laufwerk oder einen Akku für Details; **+N** öffnet alle. Der Verlauf umfasst nur die Zeit, in der die Karte zu sehen war (**Der Verlauf füllt sich, solange die Karte zu sehen ist.**). |
+| **Hardware** | Eine Zeile antippen: ihre Detail-Ansicht im Blatt (Prozessor, Grafikkarte, Arbeitsspeicher, Laufwerke, Netzwerk oder Temperaturen, mit der letzten Stunde, wie der PC sie mitschreibt, den Top-Programmen und dem Speedtest); die Reiter oben wechseln die Ansicht. |
+| **Laufwerke**, **Akkus** | Einträge als Kacheln: ein Laufwerk oder einen Akku antippen für Details; **+N** öffnet alle. |
 | **Netzwerk** | Download, Upload oder Ping antippen: Verlauf und Details der Verbindung. |
 | **Wetter** | Die Karte antippen: **Nächste Stunden** und **Nächste Tage**. |
 | **Nachrichten**, **Kurse**, **GitHub** | Ganze Zeilen, **+N** für den Rest. Eine Zeile antippen für Details: die ganze Überschrift und Zusammenfassung mit **Im Browser öffnen** (öffnet den Artikel im Browser des Geräts), ein Kurs mit Verlauf und Quelle, die Detailansicht des Repositorys. |
@@ -361,7 +366,7 @@ Rechte in dieser Reihenfolge:
 
 | Recht | Was es auf dem Gerät erlaubt |
 | --- | --- |
-| **Bedienen** | Musik (Wiedergabe, Pause, Titel springen, Player wählen, Spotify), Lautstärke und Stummschalten, Audiogerät, Sleep-Timer sowie in Home Assistant Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer (auch deren Helligkeit, Stufe oder Position). Ohne dieses Recht kann das Gerät nur ansehen: **Nur ansehen**. |
+| **Bedienen** | Musik (Wiedergabe, Pause, Titel springen, Player wählen, Spotify), Lautstärke und Stummschalten, Audiogerät, Sleep-Timer, Starten und Abbrechen des Speedtests am PC sowie in Home Assistant Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer (auch deren Helligkeit, Stufe oder Position). Ohne dieses Recht kann das Gerät nur ansehen: **Nur ansehen**. |
 | **Home-Assistant-Skripte und Szenen** | Skripte und Szenen aus den Smart-Home-Kacheln. |
 | **Programme und Shortcuts starten** | Jede Art gespeicherter Shortcut-Kachel, die Blöcke eigener Widgets, Spiele, eine Musik-App starten oder fortsetzen, das Steam-Fenster und Chat oder Profil eines Steam-Freunds, siehe [Programme vom Handy starten](#programme-vom-handy-starten). |
 | **PC-Aktionen** | Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren, siehe unten. |
@@ -440,7 +445,9 @@ gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem Update](#rechte-nac
   nicht bedient; keine Schlösser, Alarmanlagen oder Kameras.
 - **Datenbereiche** je Gerät: **System**, **Medien**, **Wetter**, **Spiele**, **Smart Home**, **KI-Agenten** (mit dem
   5-Stunden- und dem Wochenlimit von Codex und Claude Code), **Kalender**, **Notizen**, **Fotos**, **Mitteilungen**,
-  **Discord-Sprachkanal**, **Steam-Freunde** und **Fenster** (Fenstertitel für den Fensterwechsler). Standardmäßig
+  **Discord-Sprachkanal**, **Steam-Freunde** und **Fenster** (Fenstertitel für den Fensterwechsler und, zusammen mit
+  **System**, die Namen der Top-Programme in den Hardware-Details: Programmnamen verraten wie Fenstertitel, was jemand am
+  PC tut). Standardmäßig
   bekommt ein neues Gerät alle (**Alle Datenbereiche** in Installer, Einrichtung und Kopplungsdialog); ohne diese Wahl
   die ersten sechs. Was ausgeschaltet ist, verlässt den PC nicht. Nie leere oder erfundene Werte.
 - **Mitteilungen:** Das Mitteilungen-Widget auf dem Gerät zeigt Titel, Text und Quelle der Mitteilungen von EmberDeck,

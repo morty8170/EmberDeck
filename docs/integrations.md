@@ -381,6 +381,12 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
   administrator rights). Values that are not available stay empty. If the PC has an integrated GPU next to a graphics
   card, the hardware widgets show the graphics card (the adapter with the most video memory); any other adapter can be
   picked in the widget's settings.
+- **Top programs** in the [hardware detail views](user-guide.md#hardware-details-and-speed-test): processor share and
+  memory (private working set) come from Windows' process list, graphics load and video memory per program from
+  Windows' performance counters "GPU Engine" and "GPU Process Memory" (as in the Task Manager), all without
+  administrator rights and only while such a view is open. Graphics drivers without these counters (some older
+  drivers, virtual machines) give no graphics values per program; the list says so. Network traffic per program is not
+  shown (it needs administrator rights).
 - **Not read:** mainboard sensors (CPU and case fans, voltages, mainboard temperatures). Reading them needs a kernel driver in the app itself, and
   EmberDeck runs without one (only the optional service reads the CPU package temperature). Without administrator
   rights many CPU clock and core temperature sensors also stay empty; the sensor choice marks them with "no value".

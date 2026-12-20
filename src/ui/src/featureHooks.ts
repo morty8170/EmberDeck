@@ -140,11 +140,12 @@ export function useDebounced<T>(effect: (value: T) => void, delay: number) {
 // its events). Each topic is renewed every 10 s; the host stops by itself 25 s after the last renewal, so a closed or
 // reloaded interface never leaves a reader running. While the window is hidden the readers are off and come back at
 // once (lease.ts).
-export type DemandTopic = "storage" | "batteries" | "power" | "network" | "agents" | "sensors" | "discord";
+// "processes": the top programs, only while a hardware detail view is open (widgets/hardware/).
+export type DemandTopic = "storage" | "batteries" | "power" | "network" | "agents" | "sensors" | "discord" | "processes";
 const demandLease = (topic: DemandTopic) =>
   // A failed renewal needs no handling: the next one follows in 10 s and the host logs a failed command itself.
   createLease((enabled) => void call("demand.set", { topic, enabled }).catch(() => undefined), 10_000, 1500, nativeAvailable, pageVisibleNow());
-const leases: Record<DemandTopic, Lease> = { storage: demandLease("storage"), batteries: demandLease("batteries"), power: demandLease("power"), network: demandLease("network"), agents: demandLease("agents"), sensors: demandLease("sensors"), discord: demandLease("discord") };
+const leases: Record<DemandTopic, Lease> = { storage: demandLease("storage"), batteries: demandLease("batteries"), power: demandLease("power"), network: demandLease("network"), agents: demandLease("agents"), sensors: demandLease("sensors"), discord: demandLease("discord"), processes: demandLease("processes") };
 onPageVisibility((visible) => { for (const lease of Object.values(leases)) lease.setVisible(visible); });
 let renewingWithSessions = false;
 /** On a phone or tablet a new session on the PC (after a drop, a switch between socket and HTTP) knows none of the

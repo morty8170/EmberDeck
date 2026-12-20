@@ -386,9 +386,14 @@ describe("preview frame between panel and phone page", () => {
 
   it("knows the read allowlist and cuts the state and profile like a device's", () => {
     expect([...previewReads].sort()).toEqual(["audio.spectrum", "demand.set", "display.list", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
-      "github.stars", "ha.events", "ha.watch", "markets.quotes", "media.apps", "network.ping", "notifications.list", "photos.list", "spotify.read", "steam.friends", "timer.read",
-      "weather.read", "windows.list"]);
+      "github.stars", "ha.events", "ha.watch", "hardware.history", "markets.quotes", "media.apps", "network.ping", "notifications.list", "photos.list", "speedtest.history",
+      "spotify.read", "steam.friends", "timer.read", "weather.read", "windows.list"]);
     expect(Object.keys(previewSnapshot(snapshot(), [])).sort()).toEqual(["time"]);
+    // The hardware detail views' top programs need both areas, as on the device (RemoteProjection.Processes).
+    const withPrograms = { ...snapshot(), processes: { at: 1, cpu: [], memory: [], gpu: [], warming: false } };
+    expect(previewSnapshot(withPrograms, ["windows"]).processes).toBeUndefined();
+    expect(previewSnapshot(withPrograms, ["system"]).processes).toBeUndefined();
+    expect(previewSnapshot(withPrograms, ["system", "windows"]).processes).toEqual(withPrograms.processes);
     const profile = defaultProfile();
     profile.deviceLayouts = [phone, tablet];
     expect(previewProfile(profile, null).deviceLayouts).toEqual([]);

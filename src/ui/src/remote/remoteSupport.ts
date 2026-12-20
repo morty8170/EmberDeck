@@ -50,7 +50,10 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   clock: live([], ["weather.read"], ["showSeconds", "showDate", "clockStyle", "clockFace", "clockNumbers", "clockHands", "timeZone", "zoneLabel",
     "clockDesign", "clockColor", "clockOwnColor", "clockFontFamily", "clockHours", "clockDateStyle", "clockWeekday", "clockWeek", "clockGlow", "clockMotion",
     "clockWords", "clockWordDots", "clockWordRegional", "clockZones", "clockDial"]),
-  sensors: live(["system"], ["demand.set"], ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds"]),
+  // A row opens its detail view (widgets/hardware/): the hour of history, the top programs (demand "processes", with the
+  // data area windows as well, else the list says where to share it), the network's speed test ("Bedienen" to start).
+  sensors: live(["system"], ["demand.set", "network.ping", "hardware.history", "speedtest.history", "speedtest.start", "speedtest.cancel"],
+    ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds"]),
   network: live(["system"], ["demand.set", "network.ping"], []),
   storage: live(["system"], ["demand.set"], ["storageDrives", "storageWarn", "storageDetails"]),
   batteries: live(["system"], ["demand.set"], ["batteryDevices", "batteryWarn"]),

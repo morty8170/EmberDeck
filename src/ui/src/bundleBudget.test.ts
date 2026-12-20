@@ -66,9 +66,10 @@ describe("start budget", () => {
     // (bundleBudget.ts), and in 0.34 for the picker of an own timer length and the audio devices' compact rows (measured
     // 568,845) and for its polish (the ring's text, the shared "Eigene Zeit" cell, the sleep timer's grid with the fade-out
     // choice, the picker's two columns; measured 573,562) and for the clock designs (merged with the widget library:
-    // measured JS 1,723,136, CSS 602,612); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(1_730_000);
-    expect(remoteBudget.css).toBeLessThanOrEqual(603_500);
+    // measured JS 1,723,136, CSS 602,612) and for the hardware detail views merged on top (measured JS 1,757,189,
+    // CSS 611,202); a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(1_760_000);
+    expect(remoteBudget.css).toBeLessThanOrEqual(612_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });
 
