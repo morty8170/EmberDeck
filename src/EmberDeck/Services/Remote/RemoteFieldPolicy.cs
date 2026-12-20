@@ -309,7 +309,7 @@ public static partial class RemoteFieldPolicy
     /// notification and Steam friends' ids.</summary>
     private static readonly FrozenSet<string> CoreNeverWidgetConfigKeys = new[]
     {
-        "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "custom", "longPress", "batteryNotify", "friendFavorites",
+        "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "timerRepeat", "custom", "longPress", "batteryNotify", "friendFavorites",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The words a sensor id may keep on its way to a device (ruling R46, E11 relaxed for the data area System):

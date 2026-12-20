@@ -27,6 +27,7 @@ public sealed class RemoteCommandsPcControlTests
             ["oled.toggle"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),
             // Its state comes with the data area System (powerPlan), so does the change.
             ["power.setPlan"] = (RemoteTier.Control, RemoteScopes.System, Grant.PcControl),
+            ["timer.dismiss"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),
             ["timer.extend"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),
             ["timer.pause"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),
             ["timer.reset"] = (RemoteTier.Control, RemoteScopes.None, Grant.PcControl),
@@ -345,6 +346,43 @@ public sealed class RemoteCommandsPcControlTests
     }
 
     [Fact]
+    public async Task OwnLengthInSecondsAndEndingTheRepeatingAlarmFromDevice()
+    {
+        var host = new Host();
+        var clock = DateTimeOffset.UnixEpoch.AddDays(20000);
+        using var kitchen = new TimerService(() => clock, schedule: false);
+        host.Answers["timer.set"] = args => args.ContainsKey("seconds") ? kitchen.SetSeconds(Str(args["id"])!, args["seconds"]!.GetValue<int>()) : kitchen.Set(Str(args["id"])!, args["minutes"]!.GetValue<double>());
+        host.Answers["timer.dismiss"] = args => { kitchen.Dismiss(Str(args["id"])!); return kitchen.Read([Str(args["id"])!]); };
+        host.Answers["timer.read"] = _ => kitchen.Read();
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.Control);
+        // An own length: whole seconds from 1 second to a day, the host's arguments carry "seconds" (no minutes).
+        var answer = (await table.RunAsync(phone, "timer.set", A("""{"widget":"w-timer","seconds":90}""")))!.AsObject();
+        Assert.Equal(90, answer["timers"]!["w-timer"]!["duration"]!.GetValue<int>());
+        Assert.Equal(90, host.Only("timer.set").Args["seconds"]!.GetValue<int>());
+        Assert.False(host.Only("timer.set").Args.ContainsKey("minutes"));
+        await table.RunAsync(phone, "timer.set", A("""{"widget":"w-timer","seconds":130}"""));
+        // The device reads the last own lengths with the timer (the newest first), plain numbers only.
+        var read = (await table.RunAsync(phone, "timer.read", A("{}")))!.AsObject();
+        Assert.Equal([130, 90], read["timers"]!["w-timer"]!["recent"]!.AsArray().Select(s => s!.GetValue<int>()));
+        Assert.Null(read["timers"]!["w-timer"]!["ringing"]);
+        foreach (var bad in new[] { "0", "-5", "86401", "1.5", "\"60\"" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "timer.set", A($$"""{"widget":"w-timer","seconds":{{bad}}}""")));
+        // The repeating alarm: the device sees since when it rings and can end it (with the right), everyone sees it end.
+        Assert.True(kitchen.Ring("w-timer"));
+        read = (await table.RunAsync(phone, "timer.read", A("{}")))!.AsObject();
+        Assert.NotNull(read["timers"]!["w-timer"]!["ringing"]);
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Control, pcControl: false), "timer.dismiss", """{"widget":"w-timer"}""")).Message);
+        Assert.True(kitchen.IsRinging);
+        var ended = (await table.RunAsync(phone, "timer.dismiss", A("""{"widget":"w-timer"}""")))!.AsObject();
+        Assert.Null(ended["timers"]!["w-timer"]!["ringing"]);
+        Assert.False(kitchen.IsRinging);
+        // Seconds are told to the PC as a clock, in plain words.
+        Assert.Contains($"Demo-Pixel|{Loc.T("Küchentimer auf 1:30", "Kitchen timer set to 1:30")}|0", host.Notices);
+        Assert.Contains(host.Notices, notice => notice.StartsWith($"Demo-Pixel|{Loc.T("Küchentimer-Alarm beendet", "Kitchen timer alarm ended")}|", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task WindowTitlesOnlyWithWindowsScope()
     {
         var host = new Host();
@@ -419,6 +457,7 @@ public sealed class RemoteCommandsPcControlTests
             ("dnd.set", """{"widget":"w-dnd","on":true}"""), ("power.setPlan", $$"""{"widget":"w-plan","id":"{{plan}}"}"""),
             ("timer.start", """{"widget":"w-timer"}"""), ("timer.pause", """{"widget":"w-timer"}"""), ("timer.reset", """{"widget":"w-timer"}"""),
             ("timer.set", """{"widget":"w-timer","minutes":5}"""), ("timer.extend", """{"widget":"w-timer","minutes":1}"""),
+            ("timer.set", """{"widget":"w-timer","seconds":90}"""), ("timer.dismiss", """{"widget":"w-timer"}"""),
             ("windows.focus", $$"""{"widget":"w-windows","id":"{{window}}"}"""),
         })
             Assert.Equal(LockedText, (await Refused(table, phone, method, args)).Message);

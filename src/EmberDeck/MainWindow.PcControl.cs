@@ -16,7 +16,7 @@ public partial class MainWindow
     /// "dnd".</summary>
     private void InitPcControl()
     {
-        _kitchen.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Emit("timers", _kitchen.Read()); });
+        _kitchen.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) { Emit("timers", _kitchen.Read()); SyncAlarmSound(); } });
         _kitchen.DndWanted += on => Dispatcher.BeginInvoke(() => { if (!_closed) Emit("dnd", new { on }); });
         _kitchen.Finished += done => Dispatcher.BeginInvoke(() => KitchenTimerFinished(done));
     }
@@ -29,6 +29,33 @@ public partial class MainWindow
         if (!TimerService.KitchenIds(_profile).Contains(done.Id)) { _kitchen.Forget(done.Id); return; }
         var notice = TimerService.Notice(done, DateTimeOffset.UtcNow, Loc.English);
         _notifications.Add(notice.Id, notice.Source, notice.Title, notice.Message, "normal");
+        // "Alarm wiederholen, bis ich ihn beende": the sound goes on here and on the devices that show the timer, until
+        // somebody ends it (a tap on the panel or a device) or 30 minutes have passed.
+        if (TimerService.RepeatingIds(_profile).Contains(done.Id)) _kitchen.Ring(done.Id);
+    }
+
+    private readonly System.Windows.Threading.DispatcherTimer _alarmSound = new() { Interval = TimeSpan.FromSeconds(3) };
+    private bool _alarmSoundWired;
+
+    /// <summary>The PC's repeating alarm: a short system sound every three seconds while a timer's alarm rings.</summary>
+    private void SyncAlarmSound()
+    {
+        if (!_alarmSoundWired)
+        {
+            _alarmSoundWired = true;
+            _alarmSound.Tick += (_, _) =>
+            {
+                if (_closed || !_kitchen.IsRinging) { _alarmSound.Stop(); return; }
+                System.Media.SystemSounds.Exclamation.Play();
+            };
+        }
+        if (_kitchen.IsRinging && !_closed)
+        {
+            if (_alarmSound.IsEnabled) return;
+            _alarmSound.Start();
+            System.Media.SystemSounds.Exclamation.Play();
+        }
+        else _alarmSound.Stop();
     }
 
     /// <summary>"Nicht stören" as last saved (a timer switches it on only when it is off).</summary>
@@ -54,7 +81,8 @@ public partial class MainWindow
 
     /// <summary>The panel hands over a timer it kept before this start (TimerService.Adopt).</summary>
     private object AdoptKitchenTimer(JsonNode args) => _kitchen.Adopt(Arg.Str(args, "id"), Arg.Int(args, "duration", 0),
-        args["end"] is null ? null : (long)Arg.Number(args, "end", 0), Arg.Int(args, "remaining", -1), Arg.Flag(args, "dndSet"));
+        args["end"] is null ? null : (long)Arg.Number(args, "end", 0), Arg.Int(args, "remaining", -1), Arg.Flag(args, "dndSet"),
+        args["recent"] is JsonArray recent ? recent.Select(s => s is JsonValue v && v.TryGetValue<int>(out var seconds) ? seconds : 0).ToArray() : null);
 
     /// <summary>"Nicht stören" from a device (RemoteCommands.PcControl.cs): the panel switches it in its profile.</summary>
     private object AskDnd(JsonNode args)

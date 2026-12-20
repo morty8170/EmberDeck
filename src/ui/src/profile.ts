@@ -615,6 +615,7 @@ const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boo
   ["shortcutGroup", (c) => c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)],
   ["haEntities", (c) => c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))],
   ["timerDnd", (c) => c.timerDnd !== undefined && typeof c.timerDnd !== "boolean"],
+  ["timerRepeat", (c) => c.timerRepeat !== undefined && typeof c.timerRepeat !== "boolean"],
   ["idleWeather", (c) => c.idleWeather !== undefined && typeof c.idleWeather !== "boolean"],
   ["cardStyle", (c) => c.cardStyle !== undefined && !cardStyles.includes(c.cardStyle)],
   ["accent", (c) => c.accent !== undefined && !validColor(c.accent)],

@@ -21,12 +21,21 @@ public sealed partial class TimerService : IDisposable
     public const int DefaultSeconds = 25 * 60;
     /// <summary>At most a day.</summary>
     public const int MaxSeconds = 24 * 60 * 60;
+    /// <summary>How many own lengths are kept for one tap (the picker's history).</summary>
+    public const int MaxRecent = 5;
+    /// <summary>A repeating alarm ends by itself after this long (safety cutoff: nobody is there, or a device was lost).</summary>
+    public const int AlarmMaxSeconds = 30 * 60;
 
     /// <summary>One timer: its length, its end while it runs, the time left while it stands, whether it switched "Nicht
     /// stören" on, and when it last rang (for a device that shows it later).</summary>
     public sealed record Kitchen(int Duration, DateTimeOffset? Ends, int Remaining, bool DndSet, DateTimeOffset? Rang)
     {
         public static readonly Kitchen Fresh = new(DefaultSeconds, null, DefaultSeconds, false, null);
+        /// <summary>The last own lengths in seconds (<see cref="SetSeconds"/>), the newest first, at most <see cref="MaxRecent"/>.</summary>
+        public IReadOnlyList<int> Recent { get; init; } = [];
+        /// <summary>Since when the alarm repeats (the widget's "Alarm wiederholen, bis ich ihn beende"), until somebody ends
+        /// it or <see cref="AlarmMaxSeconds"/> have passed.</summary>
+        public DateTimeOffset? Alarm { get; init; }
         public bool Running => Ends != null;
         /// <summary>Whole seconds left, rounded up as the widget shows them.</summary>
         public int Left(DateTimeOffset now) => Ends is { } end ? (int)Math.Max(0, Math.Ceiling((end - now).TotalMilliseconds / 1000)) : Remaining;
@@ -88,7 +97,7 @@ public sealed partial class TimerService : IDisposable
             {
                 askDnd = wantsDnd && !dndOn;
                 var left = Math.Max(1, timer.Left(_now()));
-                _timers[id] = timer with { Ends = _now().AddSeconds(left), Remaining = left, DndSet = askDnd || timer.DndSet };
+                _timers[id] = timer with { Ends = _now().AddSeconds(left), Remaining = left, DndSet = askDnd || timer.DndSet, Alarm = null };
             }
         }
         if (askDnd) DndWanted?.Invoke(true);
@@ -119,8 +128,8 @@ public sealed partial class TimerService : IDisposable
             var duration = Math.Min(MaxSeconds, timer.Duration + seconds);
             var added = duration - timer.Duration;
             _timers[id] = timer.Running
-                ? timer with { Duration = duration, Ends = timer.Ends!.Value.AddSeconds(added) }
-                : timer with { Duration = duration, Remaining = Math.Min(MaxSeconds, timer.Remaining + added) };
+                ? timer with { Duration = duration, Ends = timer.Ends!.Value.AddSeconds(added), Alarm = null }
+                : timer with { Duration = duration, Remaining = Math.Min(MaxSeconds, timer.Remaining + added), Alarm = null };
         }
         return Done(id);
     }
@@ -134,7 +143,7 @@ public sealed partial class TimerService : IDisposable
         {
             var timer = Get(id);
             dndSet = timer.DndSet;
-            _timers[id] = timer with { Ends = null, Remaining = timer.Duration, DndSet = false };
+            _timers[id] = timer with { Ends = null, Remaining = timer.Duration, DndSet = false, Alarm = null };
         }
         if (dndSet) DndWanted?.Invoke(false);
         return Done(id);
@@ -145,26 +154,78 @@ public sealed partial class TimerService : IDisposable
     {
         ValidId(id);
         if (!double.IsFinite(minutes) || minutes < 1 || minutes > MaxSeconds / 60) throw Arg.Invalid("minutes");
-        var seconds = (int)Math.Round(minutes * 60);
+        return SetLength(id, (int)Math.Round(minutes * 60), remember: false);
+    }
+
+    /// <summary>An own length in whole seconds (1 second up to a day), stopped; it goes to the front of the last own
+    /// lengths (<see cref="MaxRecent"/>, each only once) that every device offers for one tap.</summary>
+    public JsonObject SetSeconds(string id, int seconds)
+    {
+        ValidId(id);
+        if (seconds < 1 || seconds > MaxSeconds) throw Arg.Invalid("seconds");
+        return SetLength(id, seconds, remember: true);
+    }
+
+    private JsonObject SetLength(string id, int seconds, bool remember)
+    {
         bool dndSet;
         lock (_gate)
         {
             var timer = Get(id);
             dndSet = timer.DndSet;
-            _timers[id] = timer with { Duration = seconds, Ends = null, Remaining = seconds, DndSet = false };
+            var recent = remember ? Remember(timer.Recent, seconds) : timer.Recent;
+            _timers[id] = timer with { Duration = seconds, Ends = null, Remaining = seconds, DndSet = false, Alarm = null, Recent = recent };
         }
         if (dndSet) DndWanted?.Invoke(false);
         return Done(id);
     }
 
+    /// <summary>`seconds` first, the same lengths after it, at most <see cref="MaxRecent"/> in all.</summary>
+    public static IReadOnlyList<int> Remember(IEnumerable<int> recent, int seconds) =>
+        new[] { seconds }.Concat(recent.Where(s => s != seconds)).Take(MaxRecent).ToArray();
+
+    /// <summary>A timer that ran out starts its repeating alarm (the widget asks for it): the devices read it with the
+    /// timer and ring until <see cref="Dismiss"/> or <see cref="AlarmMaxSeconds"/>. Nothing for a timer that is gone, or
+    /// that runs or was changed since (a new start ends the alarm).</summary>
+    public bool Ring(string id)
+    {
+        lock (_gate)
+        {
+            if (!_timers.TryGetValue(id, out var timer) || timer.Running || timer.Alarm != null) return false;
+            _timers[id] = timer with { Alarm = _now() };
+        }
+        Changed?.Invoke();
+        Schedule();
+        return true;
+    }
+
+    /// <summary>Ends a repeating alarm ("Alarm beenden", on the panel or a device); false when none rings.</summary>
+    public bool Dismiss(string id)
+    {
+        ValidId(id);
+        lock (_gate)
+        {
+            if (!_timers.TryGetValue(id, out var timer) || timer.Alarm == null) return false;
+            _timers[id] = timer with { Alarm = null };
+        }
+        Changed?.Invoke();
+        Schedule();
+        return true;
+    }
+
+    /// <summary>Whether a repeating alarm rings (the PC's sound goes on while it does).</summary>
+    public bool IsRinging { get { lock (_gate) return _timers.Values.Any(t => t.Alarm != null); } }
+
     /// <summary>The panel hands over a timer it kept in its local storage before this start (until 0.30 the timers lived
     /// there). Taken only when the host has none for that widget yet: the host's own state always wins. A timer whose
     /// end passed while EmberDeck was closed rings right away, as the panel did.</summary>
-    public bool Adopt(string id, int duration, long? end, int remaining, bool dndSet)
+    public bool Adopt(string id, int duration, long? end, int remaining, bool dndSet, IReadOnlyList<int>? recent = null)
     {
         ValidId(id);
         if (duration is < 1 or > MaxSeconds) throw Arg.Invalid("duration");
         if (remaining < 0 || remaining > duration) throw Arg.Invalid("remaining");
+        // The kept own lengths: only valid ones, each once, at most MaxRecent (a list that is not one is not taken).
+        var kept = (recent ?? []).Where(s => s is >= 1 and <= MaxSeconds).Distinct().Take(MaxRecent).ToArray();
         DateTimeOffset? ends = null;
         if (end is { } ms)
         {
@@ -175,7 +236,7 @@ public sealed partial class TimerService : IDisposable
         lock (_gate)
         {
             if (_timers.ContainsKey(id)) return false;
-            _timers[id] = new Kitchen(duration, ends, remaining, dndSet, null);
+            _timers[id] = new Kitchen(duration, ends, remaining, dndSet, null) { Recent = kept };
         }
         Changed?.Invoke();
         Check();
@@ -196,17 +257,21 @@ public sealed partial class TimerService : IDisposable
     public void Check()
     {
         var finished = new List<Finish>();
+        var silenced = false;
         lock (_gate)
         {
             if (_disposed) return;
             var now = _now();
             foreach (var (id, timer) in _timers.ToList())
             {
+                // A repeating alarm that nobody ended: it stops by itself (safety cutoff).
+                if (timer.Alarm is { } since && since.AddSeconds(AlarmMaxSeconds) <= now) { _timers[id] = timer with { Alarm = null }; silenced = true; continue; }
                 if (timer.Ends is not { } end || end > now) continue;
                 finished.Add(new Finish(id, timer.Duration, timer.DndSet));
-                _timers[id] = timer with { Ends = null, Remaining = timer.Duration, DndSet = false, Rang = now };
+                _timers[id] = timer with { Ends = null, Remaining = timer.Duration, DndSet = false, Rang = now, Alarm = null };
             }
         }
+        if (silenced && finished.Count == 0) Changed?.Invoke();
         if (finished.Count > 0)
         {
             Changed?.Invoke();
@@ -220,15 +285,28 @@ public sealed partial class TimerService : IDisposable
     /// they come, translating only fixed ones).</summary>
     public static TimeUp Notice(Finish done, DateTimeOffset now, bool english)
     {
-        var minutes = Math.Round(done.Duration / 60.0).ToString(CultureInfo.InvariantCulture);
+        // Whole minutes as before; an own length with seconds as "1:30" (hours: "1:02:03").
+        var exact = done.Duration % 60 != 0;
+        var length = !exact ? Math.Round(done.Duration / 60.0).ToString(CultureInfo.InvariantCulture)
+            : done.Duration >= 3600 ? $"{done.Duration / 3600}:{done.Duration % 3600 / 60:00}:{done.Duration % 60:00}"
+            : $"{done.Duration / 60}:{done.Duration % 60:00}";
         return new TimeUp($"timer-{done.Id}-{now.ToUnixTimeMilliseconds()}", "Timer",
             english ? "Timer finished" : "Timer abgelaufen",
-            english ? $"{minutes} minutes are up." : $"{minutes} Minuten sind um.");
+            english ? $"{length} minutes are up." : $"{length} Minuten sind um.");
     }
+
+    /// <summary>The widget asks for a repeating alarm ("Alarm wiederholen, bis ich ihn beende").</summary>
+    public static bool IsRepeating(JsonObject widget) =>
+        IsKitchen(widget) && (widget["config"] as JsonObject)?["timerRepeat"] is JsonValue v && v.TryGetValue<bool>(out var on) && on;
+
+    /// <summary>The ids of the kitchen timers that repeat their alarm, on every page of every view and device layout.</summary>
+    public static IReadOnlySet<string> RepeatingIds(JsonNode? profile) => IdsOf(profile, IsRepeating);
 
     /// <summary>The ids of the kitchen timers of a saved profile: timer widgets that are not sleep timers, on every page
     /// of every view and of every device layout.</summary>
-    public static IReadOnlySet<string> KitchenIds(JsonNode? profile)
+    public static IReadOnlySet<string> KitchenIds(JsonNode? profile) => IdsOf(profile, IsKitchen);
+
+    private static IReadOnlySet<string> IdsOf(JsonNode? profile, Func<JsonObject, bool> wanted)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         if (profile is not JsonObject saved) return ids;
@@ -236,7 +314,7 @@ public sealed partial class TimerService : IDisposable
         if (saved["layouts"] is JsonObject layouts) foreach (var (_, list) in layouts) pages.AddRange(list as JsonArray ?? []);
         foreach (var layout in (saved["deviceLayouts"] as JsonArray ?? []).OfType<JsonObject>()) pages.AddRange(layout["pages"] as JsonArray ?? []);
         foreach (var widget in pages.OfType<JsonObject>().SelectMany(page => (page["widgets"] as JsonArray ?? []).OfType<JsonObject>()))
-            if (IsKitchen(widget) && Text(widget["id"]) is { } id) ids.Add(id);
+            if (wanted(widget) && Text(widget["id"]) is { } id) ids.Add(id);
         return ids;
     }
 
@@ -268,7 +346,8 @@ public sealed partial class TimerService : IDisposable
         lock (_gate)
         {
             if (_disposed) return;
-            var ends = _timers.Values.Where(t => t.Ends != null).Select(t => t.Ends!.Value).ToList();
+            var ends = _timers.Values.Where(t => t.Ends != null).Select(t => t.Ends!.Value)
+                .Concat(_timers.Values.Where(t => t.Alarm != null).Select(t => t.Alarm!.Value.AddSeconds(AlarmMaxSeconds))).ToList();
             due = ends.Count == 0 ? Timeout.Infinite : (long)Math.Clamp((ends.Min() - _now()).TotalMilliseconds + 20, 0, 60_000);
         }
         try { _tick.Change(due, Timeout.Infinite); }
@@ -282,6 +361,8 @@ public sealed partial class TimerService : IDisposable
         ["remaining"] = timer.Remaining,
         ["dndSet"] = timer.DndSet,
         ["rang"] = timer.Rang?.ToUnixTimeMilliseconds(),
+        ["recent"] = new JsonArray(timer.Recent.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
+        ["ringing"] = timer.Alarm?.ToUnixTimeMilliseconds(),
     };
 
     private static void ValidId(string id)

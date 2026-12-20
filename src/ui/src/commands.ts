@@ -290,12 +290,15 @@ export type Commands = {
   "timer.start": { args: { id: string; dnd?: boolean; dndOn?: boolean }; result: KitchenTimers };
   "timer.pause": { args: { id: string }; result: KitchenTimers };
   "timer.reset": { args: { id: string }; result: KitchenTimers };
-  /** A new length (the presets), stopped. */
-  "timer.set": { args: { id: string; minutes: number }; result: KitchenTimers };
+  /** A new length, stopped: `minutes` (the presets) or `seconds` (an own length, 1 s to 24 h; it joins the last five own
+   * lengths the timer reports as `recent`). Exactly one of them. */
+  "timer.set": { args: { id: string; minutes?: number; seconds?: number }; result: KitchenTimers };
   /** More time ("+1 Minute"), running or not. */
   "timer.extend": { args: { id: string; minutes: number }; result: KitchenTimers };
+  /** Ends a repeating alarm ("Alarm wiederholen, bis ich ihn beende") on the PC and every device. */
+  "timer.dismiss": { args: { id: string }; result: KitchenTimers };
   /** The panel hands over a timer it kept before this start (once; the host's own state wins). */
-  "timer.adopt": { args: { id: string; duration: number; end: number | null; remaining: number; dndSet: boolean }; result: boolean };
+  "timer.adopt": { args: { id: string; duration: number; end: number | null; remaining: number; dndSet: boolean; recent?: number[] }; result: boolean };
   "autostart.set": { args: { enabled: boolean }; result: true };
   "system.open": { args: { name: string }; result: true };
   "system.keyboard": { args: None; result: true };
