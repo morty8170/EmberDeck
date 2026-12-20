@@ -124,14 +124,20 @@
 .library-map > i { border-radius: 4px; background: #ffffff1f; }
 .library-map > b { border-radius: 4px; display: grid; place-items: center; color: var(--accent-ink); background: var(--accent); min-width: 0; min-height: 0; overflow: hidden; }
 .library-map > b svg { width: 14px; height: 14px; }
-.library-map.new-page { border-style: dashed; }
-.library-map-new { position: absolute; right: 6px; bottom: 4px; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+/* On a new page: a dashed page, its name under it (also under a narrow portrait map). */
+.library-map.new-page { border-style: dashed; margin-bottom: 20px; }
+.library-map-new { position: absolute; left: 0; top: calc(100% + 3px); display: inline-flex; align-items: center; gap: 4px; color: var(--muted);
+  font-size: 12px; white-space: nowrap; }
 
 /* A missing integration: the real state is in the preview, the way to the setup here. */
 .library-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 16px; border: 1px solid #51464e; background: #221e25; }
 .library-setup.missing { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 9%, #221e25); }
 .library-setup p { margin: 0; color: #e9dfe2; font-size: max(12px, calc(14px * var(--font-scale))); line-height: 1.45; }
 .library-setup .secondary-button { display: inline-flex; align-items: center; gap: 8px; }
+/* Only the way there (an optional extra the host keeps): one compact row. */
+.library-setup.unknown { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 8px 8px 8px 12px; }
+.library-setup.unknown p { flex: 1 1 140px; color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+.app .dialog.library-dialog .library-setup.unknown .secondary-button { min-height: 48px; padding: 6px 12px; }
 
 /* "Hinzufügen": always in view at the bottom. */
 .library-foot { flex: none; display: flex; justify-content: flex-end; gap: 12px; padding: 12px 0 18px; border-top: 1px solid #3e363c; margin-top: 4px; }
