@@ -95,6 +95,7 @@ behaviour; a patch version (0.x.y) only fixes things.
   one-liners, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest.
 - **Settings:** the actions in the left column (for example **Quit EmberDeck**, **EmberDeck beenden**) wrap onto a
   second line instead of adding a small horizontal scrollbar in German.
+
 ### Documentation
 
 - Both READMEs name the phone and tablet display (iPhone, iPad, Android) right in the opening text and under
