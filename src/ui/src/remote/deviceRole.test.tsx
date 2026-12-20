@@ -121,6 +121,17 @@ describe("the dashboard on a device", () => {
     expect(loaders.asked).toEqual([]);
   });
 
+  it("shows a projected profile with only some views (no Standby page) without breaking", async () => {
+    // The PC sends a device only the views of its device layout, unrepaired (RemoteProjection.Profile: automatic views
+    // off = Start only; a custom layout none). The Standby view's page (0.34) must not be needed then (e2e/remote.spec.ts).
+    setDeck((p) => { p.layouts = { standard: p.layouts.standard } as typeof p.layouts; });
+    asRole("remote");
+    await render(<App />);
+    await allPartsLoaded();
+    expect(document.querySelector(".app")?.getAttribute("data-role")).toBe("device");
+    expect(document.querySelectorAll(".grid-stack-item").length).toBeGreaterThan(0);
+  });
+
   it("remote role hides settings, setup, tour, updates", async () => {
     // A profile that would start the setup on the PC.
     setDeck((p) => { p.settings.onboarding = { step: "welcome" }; });
