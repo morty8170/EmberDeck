@@ -2,7 +2,7 @@
 // and the sections written inline here. Sections that are their own components live in the files next to this one.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, Bell, Bot, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
+  ArrowDown, ArrowUp, Bell, Bot, ChevronRight, CloudSun, Download, Globe, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
   LoaderCircle, MessageSquareWarning, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TabletSmartphone,
   Trash2, Upload, Workflow, Zap, type LucideIcon as LucideIconType,
 } from "lucide-react";
@@ -44,6 +44,9 @@ import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 import { releaseNotes } from "../onboarding/releaseNotes";
 import { rememberedSettingsPlace, settingsStart, useSettingsPlace } from "./settingsPlace";
+// "Fernzugriff" (remote access over a private VPN): part of the settings window's own chunk, with its English.
+import "../locales/en-vpn34";
+import { RemoteAccessSettings } from "./RemoteAccessSettings";
 // The window's own rules load with it (bundleBudget.ts); its shared ones stay in the global stylesheets.
 import "../styles/settings-window.css";
 
@@ -166,7 +169,7 @@ export function SettingsDialog({
   const groups: [string, [string, string][]][] = [
     [t("Aussehen"), [["themes", t("Themes")], ["appearance", t("Darstellung")], ["background", t("Hintergründe")]]],
     [t("Dashboard"), [["layouts", t("Seiten & Profile")], ["pages", t("Feste Seiten")], ["navigation", t("Menüleiste")], ["shortcuts", t("Shortcuts")]]],
-    [t("System"), [["display", t("Anzeige & Geräte")], ["remote", t("Handy & Tablet")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
+    [t("System"), [["display", t("Anzeige & Geräte")], ["remote", t("Handy & Tablet")], ["access", t("Fernzugriff")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
     [t("Verbindungen"), [["integrations", t("Integrationen")], ["agents", t("KI-Agenten")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Mitteilungen")]]],
     [t("Hilfe & Sicherheit"), [["security", t("Sicherheit & Kompatibilität")], ["report", t("Problem melden")], ["help", t("Hilfe & Info")]]],
   ];
@@ -175,6 +178,7 @@ export function SettingsDialog({
     themes: [Sparkles, t("Vorlagen, eigene, je Ansicht")], appearance: [Palette, t("Farbe, Schrift, Kartenstil")], background: [ImageIcon, t("Motiv, Bild, Video, Wallpaper Engine")],
     navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Panel, Handy & Tablet, Helligkeit")],
     remote: [TabletSmartphone, t("Koppeln, Geräte, Status, Firewall")],
+    access: [Globe, t("Unterwegs über ein privates VPN wie Tailscale")],
     layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
     weather: [CloudSun, t("Ort und Einheit")], automation: [Workflow, t("Wann welche Ansicht kommt")],
     integrations: [Plug, t("SteamGridDB, Discord, GitHub, Spotify, Steam, Kurse")], agents: [Bot, t("Claude Code: Anbindung, Freigaben, Limits")], ha: [House, t("Meldungen aus dem Haushalt")],
@@ -709,6 +713,7 @@ export function SettingsDialog({
             </>
           )}
           {current === "remote" && <RemoteSettings />}
+          {current === "access" && <RemoteAccessSettings />}
           {current === "shortcuts" && <ShortcutSettings />}
           {current === "weather" && <WeatherLocation />}
           {current === "automation" && <><ModeSettings hidePanelOnly={devicesOnly} /><div className="section-divider" /><AudioProfilesSettings /></>}

@@ -43,17 +43,28 @@ public sealed record PendingPair(string Name, string Via, byte[] Key, string Com
 /// <summary>
 /// Pairing of phones and tablets (E8, SR-09, SR-10). One window at a time, opened only on the PC: a QR secret (120 s)
 /// and a manual code (10 minutes). The first right proof uses the window up; nothing is stored until the host confirms
-/// (<see cref="Confirm"/>). The sixth wrong proof closes the window; three windows closed that way within 15 minutes
-/// lock pairing for 15 minutes. Thread-safe. Secrets, codes and nonces are never logged.
+/// (<see cref="Confirm"/>). Wrong proofs count per source address (the connection's remote address; a tailnet peer, a
+/// device in the LAN, the cable's 127.0.0.1): the sixth wrong proof of a source closes the window for that source, and
+/// three windows closed that way for the same source within 15 minutes lock that source out for 15 minutes – so one
+/// device that guesses never shuts pairing for everyone (remote access, THREAT_MODEL T25). A global cap stays above it:
+/// more than <see cref="WrongProofsAllowedInAll"/> wrong proofs of all sources together close the window for everyone,
+/// and three windows closed that way within 15 minutes lock pairing for 15 minutes. Thread-safe. Secrets, codes, nonces
+/// and source addresses are never logged.
 /// </summary>
 public sealed class RemotePairing
 {
     public static readonly TimeSpan QrLifetime = TimeSpan.FromSeconds(120);
     public static readonly TimeSpan ManualLifetime = TimeSpan.FromMinutes(10);
-    /// <summary>Wrong proofs a window survives; the next one closes it.</summary>
+    /// <summary>Wrong proofs one source may send to a window; its next one closes the window for that source.</summary>
     public const int WrongProofsAllowed = 5;
-    /// <summary>Windows closed by wrong proofs within <see cref="LockWindow"/> that lock pairing.</summary>
+    /// <summary>Windows closed for one source by its wrong proofs within <see cref="LockWindow"/> that lock that source out;
+    /// windows closed for everyone by the global cap within that time that lock pairing.</summary>
     public const int ClosedWindowsToLock = 3;
+    /// <summary>The global safety cap: wrong proofs of all sources together a window survives; the next one closes it for
+    /// everyone (above <see cref="WrongProofsAllowed"/>, so a single source never reaches it).</summary>
+    public const int WrongProofsAllowedInAll = 20;
+    /// <summary>Sources remembered at most; beyond them every new source shares one count (never unbounded memory).</summary>
+    public const int MaxSources = 256;
     public static readonly TimeSpan LockWindow = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(15);
     /// <summary>Bytes of the QR secret (128 bits).</summary>
@@ -73,7 +84,11 @@ public sealed class RemotePairing
         public string? CableName { get; } = cableName;
         /// <summary>"cable" or "app": how a pairing with the cable secret is named.</summary>
         public string? CableVia { get; } = cableVia;
+        /// <summary>Wrong proofs of all sources together (the global cap).</summary>
         public int Wrong { get; set; }
+        /// <summary>Wrong proofs per source, and the sources this window is closed for.</summary>
+        public Dictionary<string, int> WrongBy { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> Out { get; } = new(StringComparer.Ordinal);
         /// <summary>Open while the longer-lived manual code is valid (the QR secret runs out first).</summary>
         public bool Open(DateTimeOffset now) => now < ManualExpires;
         public void Wipe()
@@ -88,8 +103,18 @@ public sealed class RemotePairing
     private readonly Func<int, byte[]> _random;
     private Window? _window;
     private long _windows;
+    // The global cap: windows closed for everyone, and the lock of all pairing.
     private readonly List<DateTimeOffset> _closedByGuessing = [];
     private DateTimeOffset? _lockedUntil;
+    // Per source: windows closed for it by its guesses, and its own lock.
+    private sealed class SourceState
+    {
+        public List<DateTimeOffset> Closed { get; } = [];
+        public DateTimeOffset? LockedUntil { get; set; }
+    }
+    private readonly Dictionary<string, SourceState> _sources = new(StringComparer.Ordinal);
+    /// <summary>The key every source shares once <see cref="MaxSources"/> are remembered, and the one of an unknown source.</summary>
+    private const string Overflow = "*", UnknownSource = "?";
 
     public RemotePairing() : this(RemoteCrypto.Random) { }
 
@@ -141,10 +166,33 @@ public sealed class RemotePairing
         lock (_gate) return !Locked(now) && _window?.Open(now) == true;
     }
 
-    /// <summary>The end of the lock, or null when pairing is not locked.</summary>
+    /// <summary>The end of the lock of all pairing (the global cap), or null when pairing is not locked.</summary>
     public DateTimeOffset? LockedUntil(DateTimeOffset now)
     {
         lock (_gate) return Locked(now) ? _lockedUntil : null;
+    }
+
+    /// <summary>The end of the lock that keeps <paramref name="source"/> out – its own or the global one, the later –, or
+    /// null when it may try.</summary>
+    public DateTimeOffset? LockedUntil(DateTimeOffset now, System.Net.IPAddress? source)
+    {
+        lock (_gate)
+        {
+            var global = Locked(now) ? _lockedUntil : null;
+            var own = SourceLocked(Key(source), now);
+            return global is { } g && own is { } o ? (g > o ? g : o) : global ?? own;
+        }
+    }
+
+    /// <summary>The key a source counts under: an IPv4 address (an IPv4-mapped one as IPv4) or a tailnet IPv6 address as it
+    /// is; any other IPv6 address by its /64 (one device can pick many addresses there); none: one shared "unknown".</summary>
+    internal static string Key(System.Net.IPAddress? source)
+    {
+        if (source is null) return UnknownSource;
+        if (source.IsIPv4MappedToIPv6) source = source.MapToIPv4();
+        if (source.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6 || RemoteSecurity.IsTailnetAddress(source)) return source.ToString();
+        var bytes = source.GetAddressBytes();
+        return Convert.ToHexString(bytes, 0, 8) + "/64";
     }
 
     /// <summary>
@@ -153,11 +201,12 @@ public sealed class RemotePairing
     /// for <see cref="PairResult.Ok"/>; the window is then used up. A broken frame counts as a wrong proof; a right proof
     /// for a secret that has run out is <see cref="PairResult.Closed"/> and does not count. The cable secret counts only on
     /// the loopback listener (<paramref name="loopback"/>); a pairing with it is shown and stored under the name adb gave
-    /// the device, when there is one.
+    /// the device, when there is one. <paramref name="source"/>: the connection's remote address, under which wrong proofs
+    /// and locks count (null: one shared "unknown" source).
     /// </summary>
-    public PairResult TryVerify(string nonceS, JsonNode? message, DateTimeOffset now, out PendingPair? pending, bool loopback = false)
+    public PairResult TryVerify(string nonceS, JsonNode? message, DateTimeOffset now, out PendingPair? pending, bool loopback = false, System.Net.IPAddress? source = null)
     {
-        var result = Verify(nonceS, message, now, out pending, loopback, out var proven);
+        var result = Verify(nonceS, message, now, out pending, loopback, Key(source), out var proven);
         if (proven is { } window)
         {
             try { CableProven?.Invoke(window); }
@@ -179,7 +228,7 @@ public sealed class RemotePairing
             return !Locked(now) && _window is { Cable: not null } open && open.Id == window && now + left < open.QrExpires;
     }
 
-    private PairResult Verify(string nonceS, JsonNode? message, DateTimeOffset now, out PendingPair? pending, bool loopback, out long? proven)
+    private PairResult Verify(string nonceS, JsonNode? message, DateTimeOffset now, out PendingPair? pending, bool loopback, string source, out long? proven)
     {
         ArgumentException.ThrowIfNullOrEmpty(nonceS);
         pending = null;
@@ -187,10 +236,14 @@ public sealed class RemotePairing
         lock (_gate)
         {
             if (Locked(now)) return PairResult.Locked;
+            source = Counted(source, now);
+            if (SourceLocked(source, now) != null) return PairResult.Locked;
             if (_window is not { } window || !window.Open(now)) { CloseWindow(); return PairResult.Closed; }
+            // This source used its tries on this window up: nothing more counts, not even a right proof.
+            if (window.Out.Contains(source)) return PairResult.Closed;
             if (message is not JsonObject frame || Text(frame, "t") != "pair" || Text(frame, "nonceC") is not { } nonceC || !RemoteAuth.ValidClientNonce(nonceC)
                 || Text(frame, "name") is not { Length: > 0 and <= NameLimit } name || !RemoteCrypto.TryFromB64Url(Text(frame, "proof"), 32, out var proof))
-                return Wrong(window, now);
+                return Wrong(window, source, now);
 
             // Every secret is always checked, in constant time each (the cable secret only counts over the cable).
             var byQr = RemoteCrypto.SameMac(RemoteCrypto.Hmac(window.Qr, "pair", nonceS, nonceC, name), proof);
@@ -201,7 +254,7 @@ public sealed class RemotePairing
             if (byQr) { if (now >= window.QrExpires) return PairResult.Closed; secret = window.Qr; via = "qr"; }
             else if (byCode) { if (now >= window.ManualExpires) return PairResult.Closed; secret = window.Manual; via = "code"; }
             else if (byCable) { if (now >= window.QrExpires) return PairResult.Closed; secret = window.Cable!; via = window.CableVia ?? RemotePairVia.Cable; name = window.CableName ?? name; }
-            else return Wrong(window, now);
+            else return Wrong(window, source, now);
 
             pending = new PendingPair(name, via, RemoteCrypto.Hmac(secret, "key", nonceS, nonceC), RemoteCrypto.CompareCode(secret, nonceS, nonceC));
             if (byCable) proven = window.Id;
@@ -236,17 +289,53 @@ public sealed class RemotePairing
         finally { CryptographicOperations.ZeroMemory(pending.Key); }
     }
 
-    /// <summary>Counts a wrong proof; the sixth closes the window, the third such window in 15 minutes locks pairing.</summary>
-    private PairResult Wrong(Window window, DateTimeOffset now)
+    /// <summary>Counts a wrong proof of <paramref name="source"/>. Above the global cap the window closes for everyone (the
+    /// third such window in 15 minutes locks pairing); otherwise the source's sixth closes the window for that source, and
+    /// the third such window for the same source in 15 minutes locks that source out.</summary>
+    private PairResult Wrong(Window window, string source, DateTimeOffset now)
     {
-        if (++window.Wrong <= WrongProofsAllowed) return PairResult.Wrong;
-        CloseWindow();
-        _closedByGuessing.RemoveAll(at => now - at >= LockWindow || at > now);
-        _closedByGuessing.Add(now);
-        if (_closedByGuessing.Count < ClosedWindowsToLock) return PairResult.Closed;
-        _closedByGuessing.Clear();
-        _lockedUntil = now + LockDuration;
+        if (++window.Wrong > WrongProofsAllowedInAll)
+        {
+            CloseWindow();
+            _closedByGuessing.RemoveAll(at => now - at >= LockWindow || at > now);
+            _closedByGuessing.Add(now);
+            if (_closedByGuessing.Count < ClosedWindowsToLock) return PairResult.Closed;
+            _closedByGuessing.Clear();
+            _lockedUntil = now + LockDuration;
+            return PairResult.Locked;
+        }
+        var mine = window.WrongBy[source] = window.WrongBy.GetValueOrDefault(source) + 1;
+        if (mine <= WrongProofsAllowed) return PairResult.Wrong;
+        window.Out.Add(source);
+        var state = _sources.TryGetValue(source, out var known) ? known : _sources[source] = new SourceState();
+        state.Closed.RemoveAll(at => now - at >= LockWindow || at > now);
+        state.Closed.Add(now);
+        if (state.Closed.Count < ClosedWindowsToLock) return PairResult.Closed;
+        state.Closed.Clear();
+        state.LockedUntil = now + LockDuration;
         return PairResult.Locked;
+    }
+
+    /// <summary>The key <paramref name="source"/> counts under now: itself while it is remembered or there is room (old
+    /// entries without a lock or a recent closed window go first), else the shared <see cref="Overflow"/> key.</summary>
+    private string Counted(string source, DateTimeOffset now)
+    {
+        if (_sources.ContainsKey(source) || _sources.Count < MaxSources) return source;
+        foreach (var (key, state) in _sources.ToList())
+        {
+            state.Closed.RemoveAll(at => now - at >= LockWindow || at > now);
+            if (state.Closed.Count == 0 && (state.LockedUntil is not { } until || now >= until)) _sources.Remove(key);
+        }
+        return _sources.Count < MaxSources ? source : Overflow;
+    }
+
+    /// <summary>The end of <paramref name="source"/>'s own lock, or null.</summary>
+    private DateTimeOffset? SourceLocked(string source, DateTimeOffset now)
+    {
+        if (!_sources.TryGetValue(source, out var state) || state.LockedUntil is not { } until) return null;
+        if (now < until) return until;
+        state.LockedUntil = null;
+        return null;
     }
 
     private bool Locked(DateTimeOffset now)

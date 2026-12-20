@@ -4,6 +4,7 @@
 // matching is forgiving (search.ts). `settingHomes` says for every profile setting where it is changed, so a new
 // global option cannot be left out of the settings and the search (settingsSearch.test.ts).
 import { msg } from "./i18n";
+import "./locales/en-vpn34";
 import type { Page, Profile, WidgetKind } from "./types";
 
 export type SettingKey = keyof Profile["settings"];
@@ -63,6 +64,10 @@ export const settingIndex: SettingEntry[] = [
   { tab: "remote", label: msg("Firewall-Freigabe"), words: "Firewall Windows Freigabe Regel freigeben entfernen Netzwerk öffentlich privat" },
   { tab: "remote", label: msg("Unsichtbar im Infobereich starten"), words: "Autostart Infobereich Tray versteckt unsichtbar ohne Fenster" },
   { tab: "remote", label: msg("Port"), words: "Port Netzwerkadapter Schnittstelle Erweitert 47823 Adapter" },
+  // "Fernzugriff": phones and tablets from the road over a private VPN (Tailscale); host-kept (remote.json) like the above.
+  { tab: "access", label: msg("Zugriff über VPN erlauben"), words: "Fernzugriff unterwegs VPN Tailscale mobil mobile Daten außer Haus Internet remote access" },
+  { tab: "access", label: msg("Firewall-Freigabe für VPN"), words: "Firewall VPN Tailscale Freigabe Regel freigeben" },
+  { tab: "access", label: msg("Tailscale-Name des PCs"), words: "MagicDNS Name ts.net Tailscale Adresse unterwegs Erweitert" },
   { tab: "layouts", label: msg("Raster"), words: "Spalten Zeilen grid 24 12 6 fein feiner kleiner halbe Höhe", keys: ["columns"] },
   { tab: "layouts", label: msg("Ausrichtung"), words: "Hochformat Querformat portrait landscape drehen", keys: ["orientation"] },
   { tab: "layouts", label: msg("Hochformat neu anordnen"), words: "Hochformat zurücksetzen" },

@@ -25,6 +25,19 @@ public interface INetworkWatch
 
     /// <summary>Watching on or off; off costs nothing (no events, no checks).</summary>
     void Watch(bool on);
+
+    /// <summary>The Tailscale adapter of the optional remote access ("Fernzugriff"): whether one is there and up, and its
+    /// tailnet addresses (RemoteSecurity.IsTailnetAddress), IPv4 first. Read from Windows' adapter list only – never from
+    /// Tailscale itself. A fake without it has none.</summary>
+    TailnetInfo Tailnet() => TailnetInfo.None;
+}
+
+/// <summary>The Tailscale adapter as the remote access needs it (<see cref="INetworkWatch.Tailnet"/>): one is listed
+/// (<paramref name="AdapterFound"/>), one is up (<paramref name="AdapterUp"/>), and the tailnet addresses of the adapters
+/// that are up, IPv4 first.</summary>
+public sealed record TailnetInfo(bool AdapterFound, bool AdapterUp, IReadOnlyList<(string Id, string Name, IPAddress Address)> Addresses)
+{
+    public static TailnetInfo None { get; } = new(false, false, []);
 }
 
 /// <summary>
@@ -64,6 +77,7 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     private bool _watching;
     private DateTimeOffset? _firstSignal;
     private IReadOnlyList<(string Id, string Name, IPAddress Address)>? _addresses;
+    private TailnetInfo? _tailnet;
     private DateTimeOffset _addressesAt;
     private static int _comFailureLogged;
     /// <summary>Tests: stand-ins for the adapters with their profiles and for Windows' address-change event.</summary>
@@ -97,14 +111,51 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
         return ReadAddresses();
     }
 
-    /// <summary>Reads the adapters now and keeps the list.</summary>
+    /// <summary>The Tailscale adapter, kept and read again like <see cref="LanAddresses"/> (one reading of the adapters
+    /// fills both).</summary>
+    public TailnetInfo Tailnet()
+    {
+        lock (_gate)
+            if (_tailnet is { } kept && _addresses != null && (_watching || DateTimeOffset.UtcNow - _addressesAt < KeepUnwatched)) return kept;
+        ReadAddresses();
+        lock (_gate) return _tailnet ?? TailnetInfo.None;
+    }
+
+    /// <summary>Reads the adapters now and keeps the list (and the Tailscale adapter).</summary>
     private IReadOnlyList<(string Id, string Name, IPAddress Address)> ReadAddresses()
     {
         IReadOnlyList<(string Id, string Name, IPAddress Address)> found;
-        try { found = Filter(Adapters()); }
-        catch (NetworkInformationException ex) { Log.Info("network-watch", "adapters: " + ex.GetType().Name); found = []; }
-        lock (_gate) { _addresses = found; _addressesAt = DateTimeOffset.UtcNow; }
+        TailnetInfo tailnet;
+        try
+        {
+            var adapters = Adapters().ToList();
+            found = Filter(adapters);
+            tailnet = TailnetFilter(adapters);
+        }
+        catch (NetworkInformationException ex) { Log.Info("network-watch", "adapters: " + ex.GetType().Name); found = []; tailnet = TailnetInfo.None; }
+        lock (_gate) { _addresses = found; _tailnet = tailnet; _addressesAt = DateTimeOffset.UtcNow; }
         return found;
+    }
+
+    /// <summary>The adapter names and descriptions that mark Tailscale's own adapter (case-insensitive part).</summary>
+    private const string TailscaleMark = "Tailscale";
+
+    /// <summary>Tailscale's adapter: its name or description names Tailscale (a renamed adapter keeps the driver's
+    /// description). Never the trust on its own: only together with an address of the tailnet ranges.</summary>
+    internal static bool IsTailscale(Adapter adapter) =>
+        adapter.Type != NetworkInterfaceType.Loopback
+        && (adapter.Name.Contains(TailscaleMark, StringComparison.OrdinalIgnoreCase) || adapter.Description.Contains(TailscaleMark, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The remote access's view of the adapters (pure): a Tailscale adapter listed, one up, and the tailnet
+    /// addresses (<see cref="RemoteSecurity.IsTailnetAddress"/>) of the Tailscale adapters that are up, IPv4 before IPv6. An
+    /// address of those ranges on any other adapter (a carrier's CGNAT, another VPN) never counts; the LAN list
+    /// (<see cref="Filter"/>) stays as it is.</summary>
+    internal static TailnetInfo TailnetFilter(IEnumerable<Adapter> adapters)
+    {
+        var tailscale = adapters.Where(IsTailscale).ToList();
+        var up = tailscale.Where(a => a.Status == OperationalStatus.Up).ToList();
+        var found = up.SelectMany(a => a.Addresses.Where(RemoteSecurity.IsTailnetAddress).Select(address => (a.Id, a.Name, Address: address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address)));
+        return new TailnetInfo(tailscale.Count > 0, up.Count > 0, [.. found.OrderBy(a => a.Address.AddressFamily == AddressFamily.InterNetwork ? 0 : 1)]);
     }
 
     private static IEnumerable<Adapter> Adapters() => NetworkInterface.GetAllNetworkInterfaces().Select(n => new Adapter(
@@ -256,8 +307,12 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     {
         if (_fingerprint != null) return _fingerprint();
         var categories = ReadCategories();
-        return string.Join(";", ReadAddresses().Select(a =>
+        var lan = string.Join(";", ReadAddresses().Select(a =>
             a.Id + "|" + a.Address + "|" + (Guid.TryParse(a.Id, out var id) && categories.TryGetValue(id, out var c) ? c : NetworkCategory.Unknown)));
+        // The remote access's VPN listener follows the Tailscale adapter's addresses the same way.
+        TailnetInfo tailnet;
+        lock (_gate) tailnet = _tailnet ?? TailnetInfo.None;
+        return lan + "#" + string.Join(";", tailnet.Addresses.Select(a => a.Id + "|" + a.Address));
     }
 
     private void Compare()

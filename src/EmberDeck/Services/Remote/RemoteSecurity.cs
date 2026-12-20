@@ -19,16 +19,60 @@ public static class RemoteSecurity
         };
     }
 
+    /// <summary>An address of a private VPN of the Tailscale kind (the optional remote access, "Fernzugriff"): IPv4 in the
+    /// shared address space 100.64/10 that Tailscale gives its devices, or IPv6 in Tailscale's own ULA prefix
+    /// fd7a:115c:a1e0::/48. Never one of <see cref="IsLanBindable"/>'s ranges, never wildcard, loopback, link-local or
+    /// public. The range alone is no proof (100.64/10 is also carrier-grade NAT): the VPN listener binds such an address
+    /// only on an adapter identified as Tailscale's (NetworkWatch.TailnetFilter).</summary>
+    public static bool IsTailnetAddress(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        var b = address.GetAddressBytes();
+        return address.AddressFamily switch
+        {
+            AddressFamily.InterNetwork => b[0] == 100 && (b[1] & 0xC0) == 64,
+            AddressFamily.InterNetworkV6 => b[0] == 0xFD && b[1] == 0x7A && b[2] == 0x11 && b[3] == 0x5C && b[4] == 0xA1 && b[5] == 0xE0,
+            _ => false,
+        };
+    }
+
+    /// <summary>The longest MagicDNS name accepted (a DNS name has at most 253 characters).</summary>
+    public const int TailnetNameLimit = 253;
+
+    /// <summary>The PC's MagicDNS name for the remote access as EmberDeck keeps it, or null when <paramref name="name"/> is
+    /// not one: trimmed and lower-cased, then strictly "&lt;machine&gt;.&lt;tailnet&gt;.ts.net" – at least one label before
+    /// the tailnet's, each label 1–63 characters of a–z, 0–9 and "-" (not at its start or end), no trailing dot, no port,
+    /// no IP address, at most <see cref="TailnetNameLimit"/> characters. Only such a name may stand beside the tailnet
+    /// address in the Host check of the VPN listener.</summary>
+    public static string? NormalizeTailnetName(string? name)
+    {
+        if (name is null) return null;
+        var text = name.Trim().ToLowerInvariant();
+        if (text.Length is 0 or > TailnetNameLimit || !text.EndsWith(".ts.net", StringComparison.Ordinal)) return null;
+        var labels = text.Split('.');
+        // machine, tailnet, "ts", "net": at least four labels.
+        if (labels.Length < 4) return null;
+        foreach (var label in labels)
+        {
+            if (label.Length is 0 or > 63 || label[0] == '-' || label[^1] == '-') return null;
+            if (!label.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-')) return null;
+        }
+        return text;
+    }
+
     static string Format(IPAddress a) => a.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{a}]" : a.ToString();
 
     /// <summary>The Host header must be exactly the bound address and port (anti DNS rebinding); on loopback the loopback
     /// literals 127.0.0.1 and [::1], never the name "localhost" (ruling R44: the phone opens http://127.0.0.1:&lt;port&gt;
-    /// over the cable; a page on "localhost" may come from another app on the phone's ::1, so it gets nothing here).</summary>
+    /// over the cable; a page on "localhost" may come from another app on the phone's ::1, so it gets nothing here). On the
+    /// VPN listener (<see cref="RemoteBinding.Vpn"/>) also the PC's MagicDNS name with the port, when the person set one
+    /// (<see cref="RemoteBinding.DnsName"/>, <see cref="NormalizeTailnetName"/>); the LAN listener keeps its one rule.</summary>
     public static bool IsAllowedHost(string? host, RemoteBinding binding)
     {
         if (string.IsNullOrEmpty(host)) return false;
         var p = binding.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (string.Equals(host, $"{Format(binding.Address)}:{p}", StringComparison.OrdinalIgnoreCase)) return true;
+        if (binding.Vpn) return binding.DnsName is { } name && NormalizeTailnetName(name) == name && string.Equals(host, $"{name}:{p}", StringComparison.OrdinalIgnoreCase);
         return binding.Loopback && (host == $"127.0.0.1:{p}" || host == $"[::1]:{p}");
     }
 

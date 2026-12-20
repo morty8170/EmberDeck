@@ -129,3 +129,24 @@
 .remote-port .field { flex: 1 1 160px; margin: 0; }
 .remote-port > button { min-height: 48px; }
 .remote-error { color: #f0a08f; font-size: calc(13.5px * var(--font-scale)); }
+/* "Fernzugriff" (dialogs/RemoteAccessSettings.tsx): the guide, the checklist and the limits; calm surfaces like the rest. */
+.remote-to-access { margin: 2px 0 8px; }
+.vpn-not strong { display: block; margin-bottom: 2px; }
+.vpn-guide { margin: 8px 0 4px; padding-left: 22px; display: grid; gap: 10px; }
+.vpn-guide > li { line-height: 1.45; }
+.vpn-guide > li::marker { color: var(--accent); font-weight: 700; }
+.vpn-guide p { margin: 4px 0 0; }
+.vpn-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.vpn-price { margin: 6px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); }
+.vpn-checks { list-style: none; margin: 10px 0 6px; padding: 0; display: grid; gap: 8px; }
+.vpn-check { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: 14px; border: 1px solid #ffffff12; background: #ffffff05; }
+.vpn-check-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ffffff10; color: var(--muted); }
+.vpn-check[data-state="ok"] .vpn-check-mark { background: #83bf9a33; color: #83bf9a; }
+.vpn-check[data-state="fail"] .vpn-check-mark { background: #f0a08f26; color: #f0a08f; }
+.vpn-check-text strong { display: block; line-height: 26px; }
+.vpn-check-text p { margin: 2px 0 4px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+.vpn-check-text > button { margin-top: 4px; }
+.vpn-profile { margin: 4px 0 10px; }
+.vpn-name-address { font-size: calc(18px * var(--font-scale)); }
+.vpn-heading-icon { vertical-align: -3px; margin-right: 8px; color: var(--accent); }
+.vpn-limits { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); line-height: 1.45; }

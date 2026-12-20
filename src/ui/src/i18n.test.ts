@@ -15,6 +15,7 @@ import "./locales/en-spotify";
 import "./locales/en-direct-l9d";
 import "./locales/en-direct-l9h";
 import "./locales/en-direct-l9i1-sheet";
+import "./locales/en-vpn34";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
 // template without ${} counts), nothing computed. Computed texts (t(someVariable)) are host texts or data.

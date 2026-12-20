@@ -89,6 +89,14 @@ public sealed class RemoteSession : IRemoteCaller
     public string? LayoutId => _device.LayoutId;
     public RemoteHandles Handles { get; } = new();
     public bool Secure { get; }
+    /// <summary>The listener the session came through (<see cref="RemoteListeners"/>: "loopback", "lan" or the remote
+    /// access's "vpn"), for the phone's start reports only; by default from <see cref="Secure"/>.</summary>
+    public string Listener
+    {
+        get => _listener ?? (Secure ? RemoteListeners.Loopback : RemoteListeners.Lan);
+        init => _listener = RemoteListeners.All.Contains(value) ? value : null;
+    }
+    private readonly string? _listener;
     /// <summary>The page is in front on the device (last vis frame).</summary>
     public bool Visible => _visible;
     /// <summary>The device's CSS viewport (hello, then vis frames).</summary>
@@ -193,7 +201,7 @@ public sealed class RemoteSession : IRemoteCaller
 
     private void ApplyReport(JsonObject frame)
     {
-        var report = RemotePhoneReport.TryRead(frame, _device.Id, Secure, Now());
+        var report = RemotePhoneReport.TryRead(frame, _device.Id, Listener, Now());
         if (report == null) return;
         lock (_gate)
         {

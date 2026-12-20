@@ -49,6 +49,15 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
     /// cable by itself (E4). On unless switched off.</summary>
     public bool AppAutoUpdate { get; init; } = true;
 
+    /// <summary>"Zugriff über VPN erlauben" ("vpnEnabled"): the optional remote access – a second listener on the address of
+    /// a private VPN of the Tailscale kind (RemoteController's VPN listener). Off unless the person switched it on; an older
+    /// EmberDeck that rewrites remote.json drops it, which switches it off (never on).</summary>
+    public bool VpnEnabled { get; init; }
+
+    /// <summary>The PC's MagicDNS name the person entered for the remote access ("vpnName"; RemoteSecurity.NormalizeTailnetName,
+    /// lower case), or null: the VPN listener's Host check accepts it beside the tailnet address.</summary>
+    public string? VpnName { get; init; }
+
     public const string FileName = "remote.json";
     /// <summary>Not assigned in the IANA registry and outside the dynamic range 49152–65535 (E5).</summary>
     public const int DefaultPort = 47823;
@@ -84,6 +93,8 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             GrantsNotice = Number(json, "grantsNotice") is int notice and > 0 and <= RemoteDeviceStore.MaxDevices ? notice : null,
             DefaultsChosen = Flag(json, "defaultsChosen") == true,
             AppAutoUpdate = Flag(json, "appAutoUpdate") ?? Default.AppAutoUpdate,
+            VpnEnabled = Flag(json, "vpnEnabled") == true,
+            VpnName = RemoteSecurity.NormalizeTailnetName(Text(json, "vpnName")),
         };
         // The rights' own file: its version when it is higher, its defaults when remote.json lost them (an older
         // EmberDeck rewrote it); remote.json's own defaults win while it has them.
@@ -125,6 +136,8 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             ["grantsVersion"] = GrantsVersion,
             ["grantsNotice"] = GrantsNotice is int notice and > 0 ? notice : null,
             ["appAutoUpdate"] = AppAutoUpdate,
+            ["vpnEnabled"] = VpnEnabled,
+            ["vpnName"] = RemoteSecurity.NormalizeTailnetName(VpnName),
         };
         if (DefaultsChosen) json["defaultsChosen"] = true;
         AtomicFile.WriteAllText(path, json.ToJsonString(JsonOptions.Pretty));

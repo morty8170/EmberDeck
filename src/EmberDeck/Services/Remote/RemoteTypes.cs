@@ -137,8 +137,32 @@ public static class AndroidAppStates
 }
 
 /// <summary>The address the local server listens on: a private LAN address, or 127.0.0.1 for the USB mode
-/// (<paramref name="Loopback"/>).</summary>
-public sealed record RemoteBinding(IPAddress Address, int Port, bool Loopback);
+/// (<paramref name="Loopback"/>), or the tailnet address of the optional remote access over a private VPN
+/// (<see cref="Vpn"/>).</summary>
+public sealed record RemoteBinding(IPAddress Address, int Port, bool Loopback)
+{
+    /// <summary>The VPN listener ("Fernzugriff"): <see cref="Address"/> is a tailnet address
+    /// (RemoteSecurity.IsTailnetAddress) on the Tailscale adapter; never together with <see cref="Loopback"/>.</summary>
+    public bool Vpn { get; init; }
+
+    /// <summary>For the VPN listener only: the PC's MagicDNS name the Host check accepts beside the address (lower case,
+    /// RemoteSecurity.NormalizeTailnetName), or null.</summary>
+    public string? DnsName { get; init; }
+}
+
+/// <summary>The fixed words for a listener in refusals, phone reports and the diagnosis: the LAN listener, the USB mode's
+/// 127.0.0.1 listener and the VPN listener of the remote access.</summary>
+public static class RemoteListeners
+{
+    public const string Lan = "lan";
+    public const string Loopback = "loopback";
+    public const string Vpn = "vpn";
+
+    public static readonly IReadOnlyList<string> All = [Loopback, Lan, Vpn];
+
+    /// <summary>The word for a binding.</summary>
+    public static string Of(RemoteBinding binding) => binding.Loopback ? Loopback : binding.Vpn ? Vpn : Lan;
+}
 
 /// <summary>The connected device a remote command comes from. RemoteSession implements it; RemoteCommands only reads
 /// it. Lease holder for this caller: <c>Holders.Remote(SessionId)</c>.</summary>

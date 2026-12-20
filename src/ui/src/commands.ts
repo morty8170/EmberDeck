@@ -164,6 +164,11 @@ export type Commands = {
   "remote.app.remove": { args: { serial: string }; result: { ok: boolean } };
   /** "App automatisch aktualisieren" (`RemoteStatus.appAutoUpdate`). */
   "remote.app.autoUpdate": { args: { on: boolean }; result: true };
+  /** "Fernzugriff": `enabled` switches the VPN listener ("Zugriff über VPN erlauben"); `name` sets the PC's MagicDNS name
+   * ("…ts.net", strictly checked by the host; null or "" removes it). Host: MainWindow.RemoteVpn.cs. Never from a device. */
+  "remote.vpn": { args: { enabled?: boolean; name?: string | null }; result: RemoteStatus };
+  /** The remote access's own firewall rule (tailnet addresses only), added or removed with Windows' confirmation. */
+  "remote.vpn.firewall": { args: { action: "add" | "remove" }; result: RemoteStatus };
   /** The rights of newly paired devices: reads them, or with `set` saves them first (host: RemoteController.Defaults.cs,
    * lane L5a; normalized, "view" carries no right). `noticeSeen: true` closes the device centre's card about the one-time
    * raise for good (`RemoteStatus.grantsRaised`). Never from a device. */
@@ -471,7 +476,8 @@ export interface RemoteStatus {
   reason: string | null;
   firewall: "ok" | "missing" | "unknown"; category: "private" | "public" | "domain" | "unknown";
   isolated: boolean; startHidden: boolean;
-  pairing: { url: string; code: string; expires: string; manualExpires: string } | null;
+  /** `vpnUrl`: the same pairing over the remote access's VPN listener while it runs (the dialog offers the choice). */
+  pairing: { url: string; code: string; expires: string; manualExpires: string; vpnUrl?: string | null } | null;
   devices: RemoteDeviceInfo[];
   /** Adapters with a private LAN address the server could listen on (for `remote.configure` `interfaceId`). */
   interfaces: { id: string; name: string; address: string }[];
@@ -487,6 +493,18 @@ export interface RemoteStatus {
   /** How many paired devices the one-time raise of the rights gave more on the update (everything allowed, F2), while
    * the device centre's card about it is not closed (`remote.defaults` `noticeSeen`); null: no card. */
   grantsRaised?: number | null;
+  /** The optional remote access over a private VPN ("Fernzugriff"). Absent from a host without it. */
+  vpn?: RemoteVpnStatus | null;
+}
+/** The remote access over a private VPN of the Tailscale kind (host: RemoteVpnInfo). EmberDeck never asks Tailscale: the
+ * adapter and its address come from Windows' adapter list. `reason` while not listening: "off" | "noVpnAdapter" |
+ * "noVpnAddress" | "noFirewallRule" | "portInUse" | "portReserved" | "addressChanged" | "notAvailable" | null (starting).
+ * `address`: the tailnet address in use, else the one it would use. `category`: the Tailscale adapter's Windows profile
+ * (information only, the VPN listener does not need "Privat"). `name`: the MagicDNS name the person set, or null. */
+export interface RemoteVpnStatus {
+  enabled: boolean; listening: boolean; address: string | null; reason: string | null;
+  firewall: "ok" | "missing" | "unknown"; category: "private" | "public" | "domain" | "unknown";
+  adapterFound: boolean; adapterUp: boolean; name: string | null;
 }
 /** The USB mode (Android over the cable): a second listener on 127.0.0.1 and adb reverse (host: AdbBridge). */
 export interface RemoteUsbStatus {

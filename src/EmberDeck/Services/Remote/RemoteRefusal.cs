@@ -51,11 +51,19 @@ public static class RemoteRouteClasses
 }
 
 /// <summary>One refusal: its code (<see cref="RemoteRefusalCodes"/>), the route class (<see cref="RemoteRouteClasses"/>),
-/// whether the USB mode's loopback listener (true) or the LAN listener (false) refused, and when (UTC).</summary>
-public sealed record RemoteRefusal(string Code, string RouteClass, bool Loopback, DateTimeOffset At);
+/// whether the USB mode's loopback listener (true) or another listener (false) refused, and when (UTC).
+/// <see cref="Listener"/> names the listener (<see cref="RemoteListeners"/>: "loopback", "lan" or the remote access's
+/// "vpn").</summary>
+public sealed record RemoteRefusal(string Code, string RouteClass, bool Loopback, DateTimeOffset At)
+{
+    public string Listener { get; init; } = Loopback ? RemoteListeners.Loopback : RemoteListeners.Lan;
+}
 
 /// <summary>The page ("/") went out with 200 to a GET on one listener: the browser reached the server.</summary>
-public sealed record RemoteDocumentServed(bool Loopback, DateTimeOffset At);
+public sealed record RemoteDocumentServed(bool Loopback, DateTimeOffset At)
+{
+    public string Listener { get; init; } = Loopback ? RemoteListeners.Loopback : RemoteListeners.Lan;
+}
 
 /// <summary>What the server refused since it was created (across restarts of its listeners): a count per code (every code
 /// of <see cref="RemoteRefusalCodes.All"/>, zero included), the last refusal (an asset refusal replaces only another asset
@@ -65,11 +73,13 @@ public sealed record RemoteDocumentServed(bool Loopback, DateTimeOffset At);
 public sealed record RemoteRefusalSnapshot(IReadOnlyDictionary<string, long> Counts, RemoteRefusal? Last, DateTimeOffset? DocumentLoopback, DateTimeOffset? DocumentLan)
 {
     public long Total => Counts.Values.Sum();
+    /// <summary>When the remote access's VPN listener last served the page.</summary>
+    public DateTimeOffset? DocumentVpn { get; init; }
 }
 
 /// <summary>Counts the server's refusals and writes them to the log, throttled: per code at most one line per
 /// <see cref="LogInterval"/> (with the number left out since the last line), so a stranger in the network cannot flood
-/// the log. A line holds only the code, the route class and "loopback"/"lan". Thread-safe.</summary>
+/// the log. A line holds only the code, the route class and "loopback"/"lan"/"vpn". Thread-safe.</summary>
 internal sealed class RemoteRefusalLog
 {
     public static readonly TimeSpan LogInterval = TimeSpan.FromMinutes(1);
@@ -79,7 +89,7 @@ internal sealed class RemoteRefusalLog
     private readonly Dictionary<string, DateTimeOffset> _logged = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _quiet = new(StringComparer.Ordinal);
     private RemoteRefusal? _last;
-    private DateTimeOffset? _documentLoopback, _documentLan;
+    private DateTimeOffset? _documentLoopback, _documentLan, _documentVpn;
 
     /// <summary>The time (tests set their own).</summary>
     public Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.UtcNow;
@@ -89,16 +99,23 @@ internal sealed class RemoteRefusalLog
 
     /// <summary>Counts one refusal and logs it unless its code was logged within <see cref="LogInterval"/>.</summary>
     /// <exception cref="ArgumentException">A code or route class outside the fixed lists.</exception>
-    public RemoteRefusal Record(string code, string routeClass, bool loopback)
+    public RemoteRefusal Record(string code, string routeClass, bool loopback) =>
+        Record(code, routeClass, loopback ? RemoteListeners.Loopback : RemoteListeners.Lan);
+
+    /// <summary>Like <see cref="Record(string, string, bool)"/>, with the listener's word (<see cref="RemoteListeners"/>).</summary>
+    /// <exception cref="ArgumentException">A code, route class or listener outside the fixed lists.</exception>
+    public RemoteRefusal Record(string code, string routeClass, string listener)
     {
         if (!RemoteRefusalCodes.All.Contains(code)) throw new ArgumentException("Unknown refusal code.", nameof(code));
         if (!RemoteRouteClasses.All.Contains(routeClass)) throw new ArgumentException("Unknown route class.", nameof(routeClass));
+        if (!RemoteListeners.All.Contains(listener)) throw new ArgumentException("Unknown listener.", nameof(listener));
+        var loopback = listener == RemoteListeners.Loopback;
         string? line = null;
         RemoteRefusal refusal;
         lock (_gate)
         {
             var now = Clock();
-            refusal = new RemoteRefusal(code, routeClass, loopback, now);
+            refusal = new RemoteRefusal(code, routeClass, loopback, now) { Listener = listener };
             _counts[code]++;
             // A side request (the browser's /favicon.ico after a refused page, a stale build file) is counted, but never
             // hides the refusal of the page, socket or API before it: only an asset refusal follows an asset refusal.
@@ -108,7 +125,7 @@ internal sealed class RemoteRefusalLog
                 _logged[code] = now;
                 var quiet = _quiet.GetValueOrDefault(code);
                 _quiet[code] = 0;
-                var text = new StringBuilder("refused ").Append(code).Append(' ').Append(routeClass).Append(' ').Append(loopback ? "loopback" : "lan");
+                var text = new StringBuilder("refused ").Append(code).Append(' ').Append(routeClass).Append(' ').Append(listener);
                 if (quiet > 0) text.Append(" (+").Append(quiet.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(" not logged)");
                 line = text.ToString();
             }
@@ -119,20 +136,28 @@ internal sealed class RemoteRefusalLog
     }
 
     /// <summary>The page went out on a listener.</summary>
-    public RemoteDocumentServed Served(bool loopback)
+    public RemoteDocumentServed Served(bool loopback) => Served(loopback ? RemoteListeners.Loopback : RemoteListeners.Lan);
+
+    /// <summary>The page went out on the listener with this word (<see cref="RemoteListeners"/>).</summary>
+    public RemoteDocumentServed Served(string listener)
     {
         lock (_gate)
         {
             var now = Clock();
-            if (loopback) _documentLoopback = now;
-            else _documentLan = now;
-            return new RemoteDocumentServed(loopback, now);
+            switch (listener)
+            {
+                case RemoteListeners.Loopback: _documentLoopback = now; break;
+                case RemoteListeners.Vpn: _documentVpn = now; break;
+                default: _documentLan = now; listener = RemoteListeners.Lan; break;
+            }
+            return new RemoteDocumentServed(listener == RemoteListeners.Loopback, now) { Listener = listener };
         }
     }
 
     public RemoteRefusalSnapshot Snapshot()
     {
-        lock (_gate) return new RemoteRefusalSnapshot(new Dictionary<string, long>(_counts, StringComparer.Ordinal), _last, _documentLoopback, _documentLan);
+        lock (_gate)
+            return new RemoteRefusalSnapshot(new Dictionary<string, long>(_counts, StringComparer.Ordinal), _last, _documentLoopback, _documentLan) { DocumentVpn = _documentVpn };
     }
 }
 

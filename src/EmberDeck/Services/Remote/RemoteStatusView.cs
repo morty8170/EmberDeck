@@ -17,7 +17,21 @@ public sealed record RemoteDeviceInfo(
 }
 
 /// <summary>A running pairing offer: the address to open, the code, and when each expires.</summary>
-public sealed record RemotePairingInfo(string Url, string Code, DateTimeOffset Expires, DateTimeOffset ManualExpires);
+public sealed record RemotePairingInfo(string Url, string Code, DateTimeOffset Expires, DateTimeOffset ManualExpires)
+{
+    /// <summary>The same pairing over the remote access's VPN listener (its tailnet address or the MagicDNS name the person
+    /// set), while it runs; null otherwise. The pairing dialog lets the person choose which address the QR code carries.</summary>
+    public string? VpnUrl { get; init; }
+}
+
+/// <summary>The optional remote access over a private VPN ("Fernzugriff"; commands.ts: RemoteVpnStatus): the switch
+/// ("Zugriff über VPN erlauben", <paramref name="Enabled"/>), whether the VPN listener runs (<paramref name="Listening"/>)
+/// or why not (<paramref name="Reason"/>), the tailnet address it uses or would use (<paramref name="Address"/>), its own
+/// firewall rule ("ok", "missing", "unknown"), the Windows profile of the Tailscale adapter (information only: the VPN
+/// listener does not need "Privat"), whether a Tailscale adapter is listed and up, and the MagicDNS name the person set
+/// (<paramref name="Name"/>, or null).</summary>
+public sealed record RemoteVpnInfo(bool Enabled, bool Listening, string? Address, string? Reason, string Firewall, string Category,
+    bool AdapterFound, bool AdapterUp, string? Name);
 
 /// <summary>A network adapter with a private LAN address the server could listen on ("Schnittstelle").</summary>
 public sealed record RemoteInterfaceInfo(string Id, string Name, string Address);
@@ -86,6 +100,9 @@ public sealed record RemoteStatus(
     /// <summary>How many paired devices the one-time raise of the rights gave more (F2), while the device centre's card
     /// about it is not closed ("remote.defaults" <c>noticeSeen</c>); null: no card (<see cref="RemoteConfig.GrantsNotice"/>).</summary>
     public int? GrantsRaised { get; init; }
+
+    /// <summary>The remote access over a private VPN (<see cref="RemoteVpnInfo"/>); null where no controller builds it.</summary>
+    public RemoteVpnInfo? Vpn { get; init; }
 }
 
 /// <summary>Builds the status for the interface from the configuration and the paired devices.</summary>

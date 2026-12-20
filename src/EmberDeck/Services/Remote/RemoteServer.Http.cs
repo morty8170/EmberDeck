@@ -396,7 +396,7 @@ public sealed partial class RemoteServer
         if (running.Stop.IsCancellationRequested)
         {
             Busy(context.Response);
-            NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Api, binding.Loopback);
+            NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Api, binding);
             return;
         }
         var (viewport, form) = ReadHello(hello!);
@@ -414,7 +414,7 @@ public sealed partial class RemoteServer
         {
             auth.SignOut();
             Busy(context.Response);
-            NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Api, binding.Loopback);
+            NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Api, binding);
             return;
         }
         var challenge = RemoteAuth.ChallengeFrame(nonceS);
@@ -452,13 +452,13 @@ public sealed partial class RemoteServer
         }
         if (result == AuthResult.Revoked)
         {
-            NoteRefusal(RemoteRefusalCodes.Revoked, RemoteRouteClasses.Api, binding.Loopback);
+            NoteRefusal(RemoteRefusalCodes.Revoked, RemoteRouteClasses.Api, binding);
             await RefuseAsync(response, StatusCodes.Status403Forbidden, RemoteCloseCodes.Revoked).ConfigureAwait(false);
             return;
         }
         if (result != AuthResult.Ok || pending.Auth.Device is not { } signedIn)
         {
-            NoteRefusal(RemoteRefusalCodes.Auth, RemoteRouteClasses.Api, binding.Loopback);
+            NoteRefusal(RemoteRefusalCodes.Auth, RemoteRouteClasses.Api, binding);
             await RefuseAsync(response, StatusCodes.Status401Unauthorized, RemoteCloseCodes.AuthFailed).ConfigureAwait(false);
             return;
         }
@@ -476,7 +476,7 @@ public sealed partial class RemoteServer
                 var token = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
                 var http = new HttpSession(this, pending.Auth, token);
                 var session = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, http.SendAsync, http.CloseAsync, pending.Viewport,
-                    secure: binding.Loopback);
+                    secure: binding.Loopback) { Listener = RemoteListeners.Of(binding) };
                 http.Start(session);
                 running.Http.Sessions[token] = http;
                 // It belongs to this listener like a WebSocket session: stopping the listener (the USB one, or the LAN
@@ -496,7 +496,7 @@ public sealed partial class RemoteServer
         if (admitted == null)
         {
             pending.Auth.SignOut();
-            NoteRefusal(stopping ? RemoteRefusalCodes.Busy : RemoteRefusalCodes.Rate, RemoteRouteClasses.Api, binding.Loopback);
+            NoteRefusal(stopping ? RemoteRefusalCodes.Busy : RemoteRefusalCodes.Rate, RemoteRouteClasses.Api, binding);
             if (stopping) await RefuseAsync(response, StatusCodes.Status503ServiceUnavailable, RemoteCloseCodes.Shutdown).ConfigureAwait(false);
             else await RefuseAsync(response, StatusCodes.Status429TooManyRequests, RemoteCloseCodes.TooManyAttempts).ConfigureAwait(false);
             return;

@@ -13,6 +13,7 @@ import "../locales/en-app-pc";
 import "../locales/en-remote-pc";
 import "../locales/en-usb";
 import "../locales/en-troubleshoot";
+import "../locales/en-vpn34";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, CircleDashed, LifeBuoy, LoaderCircle, MessageSquareWarning, RefreshCw, AlertTriangle, X } from "lucide-react";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -71,10 +72,10 @@ const finishedSince = (d: RemoteDiagnosticsView, since: number) => {
   return !d.running && !Number.isNaN(last) && last >= since - 2000;
 };
 
-/** The connection that follows from what the caller knows: iPhone and iPad only over Wi-Fi, "not recognised on the
- * cable" over the cable. */
+/** The connection that follows from what the caller knows: iPhone and iPad over Wi-Fi or the remote access's VPN (never
+ * the cable), "not recognised on the cable" over the cable. */
 function viaFrom(device: TroubleDevice | undefined, symptom: Symptom | undefined, via: TroubleVia | undefined): TroubleVia | undefined {
-  if (device === "iphone" || device === "ipad") return "wlan";
+  if (device === "iphone" || device === "ipad") return via === "vpn" ? "vpn" : "wlan";
   // The app is put on the phone and started over the cable.
   if (symptom === "usb-not-found" || symptom === "app") return "usb";
   return via;
@@ -110,8 +111,13 @@ function issuesOf(status: RemoteStatus, via: TroubleVia) {
 /** The address to type on the phone: the PC's own one (Wi-Fi) or the phone's 127.0.0.1 (cable), and the short code
  * while a pairing is open. */
 function AddressBox({ status, via }: { status: RemoteStatus; via: TroubleVia }) {
-  const address = via === "usb" ? `http://127.0.0.1:${status.port}` : status.listening && status.address ? `http://${status.address}:${status.port}` : null;
-  if (!address) return <p className="muted">{t("Der Server läuft gerade nicht im Heimnetz, deshalb gibt es keine Adresse.")}</p>;
+  const vpn = status.vpn;
+  const vpnHost = vpn?.listening && vpn.address ? vpn.name ?? (vpn.address.includes(":") ? `[${vpn.address}]` : vpn.address) : null;
+  const address = via === "usb" ? `http://127.0.0.1:${status.port}`
+    : via === "vpn" ? vpnHost && `http://${vpnHost}:${status.port}`
+    : status.listening && status.address ? `http://${status.address}:${status.port}` : null;
+  if (!address) return <p className="muted">{via === "vpn" ? t("Der Fernzugriff läuft gerade nicht, deshalb gibt es keine VPN-Adresse.")
+    : t("Der Server läuft gerade nicht im Heimnetz, deshalb gibt es keine Adresse.")}</p>;
   return <div className="remote-address-box trouble-address">
     <small>{t("Am Handy in die Adresszeile des Browsers eintippen:")}</small>
     <p className="remote-address">{address}</p>
@@ -159,7 +165,7 @@ function StepCard({ step, index, status, via, onAction, open, label }: {
 }
 
 export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: givenDevice, via: givenVia, backdropClassName, place = "devicecenter", onShowUsb }: {
-  onClose: () => void; symptom?: Symptom; device?: "android" | "iphone" | "ipad"; via?: "wlan" | "usb"; backdropClassName?: string;
+  onClose: () => void; symptom?: Symptom; device?: "android" | "iphone" | "ipad"; via?: TroubleVia; backdropClassName?: string;
   /** Where it was opened (TroubleshootButton.tsx): no button leads to where the person already is. */
   place?: TroublePlace;
   /** The setup's own way to the USB assistant (its step "Per USB-Kabel verbinden"). */
@@ -267,6 +273,19 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
         openPairing(); onClose(); return;
       }
       case "retry": start(); return;
+      case "vpn-settings":
+        openSettingsTab("access");
+        onClose();
+        revealInSettings(".remote-access");
+        return;
+      case "vpn-firewall": {
+        const next = await run("remote.vpn.firewall", { action: "add" });
+        if (!remote.take(next)) return;
+        const ok = next.vpn?.firewall === "ok";
+        toast(ok ? t("Firewall-Freigabe für VPN angelegt.") : t("Firewall-Freigabe für VPN nicht angelegt: Windows hat nicht zugestimmt."));
+        if (ok) start();
+        return;
+      }
       case "firewall": {
         const next = await run("remote.firewall", { action: "add" });
         if (!remote.take(next)) return;
@@ -325,16 +344,19 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
   } else if (phase === "ask") {
     // Device and connection as segments side by side, what the phone shows as compact rows (two columns where there
     // is room): the whole question fits on a panel without hunting for the start button.
-    const askVia = !ios && !givenVia && symptom !== "usb-not-found" && symptom !== "app";
+    // iPhone and iPad: Wi-Fi or the remote access's VPN (never the cable); Android also the cable.
+    const askVia = !givenVia && symptom !== "usb-not-found" && symptom !== "app";
+    const viaOptions = ios ? [["wlan", t("WLAN")], ["vpn", t("Unterwegs (VPN)")]] as const
+      : [["wlan", t("WLAN")], ["usb", t("USB-Kabel (Android)")], ["vpn", t("Unterwegs (VPN)")]] as const;
     body = <>
       <h3 ref={headingRef} tabIndex={-1}>{t("Worum geht es?")}</h3>
       {(!givenDevice || askVia) && <div className="trouble-ask-row">
         {!givenDevice && <ChoiceChips label={t("Welches Gerät?")} value={device as TroubleDevice} columns={3}
           options={deviceChoices.map((c) => [c.value, c.label] as const)} onChange={setDevice} />}
-        {askVia && <ChoiceChips label={t("Wie ist das Gerät verbunden?")} value={chosenVia as TroubleVia} columns={2}
-          options={[["wlan", t("WLAN")], ["usb", t("USB-Kabel (Android)")]] as const} onChange={setVia} />}
+        {askVia && <ChoiceChips label={t("Wie ist das Gerät verbunden?")} value={(ios ? via : chosenVia) as TroubleVia} columns={ios ? 2 : 3}
+          options={viaOptions} onChange={setVia} />}
       </div>}
-      {ios && <p className="muted trouble-ios">{t("iPhone und iPad verbinden sich nur per WLAN.")}</p>}
+      {ios && <p className="muted trouble-ios">{t("iPhone und iPad verbinden sich per WLAN oder unterwegs per VPN, nicht per Kabel.")}</p>}
       <div className="trouble-symptoms">
         <ChoiceList label={t("Was siehst du am Handy?")} value={symptom as Symptom}
           options={SYMPTOMS.filter((s) => !(ios && (s === "usb-not-found" || s === "app"))).map((s) => ({ value: s, label: t(symptomLabels[s]), detail: symptomDetails[s] && t(symptomDetails[s]!) }))}

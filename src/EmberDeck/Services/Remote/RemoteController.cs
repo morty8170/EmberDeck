@@ -19,6 +19,10 @@ public static class RemoteReasons
     public const string NoAddress = "noAddress";
     /// <summary>The server could not start for another reason.</summary>
     public const string NotAvailable = "notAvailable";
+    /// <summary>The remote access's VPN listener: no Tailscale adapter is listed or up (RemoteVpnInfo.Reason).</summary>
+    public const string NoVpnAdapter = "noVpnAdapter";
+    /// <summary>The remote access's VPN listener: the Tailscale adapter is up but has no tailnet address.</summary>
+    public const string NoVpnAddress = "noVpnAddress";
 }
 
 /// <summary>A change of a paired device from the settings or the device centre ("remote.device.set"): a field that is
@@ -264,6 +268,7 @@ public sealed partial class RemoteController : IDisposable
     {
         _halted = false;
         await StopServer("stopped", null).ConfigureAwait(false);
+        await StopVpn("stopped", null).ConfigureAwait(false);
         await Reconcile().ConfigureAwait(false);
     });
 
@@ -281,13 +286,14 @@ public sealed partial class RemoteController : IDisposable
         };
         Save(next);
         var moved = next.Port != before.Port || next.InterfaceId != before.InterfaceId;
-        if (next.Port != before.Port) lock (_gate) _rule = null; // the rule names the port: read again
+        if (next.Port != before.Port) lock (_gate) { _rule = null; _vpnRule = null; } // the rules name the port: read again
         if (moved && Listening) await StopServer("stopped", null).ConfigureAwait(false);
-        // The USB mode listens on the same port and adb forwards exactly that one.
+        // The USB mode and the remote access listen on the same port (adb forwards exactly that one).
         if (next.Port != before.Port)
         {
             await StopUsb("stopped").ConfigureAwait(false);
             DropBridge();
+            await StopVpn("stopped", null).ConfigureAwait(false);
         }
         if (moved || next.Enabled != before.Enabled) { _halted = false; await Reconcile().ConfigureAwait(false); }
         else Raise();
@@ -302,15 +308,18 @@ public sealed partial class RemoteController : IDisposable
         _network.Watch(false);
         // The USB mode first: adb's rules must be gone before EmberDeck ends (the close waits only a moment for this turn).
         await StopUsb(reason).ConfigureAwait(false);
+        await StopVpn(reason, RemoteReasons.Off).ConfigureAwait(false);
         await StopServer(reason, RemoteReasons.Off).ConfigureAwait(false);
         Raise();
     });
 
-    /// <summary>Starts or stops so both listeners run exactly when they should. Inside a turn.</summary>
+    /// <summary>Starts or stops so every listener (LAN, USB, the remote access's VPN) runs exactly when it should. Inside a
+    /// turn.</summary>
     private async Task Reconcile()
     {
         await ReconcileLan().ConfigureAwait(false);
         await ReconcileUsb().ConfigureAwait(false);
+        await ReconcileVpn().ConfigureAwait(false);
     }
 
     /// <summary>The LAN listener. Inside a turn.</summary>
@@ -403,10 +412,10 @@ public sealed partial class RemoteController : IDisposable
     }
 
     /// <summary>Stops a running LAN listener (bye with <paramref name="bye"/>: "update" or "stopped") and ends an open
-    /// pairing window unless the USB mode's listener runs on. Inside a turn.</summary>
+    /// pairing window unless the USB mode's or the remote access's listener runs on. Inside a turn.</summary>
     private async Task StopServer(string bye, string? reason, NetworkCategory? category = null)
     {
-        var usbRuns = _server?.LoopbackBinding != null;
+        var usbRuns = _server?.LoopbackBinding != null || _server?.VpnBinding != null;
         if (_server?.Listening == true)
         {
             if (!usbRuns) _server.Pairing.Cancel();
@@ -813,7 +822,7 @@ public sealed partial class RemoteController : IDisposable
         var loopback = _server?.LoopbackBinding != null;
         if (loopback)
         {
-            if (!_server!.Listening)
+            if (!_server!.Listening && _server.VpnBinding == null)
             {
                 _server.Pairing.Cancel();
                 lock (_gate) _offer = null;
@@ -874,12 +883,20 @@ public sealed partial class RemoteController : IDisposable
 
     /// <summary>An address or a network profile changed: a running server whose address went away or changed, or whose
     /// network is no longer private, stops with the reason; a server that waits starts once the conditions hold
-    /// (never on a network that is not private).</summary>
+    /// (never on a network that is not private). The remote access's VPN listener follows the Tailscale adapter's address
+    /// the same way (<see cref="ReconcileVpn"/>).</summary>
     internal Task NetworkChanged() => Turn(async () =>
     {
         var config = Config;
         if (_halted || _server == null || !UsageMode.ServerWanted(config.Usage, config.Enabled)) return;
-        if (_server.Listening)
+        await LanNetworkChanged().ConfigureAwait(false);
+        await ReconcileVpn().ConfigureAwait(false);
+    });
+
+    /// <summary>The LAN listener's part of <see cref="NetworkChanged"/>. Inside a turn.</summary>
+    private async Task LanNetworkChanged()
+    {
+        if (_server!.Listening)
         {
             if (_server.Binding is not { } binding) return;
             string? bound;
@@ -905,7 +922,7 @@ public sealed partial class RemoteController : IDisposable
         string? reason;
         lock (_gate) reason = _reason;
         await StartServer(reason == RemoteReasons.AddressChanged ? reason : null).ConfigureAwait(false);
-    });
+    }
 
     /* ---------------- firewall ---------------- */
 
@@ -943,7 +960,7 @@ public sealed partial class RemoteController : IDisposable
     /// cable (USB mode); the status then carries it.</summary>
     public RemoteStatus StartPairing()
     {
-        if (_server is null || (!_server.Listening && _server.LoopbackBinding == null))
+        if (_server is null || (!_server.Listening && _server.LoopbackBinding == null && _server.VpnBinding == null))
             throw new InvalidOperationException("Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter „Handy & Tablet“.");
         // A pairing while the one-time raise is pending could be lifted by it later (RemoteController.Defaults.cs).
         RequireRaised();
@@ -995,7 +1012,7 @@ public sealed partial class RemoteController : IDisposable
     public void CancelPairing()
     {
         // A server that does not listen has no open window (stopping closed it).
-        if (_server is { } server && (server.Listening || server.LoopbackBinding != null)) server.Pairing.Cancel();
+        if (_server is { } server && (server.Listening || server.LoopbackBinding != null || server.VpnBinding != null)) server.Pairing.Cancel();
         lock (_gate) _offer = null;
         Raise();
     }
@@ -1155,10 +1172,15 @@ public sealed partial class RemoteController : IDisposable
         }
         var binding = _server is { Listening: true } server ? server.Binding : null;
         var loopback = _server?.LoopbackBinding;
-        // The pairing address on the LAN; over the cable when only the USB mode runs.
+        var vpn = _server?.VpnBinding;
+        // The pairing address on the LAN; over the cable when only the USB mode runs; over the VPN when only the remote
+        // access runs. The VPN's own address beside it while that listener runs (the pairing dialog offers the choice).
         var pairAt = binding ?? loopback;
-        var pairing = offer != null && pairAt != null && _server!.Pairing.IsOpen(_now())
-            ? new RemotePairingInfo(PairUrl(pairAt, offer.QrSecretB64), offer.ManualCode, offer.Expires, offer.ManualExpires)
+        var pairing = offer != null && (pairAt ?? vpn) != null && _server!.Pairing.IsOpen(_now())
+            ? new RemotePairingInfo(pairAt != null ? PairUrl(pairAt, offer.QrSecretB64) : VpnPairUrl(vpn!, offer.QrSecretB64), offer.ManualCode, offer.Expires, offer.ManualExpires)
+            {
+                VpnUrl = vpn != null ? VpnPairUrl(vpn, offer.QrSecretB64) : null,
+            }
             : null;
         var sessions = _hub.Sessions;
         var devices = _devices.All.Select(d =>
@@ -1174,6 +1196,7 @@ public sealed partial class RemoteController : IDisposable
         {
             AppAutoUpdate = config.AppAutoUpdate,
             GrantsRaised = RaisedNotice(config),
+            Vpn = VpnStatus(config),
         };
     }
 

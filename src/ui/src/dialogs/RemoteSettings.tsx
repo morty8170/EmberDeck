@@ -7,8 +7,10 @@
 // change, and the "remote" event brings changes made elsewhere (devices/useRemoteStatus.ts). Pairing and the device
 // centre open through their window events (devices/openDeviceCenter.ts).
 import "../locales/en-remote-pc";
+import "../locales/en-vpn34";
 import { useEffect, useId, useState } from "react";
-import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletSmartphone, Trash2, Wifi } from "lucide-react";
+import { Globe, LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletSmartphone, Trash2, Wifi } from "lucide-react";
+import { openSettingsTab } from "../IntegrationGuide";
 import { useDeckActions } from "../DeckContext";
 import type { DeviceDefaults, RemoteDeviceInfo, RemoteStatus, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
@@ -297,6 +299,9 @@ export function RemoteSettings() {
     <RemoteHints status={status} actions={actions} />
     <p className="info-box remote-plain" role="note"><strong>{t("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen")}</strong>{" "}
       <span>{t("Andere im selben Netz könnten mitlesen. Nicht in Gast-, Hotel- oder Firmennetzen einschalten.")}</span></p>
+    {/* From the road: the remote access over a private VPN has its own section (RemoteAccessSettings.tsx). */}
+    {status.usage !== "panel" && <button className="text-button remote-to-access" onClick={() => openSettingsTab("access")}>
+      <Globe size={16} aria-hidden="true" />{status.vpn?.listening ? t("Fernzugriff") : t("Von unterwegs verbinden: Fernzugriff")}</button>}
     <div className="help-actions">
       <button className="primary-button" disabled={!canPair(status)} aria-describedby={blocked ? blockedId : undefined} onClick={openPairing}>
         <QrCode size={18} aria-hidden="true" />{t("Gerät koppeln")}</button>

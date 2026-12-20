@@ -37,16 +37,19 @@ public sealed record PairDecision(RemoteDefaults Grants, string? LayoutChoice);
 /// <summary>
 /// The local server for phones and tablets (E4–E6, E9, E12; protocol v1): Kestrel on one private LAN address
 /// (<see cref="StartAsync"/>) and, for the USB mode, beside it on 127.0.0.1 of the same port
-/// (<see cref="StartLoopbackAsync"/>, no firewall rule needed; adb reverse brings the phone's 127.0.0.1 there). Each
-/// listener runs and stops on its own; sessions over loopback are secure (<c>ready.secure</c>, RemoteSession.Secure),
-/// those over the LAN never. Plain HTTP/1.1, set up without the ASP.NET host (no configuration files, environment
+/// (<see cref="StartLoopbackAsync"/>, no firewall rule needed; adb reverse brings the phone's 127.0.0.1 there), and for the
+/// optional remote access over a private VPN on the PC's tailnet address of the same port (<see cref="StartVpnAsync"/>,
+/// only an address of the tailnet ranges, never a wildcard). Each listener runs and stops on its own; sessions over
+/// loopback are secure (<c>ready.secure</c>, RemoteSession.Secure), those over the LAN or the VPN never (plain HTTP; on the
+/// VPN the tunnel encrypts it). Plain HTTP/1.1, set up without the ASP.NET host (no configuration files, environment
 /// variables or logging of addresses). Endpoints: <c>GET /</c> (remote.html), the build files, manifest and icons of
 /// <see cref="RemoteStatic"/>, <c>GET /m/&lt;cap&gt;/&lt;art&gt;/&lt;key&gt;</c> (pictures of a live session, see
 /// <see cref="RemotePictures"/>), <c>GET /ws</c> (the WebSocket) and the HTTP fallback <c>POST /api/*</c> for Safari's
 /// stuck WebSockets (RemoteServer.Http.cs; its sessions belong to their listener like the WebSocket's); everything else
 /// 404, other methods 405 without any CORS header.
 /// <para>Every request first passes the Host check (exactly the bound address and port, on loopback 127.0.0.1 and [::1],
-/// never "localhost" (ruling R44): missing 400, other 421, against DNS rebinding), then Sec-Fetch-Site and Origin when the browser sends them
+/// never "localhost" (ruling R44), on the VPN listener also the MagicDNS name the person set: missing 400, other 421,
+/// against DNS rebinding), then Sec-Fetch-Site and Origin when the browser sends them
 /// (403; another site only for a real top-level navigation to "/", <see cref="RemoteSecurity.IsAllowedFetch"/>, so the
 /// page Android opens through adb or a camera QR code loads; a 403 to a document navigation gets the fixed help page of
 /// <see cref="RemoteForbiddenPage"/>, everything else stays empty); the WebSocket and /api/* also need the exact
@@ -121,8 +124,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
     private readonly Func<PairRequest, Task<PairDecision?>>? _confirm;
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _sessionGate = new();
-    // The LAN listener (StartAsync) and the USB mode's loopback listener (StartLoopbackAsync), each on its own.
-    private volatile Running? _running, _loopback;
+    // The LAN listener (StartAsync), the USB mode's loopback listener (StartLoopbackAsync) and the remote access's VPN
+    // listener (StartVpnAsync), each on its own.
+    private volatile Running? _running, _loopback, _vpn;
     private int _sockets, _unsigned;
 
     /// <param name="hub">The connected sessions (shared with the host, which publishes to it).</param>
@@ -156,6 +160,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// <summary>The USB mode's 127.0.0.1 listener (<see cref="StartLoopbackAsync"/>); null while stopped.</summary>
     public RemoteBinding? LoopbackBinding => _loopback?.Binding;
 
+    /// <summary>The remote access's VPN listener (<see cref="StartVpnAsync"/>); null while stopped.</summary>
+    public RemoteBinding? VpnBinding => _vpn?.Binding;
+
     /// <summary>The pairing window of this server (opened on the PC with Start, used by the devices' pair frames). Kept
     /// across restarts, so a lock after wrong proofs holds.</summary>
     public RemotePairing Pairing { get; } = new();
@@ -172,6 +179,10 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// <summary>The addresses the LAN listener may bind (<see cref="RemoteSecurity.IsLanBindable"/>). Tests only let
     /// 127.0.0.1 count as such a LAN address, to run the LAN listener (sessions not secure) on a PC without one.</summary>
     internal Func<IPAddress, bool> LanBindable { get; set; } = RemoteSecurity.IsLanBindable;
+
+    /// <summary>The addresses the VPN listener may bind (<see cref="RemoteSecurity.IsTailnetAddress"/>). Tests only let
+    /// 127.0.0.1 count as such an address, to run the VPN listener on a PC without a tailnet.</summary>
+    internal Func<IPAddress, bool> VpnBindable { get; set; } = RemoteSecurity.IsTailnetAddress;
 
     /* ---------------- start and stop ---------------- */
 
@@ -206,6 +217,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(binding);
         // Its sessions are never secure: a loopback binding here would be the USB listener in the wrong place.
         if (binding.Loopback) throw new ArgumentException("The LAN listener never binds loopback; the USB mode uses StartLoopbackAsync.", nameof(binding));
+        if (binding.Vpn) throw new ArgumentException("The LAN listener never binds the VPN address; the remote access uses StartVpnAsync.", nameof(binding));
         var address = Bindable(binding);
         await _lifecycle.WaitAsync().ConfigureAwait(false);
         try
@@ -239,14 +251,41 @@ public sealed partial class RemoteServer : IAsyncDisposable
         finally { _lifecycle.Release(); }
     }
 
+    /// <summary>The remote access: a third listener on the PC's tailnet address (<paramref name="binding"/> with
+    /// <see cref="RemoteBinding.Vpn"/>; an address of <see cref="RemoteSecurity.IsTailnetAddress"/> only, its port the LAN
+    /// listener's; 0 picks a free one in tests), beside the others or alone. The controller starts it only on the Tailscale
+    /// adapter and with the VPN firewall rule in place. Its sessions are not secure (plain HTTP inside the VPN tunnel).</summary>
+    /// <exception cref="ArgumentException">Not a VPN binding, not a tailnet address, a MagicDNS name that is not one, or not a
+    /// valid port.</exception>
+    /// <exception cref="InvalidOperationException">The VPN listener runs already.</exception>
+    public async Task<RemoteStartResult> StartVpnAsync(RemoteBinding binding)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        if (!binding.Vpn || binding.Loopback) throw new ArgumentException("The VPN listener binds a VPN binding only.", nameof(binding));
+        var address = Bindable(binding);
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_vpn != null) throw new InvalidOperationException("Der lokale Server läuft schon.");
+            var (result, running) = await ListenAsync(binding, address).ConfigureAwait(false);
+            _vpn = running;
+            return result;
+        }
+        finally { _lifecycle.Release(); }
+    }
+
     /// <summary>The address to bind for <paramref name="binding"/>; throws for anything but a private LAN address or, with
-    /// <c>Loopback</c>, 127.0.0.1, and for a port outside 1024–65535 (0 picks a free port).</summary>
+    /// <c>Loopback</c>, 127.0.0.1, or, with <c>Vpn</c>, a tailnet address (with a valid MagicDNS name or none), and for a
+    /// port outside 1024–65535 (0 picks a free port).</summary>
     private IPAddress Bindable(RemoteBinding binding)
     {
         ArgumentNullException.ThrowIfNull(binding);
         var address = binding.Address.IsIPv4MappedToIPv6 ? binding.Address.MapToIPv4() : binding.Address;
-        if (binding.Loopback ? !address.Equals(IPAddress.Loopback) : !LanBindable(address))
-            throw new ArgumentException("The remote server binds to a private LAN address or, for USB, 127.0.0.1 only.", nameof(binding));
+        var fine = binding.Loopback ? !binding.Vpn && address.Equals(IPAddress.Loopback)
+            : binding.Vpn ? VpnBindable(address) && (binding.DnsName is null || RemoteSecurity.NormalizeTailnetName(binding.DnsName) == binding.DnsName)
+            : binding.DnsName is null && LanBindable(address);
+        if (!fine)
+            throw new ArgumentException("The remote server binds to a private LAN address, for USB 127.0.0.1, or for the remote access a tailnet address only.", nameof(binding));
         if (binding.Port != 0 && !RemoteConfig.ValidPort(binding.Port)) throw new ArgumentException("Invalid port.", nameof(binding));
         return address;
     }
@@ -314,7 +353,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             running.Dispose();
             throw;
         }
-        Log.Info(Area, "started" + (binding.Loopback ? " (loopback)" : ""));
+        Log.Info(Area, "started" + (binding.Loopback ? " (loopback)" : binding.Vpn ? " (vpn)" : ""));
         return (RemoteStartResult.Ok, running);
     }
 
@@ -362,11 +401,25 @@ public sealed partial class RemoteServer : IAsyncDisposable
         finally { _lifecycle.Release(); }
     }
 
+    /// <summary>Stops the remote access's VPN listener like <see cref="StopAsync"/> stops the LAN listener (the others run
+    /// on).</summary>
+    public async Task StopVpnAsync(string reason)
+    {
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var running = _vpn;
+            _vpn = null;
+            await StopListenerAsync(running, reason).ConfigureAwait(false);
+        }
+        finally { _lifecycle.Release(); }
+    }
+
     /// <summary>One listener's stop, inside the lifecycle lock (the field is cleared already).</summary>
     private async Task StopListenerAsync(Running? running, string reason)
     {
         if (running == null) return;
-        if (_running == null && _loopback == null) Pairing.Cancel();
+        if (_running == null && _loopback == null && _vpn == null) Pairing.Cancel();
         // Under the session gate: a sign-in either joined this listener's sessions before (ended below) or sees the stop.
         lock (_sessionGate) running.Stop.Cancel();
         await _hub.StopAll(reason == "update" ? "update" : "stopped", running.Sessions.ContainsKey).ConfigureAwait(false);
@@ -377,12 +430,13 @@ public sealed partial class RemoteServer : IAsyncDisposable
         }
         foreach (var connection in running.Connections.Keys) connection.Abort();
         running.Dispose();
-        Log.Info(Area, "stopped" + (running.Binding?.Loopback == true ? " (loopback)" : ""));
+        Log.Info(Area, "stopped" + (running.Binding?.Loopback == true ? " (loopback)" : running.Binding?.Vpn == true ? " (vpn)" : ""));
     }
 
     public async ValueTask DisposeAsync()
     {
         await StopLoopbackAsync("stopped").ConfigureAwait(false);
+        await StopVpnAsync("stopped").ConfigureAwait(false);
         await StopAsync("stopped").ConfigureAwait(false);
     }
 
@@ -501,7 +555,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
         if (encoding != null) response.Headers.ContentEncoding = encoding;
         response.ContentLength = body.Length;
         if (get) await response.Body.WriteAsync(body, context.RequestAborted).ConfigureAwait(false);
-        if (get && route == RemoteRouteClasses.Doc) NoteDocument(binding.Loopback);
+        if (get && route == RemoteRouteClasses.Doc) NoteDocument(RemoteListeners.Of(binding));
     }
 
     private static void Status(HttpResponse response, int status)
@@ -514,7 +568,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
     private void Refuse(HttpContext context, int status, string code, string route, RemoteBinding binding)
     {
         Status(context.Response, status);
-        NoteRefusal(code, route, binding.Loopback);
+        NoteRefusal(code, route, binding);
     }
 
     /// <summary>A 403 of the Sec-Fetch-Site or Origin check: for a document navigation (<see cref="WantsPage"/>) the fixed
@@ -530,7 +584,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// counted and logged like <see cref="Refuse"/>. The security headers are set already.</summary>
     private async Task PageAsync(HttpContext context, int status, string code, string route, RemoteBinding binding)
     {
-        NoteRefusal(code, route, binding.Loopback);
+        NoteRefusal(code, route, binding);
         var response = context.Response;
         var page = RemoteForbiddenPage.For(code, status);
         response.StatusCode = status;
@@ -569,16 +623,21 @@ public sealed partial class RemoteServer : IAsyncDisposable
     public event Action<RemoteDocumentServed>? DocumentServed;
 
     /// <summary>Counts, logs (throttled) and announces a refusal. Only fixed words.</summary>
-    internal void NoteRefusal(string code, string route, bool loopback)
+    internal void NoteRefusal(string code, string route, bool loopback) => NoteRefusal(code, route, loopback ? RemoteListeners.Loopback : RemoteListeners.Lan);
+
+    /// <summary>A refusal on the listener of <paramref name="binding"/> ("loopback", "lan" or "vpn").</summary>
+    internal void NoteRefusal(string code, string route, RemoteBinding binding) => NoteRefusal(code, route, RemoteListeners.Of(binding));
+
+    private void NoteRefusal(string code, string route, string listener)
     {
-        var refusal = RefusalLog.Record(code, route, loopback);
+        var refusal = RefusalLog.Record(code, route, listener);
         try { Refused?.Invoke(refusal); }
         catch (Exception ex) { Log.Info(Area, "refused handler: " + ex.GetType().Name); }
     }
 
-    private void NoteDocument(bool loopback)
+    private void NoteDocument(string listener)
     {
-        var served = RefusalLog.Served(loopback);
+        var served = RefusalLog.Served(listener);
         try { DocumentServed?.Invoke(served); }
         catch (Exception ex) { Log.Info(Area, "document handler: " + ex.GetType().Name); }
     }
@@ -629,7 +688,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             if (!placed || !unsigned.Taken)
             {
                 Busy(context.Response);
-                NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Ws, binding.Loopback);
+                NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Ws, binding);
                 return;
             }
             WebSocket socket;
@@ -647,12 +706,12 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 // InvalidOperationException: Kestrel's own count of upgraded connections is full.
                 Log.Info(Area, "accept: " + ex.GetType().Name);
                 if (!context.Response.HasStarted) Busy(context.Response);
-                NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Ws, binding.Loopback);
+                NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Ws, binding);
                 return;
             }
             using (socket)
             {
-                var connection = new Connection(this, running, binding, socket, unsigned);
+                var connection = new Connection(this, running, binding, socket, unsigned, context.Connection.RemoteIpAddress);
                 running.Connections.TryAdd(connection, 0);
                 try { await connection.RunAsync().ConfigureAwait(false); }
                 finally { running.Connections.TryRemove(connection, out _); }
@@ -816,8 +875,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
         catch (Exception ex) { Log.Info(Area, "command: " + ex.GetType().Name); }
     }
 
-    /// <summary>One WebSocket: challenge, sign-in or pairing, then the session's frames.</summary>
-    private sealed class Connection(RemoteServer server, Running running, RemoteBinding binding, WebSocket socket, UnsignedPlace unsigned)
+    /// <summary>One WebSocket: challenge, sign-in or pairing, then the session's frames. <c>source</c>: the connection's
+    /// remote address, only for the pairing's count of wrong proofs (never logged or shown).</summary>
+    private sealed class Connection(RemoteServer server, Running running, RemoteBinding binding, WebSocket socket, UnsignedPlace unsigned, IPAddress? source)
     {
         private readonly byte[] _buffer = new byte[MaxMessage + 1];
         private readonly RemoteAuth _auth = new();
@@ -1015,11 +1075,11 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 case AuthResult.Ok when _auth.Device is { } device:
                     return server.RememberClient(device, _client);
                 case AuthResult.Revoked:
-                    server.NoteRefusal(RemoteRefusalCodes.Revoked, RemoteRouteClasses.Ws, binding.Loopback);
+                    server.NoteRefusal(RemoteRefusalCodes.Revoked, RemoteRouteClasses.Ws, binding);
                     await CloseAsync(RemoteCloseCodes.Revoked, null).ConfigureAwait(false);
                     return null;
                 default:
-                    server.NoteRefusal(RemoteRefusalCodes.Auth, RemoteRouteClasses.Ws, binding.Loopback);
+                    server.NoteRefusal(RemoteRefusalCodes.Auth, RemoteRouteClasses.Ws, binding);
                     await CloseAsync(RemoteCloseCodes.AuthFailed, null).ConfigureAwait(false);
                     return null;
             }
@@ -1032,7 +1092,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
             var nonceS = _auth.TakeChallenge();
             if (nonceS == null) { await CloseAsync(RemoteCloseCodes.AuthFailed, null).ConfigureAwait(false); return; }
             // The cable's one-time secret counts only on the loopback listener (the phone on the cable, through adb reverse).
-            var result = server.Pairing.TryVerify(nonceS, frame, DateTimeOffset.UtcNow, out var pending, binding.Loopback);
+            // Wrong proofs count per source address (a guessing tailnet peer locks out only itself, THREAT_MODEL T25).
+            var result = server.Pairing.TryVerify(nonceS, frame, DateTimeOffset.UtcNow, out var pending, binding.Loopback, source);
             if (result != PairResult.Ok || pending == null)
             {
                 await CloseAsync(result switch
@@ -1130,7 +1191,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 else if (server._hub.Sessions.Count(s => s.Device.Id == device.Id) < MaxSessionsPerDevice)
                 {
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
-                        secure: binding.Loopback);
+                        secure: binding.Loopback) { Listener = RemoteListeners.Of(binding) };
                     // Ready goes first: whatever the hub publishes comes after it.
                     admitted.SendControl(ReadyFrame(device, admitted, appShipped, _auth.ReadyMac));
                     running.Sessions.TryAdd(admitted, 0);
@@ -1139,7 +1200,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             }
             if (admitted is not { } session)
             {
-                if (!stopping) server.NoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, binding.Loopback);
+                if (!stopping) server.NoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, binding);
                 await CloseAsync(stopping ? RemoteCloseCodes.Shutdown : RemoteCloseCodes.TooManyAttempts, null).ConfigureAwait(false);
                 return;
             }
@@ -1160,7 +1221,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     if (BadFrame(frame) is { } bad) { session.Close(bad); continue; }
                     if (!frames.TryTake())
                     {
-                        server.NoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, binding.Loopback);
+                        server.NoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, binding);
                         session.Close(RemoteCloseCodes.TooManyAttempts);
                         continue;
                     }
@@ -1172,7 +1233,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                         case CommandCheck.Repeated: continue;
                         case CommandCheck.Ok: break;
                         default:
-                            server.NoteRefusal(RemoteRefusalCodes.Mac, RemoteRouteClasses.Ws, binding.Loopback);
+                            server.NoteRefusal(RemoteRefusalCodes.Mac, RemoteRouteClasses.Ws, binding);
                             session.Close((int)WebSocketCloseStatus.PolicyViolation);
                             continue;
                     }
@@ -1180,7 +1241,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     {
                         case CommandAdmission.Drop: continue;
                         case CommandAdmission.DropAndClose:
-                            server.NoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, binding.Loopback);
+                            server.NoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, binding);
                             session.Close(RemoteCloseCodes.TooManyAttempts);
                             continue;
                     }

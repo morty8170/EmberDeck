@@ -10,6 +10,8 @@ export const REMOTE_CHECK_IDS = [
   "network-profile", "firewall-rule", "firewall-blocking", "adapter-choice", "adapter-virtual", "listener-lan", "port-free", "self-reach-lan",
   "usb-adb", "usb-device", "usb-reverse", "phone-reached", "phone-boot",
   "app-installed", "app-install", "app-start",
+  // The optional remote access over a private VPN ("Fernzugriff"): "off" while its switch is off.
+  "vpn-adapter", "vpn-profile", "vpn-firewall", "vpn-listener", "vpn-self-reach",
 ] as const;
 export type RemoteCheckId = (typeof REMOTE_CHECK_IDS)[number];
 
@@ -30,6 +32,7 @@ export const REMOTE_CHECK_CODES = [
   "no-device", "device-unauthorized", "device-offline", "device-wireless", "reverse-missing", "reverse-wide",
   "page-refused", "no-request", "not-reached", "phone-error", "no-report",
   "app-unavailable", "app-missing", "app-outdated", "app-newer", "app-installing", "app-install-failed", "app-error",
+  "vpn-adapter-missing", "vpn-adapter-down", "vpn-address-missing",
 ] as const;
 export type RemoteCheckCode = (typeof REMOTE_CHECK_CODES)[number];
 
@@ -47,7 +50,8 @@ export type RemoteRefusalCode = (typeof REMOTE_REFUSAL_CODES)[number];
 export const REMOTE_ROUTE_CLASSES = ["doc", "asset", "ws", "api"] as const;
 export type RemoteRouteClass = (typeof REMOTE_ROUTE_CLASSES)[number];
 
-export type RemoteListener = "loopback" | "lan";
+/** "vpn": the remote access's listener on the PC's tailnet address (host: RemoteListeners). */
+export type RemoteListener = "loopback" | "lan" | "vpn";
 
 /** One check's result. */
 export interface RemoteDiagnosticCheck {
@@ -76,7 +80,7 @@ export interface RemoteDiagnosticsView {
     counts: Record<RemoteRefusalCode, number>;
     total: number;
     last: { code: RemoteRefusalCode; routeClass: RemoteRouteClass; listener: RemoteListener; at: string } | null;
-    documentServed: { loopback: string | null; lan: string | null };
+    documentServed: { loopback: string | null; lan: string | null; vpn?: string | null };
   };
   phone: RemotePhoneReport[];
 }

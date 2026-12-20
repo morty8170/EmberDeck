@@ -35,6 +35,12 @@ public static class RemoteChecks
         new StatusCheck(RemoteCheckIds.AppInstalled, AppInstalled),
         new StatusCheck(RemoteCheckIds.AppInstall, AppInstall),
         new StatusCheck(RemoteCheckIds.AppStart, AppStart),
+        // The optional remote access over a private VPN (Checks/VpnChecks.cs).
+        new VpnAdapterCheck(),
+        new VpnProfileCheck(),
+        new VpnFirewallCheck(),
+        new VpnListenerCheck(),
+        new VpnSelfReachCheck(self),
     ];
 
     /// <summary>A check computed from the context alone, at once.</summary>
@@ -79,12 +85,12 @@ public static class RemoteChecks
     {
         const string id = RemoteCheckIds.PortFree;
         var s = c.Status;
-        foreach (var (reason, listener) in new[] { (s.Reason, "lan"), (s.Usb?.Reason, "loopback") })
+        foreach (var (reason, listener) in new[] { (s.Reason, "lan"), (s.Usb?.Reason, "loopback"), (s.Vpn is { Enabled: true } vpn ? vpn.Reason : null, "vpn") })
         {
             if (reason == RemoteReasons.PortInUse) return R(id, Fail, C.PortInUse, (P.Listener, listener));
             if (reason == RemoteReasons.PortReserved) return R(id, Fail, C.PortReserved, (P.Listener, listener));
         }
-        return s.Listening || s.Usb?.Listening == true ? R(id, Ok, C.Ok) : R(id, Unknown, C.NotRun);
+        return s.Listening || s.Usb?.Listening == true || s.Vpn?.Listening == true ? R(id, Ok, C.Ok) : R(id, Unknown, C.NotRun);
     }
 
     internal static RemoteDiagnosticCheck UsbAdb(RemoteCheckContext c)
@@ -143,12 +149,13 @@ public static class RemoteChecks
         DateTimeOffset? Since(DateTimeOffset? at) => at != null && (pairing == null || at >= pairing) ? at : null;
         var loopback = Since(refusals?.DocumentLoopback);
         var lan = Since(refusals?.DocumentLan);
-        var served = Max(loopback, lan);
+        var vpn = Since(refusals?.DocumentVpn);
+        var served = Max(Max(loopback, lan), vpn);
         var refused = refusals?.Last is { RouteClass: RemoteRouteClasses.Doc } last && Since(last.At) != null ? last : null;
         if (refused != null && (served == null || refused.At > served))
-            return R(id, Fail, C.PageRefused, (P.Refusal, refused.Code), (P.Route, refused.RouteClass), (P.Listener, refused.Loopback ? "loopback" : "lan"));
+            return R(id, Fail, C.PageRefused, (P.Refusal, refused.Code), (P.Route, refused.RouteClass), (P.Listener, refused.Listener));
         if (served != null)
-            return R(id, Ok, C.Ok, (P.Listener, served == loopback ? "loopback" : "lan"));
+            return R(id, Ok, C.Ok, (P.Listener, served == loopback ? "loopback" : served == lan ? "lan" : "vpn"));
         if (c.Status.Usb?.Opened?.State == RemoteUsbOpenStates.NoResponse) return R(id, Fail, C.NoRequest, (P.Listener, "loopback"));
         if (pairing is { } start && c.Status.Listening && c.Now - start >= PairingQuiet) return R(id, Warn, C.NotReached, (P.Listener, "lan"));
         return R(id, Unknown, C.NotReached);

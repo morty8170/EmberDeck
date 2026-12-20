@@ -1376,9 +1376,11 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(2, _devices.All.Count);
     }
 
-    /// <summary>Finding A3-2: guessing over WebSocket. Five wrong proofs are 4401 each, the sixth closes the window (4409)
-    /// and the next connection finds it closed (4409); the third window closed that way locks pairing (4429): no new
-    /// window opens and every pair frame is 4429.</summary>
+    /// <summary>Finding A3-2: guessing over WebSocket. Five wrong proofs are 4401 each, the sixth closes the window for that
+    /// source address (4409) and its next connection finds it closed (4409); the third window closed that way locks that
+    /// source out (4429): every pair frame from it is 4429, even after a new window – while the window itself stays open
+    /// for every other device (remote access: one guessing peer never locks out pairing for everyone, the source is the
+    /// connection's remote address).</summary>
     [Fact]
     public async Task Wrong_proofs_close_the_window_and_the_third_closed_window_locks()
     {
@@ -1397,18 +1399,121 @@ public sealed class RemoteServerTests : IAsyncDisposable
             }
             if (window < RemotePairing.ClosedWindowsToLock)
             {
-                Assert.False(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+                // Closed for this source only: the window is still open for others.
+                Assert.True(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
                 var next = await SendProof(server, guess);
                 Assert.Empty(await next.UntilClosed());
                 Assert.Equal(RemoteCloseCodes.PairingClosed, (int)next.CloseStatus!);
             }
         }
-        Assert.NotNull(server.Pairing.LockedUntil(DateTimeOffset.UtcNow));
-        Assert.Throws<InvalidOperationException>(() => server.Pairing.Start(DateTimeOffset.UtcNow));
+        // This source (the test's 127.0.0.1) is locked out; pairing itself is not.
+        Assert.NotNull(server.Pairing.LockedUntil(DateTimeOffset.UtcNow, IPAddress.Loopback));
+        Assert.Null(server.Pairing.LockedUntil(DateTimeOffset.UtcNow));
+        server.Pairing.Start(DateTimeOffset.UtcNow);
         var locked = await SendProof(server, guess);
         Assert.Empty(await locked.UntilClosed());
         Assert.Equal(RemoteCloseCodes.TooManyAttempts, (int)locked.CloseStatus!);
         Assert.Single(_devices.All);
+    }
+
+    /* ---------------- the remote access's VPN listener ---------------- */
+
+    /// <summary>The VPN listener of the tests: 127.0.0.1 standing in for a tailnet address (the test PC may have none).</summary>
+    private async Task<RemoteServer> StartVpn(string? name = null, Func<PairRequest, Task<PairDecision?>>? confirm = null)
+    {
+        var server = new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Load(Wwwroot()), Pictures(), confirm)
+        {
+            VpnBindable = address => address.Equals(IPAddress.Loopback),
+        };
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true, DnsName = name }));
+        return server;
+    }
+
+    [Fact]
+    public async Task The_vpn_listener_answers_its_address_and_name_and_refuses_any_other_host()
+    {
+        const string name = "pc.example-tailnet.ts.net";
+        var server = await StartVpn(name);
+        Assert.False(server.Listening);
+        Assert.Null(server.LoopbackBinding);
+        var port = server.VpnBinding!.Port;
+        Assert.True(server.VpnBinding.Vpn);
+        Task<RawResponse> GetAs(string host, string extra = "") => Raw(port, $"GET / HTTP/1.1\nHost: {host}\nConnection: close\n{extra}");
+        Assert.Equal(200, (await GetAs("127.0.0.1:" + port)).Status);
+        var named = await GetAs(name + ":" + port);
+        Assert.Equal(200, named.Status);
+        AssertSecurityHeaders(named, name + ":" + port);
+        foreach (var host in new[] { "localhost:" + port, "other.example-tailnet.ts.net:" + port, name + ":" + (port + 1), name, "evil.example:" + port })
+            Assert.True(421 == (await GetAs(host)).Status, host);
+        Assert.Equal(RemoteListeners.Vpn, server.Refusals.Last!.Listener);
+        Assert.Equal(RemoteRefusalCodes.HostMismatch, server.Refusals.Last.Code);
+        // The page counts as served on the VPN listener.
+        Assert.NotNull(server.Refusals.DocumentVpn);
+        Assert.Null(server.Refusals.DocumentLan);
+        // Origin follows the Host as on the LAN.
+        Assert.Equal(200, (await GetAs(name + ":" + port, $"Origin: http://{name}:{port}\n")).Status);
+        Assert.Equal(403, (await GetAs(name + ":" + port, $"Origin: http://127.0.0.1:{port}\n")).Status);
+        Assert.Equal(RemoteRefusalCodes.Origin, server.Refusals.Last.Code);
+    }
+
+    [Fact]
+    public async Task The_vpn_listener_binds_a_tailnet_address_only()
+    {
+        var server = new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Load(Wwwroot()), Pictures());
+        _servers.Add(server);
+        // Not a VPN binding, or the LAN listener asked for one.
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false)));
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true }));
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, true) { Vpn = true }));
+        // Without the tests' stand-in, 127.0.0.1 and a LAN address are no tailnet address (nothing is bound).
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true }));
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartVpnAsync(new RemoteBinding(new IPAddress([192, 168, 0, 20]), 0, false) { Vpn = true }));
+        // A name that is not a ts.net name, and a LAN binding that carries one.
+        server.VpnBindable = address => address.Equals(IPAddress.Loopback);
+        server.LanBindable = address => address.Equals(IPAddress.Loopback);
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true, DnsName = "evil.example" }));
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { DnsName = "pc.example-tailnet.ts.net" }));
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 80, false) { Vpn = true }));
+        Assert.Null(server.VpnBinding);
+        Assert.False(server.Listening);
+        // Started once, a second start is refused; stopped, it is gone.
+        Assert.Equal(RemoteStartResult.Ok, await server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true }));
+        await server.StopVpnAsync("stopped");
+        Assert.Null(server.VpnBinding);
+    }
+
+    [Fact]
+    public async Task A_device_pairs_over_the_vpn_listener_like_over_the_lan_and_its_session_is_not_secure()
+    {
+        var server = await StartVpn(confirm: _ => Task.FromResult<PairDecision?>(new PairDecision(RemoteDefaults.Conservative, null)));
+        var host = "127.0.0.1:" + server.VpnBinding!.Port;
+        var offer = server.Pairing.Start(DateTimeOffset.UtcNow);
+        var client = await SendProof(server, RemoteCrypto.FromB64Url(offer.QrSecretB64), host);
+        var frames = await client.UntilClosed();
+        Assert.Contains(frames, f => f["t"]?.GetValue<string>() == "paired");
+        Assert.Equal(RemoteCloseCodes.Paired, (int)client.CloseStatus!);
+        Assert.Equal(2, _devices.All.Count);
+        // The cable's one-time secret never counts on the VPN listener.
+        var cable = server.Pairing.Start(DateTimeOffset.UtcNow, cable: true);
+        var wrong = await SendProof(server, RemoteCrypto.FromB64Url(cable.CableSecretB64!), host);
+        Assert.Empty(await wrong.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)wrong.CloseStatus!);
+    }
+
+    [Fact]
+    public async Task The_pairing_window_ends_only_with_the_last_listener()
+    {
+        var server = await Start();
+        server.VpnBindable = address => address.Equals(IPAddress.Loopback);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartVpnAsync(new RemoteBinding(IPAddress.Loopback, 0, false) { Vpn = true }));
+        Assert.NotEqual(server.Binding!.Port, server.VpnBinding!.Port);
+        server.Pairing.Start(DateTimeOffset.UtcNow);
+        await server.StopAsync("stopped");
+        Assert.True(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+        await server.StopVpnAsync("stopped");
+        Assert.False(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
     }
 
     /* ---------------- start and stop ---------------- */

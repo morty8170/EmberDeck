@@ -500,4 +500,7 @@ export const enHost: Record<string, string> = {
   // Switching off the anonymous usage numbers when the decision file can neither be written nor removed (UsageStats).
   "Die Entscheidung konnte nicht gespeichert werden (Datei usage-consent im Datenordner gesperrt oder schreibgeschützt). Bis zum Neustart wird nichts gesendet; bitte noch einmal ausschalten.":
     "The decision could not be saved (the file usage-consent in the data folder is locked or read-only). Nothing is sent until the next start; please switch it off again.",
+  // The remote access over a private VPN (RemoteController.Vpn.cs, IRemoteServer).
+  "Kein gültiger Tailscale-Name (…ts.net).": "Not a valid Tailscale name (…ts.net).",
+  "Der Fernzugriff ist hier nicht verfügbar.": "Remote access is not available here.",
 };

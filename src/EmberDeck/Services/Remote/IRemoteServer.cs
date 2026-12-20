@@ -33,6 +33,13 @@ public interface IRemoteServer
     /// <summary>The server's refusals so far (<see cref="RemoteServer.Refusals"/>) for the diagnosis; null while the server
     /// was never built (or for a fake without them).</summary>
     RemoteRefusalSnapshot? Refusals => null;
+    /// <summary>The remote access's VPN listener on the tailnet address (<see cref="RemoteServer.StartVpnAsync"/>); a fake
+    /// without it cannot start one.</summary>
+    Task<RemoteStartResult> StartVpnAsync(RemoteBinding binding) => throw new NotSupportedException("Der Fernzugriff ist hier nicht verfügbar.");
+    /// <summary>Stops the VPN listener (the others run on).</summary>
+    Task StopVpnAsync(string reason) => Task.CompletedTask;
+    /// <summary>The VPN listener's address and port; null while it does not run.</summary>
+    RemoteBinding? VpnBinding => null;
 }
 
 /// <summary>
@@ -83,4 +90,7 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
     public event Action<RemoteDocumentServed>? DocumentServed;
     /// <summary>Never builds the server: none built means nothing refused yet.</summary>
     public RemoteRefusalSnapshot? Refusals => Built?.Refusals;
+    public Task<RemoteStartResult> StartVpnAsync(RemoteBinding binding) => Server.StartVpnAsync(binding);
+    public Task StopVpnAsync(string reason) => Built?.StopVpnAsync(reason) ?? Task.CompletedTask;
+    public RemoteBinding? VpnBinding => Built?.VpnBinding;
 }

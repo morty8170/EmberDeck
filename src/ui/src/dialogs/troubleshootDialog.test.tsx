@@ -87,9 +87,11 @@ describe("Es klappt nicht?: the questions", () => {
     await key(devices, "ArrowDown");
     await settle();
     expect(getByRole("radio", "iPhone", devices).getAttribute("aria-checked")).toBe("true");
-    // iPhone: Wi-Fi only, no cable symptom.
-    expect(queryByRole("radiogroup", "Wie ist das Gerät verbunden?")).toBeNull();
-    expect(dialog().textContent).toContain("iPhone und iPad verbinden sich nur per WLAN.");
+    // iPhone: Wi-Fi (chosen) or the remote access's VPN, never the cable; no cable symptom.
+    const ways = getByRole("radiogroup", "Wie ist das Gerät verbunden?");
+    expect(allByRole("radio", ways).map(nameOf)).toEqual(["WLAN", "Unterwegs (VPN)"]);
+    expect(getByRole("radio", "WLAN", ways).getAttribute("aria-checked")).toBe("true");
+    expect(dialog().textContent).toContain("iPhone und iPad verbinden sich per WLAN oder unterwegs per VPN, nicht per Kabel.");
     expect(allByRole("radio", getByRole("radiogroup", "Was siehst du am Handy?")).map(nameOf).join("|")).not.toContain("Kabel");
     await click(getByRole("radio", "Android", devices));
     await click(getByRole("radio", "WLAN"));

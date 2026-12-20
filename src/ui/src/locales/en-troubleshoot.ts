@@ -11,7 +11,6 @@ export const enTroubleshoot: Record<string, string> = {
   "Hilft nichts davon? EmberDeck erstellt einen Bericht ohne persönliche Daten.": "None of this helps? EmberDeck creates a report without personal data.",
   "Wie ist das Gerät verbunden?": "How is the device connected?",
   "USB-Kabel (Android)": "USB cable (Android)",
-  "iPhone und iPad verbinden sich nur per WLAN.": "iPhone and iPad connect over Wi-Fi only.",
   "Was siehst du am Handy?": "What do you see on the phone?",
   "Code am Handy": "Code on the phone",
   "Code wählen …": "Choose a code …",
@@ -177,8 +176,7 @@ export const enTroubleshoot: Record<string, string> = {
   "Die Anfrage des Handys erreicht den PC nicht. Meist liegt es am Netz: Gäste-WLAN, Isolation im Router oder ein anderes Netz.":
     "The phone's request does not reach the PC. Usually it is the network: a guest Wi-Fi, isolation in the router or another network.",
   "Netz prüfen": "Check the network",
-  "Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. VPN an PC und Handy ausschalten, am Handy WLAN statt mobiler Daten nutzen.":
-    "Phone and PC in the same home network? No guest Wi-Fi and no “AP isolation” in the router; with mesh Wi-Fi and several networks, both on the same router. Turn off a VPN on PC and phone, and use Wi-Fi instead of mobile data on the phone.",
+  // Its text (with the way to "Fernzugriff", 0.34) is in en-vpn34.ts.
   "Auf das USB-Kabel wechseln": "Switch to the USB cable",
   "Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN.": "An Android phone also connects over a USB cable, without any Wi-Fi.",
   "Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN. Im USB-Assistenten „USB-Verbindung erlauben“ einschalten.":
