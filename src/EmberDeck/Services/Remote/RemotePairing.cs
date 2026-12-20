@@ -46,7 +46,7 @@ public sealed record PendingPair(string Name, string Via, byte[] Key, string Com
 /// (<see cref="Confirm"/>). Wrong proofs count per source address (the connection's remote address; a tailnet peer, a
 /// device in the LAN, the cable's 127.0.0.1): the sixth wrong proof of a source closes the window for that source, and
 /// three windows closed that way for the same source within 15 minutes lock that source out for 15 minutes – so one
-/// device that guesses never shuts pairing for everyone (remote access, THREAT_MODEL T25). A global cap stays above it:
+/// device that guesses never shuts pairing for everyone (remote access, THREAT_MODEL T38). A global cap stays above it:
 /// more than <see cref="WrongProofsAllowedInAll"/> wrong proofs of all sources together close the window for everyone,
 /// and three windows closed that way within 15 minutes lock pairing for 15 minutes. Thread-safe. Secrets, codes, nonces
 /// and source addresses are never logged.

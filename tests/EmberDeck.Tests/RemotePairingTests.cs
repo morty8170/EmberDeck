@@ -323,7 +323,7 @@ public sealed class RemotePairingTests : IDisposable
     [Fact]
     public void One_guessing_source_never_locks_out_pairing_for_everyone()
     {
-        // Remote access over a VPN (THREAT_MODEL T25): a tailnet peer that guesses closes the window and locks out only
+        // Remote access over a VPN (THREAT_MODEL T38): a tailnet peer that guesses closes the window and locks out only
         // itself; the person's own phone (another source) still pairs in the same window, and a new window opens.
         var pairing = new RemotePairing();
         var wrong = RemoteCrypto.Random(16);

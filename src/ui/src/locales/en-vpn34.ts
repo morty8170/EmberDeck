@@ -27,7 +27,7 @@ export const enVpn34: Record<string, string> = {
   "Hier „Zugriff über VPN erlauben“ einschalten und die Firewall für VPN freigeben.": "Turn on “Allow access over VPN” here and allow the firewall for VPN.",
   "Das Handy einmal über die VPN-Adresse koppeln.": "Pair the phone once over the VPN address.",
   "Unter „Gerät koppeln“ die Adresse „Über VPN“ wählen. Die EmberDeck-App lernt die Adresse für unterwegs über das USB-Kabel von selbst.":
-    "Under “Pair device”, choose the address “Over VPN”. The EmberDeck app learns its address for the road over the USB cable by itself.",
+    "Under “Pair device”, choose the address “Over VPN”. The EmberDeck app learns its address for on the road over the USB cable by itself.",
   "Tailscale ist für private Nutzung kostenlos – Bedingungen auf der Tailscale-Website.": "Tailscale is free for personal use – terms on the Tailscale website.",
   "An: Geräte in deinem privaten VPN dürfen sich verbinden – mit denselben Rechten wie im WLAN.": "On: devices in your private VPN may connect – with the same rights as on Wi-Fi.",
   "Aus: kein Zugang über das VPN. Standard.": "Off: no access over the VPN. Default.",
@@ -37,7 +37,7 @@ export const enVpn34: Record<string, string> = {
   "Der Tailscale-Adapter hat noch keine Adresse.": "The Tailscale adapter has no address yet.",
   "Die Firewall-Freigabe für VPN fehlt.": "The firewall rule for VPN is missing.",
   "Die VPN-Adresse des PCs hat sich geändert.": "The PC's VPN address has changed.",
-  "Adresse für unterwegs": "Address for the road",
+  "Adresse für unterwegs": "Address for on the road",
   "Stand des Fernzugriffs": "State of remote access",
   "Tailscale-Adapter gefunden": "Tailscale adapter found",
   "Tailscale ist installiert, aber nicht verbunden. Tailscale am PC öffnen und anmelden.": "Tailscale is installed but not connected. Open Tailscale on the PC and sign in.",

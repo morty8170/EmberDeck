@@ -1092,7 +1092,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             var nonceS = _auth.TakeChallenge();
             if (nonceS == null) { await CloseAsync(RemoteCloseCodes.AuthFailed, null).ConfigureAwait(false); return; }
             // The cable's one-time secret counts only on the loopback listener (the phone on the cable, through adb reverse).
-            // Wrong proofs count per source address (a guessing tailnet peer locks out only itself, THREAT_MODEL T25).
+            // Wrong proofs count per source address (a guessing tailnet peer locks out only itself, THREAT_MODEL T38).
             var result = server.Pairing.TryVerify(nonceS, frame, DateTimeOffset.UtcNow, out var pending, binding.Loopback, source);
             if (result != PairResult.Ok || pending == null)
             {

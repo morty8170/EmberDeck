@@ -24,12 +24,14 @@ In scope: the Windows host (`src/EmberDeck`), the interface (`src/ui`), the Embe
 (`src/EmberDeck.CpuSensor`), the installer and setup (`installer/`, `src/EmberDeck.Setup`) and the scripts in this
 repository. This includes the optional local web interface for phones and tablets (the server on the home network
 with its WebSocket and HTTP fallback, its pairing, sign-in, rights and data areas, the page it serves, and the device
-centre's live preview on the PC) and its Windows Firewall rule, and the optional EmberDeck app for Android (`android/`,
+centre's live preview on the PC) and its Windows Firewall rule, the optional remote access over a private VPN (the
+listener on the PC's Tailscale address, its own firewall rule and how EmberDeck recognises the Tailscale adapter; see
+[docs/remote-access.md](docs/remote-access.md)), and the optional EmberDeck app for Android (`android/`,
 `scripts/android/`: its entrance, JavaScript bridge, key storage and cable proof, and how EmberDeck installs it over
 `adb`).
 
-Out of scope: vulnerabilities in Home Assistant, Discord, Claude Code, Codex, Wallpaper Engine, PawnIO, Google's `adb`
-or Windows itself (please report those to their projects), vulnerabilities in the operating systems or browsers of
+Out of scope: vulnerabilities in Home Assistant, Discord, Claude Code, Codex, Wallpaper Engine, PawnIO, Google's `adb`,
+Tailscale or Windows itself (please report those to their projects), vulnerabilities in the operating systems or browsers of
 phones and tablets (iOS, iPadOS, Android, Safari, Chrome), and attacks that already require administrator rights or
 control of the signed-in Windows account. Also known and documented, not a vulnerability: the phone display's
 connection over Wi-Fi is unencrypted HTTP in your own network, so someone who can read that traffic sees what the phone
@@ -37,7 +39,9 @@ shows and the session id of a phone on the HTTP fallback, and someone who sees t
 can work out that device's key; new devices may do everything by default, so someone who can read **and** change that
 traffic can trigger what a device's rights allow (shortcuts, scripts, PC actions, AI approvals …) unless you restrict
 them or use the USB cable with the EmberDeck app ([limits](docs/phone-and-tablet.md#limits), threat model T20, T22,
-T29, T31 and T32).
+T29, T31 and T32). With the remote access, every device in your own Tailscale network can reach the pairing page (a
+pairing still needs your confirmation on the PC), and the connection is HTTP inside the VPN, which encrypts it
+(threat model T38).
 
 ## How the project checks security
 
