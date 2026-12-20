@@ -412,6 +412,8 @@ public sealed class AndroidBuildTests
         foreach (var step in new[] { "web.stopLoading();", "web.loadUrl(\"about:blank\");", "navigation++;", "pendingLoad = null;", "provenLoad.set(null);", "origin = null;", "trust = TRUST_NONE;" })
             Assert.Contains(step, blank);
         Assert.Contains("blankPage();", Body("private void showSetup(String error) {"));
+        // App 1.1: the set-up screen that keeps what was typed (both addresses) ends the page the same way.
+        Assert.Contains("blankPage();", Body("private void showSetup(String error, String lan, String vpn) {"));
         Assert.Contains("blankPage();", Body("private void showUnreachable(String code, int status) {"));
         // The window calls of the bridge count only while a page of the app's own choice is shown.
         foreach (var call in new[] { "setKeepAwake", "setOrientation", "setBrightness" })

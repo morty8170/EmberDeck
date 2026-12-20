@@ -1452,8 +1452,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /* ---------------- screens ---------------- */
 
     private void showSetup(String error) {
+        blankPage();
         Profile p = profile;
-        showSetup(error, p == null ? null : shortAddress(p.lan()), p == null ? null : shortAddress(p.vpn()));
+        show(NativeScreen.setup(this, this, error, p == null ? null : shortAddress(p.lan()), p == null ? null : shortAddress(p.vpn())), SETUP, null);
     }
 
     /** The set-up screen with its two fields filled (what the profile has, or what was just typed). */
