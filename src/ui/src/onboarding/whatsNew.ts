@@ -15,6 +15,64 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.34.0", [
+    "Die Widget-Bibliothek zeigt jedes Widget vorher live mit deinen Daten, in drei Größen. Die Uhr hat 14 Designs mit eigenen Optionen, von Flip und Wortuhr bis Tagesbogen.",
+    "Ein Tipp auf die Hardware-Karte öffnet Details: letzte Stunde, jeder Kern, Programme mit der größten Last. In der Netzwerk-Ansicht misst ein Speedtest (nur auf deinen Tipp, über Cloudflare) deinen Anschluss.",
+    "Neu und freiwillig: Unterwegs über Tailscale erreichen gekoppelte Geräte EmberDeck auch außerhalb deines WLANs. Aus, bis du es einschaltest; bisher nur mit automatischen Tests geprüft.",
+    "Timer: eigene Zeit und ein Alarm, der sich wiederholt, bis du ihn beendest; der Sleep-Timer hat eine eigene Zeit und „Leiser werden“. Die Audiogerät-Karte schneidet kein Gerät mehr ab.",
+  ], [
+    "The widget library shows each widget live with your own data before you add it, in three sizes. The clock has 14 designs with their own options, from flip and word clock to day arc.",
+    "A tap on the hardware card opens details: the last hour, every core, the programs with the highest load. In the network view a speed test (only when you tap it, through Cloudflare) measures your line.",
+    "New and optional: on the road through Tailscale, paired devices reach EmberDeck outside your Wi-Fi too. Off until you switch it on; so far checked with automated tests only.",
+    "Timer: your own time and an alarm that repeats until you end it; the sleep timer has a time of your own and “Fade out”. The audio device card no longer cuts off a device.",
+  ], {
+    de: {
+      added: [
+        "Widget-Bibliothek mit Live-Vorschau: das echte Widget mit deinen Daten im aktuellen Theme, in dem Format, das es in deinem Raster bekommt; Suche, Kategorien, drei Größen („Klein“, „Mittel“, „Groß“, sonst „Passend“) mit einer kleinen Karte, wohin es kommt, und eine Schnellauswahl bei manchen Widgets (zum Beispiel das Uhrdesign). Fehlt eine Verbindung, zeigt die Vorschau den echten „nicht verbunden“-Zustand, und „Einrichten“ öffnet die passenden Einstellungen.",
+        "14 Uhrendesigns: Digital, Flip, Wortuhr, Retro-LED, LCD, Punktmatrix, Minimal, Kontur, Gestapelt, Ringe, Analog (sechs Zifferblätter), Binär, Tagesbogen und Weltuhr, jedes mit kleiner Vorschau. Eine Uhr aus einer älteren Version bleibt die digitale Uhr, die sie war.",
+        "Optionen je Uhr: Farbe, Schrift, 12 oder 24 Stunden, Sekunden, Datum mit Wochentag und Kalenderwoche, Leuchten und Animation; die Wortuhr auch auf Englisch, die Weltuhr mit bis zu vier Orten. Der Flip animiert immer, auch mit „Bewegung reduzieren“. Der Tagesbogen nutzt Sonnenauf- und -untergang aus der Wetterabfrage.",
+        "Hardware-Details: Ein Tipp auf eine Zeile der Hardware-Karte öffnet die Reiter CPU, GPU, RAM, Laufwerke, Netzwerk und Temperaturen mit der letzten Stunde als Verlauf, der Last jedes Kerns und den fünf Programmen mit der größten Prozessor-, Grafik- oder Speicherlast (nur Namen). Netzwerkverkehr je Programm zeigt EmberDeck nicht. Auf Handy und Tablet öffnet es im Blatt der Karte; die Programmlisten brauchen dort den Datenbereich „Windows“.",
+        "Speedtest in der Netzwerk-Ansicht („Speedtest starten“): Ping, Jitter, Download, Upload und Ping unter Last in 10 bis 30 Sekunden, nur auf deinen Tipp, mit Rückfrage bei getakteter Verbindung. Die Datenmenge richtet sich nach der gemessenen Geschwindigkeit (höchstens etwa 350 MB). Die Server gehören Cloudflare und sehen deine IP-Adresse und das Ergebnis; die letzten 50 Ergebnisse bleiben auf dem PC. Handys und Tablets mit dem Recht „Bedienen“ können ihn starten; er misst den Anschluss des PCs.",
+        "Unterwegs über Tailscale (freiwillig, standardmäßig aus): Unter Einstellungen › Handy & Tablet › „Unterwegs (über Tailscale)“ schaltest du „Auch unterwegs erreichbar“ ein, und schon gekoppelte Geräte erreichen EmberDeck mit derselben Kopplung und denselben Rechten über dein privates Tailscale-Netz. Tailscale installierst und meldest du selbst an; EmberDeck installiert und ruft es nie auf, öffnet keinen Router-Port und antwortet nur im Tailscale-Netz über eine eigene Firewall-Regel. Die Android-App lernt den Weg selbst (App 1.1), ein Browser braucht zu Hause einen Tipp auf „Auch unterwegs nutzen“. Bisher nur mit automatischen Tests geprüft; eine iPhone-Home-Bildschirm-App braucht eventuell eine Kopplung mit dem kurzen Code.",
+        "Timer: „Eigene Zeit“ (1 Sekunde bis 24 Stunden, die letzten fünf zum Wiederstarten) und „Alarm wiederholen, bis ich ihn beende“ mit einem großen „Alarm beenden“ (spätestens nach 30 Minuten ist Schluss).",
+        "Musik-Sleep-Timer: eigene Zeit (bis 12 Stunden, die letzten fünf gemerkt) und „Leiser werden“ mit „Aus“, „1“, „3“ oder „5 Min“ direkt auf der Karte.",
+        "Frühere Neuheiten-Touren: Unter Einstellungen › Hilfe & Info stehen die Touren, die du noch nicht gesehen hast (etwa nach einem Update ohne Karte), jede startbar; „Liste ausblenden“ räumt auf.",
+      ],
+      changed: [
+        "Die Karte „Neu in EmberDeck“ hängt höchstens eine kurze übersprungene Tour an; waren es mehr, verweist eine Zeile auf Hilfe & Info.",
+        "Die Wetterabfrage fragt bei Open-Meteo auch Sonnenaufgang, -untergang und Tageslänge ab (dieselbe Anfrage).",
+        "Die Widget-Bibliothek zeigt auf kleinen und Hochformat-Bildschirmen zuerst die Liste; Pfeiltasten und Enter gehen durch die Liste und fügen hinzu.",
+        "Falsche Kopplungsversuche sperren die Adresse, von der sie kommen, statt alle auf einmal; für alle Adressen zusammen gilt zusätzlich ein Limit.",
+        "Beim Deinstallieren entfernt EmberDeck auch die Firewall-Regel für unterwegs, falls du sie angelegt hast.",
+      ],
+      fixed: [
+        "Die Audiogerät-Karte schnitt bei kleineren Karten das zweite Gerät ab (Meldung aus der Community). Die Zeilen sind jetzt kompakt, und reicht auch das nicht, blättert „+N weitere“ durch den Rest.",
+      ],
+    },
+    en: {
+      added: [
+        "Widget library with a live preview: the real widget with your data in the current theme, at the size it gets in your grid; search, categories, three sizes (“Small”, “Medium”, “Large”, otherwise “Fitting”) with a small map of where it goes, and a quick option for some widgets (for example a clock's design). If a connection is missing, the preview shows the real “not connected” state, and “Set up” opens the matching settings.",
+        "14 clock designs: Digital, Flip, Word clock, Retro LED, LCD, Dot matrix, Minimal, Outline, Stacked, Rings, Analog (six dials), Binary, Day arc and World clock, each with a small preview. A clock from an earlier version stays the digital clock it was.",
+        "Options for each clock: colour, font, 12 or 24 hours, seconds, date with weekday and calendar week, glow and animation; the word clock also in English, the world clock with up to four places. The flip always animates, also with “Reduce motion”. The day arc uses sunrise and sunset from the weather request.",
+        "Hardware details: a tap on a row of the hardware card opens the tabs CPU, GPU, RAM, Drives, Network and Temperatures with the last hour as a chart, the load of every core and the five programs with the highest processor, graphics or memory load (names only). EmberDeck does not show network traffic per program. On phones and tablets it opens in the card's sheet; the program lists need the data area “Windows” there.",
+        "Speed test in the network view (“Start speed test”): ping, jitter, download, upload and ping under load in 10 to 30 seconds, only when you tap it, with a question on a metered connection. The amount of data follows the measured speed (about 350 MB at most). The servers belong to Cloudflare and see your IP address and the result; the last 50 results stay on the PC. Phones and tablets with the right “Control” can start it; it measures the PC's line.",
+        "On the road through Tailscale (optional, off by default): under Settings › Phone & tablet › “On the road (via Tailscale)” you switch on “Reachable on the road too”, and devices you already paired reach EmberDeck with the same pairing and rights through your private Tailscale network. You install Tailscale and sign in yourself; EmberDeck never installs or calls it, opens no router port and answers only on the Tailscale network through a firewall rule of its own. The Android app learns the way by itself (app 1.1), a browser needs one tap on “Use on the road too” at home. So far checked with automated tests only; an iPhone Home Screen app may need one pairing with the short code.",
+        "Timer: “Own time” (1 second to 24 hours, the last five to start again) and “Repeat the alarm until I end it” with a large “End alarm” (it stops by itself after 30 minutes).",
+        "Music sleep timer: a time of your own (up to 12 hours, the last five kept) and “Fade out” with “Off”, “1”, “3” or “5 min” right on the card.",
+        "Earlier what's-new tours: under Settings › Help & info you find the tours you have not seen yet (for example after an update without a card), each one startable; “Hide list” tidies up.",
+      ],
+      changed: [
+        "The “New in EmberDeck” card adds at most one short skipped tour; if more were skipped, one line points to Help & info.",
+        "The weather request also asks Open-Meteo for sunrise, sunset and the length of the day (the same request).",
+        "On small and portrait screens the widget library shows the list first; the arrow keys and Enter move through the list and add.",
+        "Wrong pairing attempts lock out the address they come from instead of everyone at once; a limit for all addresses together applies as well.",
+        "Uninstalling EmberDeck also removes the firewall rule for the road, if you created it.",
+      ],
+      fixed: [
+        "The audio device card cut off the second device on smaller cards (community report). Rows are now compact, and when even that does not fit, “+N more” pages through the rest.",
+      ],
+    },
+  }),
   release("0.33.1", [
     "Die Frage „Unterstütze EmberDeck“ kommt nach diesem Update einmal direkt, auch wenn du in 0.33.0 „Nein, danke“ gewählt hast. Wer schon zugestimmt hat, wird nicht gefragt. Danach fragt EmberDeck nicht mehr.",
   ], [

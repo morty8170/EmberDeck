@@ -47,8 +47,10 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * top programs and the speed test, about 26 kB JS and 8 kB CSS in their own part, loaded when a row is first tapped but
  * counted here like every part a phone loads, and their English texts; measured JS 1,757,189, CSS 611,202). JS +7,000
  * (0.34, the way on the road over a private VPN merged on top: the signed VPN frame, the one-tap handover with its hint
- * and the VPN connection chip on the phone page; measured JS 1,764,829, CSS within its budget). */
-export const remoteBudget = { js: 1_767_000, css: 612_000 };
+ * and the VPN connection chip on the phone page; measured JS 1,764,829, CSS within its budget). JS +3,000 (0.34, the
+ * release texts: the 0.34 entry of the release notes in German and English, the news tour's three steps and their English
+ * catalog; measured JS 1,767,315). */
+export const remoteBudget = { js: 1_770_000, css: 612_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

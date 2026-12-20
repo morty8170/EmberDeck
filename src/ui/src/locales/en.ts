@@ -25,6 +25,7 @@ import { enReport } from "./en-report";
 import { enRights } from "./en-rights";
 import { enPhonefit } from "./en-phonefit";
 import { enTours34 } from "./en-tours34";
+import { enWhatsNew34 } from "./en-whatsnew34";
 import { enClock34 } from "./en-clock34";
 import { enHardware34 } from "./en-hardware34";
 import { enLibrary34 } from "./en-library34";
@@ -2124,6 +2125,8 @@ export const en: Record<string, string> = {
   ...enPhonefit,
   // Skipped what's-new tours: the card's line and the list in Hilfe & Info (0.34).
   ...enTours34,
+  // The 0.34 news tour (onboarding/newsTour.ts "0.34.0") and its short name.
+  ...enWhatsNew34,
   // Clock designs: the designs, the faces' lines and the clock's settings (0.34).
   ...enClock34,
   // Hardware detail views and the speed test (0.34, widgets/hardware/).

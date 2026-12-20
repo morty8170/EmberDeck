@@ -1,0 +1,15 @@
+// English texts of the 0.34 what's-new tour (onboarding/newsTour.ts, tours["0.34.0"]) and its short name in the list of
+// earlier tours in Hilfe & Info. Spread into en.ts like en-tours34.ts. The release notes themselves (onboarding/whatsNew.ts)
+// carry their English inline.
+export const enWhatsNew34: Record<string, string> = {
+  "Widget-Bibliothek mit Vorschau": "Widget library with a preview",
+  "Die Bibliothek zeigt jedes Widget vor dem Hinzufügen live mit deinen Daten, in drei Größen. Bei der Uhr wählst du gleich eines der 14 Designs.":
+    "The library shows every widget live with your own data before you add it, in three sizes. For the clock you pick one of 14 designs right there.",
+  "Hardware-Details und Speedtest": "Hardware details and speed test",
+  "Ein Tipp auf eine Zeile der Hardware-Karte öffnet die Details: die letzte Stunde, jeden Kern und die Programme mit der größten Last. In der Netzwerk-Ansicht misst „Speedtest starten“ deinen Anschluss gegen Cloudflare, nur auf deinen Tipp.":
+    "A tap on a row of the hardware card opens its details: the last hour, every core and the programs with the highest load. In the network view, “Start speed test” measures your line against Cloudflare, only when you tap it.",
+  "Unterwegs über Tailscale (optional)": "On the road via Tailscale (optional)",
+  "Unter Handy & Tablet erreichen gekoppelte Geräte EmberDeck auch außerhalb deines WLANs, über dein eigenes Tailscale. Standardmäßig aus; Tailscale richtest du selbst ein. Bisher nur mit automatischen Tests geprüft.":
+    "Under Phone & tablet, paired devices reach EmberDeck outside your Wi-Fi too, through your own Tailscale. Off by default; you set Tailscale up yourself. So far checked with automated tests only.",
+  "Bibliothek, Hardware und unterwegs": "Library, hardware and on the road",
+};

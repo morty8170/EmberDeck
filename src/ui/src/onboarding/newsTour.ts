@@ -84,6 +84,15 @@ export const tours: Record<string, TourStep[]> = {
       fallbackText: msg("Auf dem Handy bedienst du eine Karte direkt: Cover antippen, auf einer Lampe ziehen, den Ring des Timers drehen; „+N“ öffnet ein Blatt mit dem Rest. Ist ein Gerät gekoppelt, wählst du in dieser Spalte unter „Anzeige“ seine „Bedienung“ und die Audio-Insel.") },
     later,
   ],
+  // 0.34: the widget library with its live preview (and the clock design chosen there), the hardware card's detail views
+  // with the speed test, and the optional way for paired devices on the road. Three steps leave room for one skipped
+  // tour on the card (maxNewsSteps). The hardware card may not be on the first page: then its card is centred.
+  "0.34.0": [
+    { enter: "edit", target: '[data-tour="add-widget"]', title: msg("Widget-Bibliothek mit Vorschau"), text: msg("Die Bibliothek zeigt jedes Widget vor dem Hinzufügen live mit deinen Daten, in drei Größen. Bei der Uhr wählst du gleich eines der 14 Designs.") },
+    { enter: "start", target: '[data-widget-kind="sensors"]', title: msg("Hardware-Details und Speedtest"), text: msg("Ein Tipp auf eine Zeile der Hardware-Karte öffnet die Details: die letzte Stunde, jeden Kern und die Programme mit der größten Last. In der Netzwerk-Ansicht misst „Speedtest starten“ deinen Anschluss gegen Cloudflare, nur auf deinen Tipp.") },
+    { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("Unterwegs über Tailscale (optional)"), text: msg("Unter Handy & Tablet erreichen gekoppelte Geräte EmberDeck auch außerhalb deines WLANs, über dein eigenes Tailscale. Standardmäßig aus; Tailscale richtest du selbst ein. Bisher nur mit automatischen Tests geprüft.") },
+    later,
+  ],
 };
 // Once per step object: the closing step is shared, and a second call would wrap an already translated text.
 for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text", "fallbackText"]);
@@ -168,6 +177,7 @@ export const tourTitles: Record<string, string> = {
   "0.29.0": msg("Hilfe bei der Handy-Verbindung"),
   "0.30.0": msg("Raster, Min/Max und Visualizer"),
   "0.31.0": msg("Android-App"),
+  "0.34.0": msg("Bibliothek, Hardware und unterwegs"),
 };
 tourTitles["0.25.1"] = tourTitles["0.25.0"];
 tourTitles["0.26.1"] = tourTitles["0.26.0"];

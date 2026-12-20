@@ -178,7 +178,8 @@ describe("migration 9: the marker for existing profiles", () => {
     expect(o.toursOffered).toContain("0.30.0");
     expect(o.toursOffered).not.toContain("0.31.0");
     expect(migrate(seen("0.33.0"))!.toursOffered).toContain("0.31.0");
-    expect(migrate(seen("0.33.0"))!.toursOffered).toEqual([...known].sort(compareVersions));
+    // Tours of versions after the seen one (0.34's own, for example) are not counted as offered.
+    expect(migrate(seen("0.33.0"))!.toursOffered).toEqual(known.filter((v) => compareVersions(v, "0.33.0") <= 0).sort(compareVersions));
   });
   it("after the quiet 0.33.1 nothing is known: the marker is empty, older tours only in Hilfe & Info", () => {
     const o = migrate(seen("0.33.1"))!;
