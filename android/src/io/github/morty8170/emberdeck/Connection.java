@@ -5,10 +5,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Where the app loads EmberDeck's phone page from, and where it may go. Two ways to the same PC: the cable way
- * (adb reverse makes the PC's server reachable on the phone's loopback; the app always uses http://127.0.0.1:port/) and
- * the PC's Wi-Fi address (http://private-IPv4:port/). The cable is preferred whenever it answers. Only these two origins
- * are ever loaded. Pure Java without Android classes, so scripts/android/Test-AndroidLogic.ps1 tests it on the PC.
+ * Where the app loads EmberDeck's phone page from, and where it may go. Up to three ways to the same PC: the cable way
+ * (adb reverse makes the PC's server reachable on the phone's loopback; the app always uses http://127.0.0.1:port/), the
+ * PC's Wi-Fi address (http://private-IPv4:port/) and, since app 1.1, the "address for on the road" of EmberDeck's
+ * optional remote access over a private VPN (http://tailnet-IPv4:port/ in 100.64/10, or http://name.ts.net:port/). The
+ * order is cable, then Wi-Fi, then VPN: the first that answers is taken, and the app goes back to a better way as soon as
+ * it answers again. Only these origins are ever loaded. Pure Java without Android classes, so
+ * scripts/android/Test-AndroidLogic.ps1 tests it on the PC.
  *
  * <p>Why 127.0.0.1 and never "localhost" (review FRA, loopback split): an older adbd lets adb reverse listen on IPv4
  * loopback only, while the WebView resolves "localhost" itself with ::1 first. Another app listening on [::1]:port would
@@ -27,8 +30,87 @@ final class Connection {
     private static final Pattern CABLE = Pattern.compile("http://(localhost|127\\.0\\.0\\.1):([1-9][0-9]{3,4})/(#pair=[A-Za-z0-9_-]{1,128})?");
     private static final Pattern LAN = Pattern.compile("http://([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3}):([1-9][0-9]{3,4})/");
     private static final Pattern MANUAL = Pattern.compile("(?:http://)?([0-9]{1,3}(?:\\.[0-9]{1,3}){3})(?::([0-9]{1,5}))?/?");
+    /** The address for on the road: a host of digits and dots or of lower-case DNS letters, a port without leading zeros. */
+    private static final Pattern VPN = Pattern.compile("http://([a-z0-9.-]{1,253}):([1-9][0-9]{3,4})/");
+    private static final Pattern MANUAL_VPN = Pattern.compile("(?:http://)?([a-z0-9.-]{1,253}?)(?::([0-9]{1,5}))?/?");
+    /** The longest DNS name. */
+    private static final int NAME_LIMIT = 253;
 
     private Connection() {
+    }
+
+    /**
+     * The address for on the road of EmberDeck's remote access over a private VPN: http://a.b.c.d:port/ with an address in
+     * 100.64/10 (the tailnet's IPv4 range, no leading zeros) or http://&lt;machine&gt;.&lt;tailnet&gt;.ts.net:port/ (lower case, each
+     * label 1-63 letters, digits or "-", at least four labels), port 1024-65535; nothing else (no user info, path, query,
+     * IPv6 or another domain). The same rule as the PC's AndroidApp.ValidVpn.
+     */
+    static boolean validVpn(String url) {
+        if (url == null) {
+            return false;
+        }
+        Matcher m = VPN.matcher(url);
+        return m.matches() && validPort(m.group(2)) && validVpnHost(m.group(1));
+    }
+
+    /** A tailnet IPv4 address (100.64/10) or a MagicDNS name ending in ".ts.net" (see validVpn). */
+    static boolean validVpnHost(String host) {
+        if (host == null || host.isEmpty() || host.length() > NAME_LIMIT) {
+            return false;
+        }
+        if (host.matches("[0-9.]+")) {
+            String[] parts = host.split("\\.", -1);
+            if (parts.length != 4) {
+                return false;
+            }
+            int[] octets = new int[4];
+            for (int i = 0; i < 4; i++) {
+                String part = parts[i];
+                if (part.isEmpty() || part.length() > 3 || (part.length() > 1 && part.charAt(0) == '0')) {
+                    return false;
+                }
+                octets[i] = Integer.parseInt(part);
+                if (octets[i] > 255) {
+                    return false;
+                }
+            }
+            return octets[0] == 100 && (octets[1] & 0xC0) == 64;
+        }
+        if (!host.endsWith(".ts.net")) {
+            return false;
+        }
+        String[] labels = host.split("\\.", -1);
+        if (labels.length < 4) {
+            return false;
+        }
+        for (String label : labels) {
+            if (label.isEmpty() || label.length() > 63 || label.charAt(0) == '-' || label.charAt(label.length() - 1) == '-') {
+                return false;
+            }
+            for (int i = 0; i < label.length(); i++) {
+                char c = label.charAt(i);
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * What a person typed as "address for on the road" (an address or name, with or without port, or the whole address)
+     * as http://host:port/ (default port {@code defaultPort}), or null when it is not an address of a private VPN.
+     */
+    static String normalizeVpn(String input, int defaultPort) {
+        if (input == null) {
+            return null;
+        }
+        Matcher m = MANUAL_VPN.matcher(input.trim().toLowerCase(Locale.ROOT));
+        if (!m.matches()) {
+            return null;
+        }
+        String url = "http://" + m.group(1) + ":" + (m.group(2) == null ? defaultPort : m.group(2)) + "/";
+        return validVpn(url) ? url : null;
     }
 
     /**
@@ -100,32 +182,103 @@ final class Connection {
      * Any invalid value keeps {@code old}; a missing Wi-Fi address means the cable way only.
      */
     static Profile fromLaunch(String url, String lan, Profile old) {
-        if (!validCableUrl(url)) {
-            return old;
-        }
-        if (lan != null && !lan.isEmpty() && !validLan(lan)) {
+        return fromLaunch(url, lan, null, old);
+    }
+
+    /**
+     * The profile after EmberDeck opened the app with the cable address, optionally the Wi-Fi address and (app 1.1)
+     * the address for on the road. Any invalid value keeps {@code old}; a missing address means that way is gone (the PC
+     * says what it has now).
+     */
+    static Profile fromLaunch(String url, String lan, String vpn, Profile old) {
+        if (!launchAccepted(url, lan, vpn)) {
             return old;
         }
         Matcher m = CABLE.matcher(url);
         if (!m.matches()) {
             return old;
         }
-        return new Profile(Integer.parseInt(m.group(2)), lan == null || lan.isEmpty() ? null : lan);
+        return new Profile(Integer.parseInt(m.group(2)), emptyToNull(lan), emptyToNull(vpn));
+    }
+
+    /**
+     * The profile after the PC's signed-in session named its address for on the road (app 1.1: the page checked the
+     * session's MAC and passes it through AppBridge.setVpn): a valid address of the same port becomes the profile's
+     * {@code vpn}, an empty one removes it (the PC switched it off). Anything else, or no profile, changes nothing
+     * ({@code p} itself is answered, also when nothing differs).
+     */
+    static Profile withSessionVpn(Profile p, String url) {
+        if (p == null || url == null) {
+            return p;
+        }
+        if (url.isEmpty()) {
+            return p.vpn() == null ? p : new Profile(p.port(), p.lan(), null);
+        }
+        Matcher m = VPN.matcher(url);
+        if (!validVpn(url) || !m.matches() || Integer.parseInt(m.group(2)) != p.port()) {
+            return p;
+        }
+        return url.equals(p.vpn()) ? p : new Profile(p.port(), p.lan(), url);
     }
 
     /** The profile from the set-up screen's Wi-Fi address (the cable way uses the same port), or null. */
     static Profile fromManual(String input) {
-        String lan = normalizeLan(input);
-        if (lan == null) {
+        return fromManual(input, null);
+    }
+
+    /**
+     * The profile from the set-up screen: the Wi-Fi address and the address for on the road, each optional but not both
+     * empty; null when one that was typed is not valid. The cable way uses the Wi-Fi address's port (without one, the
+     * other's), and an address for on the road without a port takes it as well.
+     */
+    static Profile fromManual(String lanInput, String vpnInput) {
+        boolean noLan = blank(lanInput);
+        boolean noVpn = blank(vpnInput);
+        if (noLan && noVpn) {
             return null;
         }
-        Matcher m = LAN.matcher(lan);
-        return m.matches() ? new Profile(Integer.parseInt(m.group(5)), lan) : null;
+        String lan = noLan ? null : normalizeLan(lanInput);
+        if (!noLan && lan == null) {
+            return null;
+        }
+        int port = DEFAULT_PORT;
+        if (lan != null) {
+            Matcher m = LAN.matcher(lan);
+            if (!m.matches()) {
+                return null;
+            }
+            port = Integer.parseInt(m.group(5));
+        }
+        String vpn = noVpn ? null : normalizeVpn(vpnInput, port);
+        if (!noVpn && vpn == null) {
+            return null;
+        }
+        if (lan == null) {
+            Matcher m = VPN.matcher(vpn);
+            if (!m.matches()) {
+                return null;
+            }
+            port = Integer.parseInt(m.group(2));
+        }
+        return new Profile(port, lan, vpn);
     }
 
     /** True when EmberDeck's launch values are all valid (only then does the app take them, a pairing code included). */
     static boolean launchAccepted(String url, String lan) {
-        return validCableUrl(url) && (lan == null || lan.isEmpty() || validLan(lan));
+        return launchAccepted(url, lan, null);
+    }
+
+    /** Like launchAccepted(url, lan), with the address for on the road (app 1.1; empty or missing: none). */
+    static boolean launchAccepted(String url, String lan, String vpn) {
+        return validCableUrl(url) && (blank(lan) || validLan(lan)) && (blank(vpn) || validVpn(vpn));
+    }
+
+    private static boolean blank(String text) {
+        return text == null || text.trim().isEmpty();
+    }
+
+    private static String emptyToNull(String text) {
+        return blank(text) ? null : text;
     }
 
     /** "http://host:port" of an http address, or null for anything else (about:blank, null). */
@@ -148,11 +301,17 @@ final class Connection {
     }
 
     /**
-     * Whether a typed Wi-Fi address keeps the stored key (ruling R22): only when it is exactly the trusted profile's own
-     * Wi-Fi address (as EmberDeck sent it over the cable). Any other address is a new, unpaired PC.
+     * Whether typed addresses keep the stored key (ruling R22): only when every typed address is exactly the trusted
+     * profile's own address of that kind (as EmberDeck sent it over the cable: the Wi-Fi address, the address for on the
+     * road) on the same port. Any other address is a new, unpaired PC.
      */
     static boolean typedKeepsKey(Profile trusted, Profile typed) {
-        return trusted != null && typed != null && trusted.lan() != null && trusted.lan().equals(typed.lan()) && trusted.port() == typed.port();
+        if (trusted == null || typed == null || trusted.port() != typed.port() || (typed.lan() == null && typed.vpn() == null)) {
+            return false;
+        }
+        boolean lan = typed.lan() == null || typed.lan().equals(trusted.lan());
+        boolean vpn = typed.vpn() == null || typed.vpn().equals(trusted.vpn());
+        return lan && vpn;
     }
 
     /** The cable address of a port. */
@@ -175,6 +334,39 @@ final class Connection {
     }
 
     /**
+     * The network ways to try, in order, when the cable does not answer: the Wi-Fi address, then the address for on the
+     * road (each only when the profile has it). The first one that answers is loaded (MainActivity.connect).
+     */
+    static java.util.List<String> networkWays(Profile p) {
+        java.util.List<String> ways = new java.util.ArrayList<>(2);
+        if (p != null && p.lan() != null) {
+            ways.add(p.lan());
+        }
+        if (p != null && p.vpn() != null) {
+            ways.add(p.vpn());
+        }
+        return ways;
+    }
+
+    /** True for the origin of the profile's address for on the road (http://host:port of Profile.vpn). */
+    static boolean isVpnOrigin(Profile p, String origin) {
+        return p != null && p.vpn() != null && origin != null && origin.equals(originOf(p.vpn()));
+    }
+
+    /** The way the shown page came ("cable", "vpn" or "wifi"; the bridge's info and the PC's diagnosis read it). */
+    static String via(Profile p, String origin) {
+        return isCableOrigin(origin) ? "cable" : isVpnOrigin(p, origin) ? "vpn" : "wifi";
+    }
+
+    /**
+     * While the address for on the road is shown, whether the Wi-Fi address should be tried again (it is the better way:
+     * no VPN in between). Only when the profile has one.
+     */
+    static boolean preferLan(Profile p, String origin) {
+        return isVpnOrigin(p, origin) && p.lan() != null;
+    }
+
+    /**
      * Whether the app may try the cable way at all (review RA I-1): with a stored key (the cable proof then decides) or
      * for EmberDeck's own pairing launch (the PC opens it only with its adb reverse rule in place). Without a key any app
      * on the phone could be listening on the loopback port and nothing tells it apart from the PC: such a phone takes the
@@ -189,7 +381,7 @@ final class Connection {
      * screen then says how to connect (open the app through EmberDeck on the PC, or type the Wi-Fi address).
      */
     static boolean needsSetup(Profile p, boolean keyStored, boolean pairingLaunch) {
-        return p == null || (!cableAllowed(keyStored, pairingLaunch) && p.lan() == null);
+        return p == null || (!cableAllowed(keyStored, pairingLaunch) && p.lan() == null && p.vpn() == null);
     }
 
     /**
@@ -243,7 +435,7 @@ final class Connection {
         return false;
     }
 
-    /** True only for http addresses of the profile's two origins (cable and Wi-Fi), compared exactly. */
+    /** True only for http addresses of the profile's origins (cable, Wi-Fi and the address for on the road), compared exactly. */
     static boolean allowedNavigation(Profile p, String url) {
         if (p == null || url == null || !url.startsWith("http://")) {
             return false;
@@ -257,14 +449,18 @@ final class Connection {
             }
         }
         String authority = url.substring("http://".length(), end);
+        if (authority.isEmpty()) {
+            return false;
+        }
         if (authority.equals("127.0.0.1:" + p.port())) {
             return true;
         }
-        if (p.lan() == null) {
-            return false;
-        }
-        String lanAuthority = p.lan().substring("http://".length(), p.lan().length() - 1);
-        return authority.equals(lanAuthority);
+        return authority.equals(authorityOf(p.lan())) || authority.equals(authorityOf(p.vpn()));
+    }
+
+    /** "host:port" of a profile address ("http://host:port/"), or "" for none (never equal to a real authority). */
+    private static String authorityOf(String address) {
+        return address == null ? "" : address.substring("http://".length(), address.length() - 1);
     }
 
     /** True when the Android System WebView's major version (versionName "124.0.6367.82") is at least 122. */

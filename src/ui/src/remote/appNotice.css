@@ -38,4 +38,6 @@
   background: transparent;
   color: inherit;
 }
+/* The handover's one action ("Auch unterwegs nutzen", HandoverNotice.tsx): text, still a 44 px target. */
+.remote-app-notice .remote-notice-action { width: auto; padding-inline: 10px; color: var(--accent, #ff9f5a); font-weight: 600; font-size: inherit; }
 :root:has(.device-island.open, [role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]) .remote-app-notice { opacity: 0; pointer-events: none; }

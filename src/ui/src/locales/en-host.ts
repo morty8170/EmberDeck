@@ -511,4 +511,7 @@ export const enHost: Record<string, string> = {
   "Der Messserver hat komprimierte Daten geschickt; die Messung wäre falsch.": "The measurement server sent compressed data; the measurement would be wrong.",
   "Es läuft schon eine Messung.": "A measurement is already running.",
   "Die Messung ist fehlgeschlagen.": "The measurement failed.",
+  // The remote access over a private VPN (RemoteController.Vpn.cs, IRemoteServer).
+  "Kein gültiger Tailscale-Name (…ts.net).": "Not a valid Tailscale name (…ts.net).",
+  "Der Fernzugriff ist hier nicht verfügbar.": "Remote access is not available here.",
 };

@@ -302,6 +302,10 @@ export const demoRemote = () => ({
   pairing: null as null | { url: string; code: string; expires: string; manualExpires: string },
   // What remote.pair.start shows (QR fragment: base64url of "demo-showcase-12", not a real secret).
   demoPairing: { url: "http://192.0.2.10:47823/#pair=ZGVtby1zaG93Y2FzZS0xMg", code: "K7QF-2M9D-X4TB-H8RW" },
+  /** "Unterwegs (über Tailscale)" (remote access over a private VPN): off, as in a new installation; the capture's
+   *  remote-access scene turns it on with demoVpn below. */
+  vpn: { enabled: false, listening: false, address: null as string | null, reason: "off" as string | null, firewall: "missing",
+    category: "unknown", adapterFound: false, adapterUp: false, name: null as string | null },
   devices: [
     // Safari's Home Screen app (no client of its own) with everything allowed.
     { id: "demo-device-iphone", name: "Demo-iPhone", form: "phone", tier: "launch", scopes: allScopes, ...everything, layoutId: null as string | null,
@@ -358,6 +362,23 @@ export const demoRemote = () => ({
     phone: [] as unknown[],
   },
 });
+
+/** "Auch unterwegs erreichbar" switched on and ready (the remote-access scene): Tailscale's adapter up with an invented
+ *  tailnet address (100.101.102.103, the same artificial sample as the tests; never this PC's), the VPN rule in place,
+ *  Windows calling the adapter "Öffentlich" as it usually does, no MagicDNS name, and the self-test passed. */
+export const demoVpn = () => {
+  const address = "100.101.102.103";
+  return {
+    vpn: { enabled: true, listening: true, address, reason: null, firewall: "ok", category: "public", adapterFound: true, adapterUp: true, name: null },
+    checks: [
+      { id: "vpn-adapter", state: "ok", code: "ok", params: null },
+      { id: "vpn-profile", state: "ok", code: "ok", params: { category: "public" } },
+      { id: "vpn-firewall", state: "ok", code: "ok", params: null },
+      { id: "vpn-listener", state: "ok", code: "ok", params: null },
+      { id: "vpn-self-reach", state: "ok", code: "ok", params: null },
+    ],
+  };
+};
 
 /** A fuller "Game night" for the phone pictures (shim: __showcaseSetCrowd): more people join the demo call than a phone
  *  card shows ("+N"), Bea is muted for the PC's user only (Discord's local mute, the "für dich stumm" badge) and Jules has

@@ -89,6 +89,20 @@ public sealed class RemoteSession : IRemoteCaller
     public string? LayoutId => _device.LayoutId;
     public RemoteHandles Handles { get; } = new();
     public bool Secure { get; }
+    /// <summary>The listener the session came through (<see cref="RemoteListeners"/>: "loopback", "lan" or the remote
+    /// access's "vpn"), for the phone's start reports only; by default from <see cref="Secure"/>.</summary>
+    public string Listener
+    {
+        get => _listener ?? (Secure ? RemoteListeners.Loopback : RemoteListeners.Lan);
+        init => _listener = RemoteListeners.All.Contains(value) ? value : null;
+    }
+    private readonly string? _listener;
+    /// <summary>Signs a frame of the host with this session's key (RemoteAuth.Sign), for the remote access's "vpn" frame;
+    /// null: frames of this session cannot be signed (tests), so none goes out.</summary>
+    public Func<string[], string?>? Sign { get; init; }
+    /// <summary>The session signed in with the device's VPN key (a page handed over to the VPN address,
+    /// RemoteHandover): its own handover then works with that key.</summary>
+    public bool VpnKey { get; init; }
     /// <summary>The page is in front on the device (last vis frame).</summary>
     public bool Visible => _visible;
     /// <summary>The device's CSS viewport (hello, then vis frames).</summary>
@@ -193,7 +207,7 @@ public sealed class RemoteSession : IRemoteCaller
 
     private void ApplyReport(JsonObject frame)
     {
-        var report = RemotePhoneReport.TryRead(frame, _device.Id, Secure, Now());
+        var report = RemotePhoneReport.TryRead(frame, _device.Id, Listener, Now());
         if (report == null) return;
         lock (_gate)
         {

@@ -66,10 +66,11 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * The app's only screen: EmberDeck's phone page from the PC in a full-screen WebView, or one of the app's own screens
  * (NativeScreen). EmberDeck opens it over the cable through the entrance .OpenFromPc (adb shell only: action OPEN, string
- * extras "url" = the cable address, optionally "lan" = the PC's Wi-Fi address); only a fresh start through that
- * entrance counts, never one replayed from Recents or after the process was killed. The app loads the cable way when it
- * answers (and, once paired, proves to be this PC: CableProof), otherwise the Wi-Fi way, checks the shown way every
- * 5 seconds and switches back to the cable as soon as it answers again. After a cable gap (the cable's port may have been
+ * extras "url" = the cable address, optionally "lan" = the PC's Wi-Fi address and, since app 1.1, "vpn" = the address for
+ * on the road of EmberDeck's remote access over a private VPN); only a fresh start through that entrance counts, never
+ * one replayed from Recents or after the process was killed. The app loads the cable way when it answers (and, once
+ * paired, proves to be this PC: CableProof), otherwise the Wi-Fi way, otherwise the address for on the road, checks the
+ * shown way every 5 seconds and switches back to the cable (or from the VPN to the Wi-Fi) as soon as it answers again. After a cable gap (the cable's port may have been
  * free for another program) a process that used the cable restarts (Restart) before it uses the cable again, so the
  * WebView never reuses a connection that such a program kept open (ruling R23).
  */
@@ -77,6 +78,8 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     static final String ACTION_OPEN = "io.github.morty8170.emberdeck.OPEN";
     static final String EXTRA_URL = "url";
     static final String EXTRA_LAN = "lan";
+    /** The address for on the road (app 1.1; EmberDeck's VPN listener, Connection.validVpn). */
+    static final String EXTRA_VPN = "vpn";
     /** The only entrance whose launch values count (manifest: activity-alias with android.permission.DUMP). */
     static final String FROM_PC = "io.github.morty8170.emberdeck.OpenFromPc";
     /** Marks an intent this activity has already read (it is never read twice). */
@@ -409,9 +412,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     /**
      * Launch values count only for a fresh start through .OpenFromPc (adb shell): not for a restored activity, not for a
      * start from Recents (FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY), never twice for the same intent, and only when all values
-     * are valid (extras "url" and "lan"; the intent's data is ignored). Then they become the profile (a new Wi-Fi
-     * address replaces the old one, so the key follows the PC), and a pairing code that was never used before is loaded
-     * once. Any other start only connects with the stored profile.
+     * are valid (extras "url", "lan" and "vpn"; the intent's data is ignored). Then they become the profile (a new Wi-Fi
+     * address or address for on the road replaces the old one, so the key follows the PC), and a pairing code that was
+     * never used before is loaded once. Any other start only connects with the stored profile.
      */
     private void handleIntent(Intent intent, boolean fresh) {
         needsConnect = true;
@@ -422,11 +425,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         }
         String url;
         String lan;
+        String vpn;
         boolean consumed;
         try {
             consumed = intent.getBooleanExtra(CONSUMED, false);
             url = intent.getStringExtra(EXTRA_URL);
             lan = intent.getStringExtra(EXTRA_LAN);
+            vpn = intent.getStringExtra(EXTRA_VPN);
         } catch (RuntimeException e) {
             trace("launch values unreadable");
             return;
@@ -440,13 +445,13 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
         } catch (RuntimeException e) {
             return;
         }
-        if (!Connection.launchAccepted(url, lan)) {
+        if (!Connection.launchAccepted(url, lan, vpn)) {
             trace("launch values refused");
             return;
         }
         // The app's cable is always http://127.0.0.1:port, also when the PC's launch says localhost (loopback split).
         url = Connection.canonicalCableUrl(url);
-        Profile next = Connection.fromLaunch(url, lan, profile);
+        Profile next = Connection.fromLaunch(url, lan, vpn, profile);
         if (!next.equals(profile)) {
             profile = next;
             store.saveProfile(next);
@@ -544,8 +549,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     /**
      * Chooses the way: the cable when it answers and proves to be this PC (not needed for EmberDeck's own pairing launch;
-     * without a key and without a pairing launch the cable is never tried, review RA I-1), else the Wi-Fi address;
-     * neither: the reconnect screen (no key and no Wi-Fi address: the set-up screen).
+     * without a key and without a pairing launch the cable is never tried, review RA I-1), else the Wi-Fi address, else the
+     * address for on the road (app 1.1), each only when it answers; none: the reconnect screen (no key and no network
+     * address: the set-up screen).
      */
     private void connect() {
         if (web == null || screenKind == WEBVIEW_OLD || restarting) {
@@ -588,8 +594,18 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             boolean cable = result == PROOF_OK && counts;
             // Still overtaken: the cable answered, but no proof counts yet - like a busy PC.
             int proof = result == PROOF_OK && !counts ? PROOF_BUSY : result;
-            String target = Connection.start(p, cable);
-            boolean ok = cable || (target != null && probe(target));
+            String found = cable ? Connection.cableUrl(p.port()) : null;
+            if (!cable) {
+                // Wi-Fi first, then the address for on the road: the first that answers.
+                for (String way : Connection.networkWays(p)) {
+                    if (probe(way)) {
+                        found = way;
+                        break;
+                    }
+                }
+            }
+            String target = found;
+            boolean ok = target != null;
             ui.post(() -> {
                 if (gen == generation && !isFinishing() && !isDestroyed()) {
                     chosen(ok ? target : null, cable, cable && key != null, proof);
@@ -987,7 +1003,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
             final boolean counts = good;
             boolean cable = proof == PROOF_OK && counts;
             boolean shown = onCable ? cable : probe(current + "/");
-            trace("check cable=" + onCable + " proof=" + proof + " counts=" + counts);
+            // On the address for on the road: back to the Wi-Fi address as soon as it answers (no VPN in between).
+            boolean lanBack = !cable && Connection.preferLan(p, current) && probe(p.lan());
+            trace("check cable=" + onCable + " proof=" + proof + " counts=" + counts + " lanBack=" + lanBack);
             ui.post(() -> {
                 if (gen != generation || isFinishing() || isDestroyed()) {
                     return;
@@ -1009,6 +1027,9 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
                     purgeCable("fresh load of a doubted page");
                     connect();
                 } else if (!onCable && cable) {
+                    connect();
+                } else if (lanBack) {
+                    trace("Wi-Fi answers again: leaving the address for on the road");
                     connect();
                 } else if (shown) {
                     failures = 0;
@@ -1432,7 +1453,19 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
 
     private void showSetup(String error) {
         blankPage();
-        show(NativeScreen.setup(this, this, error), SETUP, null);
+        Profile p = profile;
+        show(NativeScreen.setup(this, this, error, p == null ? null : shortAddress(p.lan()), p == null ? null : shortAddress(p.vpn())), SETUP, null);
+    }
+
+    /** The set-up screen with its two fields filled (what the profile has, or what was just typed). */
+    private void showSetup(String error, String lan, String vpn) {
+        blankPage();
+        show(NativeScreen.setup(this, this, error, lan, vpn), SETUP, null);
+    }
+
+    /** "host:port" of a profile address for a field ("http://host:port/" without scheme and slash), or null. */
+    private static String shortAddress(String address) {
+        return address == null ? null : address.substring("http://".length(), address.length() - 1);
     }
 
     private void showUnreachable(String code, int status) {
@@ -1533,14 +1566,18 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     /**
-     * The person typed the PC's Wi-Fi address. The trusted profile's own Wi-Fi address keeps its key; any other address
-     * is a new, unpaired PC (ruling R22): the stored key is dropped and the page pairs with the short code.
+     * The person typed the PC's Wi-Fi address and/or the address for on the road (app 1.1). The trusted profile's own
+     * addresses keep its key; any other address is a new, unpaired PC (ruling R22): the stored key is dropped and the
+     * page pairs with the short code.
      */
     @Override
-    public void connectManual(String input) {
-        Profile p = Connection.fromManual(input);
+    public void connectManual(String lanInput, String vpnInput) {
+        boolean lanTyped = lanInput != null && !lanInput.trim().isEmpty();
+        boolean vpnTyped = vpnInput != null && !vpnInput.trim().isEmpty();
+        Profile p = Connection.fromManual(lanInput, vpnInput);
         if (p == null) {
-            showSetup(getString(R.string.setup_wifi_invalid));
+            boolean lanWrong = !lanTyped ? !vpnTyped : Connection.normalizeLan(lanInput) == null;
+            showSetup(getString(lanWrong ? R.string.setup_wifi_invalid : R.string.setup_vpn_invalid), lanInput, vpnInput);
             return;
         }
         if (!Connection.typedKeepsKey(profile, p)) {
@@ -1681,7 +1718,28 @@ public final class MainActivity extends Activity implements NativeScreen.Actions
     }
 
     String via() {
-        return Connection.isCableOrigin(origin) ? "cable" : "wifi";
+        return Connection.via(profile, origin);
+    }
+
+    /** The profile as it is now (the bridge's setVpn reads it). */
+    Profile profile() {
+        return profile;
+    }
+
+    /**
+     * App 1.1: the address for on the road the PC's session named (AppBridge.setVpn, after its trust check): stored when
+     * the profile is still the one it was worked out from, so a launch or a typed address meanwhile is never undone.
+     */
+    boolean rememberProfile(Profile before, Profile next) {
+        synchronized (this) {
+            if (profile != before || next == null) {
+                return false;
+            }
+            profile = next;
+        }
+        store.saveProfile(next);
+        trace("profile: address for on the road " + (next.vpn() == null ? "removed" : "kept"));
+        return true;
     }
 
     /** One of the profile's origins, and on the cable only while the latest cable check was good (cableProven()). */

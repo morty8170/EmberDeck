@@ -30,6 +30,12 @@
       "file": "^android/test/io/github/morty8170/emberdeck/ConnectionTest\\.java$",
       "raw": "^http://(localhost|192\\.168\\.1\\.10):47823\\x40example\\.com/?$",
       "reason": "The Android app's connection rules are fed crafted addresses that hide the cable host (localhost) or an artificial Wi-Fi address and EmberDeck's default port before an at sign and the documentation domain example.com, to prove that the app neither loads nor navigates to them. TruffleHog reads host and port as user and password; neither is an account. Only exactly these two values in that test file; the at sign is written as \\x40 so this list does not contain them."
+    },
+    {
+      "detector": "URI",
+      "file": "^android/test/io/github/morty8170/emberdeck/ConnectionTest\\.java$",
+      "raw": "^http://100\\.101\\.102\\.103:47823\\x40example\\.com/?$",
+      "reason": "App 1.1 (remote access over a private VPN): the same crafted-address test for the address for on the road hides the artificial tailnet sample address of that test (allowlisted with its reason in .gitleaks.toml) and EmberDeck's default port before an at sign and example.com, to prove the app never navigates there. TruffleHog reads host and port as user and password; neither is an account. Only exactly that value in that test file; the at sign is written as \\x40."
     }
   ]
 }

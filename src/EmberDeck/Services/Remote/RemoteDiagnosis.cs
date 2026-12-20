@@ -44,12 +44,24 @@ public static class RemoteCheckIds
     public const string AppInstall = "app-install";
     /// <summary>"Start der App": the codes the app reported itself (E-APP-UNREACHABLE …).</summary>
     public const string AppStart = "app-start";
+    // The optional remote access over a private VPN ("Fernzugriff").
+    /// <summary>A Tailscale adapter is listed and up (never asked of Tailscale itself).</summary>
+    public const string VpnAdapter = "vpn-adapter";
+    /// <summary>The Tailscale adapter's Windows network profile (information: the VPN listener does not need "Privat").</summary>
+    public const string VpnProfile = "vpn-profile";
+    /// <summary>EmberDeck's own VPN firewall rule (tailnet only, the port, this program).</summary>
+    public const string VpnFirewall = "vpn-firewall";
+    /// <summary>The VPN listener runs on the tailnet address.</summary>
+    public const string VpnListener = "vpn-listener";
+    /// <summary>The server answers on its tailnet address (a HEAD request of the PC itself, with that Host).</summary>
+    public const string VpnSelfReach = "vpn-self-reach";
 
     public static readonly IReadOnlyList<string> All =
     [
         NetworkProfile, FirewallRule, FirewallBlocking, AdapterChoice, AdapterVirtual, ListenerLan, PortFree, SelfReachLan,
         UsbAdb, UsbDevice, UsbReverse, PhoneReached, PhoneBoot,
         AppInstalled, AppInstall, AppStart,
+        VpnAdapter, VpnProfile, VpnFirewall, VpnListener, VpnSelfReach,
     ];
 }
 
@@ -133,6 +145,13 @@ public static class RemoteCheckCodes
     public const string AppInstallFailed = "app-install-failed";
     /// <summary>The app reported one of its own codes.</summary>
     public const string AppError = "app-error";
+    // vpn-adapter (the other VPN checks reuse the codes above)
+    /// <summary>No Tailscale adapter is listed (Tailscale not installed on this PC).</summary>
+    public const string VpnAdapterMissing = "vpn-adapter-missing";
+    /// <summary>The Tailscale adapter is listed but not up (Tailscale not running or signed out).</summary>
+    public const string VpnAdapterDown = "vpn-adapter-down";
+    /// <summary>The Tailscale adapter is up but has no tailnet address yet.</summary>
+    public const string VpnAddressMissing = "vpn-address-missing";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -147,6 +166,7 @@ public static class RemoteCheckCodes
         NoDevice, DeviceUnauthorized, DeviceOffline, DeviceWireless, ReverseMissing, ReverseWide,
         PageRefused, NoRequest, NotReached, PhoneError, NoReport,
         AppUnavailable, AppMissing, AppOutdated, AppNewer, AppInstalling, AppInstallFailed, AppError,
+        VpnAdapterMissing, VpnAdapterDown, VpnAddressMissing,
     ];
 }
 
@@ -163,7 +183,7 @@ public static class RemoteCheckParams
     public const string Refusal = "refusal";
     /// <summary>A RemoteRouteClasses class.</summary>
     public const string Route = "route";
-    /// <summary>"loopback" (USB) or "lan".</summary>
+    /// <summary>"loopback" (USB), "lan" or "vpn" (the remote access).</summary>
     public const string Listener = "listener";
     /// <summary>A phone code (RemotePhoneCodes).</summary>
     public const string BootCode = "bootCode";
@@ -233,11 +253,15 @@ public sealed record RemoteDiagnosticCheck
         Of(id, state, code, parameters.Length == 0 ? null : parameters.ToDictionary(p => p.Name, p => p.Value, StringComparer.Ordinal));
 }
 
-/// <summary>The last refusal as the interface sees it: code, route class, "loopback" or "lan", when (UTC).</summary>
+/// <summary>The last refusal as the interface sees it: code, route class, "loopback", "lan" or "vpn", when (UTC).</summary>
 public sealed record RemoteRefusalLastView(string Code, string RouteClass, string Listener, DateTimeOffset At);
 
 /// <summary>When each listener last served the page (null: not since EmberDeck started).</summary>
-public sealed record RemoteDocumentServedView(DateTimeOffset? Loopback, DateTimeOffset? Lan);
+public sealed record RemoteDocumentServedView(DateTimeOffset? Loopback, DateTimeOffset? Lan)
+{
+    /// <summary>The remote access's VPN listener.</summary>
+    public DateTimeOffset? Vpn { get; init; }
+}
 
 /// <summary>The server's refusals (RemoteRefusalSnapshot) for the interface: a count for every code (zero included).</summary>
 public sealed record RemoteRefusalsView(IReadOnlyDictionary<string, long> Counts, long Total, RemoteRefusalLastView? Last, RemoteDocumentServedView DocumentServed)
@@ -245,8 +269,8 @@ public sealed record RemoteRefusalsView(IReadOnlyDictionary<string, long> Counts
     public static RemoteRefusalsView From(RemoteRefusalSnapshot? snapshot)
     {
         var counts = RemoteRefusalCodes.All.ToDictionary(c => c, c => snapshot != null && snapshot.Counts.TryGetValue(c, out var n) ? n : 0L, StringComparer.Ordinal);
-        var last = snapshot?.Last is { } refusal ? new RemoteRefusalLastView(refusal.Code, refusal.RouteClass, refusal.Loopback ? "loopback" : "lan", refusal.At) : null;
-        return new RemoteRefusalsView(counts, counts.Values.Sum(), last, new RemoteDocumentServedView(snapshot?.DocumentLoopback, snapshot?.DocumentLan));
+        var last = snapshot?.Last is { } refusal ? new RemoteRefusalLastView(refusal.Code, refusal.RouteClass, refusal.Listener, refusal.At) : null;
+        return new RemoteRefusalsView(counts, counts.Values.Sum(), last, new RemoteDocumentServedView(snapshot?.DocumentLoopback, snapshot?.DocumentLan) { Vpn = snapshot?.DocumentVpn });
     }
 }
 
@@ -266,9 +290,15 @@ public sealed record RemotePhoneReport(string DeviceId, string? Code, string Sta
     /// <summary>The report in a control frame of a signed-in session, or null for anything that is not exactly one: another
     /// type, an unknown code (a start code or one the EmberDeck app reports itself) or stage, a code with "ready", an age that is not a whole number of seconds within
     /// <see cref="MaxAge"/>. Other fields are ignored and never kept.</summary>
-    public static RemotePhoneReport? TryRead(JsonObject frame, string deviceId, bool loopback, DateTimeOffset now)
+    public static RemotePhoneReport? TryRead(JsonObject frame, string deviceId, bool loopback, DateTimeOffset now) =>
+        TryRead(frame, deviceId, loopback ? RemoteListeners.Loopback : RemoteListeners.Lan, now);
+
+    /// <summary>Like <see cref="TryRead(JsonObject, string, bool, DateTimeOffset)"/>, with the listener's word
+    /// (<see cref="RemoteListeners"/>; anything else counts as "lan").</summary>
+    public static RemotePhoneReport? TryRead(JsonObject frame, string deviceId, string listener, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        if (!RemoteListeners.All.Contains(listener)) listener = RemoteListeners.Lan;
         ArgumentNullException.ThrowIfNull(deviceId);
         if (Text(frame["t"]) != FrameType) return null;
         var stage = Text(frame["stage"]);
@@ -285,7 +315,7 @@ public sealed record RemotePhoneReport(string DeviceId, string? Code, string Sta
         {
             if (agoNode is not JsonValue value || !value.TryGetValue<long>(out ago) || ago < 0 || ago > (long)MaxAge.TotalSeconds) return null;
         }
-        return new RemotePhoneReport(deviceId, code, stage, loopback ? "loopback" : "lan", now - TimeSpan.FromSeconds(ago));
+        return new RemotePhoneReport(deviceId, code, stage, listener, now - TimeSpan.FromSeconds(ago));
     }
 
     private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;

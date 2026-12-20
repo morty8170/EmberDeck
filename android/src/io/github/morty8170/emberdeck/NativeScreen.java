@@ -28,7 +28,8 @@ import android.widget.TextView;
 final class NativeScreen {
     /** What the screens' buttons do (MainActivity). */
     interface Actions {
-        void connectManual(String input);
+        /** The set-up screen's Wi-Fi address and address for on the road (app 1.1), each as typed (may be empty). */
+        void connectManual(String lan, String vpn);
 
         void retryNow();
 
@@ -40,11 +41,32 @@ final class NativeScreen {
     private NativeScreen() {
     }
 
-    static View setup(Context c, Actions actions, String error) {
+    /**
+     * The set-up screen: how to connect, the Wi-Fi address of the PC and (app 1.1) the optional address for on the road
+     * of EmberDeck's remote access over a private VPN, each filled with {@code lan} and {@code vpn} when given.
+     */
+    static View setup(Context c, Actions actions, String error, String lan, String vpn) {
         LinearLayout column = column(c);
         column.addView(title(c, c.getString(R.string.setup_title)));
         column.addView(body(c, c.getString(R.string.setup_text)));
-        TextView label = body(c, c.getString(R.string.setup_wifi_label));
+        EditText[] fields = new EditText[2];
+        Runnable go = () -> actions.connectManual(fields[0].getText().toString(), fields[1].getText().toString());
+        fields[0] = field(c, column, c.getString(R.string.setup_wifi_label), c.getString(R.string.setup_wifi_hint), lan, EditorInfo.IME_ACTION_NEXT, go);
+        fields[1] = field(c, column, c.getString(R.string.setup_vpn_label), c.getString(R.string.setup_vpn_hint), vpn, EditorInfo.IME_ACTION_GO, go);
+        column.addView(body(c, c.getString(R.string.setup_vpn_text)));
+        if (error != null) {
+            TextView problem = body(c, error);
+            problem.setTextColor(c.getColor(R.color.accent));
+            problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            column.addView(problem);
+        }
+        column.addView(button(c, c.getString(R.string.setup_connect), true, v -> go.run()));
+        return frame(c, column);
+    }
+
+    /** A labelled address field of the set-up screen (its label read out with it); "Go" on the keyboard connects. */
+    private static EditText field(Context c, LinearLayout column, String labelText, String hint, String value, int ime, Runnable go) {
+        TextView label = body(c, labelText);
         label.setTextColor(c.getColor(R.color.text));
         label.setPadding(0, dp(c, 16), 0, dp(c, 6));
         column.addView(label);
@@ -53,8 +75,11 @@ final class NativeScreen {
         label.setLabelFor(field.getId());
         field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        field.setImeOptions(EditorInfo.IME_ACTION_GO);
-        field.setHint(c.getString(R.string.setup_wifi_hint));
+        field.setImeOptions(ime);
+        field.setHint(hint);
+        if (value != null) {
+            field.setText(value);
+        }
         field.setTextColor(c.getColor(R.color.text));
         field.setHintTextColor(c.getColor(R.color.text_muted));
         field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
@@ -63,20 +88,13 @@ final class NativeScreen {
         field.setBackground(rounded(c, c.getColor(R.color.field), c.getColor(R.color.field_line)));
         field.setOnEditorActionListener((v, action, event) -> {
             if (action == EditorInfo.IME_ACTION_GO) {
-                actions.connectManual(field.getText().toString());
+                go.run();
                 return true;
             }
             return false;
         });
         column.addView(field, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        if (error != null) {
-            TextView problem = body(c, error);
-            problem.setTextColor(c.getColor(R.color.accent));
-            problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            column.addView(problem);
-        }
-        column.addView(button(c, c.getString(R.string.setup_connect), true, v -> actions.connectManual(field.getText().toString())));
-        return frame(c, column);
+        return field;
     }
 
     /**

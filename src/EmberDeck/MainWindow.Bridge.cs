@@ -46,6 +46,9 @@ public partial class MainWindow
         { "remote.app.open", async args => await RemoteAppOpen(args) },
         { "remote.app.remove", async args => await RemoteAppRemove(args) },
         { "remote.app.autoUpdate", async args => await RemoteAppAutoUpdate(args) },
+        // The optional remote access over a private VPN (MainWindow.RemoteVpn.cs).
+        { "remote.vpn", async args => await RemoteVpn(args) },
+        { "remote.vpn.firewall", async args => await RemoteVpnFirewall(args) },
         { "project.pick", _ => PickProject() },
         { "icon.pick", args => PickIcon(args) },
         { "file.pick", args => PickFile(args) },

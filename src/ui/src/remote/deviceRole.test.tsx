@@ -79,6 +79,11 @@ async function render(node: ReactNode) {
   await act(async () => { root.render(node); });
   await act(async () => { await Promise.resolve(); });
 }
+/** Waits until no lazy part is loading any more, also parts that start only after an earlier one arrived and rendered
+ *  (since 0.34 the default panel loads more parts; the release notes for what's new may start after one of them). */
+async function allPartsLoaded() {
+  for (let round = 0; round < 10 && partsLoading(); round++) await act(async () => { await partsLoading(); });
+}
 const buttonNamed = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name);
 const methods = () => sent.map((m) => m.method);
 
@@ -140,13 +145,13 @@ describe("the dashboard on a device", () => {
     asRole("panel");
     await render(<App />);
     // What's new waits for the release notes, which load when it may be offered (onboarding/releaseNotes.ts).
-    await act(async () => { await partsLoading(); });
+    await allPartsLoaded();
     expect(document.querySelector(".hint-card")).not.toBeNull();
     act(() => root.unmount());
     root = createRoot(container);
     asRole("remote");
     await render(<App />);
-    await act(async () => { await partsLoading(); });
+    await allPartsLoaded();
     expect(document.querySelector(".hint-card")).toBeNull();
     expect(document.querySelector(".connection-banner")).toBeNull();
     expect(document.querySelector(".window-grip")).toBeNull();

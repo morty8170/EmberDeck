@@ -8,6 +8,122 @@ import java.util.Objects;
  */
 final class ConnectionTest {
     private static final String LAN = "http://192.168.1.10:47823/";
+    /** An artificial address for on the road (the tailnet's IPv4 range) and an artificial MagicDNS name. */
+    private static final String VPN = "http://100.101.102.103:47823/";
+    private static final String VPN_NAME = "http://pc.example-tailnet.ts.net:47823/";
+
+    void testTheSessionGivesAndTakesTheAddressForOnTheRoadOfTheSamePort() {
+        Profile home = new Profile(47823, LAN);
+        Profile road = Connection.withSessionVpn(home, VPN);
+        check(VPN.equals(road.vpn()) && LAN.equals(road.lan()) && road.port() == 47823, "a session's VPN address becomes the profile's");
+        check(Connection.withSessionVpn(road, VPN) == road, "the same address changes nothing");
+        check(VPN_NAME.equals(Connection.withSessionVpn(road, VPN_NAME).vpn()), "a MagicDNS name of the same port");
+        check(Connection.withSessionVpn(road, "").vpn() == null, "switched off: the address goes");
+        check(Connection.withSessionVpn(home, "") == home, "nothing to remove");
+        check(Connection.withSessionVpn(home, "http://100.101.102.103:47824/") == home, "another port is not this PC's");
+        check(Connection.withSessionVpn(home, LAN) == home, "a Wi-Fi address is no address for on the road");
+        check(Connection.withSessionVpn(home, "http://evil.example:47823/") == home, "another host");
+        check(Connection.withSessionVpn(home, null) == home, "null");
+        check(Connection.withSessionVpn(null, VPN) == null, "no PC known yet");
+    }
+
+    void testTheAddressForOnTheRoadIsOnlyATailnetAddressOrATsNetName() {
+        check(Connection.validVpn(VPN), "tailnet IPv4");
+        check(Connection.validVpn("http://100.64.0.1:1024/"), "first block of the range");
+        check(Connection.validVpn("http://100.127.255.254:65535/"), "last block of the range");
+        check(Connection.validVpn(VPN_NAME), "MagicDNS name");
+        check(!Connection.validVpn("http://100.63.255.255:47823/"), "below the range");
+        check(!Connection.validVpn("http://100.128.0.1:47823/"), "above the range");
+        check(!Connection.validVpn(LAN), "a Wi-Fi address is not the VPN");
+        check(!Connection.validVpn("http://127.0.0.1:47823/"), "loopback");
+        check(!Connection.validVpn("http://8.8.8.8:47823/"), "public");
+        check(!Connection.validVpn("https://100.101.102.103:47823/"), "https");
+        check(!Connection.validVpn("http://100.101.102.103:47823/x"), "another path");
+        check(!Connection.validVpn("http://100.101.102.103:80/"), "port below 1024");
+        check(!Connection.validVpn("http://100.101.102.103:047823/"), "leading zero in the port");
+        check(!Connection.validVpn("http://100.101.102.0103:47823/"), "leading zero in an octet");
+        check(!Connection.validVpn("http://user@100.101.102.103:47823/"), "userinfo");
+        check(!Connection.validVpn("http://PC.example-tailnet.ts.net:47823/"), "upper case");
+        check(!Connection.validVpn("http://tailnet.ts.net:47823/"), "too few labels");
+        check(!Connection.validVpn("http://pc.example-tailnet.ts.net.evil.example:47823/"), "another domain behind");
+        check(!Connection.validVpn("http://-pc.example-tailnet.ts.net:47823/"), "label starting with -");
+        check(!Connection.validVpn("http://[fd7a:115c:a1e0::1]:47823/"), "IPv6");
+        check(!Connection.validVpn(null), "null");
+    }
+
+    void testTypedAddressForOnTheRoad() {
+        equal(VPN, Connection.normalizeVpn("100.101.102.103", 47823));
+        equal("http://100.101.102.103:47901/", Connection.normalizeVpn("100.101.102.103:47901", 47823));
+        equal(VPN_NAME, Connection.normalizeVpn(" http://PC.Example-Tailnet.ts.net:47823/ ", 47823));
+        equal(VPN_NAME, Connection.normalizeVpn("pc.example-tailnet.ts.net", 47823));
+        equal(null, Connection.normalizeVpn("192.168.1.10", 47823));
+        equal(null, Connection.normalizeVpn("evil.example", 47823));
+        equal(null, Connection.normalizeVpn("", 47823));
+        // Both fields of the set-up screen: each optional, not both empty; the cable uses the Wi-Fi address's port.
+        equal(new Profile(47823, LAN, VPN), Connection.fromManual("192.168.1.10:47823", "100.101.102.103"));
+        equal(new Profile(47823, null, VPN), Connection.fromManual("", "100.101.102.103"));
+        equal(new Profile(47901, null, "http://100.101.102.103:47901/"), Connection.fromManual(null, "100.101.102.103:47901"));
+        equal(new Profile(47823, LAN), Connection.fromManual("192.168.1.10", " "));
+        equal(null, Connection.fromManual("", ""));
+        equal(null, Connection.fromManual("192.168.1.10", "evil.example"));
+        equal(null, Connection.fromManual("8.8.8.8", "100.101.102.103"));
+    }
+
+    void testTheLaunchCarriesTheAddressForOnTheRoad() {
+        Profile old = new Profile(47823, LAN);
+        check(Connection.launchAccepted("http://127.0.0.1:47823/#pair=AbCd", LAN, VPN), "cable, Wi-Fi and VPN");
+        check(Connection.launchAccepted("http://127.0.0.1:47823/", null, VPN), "cable and VPN");
+        check(!Connection.launchAccepted("http://127.0.0.1:47823/", LAN, "http://192.168.1.11:47823/"), "a Wi-Fi address as VPN");
+        check(!Connection.launchAccepted("http://127.0.0.1:47823/", LAN, "http://evil.example:47823/"), "a foreign host as VPN");
+        equal(new Profile(47823, LAN, VPN), Connection.fromLaunch("http://127.0.0.1:47823/", LAN, VPN, old));
+        equal(old, Connection.fromLaunch("http://127.0.0.1:47823/", LAN, "http://8.8.8.8:47823/", old));
+        // The PC's launch says what it has now: no VPN address given, none kept.
+        equal(new Profile(47823, LAN, null), Connection.fromLaunch("http://127.0.0.1:47823/", LAN, null, new Profile(47823, LAN, VPN)));
+        equal(new Profile(47823, LAN, null), Connection.fromLaunch("http://127.0.0.1:47823/", LAN, "", old));
+    }
+
+    void testTheOrderIsCableThenWifiThenVpn() {
+        Profile all = new Profile(47823, LAN, VPN);
+        equal("http://127.0.0.1:47823/", Connection.start(all, true));
+        equal(java.util.List.of(LAN, VPN), Connection.networkWays(all));
+        equal(java.util.List.of(VPN), Connection.networkWays(new Profile(47823, null, VPN)));
+        equal(java.util.List.of(LAN), Connection.networkWays(new Profile(47823, LAN)));
+        equal(java.util.List.of(), Connection.networkWays(new Profile(47823, null)));
+        equal(java.util.List.of(), Connection.networkWays(null));
+        // On the VPN the Wi-Fi address is tried again (the better way); on the Wi-Fi or the cable nothing to prefer.
+        check(Connection.preferLan(all, "http://100.101.102.103:47823"), "on the VPN with a Wi-Fi address");
+        check(!Connection.preferLan(new Profile(47823, null, VPN), "http://100.101.102.103:47823"), "on the VPN without a Wi-Fi address");
+        check(!Connection.preferLan(all, "http://192.168.1.10:47823"), "on the Wi-Fi");
+        check(!Connection.preferLan(all, "http://127.0.0.1:47823"), "on the cable");
+        equal("vpn", Connection.via(all, "http://100.101.102.103:47823"));
+        equal("wifi", Connection.via(all, "http://192.168.1.10:47823"));
+        equal("cable", Connection.via(all, "http://127.0.0.1:47823"));
+        // A VPN address alone is a way: no set-up screen without a key.
+        check(!Connection.needsSetup(new Profile(47823, null, VPN), false, false), "the VPN way pairs with the short code");
+        check(Connection.needsSetup(new Profile(47823, null, null), false, false), "no way at all");
+    }
+
+    void testNavigationIncludesTheVpnOriginAndNothingElse() {
+        Profile p = new Profile(47823, LAN, VPN);
+        check(Connection.allowedNavigation(p, "http://100.101.102.103:47823/assets/a.js"), "VPN origin");
+        check(Connection.allowedNavigation(p, LAN), "LAN origin");
+        check(!Connection.allowedNavigation(p, "http://100.101.102.104:47823/"), "another tailnet host");
+        check(!Connection.allowedNavigation(p, "http://100.101.102.103:47824/"), "another port");
+        check(!Connection.allowedNavigation(p, "http://100.101.102.103:47823@example.com/"), "userinfo trick");
+        check(!Connection.allowedNavigation(new Profile(47823, LAN), "http://100.101.102.103:47823/"), "no VPN in the profile");
+        check(!Connection.allowedNavigation(new Profile(47823, null), "http:///x"), "an empty authority never matches a missing address");
+        Profile named = new Profile(47823, null, VPN_NAME);
+        check(Connection.allowedNavigation(named, "http://pc.example-tailnet.ts.net:47823/"), "MagicDNS origin");
+        check(!Connection.allowedNavigation(named, "http://pc.example-tailnet.ts.net.evil.example:47823/"), "look-alike");
+    }
+
+    void testTypedAddressesKeepTheKeyOnlyWhenTheyAreTheTrustedOnes() {
+        Profile trusted = new Profile(47823, LAN, VPN);
+        check(Connection.typedKeepsKey(trusted, Connection.fromManual("192.168.1.10:47823", "100.101.102.103")), "both trusted");
+        check(Connection.typedKeepsKey(trusted, Connection.fromManual("", "100.101.102.103")), "only the trusted VPN address");
+        check(!Connection.typedKeepsKey(trusted, Connection.fromManual("192.168.1.10:47823", "100.101.102.104")), "another VPN address");
+        check(!Connection.typedKeepsKey(new Profile(47823, LAN), Connection.fromManual("", "100.101.102.103")), "no trusted VPN address");
+    }
 
     void testAcceptsLocalhostWithPairFragment() {
         check(Connection.validCableUrl("http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"), "localhost with #pair=");

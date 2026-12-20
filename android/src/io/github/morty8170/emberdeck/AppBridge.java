@@ -133,6 +133,26 @@ final class AppBridge {
         }
     }
 
+    /**
+     * App 1.1: the address for on the road the PC's signed-in session named (the page checked its MAC; "" when the PC
+     * switched the remote access off). Kept only when it is one of the PC's private VPN with the profile's port
+     * (Connection.withSessionVpn), and only from a page the activity trusts with the key (the same trust as saveKey), so
+     * no other page can point the app elsewhere. An unchanged address needs no proof.
+     */
+    @JavascriptInterface
+    public boolean setVpn(String url) {
+        Profile current = activity.profile();
+        Profile next = Connection.withSessionVpn(current, url);
+        if (next == current) {
+            return current != null && (url == null || url.isEmpty() ? current.vpn() == null : url.equals(current.vpn()));
+        }
+        int document = activity.keyWriteToken();
+        if (document < 0 || !activity.writeProven(document)) {
+            return false;
+        }
+        return activity.rememberProfile(current, next);
+    }
+
     @JavascriptInterface
     public void clearKey() {
         int document = activity.keyWriteToken();

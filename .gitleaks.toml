@@ -53,6 +53,14 @@ regexes = ['''^(192\.168\.1\.10|192\.168\.1\.11|172\.16\.0\.5|192\.168\.001\.10|
 targetRules = ["emberdeck-private-network-address"]
 
 [[allowlists]]
+description = "ConnectionTest.java (app 1.1) proves that the Android app takes as address for on the road only the tailnet's IPv4 range or a *.ts.net name, in the order cable, Wi-Fi, VPN: only these artificial samples (100.101.102.103 and its neighbour, the range edges 100.64.0.1 and 100.127.255.254, the name pc.example-tailnet.ts.net and its look-alike); no real tailnet."
+condition = "AND"
+paths = ['''android/test/io/github/morty8170/emberdeck/ConnectionTest\.java''']
+regexTarget = "match"
+regexes = ['''(?i)^(100\.101\.102\.103|100\.101\.102\.104|100\.64\.0\.1|100\.127\.255\.254|pc\.example-tailnet\.ts\.net|-pc\.example-tailnet\.ts\.net)$''']
+targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]
+
+[[allowlists]]
 description = "The emulator test bench (Test-AndroidApp.ps1 and its test app android/test/probe/Probe.java) uses 10.0.2.2, the Android emulator's fixed address of the PC it runs on, as a stand-in Wi-Fi address; it is the same on every PC and names no network."
 condition = "AND"
 paths = ['''scripts/android/Test-AndroidApp\.ps1''', '''android/test/probe/Probe\.java''']
@@ -80,6 +88,56 @@ description = "Placeholder user folders in docs and scripts (<user>, %USERPROFIL
 regexTarget = "match"
 regexes = ['''(?i)Users[\\/]{1,2}(?:<user>|%USERNAME%|Public|Default|runneradmin)[\\/]''']
 targetRules = ["emberdeck-windows-user-path"]
+
+[[allowlists]]
+description = "FirewallRule.cs names the tailnet range of the remote access's own firewall rule (netsh remoteip/localip = 100.64.0.0/10, Tailscale's shared address space): the range's first address as every Tailscale document writes it, the same on every PC; no network of anyone."
+condition = "AND"
+paths = ['''src/EmberDeck/Services/Remote/FirewallRule\.cs''']
+regexTarget = "match"
+regexes = ['''^100\.64\.0\.0$''']
+targetRules = ["emberdeck-private-network-address"]
+
+[[allowlists]]
+description = "RemoteVpnTests checks the tailnet ranges with their edge addresses, the LAN ranges beside them, the strict MagicDNS name and the host check per listener (remote access over a private VPN); every address and name in it is artificial (100.101.102.103, pc.example-tailnet.ts.net, range edges)."
+paths = ['''tests/EmberDeck\.Tests/RemoteVpnTests\.cs''']
+targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]
+
+[[allowlists]]
+description = "RemotePairingTests counts wrong pairing proofs per source address (remote access): the sources are artificial tailnet and LAN samples, never a real network."
+condition = "AND"
+paths = ['''tests/EmberDeck\.Tests/RemotePairingTests\.cs''']
+regexTarget = "match"
+regexes = ['''^(100\.101\.102\.103|100\.64\.0\.7|192\.168\.1\.20|10\.2\.0\.1|10\.2\.0\.2)$''']
+targetRules = ["emberdeck-private-network-address"]
+
+[[allowlists]]
+description = "RemoteServerTests checks the VPN listener's Host check with an artificial MagicDNS name and a look-alike (pc. and other.example-tailnet.ts.net); no real tailnet."
+condition = "AND"
+paths = ['''tests/EmberDeck\.Tests/RemoteServerTests\.cs''']
+regexTarget = "match"
+regexes = ['''(?i)^(pc|other)\.example-tailnet\.ts\.net$''']
+targetRules = ["emberdeck-tailnet-host"]
+
+[[allowlists]]
+description = "remoteAccess.test.tsx checks the settings section, the pairing dialog's VPN address and the MagicDNS name check of the remote access with artificial values (100.101.102.103, pc.example-tailnet.ts.net and malformed look-alikes the check must refuse)."
+paths = ['''src/ui/src/remoteAccess\.test\.tsx''']
+targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]
+
+[[allowlists]]
+description = "handover.test.ts checks the remote access's signed vpn frame and the one-tap handover on the phone page with the same artificial tailnet samples as the other tests (100.101.102.103, pc.example-tailnet.ts.net); only these values."
+condition = "AND"
+paths = ['''src/ui/src/remote/handover\.test\.ts''']
+regexTarget = "match"
+regexes = ['''(?i)^(100\.101\.102\.103|pc\.example-tailnet\.ts\.net)$''']
+targetRules = ["emberdeck-private-network-address", "emberdeck-tailnet-host"]
+
+[[allowlists]]
+description = "The showcase's remote access scene (demo-data.ts demoVpn and its note in capture.showcase.ts) shows the same invented tailnet address as the tests instead of anything of this PC; only that one artificial value."
+condition = "AND"
+paths = ['''src/ui/showcase/demo-data\.ts''', '''src/ui/showcase/capture\.showcase\.ts''']
+regexTarget = "match"
+regexes = ['''^100\.101\.102\.103$''']
+targetRules = ["emberdeck-private-network-address"]
 
 [[allowlists]]
 description = "Build outputs: assembly versions (10.0.0.0) in deps.json and numbers in the minified UI bundle look like private addresses. Since the phone page (remote.html) is a second entry and rarely used parts load when first needed (lazyPart.tsx), the same minified vendor and icon code is split into index-, remote- and shared- chunks (vite.config.ts names them). Real addresses are caught in the source files these outputs are built from."

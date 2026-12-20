@@ -297,7 +297,7 @@ public sealed class InstallerScriptTests
         // Finding A2-2: "Nur für mich" runs the uninstaller without admin rights. The rule the app added ("Freigeben") is
         // looked for read-only (exactly this program), then removed with one elevated netsh; a declined prompt is said.
         var uninstall = Body("CurUninstallStepChanged");
-        Assert.Matches(@"end\s+else if not UninstallSilent and not RemoveUserRemoteRule\(\) then\s+MsgBox\(CustomMessage\('RemoteRuleKept'\), mbInformation, MB_OK\);", uninstall);
+        Assert.Matches(@"end\s+else if not UninstallSilent then begin\s+if not RemoveUserRemoteRule\(\) then MsgBox\(CustomMessage\('RemoteRuleKept'\), mbInformation, MB_OK\);", uninstall);
         var exists = Body("UserRemoteRuleExists");
         Assert.Contains("ExpandConstant('{sys}\\cmd.exe')", exists);
         Assert.Contains("advfirewall firewall show rule name=\"EmberDeck Remote Display\" verbose", exists);
@@ -313,6 +313,27 @@ public sealed class InstallerScriptTests
             Assert.DoesNotContain("together with the firewall rule and the pairing data", final);
             Assert.DoesNotContain("ebenso die Firewall-Regel und die Kopplungsdaten", final);
         }
+    }
+
+    [Fact]
+    public void The_remote_access_rule_goes_on_uninstall_and_is_never_added_by_the_installer()
+    {
+        // Remote access over a private VPN: its own rule ("EmberDeck Remote Access (VPN)") comes only from the app's button.
+        // Uninstall removes it like the LAN rule: as admin directly, "just for me" with one prompt when it exists.
+        Assert.DoesNotContain("add rule name=\"EmberDeck Remote Access (VPN)\"", Script);
+        var uninstall = Body("CurUninstallStepChanged");
+        Assert.Matches(@"if IsAdminInstallMode then begin\s+RemoveRemoteRule\(\);\s+RemoveVpnRule\(\);", uninstall);
+        Assert.Matches(@"if not RemoveUserVpnRule\(\) then MsgBox\(CustomMessage\('VpnRuleKept'\), mbInformation, MB_OK\);\s+end;", uninstall);
+        Assert.Contains("advfirewall firewall delete rule name=\"EmberDeck Remote Access (VPN)\" program=\"' + ExpandConstant('{app}\\EmberDeck.exe')", Body("RemoveVpnRule"));
+        var exists = Body("UserVpnRuleExists");
+        Assert.Contains("advfirewall firewall show rule name=\"EmberDeck Remote Access (VPN)\" verbose", exists);
+        Assert.Contains("Pos(Lowercase(ExpandConstant('{app}\\EmberDeck.exe')), Lowercase(String(Output))) > 0", exists);
+        var remove = Body("RemoveUserVpnRule");
+        Assert.True(remove.IndexOf("if not UserVpnRuleExists() then Exit;", StringComparison.Ordinal) < remove.IndexOf("ShellExec('runas', NetshExe()", StringComparison.Ordinal));
+        Assert.Contains("advfirewall firewall delete rule name=\"EmberDeck Remote Access (VPN)\" dir=in program=\"' + ExpandConstant('{app}\\EmberDeck.exe')", remove);
+        // The name is the app's (FirewallRule.VpnRuleName).
+        Assert.Contains("\"" + EmberDeck.Services.Remote.FirewallRule.VpnRuleName + "\"", Script);
+        foreach (var language in new[] { "english", "german" }) Assert.Contains(language + ".VpnRuleKept=", Script);
     }
 
     [Fact]

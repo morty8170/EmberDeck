@@ -249,8 +249,11 @@ public sealed class RemotePairingTests : IDisposable
         for (var i = 1; i <= 5; i++) Assert.Equal(PairResult.Wrong, Verify(pairing, Pair(wrongSecret, nonceS), nonceS, T0.AddSeconds(i)));
         // Broken frames count as wrong proofs too (no free probing).
         Assert.Equal(PairResult.Closed, Verify(pairing, new JsonObject { ["t"] = "pair", ["name"] = "x" }, nonceS, T0.AddSeconds(6)));
-        Assert.False(pairing.IsOpen(T0.AddSeconds(6)));
+        // Closed for that source: even the right secret is over for it. The window itself stays open for other sources
+        // (per source, remote access: a guessing peer never shuts pairing for everyone).
         Assert.Equal(PairResult.Closed, Verify(pairing, Pair(Qr(offer), nonceS), nonceS, T0.AddSeconds(7)));
+        Assert.True(pairing.IsOpen(T0.AddSeconds(7)));
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, Pair(Qr(offer), nonceS), T0.AddSeconds(8), out _, source: System.Net.IPAddress.Parse("100.101.102.103")));
 
         // Malformed: no t, a name that is too long, a proof of the wrong length, a nonce that is not base64url.
         var strict = new RemotePairing();
@@ -287,15 +290,20 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal(PairResult.Closed, CloseByGuessing(T0));
         Assert.Equal(PairResult.Closed, CloseByGuessing(T0.AddMinutes(5)));
         Assert.Equal(PairResult.Locked, CloseByGuessing(T0.AddMinutes(10)));
-        Assert.Equal(T0.AddMinutes(25), pairing.LockedUntil(T0.AddMinutes(11)));
+        // The guessing source is locked out (here the shared "unknown" source of TryVerify without an address); pairing as
+        // a whole is not.
+        Assert.Equal(T0.AddMinutes(25), pairing.LockedUntil(T0.AddMinutes(11), null));
+        Assert.Null(pairing.LockedUntil(T0.AddMinutes(11)));
 
-        // Locked: no new window, every proof answers "locked" (close 4429), even the right one.
-        var error = Assert.Throws<InvalidOperationException>(() => pairing.Start(T0.AddMinutes(11)));
-        Assert.Equal("Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.", error.Message);
+        // Locked out: every proof of that source answers "locked" (close 4429), even the right one; a new window opens,
+        // and another source pairs in it.
+        var open = pairing.Start(T0.AddMinutes(11));
         Assert.Equal(PairResult.Locked, Verify(pairing, Pair(wrong, nonceS), nonceS, T0.AddMinutes(12)));
+        Assert.Equal(PairResult.Locked, Verify(pairing, Pair(Qr(open), nonceS), nonceS, T0.AddMinutes(12)));
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, Pair(Qr(open), nonceS), T0.AddMinutes(12), out _, source: System.Net.IPAddress.Parse("192.168.1.20")));
 
-        // After 15 minutes pairing works again, with a clean count.
-        Assert.Null(pairing.LockedUntil(T0.AddMinutes(25)));
+        // After 15 minutes that source may try again, with a clean count.
+        Assert.Null(pairing.LockedUntil(T0.AddMinutes(25), null));
         var offer = pairing.Start(T0.AddMinutes(25));
         Assert.Equal(PairResult.Ok, Verify(pairing, Pair(Qr(offer), nonceS), nonceS, T0.AddMinutes(25)));
         Assert.Equal(PairResult.Closed, CloseByGuessing(T0.AddMinutes(26)));
@@ -306,7 +314,112 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal(PairResult.Closed, CloseByGuessing(T0));
         Assert.Equal(PairResult.Closed, CloseByGuessing(T0.AddMinutes(10)));
         Assert.Equal(PairResult.Closed, CloseByGuessing(T0.AddMinutes(16)));
-        Assert.Null(spread.LockedUntil(T0.AddMinutes(16)));
+        Assert.Null(spread.LockedUntil(T0.AddMinutes(16), null));
+    }
+
+    private static readonly System.Net.IPAddress Peer = System.Net.IPAddress.Parse("100.101.102.103");
+    private static readonly System.Net.IPAddress Phone = System.Net.IPAddress.Parse("100.64.0.7");
+
+    [Fact]
+    public void One_guessing_source_never_locks_out_pairing_for_everyone()
+    {
+        // Remote access over a VPN (THREAT_MODEL T38): a tailnet peer that guesses closes the window and locks out only
+        // itself; the person's own phone (another source) still pairs in the same window, and a new window opens.
+        var pairing = new RemotePairing();
+        var wrong = RemoteCrypto.Random(16);
+        var nonceS = NonceS();
+        for (var round = 0; round < RemotePairing.ClosedWindowsToLock; round++)
+        {
+            pairing.Start(T0.AddMinutes(round));
+            for (var i = 0; i < RemotePairing.WrongProofsAllowed; i++)
+                Assert.Equal(PairResult.Wrong, pairing.TryVerify(nonceS, Pair(wrong, nonceS), T0.AddMinutes(round), out _, source: Peer));
+            var last = pairing.TryVerify(nonceS, Pair(wrong, nonceS), T0.AddMinutes(round), out _, source: Peer);
+            Assert.Equal(round < RemotePairing.ClosedWindowsToLock - 1 ? PairResult.Closed : PairResult.Locked, last);
+            Assert.True(pairing.IsOpen(T0.AddMinutes(round)));
+        }
+        Assert.Equal(T0.AddMinutes(2) + RemotePairing.LockDuration, pairing.LockedUntil(T0.AddMinutes(3), Peer));
+        Assert.Null(pairing.LockedUntil(T0.AddMinutes(3), Phone));
+        Assert.Null(pairing.LockedUntil(T0.AddMinutes(3)));
+        var offer = pairing.Start(T0.AddMinutes(3));
+        Assert.Equal(PairResult.Locked, pairing.TryVerify(nonceS, Pair(Qr(offer), nonceS), T0.AddMinutes(3), out _, source: Peer));
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, Pair(Qr(offer), nonceS), T0.AddMinutes(3), out var pending, source: Phone));
+        Assert.Equal("qr", pending!.Via);
+    }
+
+    [Fact]
+    public void The_global_cap_closes_the_window_for_everyone_and_locks_after_three()
+    {
+        // Many sources together (a peer with many addresses) still meet the safety cap: more than WrongProofsAllowedInAll
+        // wrong proofs close the window for everyone; three such windows within 15 minutes lock all pairing.
+        var pairing = new RemotePairing();
+        var wrong = RemoteCrypto.Random(16);
+        var nonceS = NonceS();
+        PairResult Flood(DateTimeOffset at)
+        {
+            pairing.Start(at);
+            var n = 0;
+            for (var source = 1; ; source++)
+            {
+                var address = System.Net.IPAddress.Parse("10.0.0." + source);
+                for (var i = 0; i < RemotePairing.WrongProofsAllowed; i++)
+                {
+                    var result = pairing.TryVerify(nonceS, Pair(wrong, nonceS), at, out _, source: address);
+                    if (++n > RemotePairing.WrongProofsAllowedInAll) return result;
+                    Assert.Equal(PairResult.Wrong, result);
+                }
+            }
+        }
+        Assert.Equal(PairResult.Closed, Flood(T0));
+        Assert.False(pairing.IsOpen(T0));
+        Assert.Equal(PairResult.Closed, Flood(T0.AddMinutes(1)));
+        Assert.Equal(PairResult.Locked, Flood(T0.AddMinutes(2)));
+        Assert.Equal(T0.AddMinutes(17), pairing.LockedUntil(T0.AddMinutes(3)));
+        Assert.Throws<InvalidOperationException>(() => pairing.Start(T0.AddMinutes(3)));
+        Assert.Equal(PairResult.Locked, pairing.TryVerify(nonceS, Pair(wrong, nonceS), T0.AddMinutes(3), out _, source: Phone));
+        Assert.True(RemotePairing.WrongProofsAllowedInAll > RemotePairing.WrongProofsAllowed);
+    }
+
+    [Fact]
+    public void Sources_count_by_address_tailnet_ipv6_by_address_other_ipv6_by_64()
+    {
+        Assert.Equal("100.101.102.103", RemotePairing.Key(Peer));
+        Assert.Equal("100.101.102.103", RemotePairing.Key(Peer.MapToIPv6()));
+        Assert.Equal(RemotePairing.Key(null), RemotePairing.Key(null));
+        // Tailscale's IPv6 addresses share a long prefix: each counts as itself.
+        Assert.NotEqual(RemotePairing.Key(System.Net.IPAddress.Parse("fd7a:115c:a1e0:ab12:4843:cd96:6265:6667")), RemotePairing.Key(System.Net.IPAddress.Parse("fd7a:115c:a1e0:ab12:4843:cd96:6265:6668")));
+        // Any other IPv6: one device may pick many addresses in its /64.
+        Assert.Equal(RemotePairing.Key(System.Net.IPAddress.Parse("fd00:1:2:3::10")), RemotePairing.Key(System.Net.IPAddress.Parse("fd00:1:2:3::99")));
+        Assert.NotEqual(RemotePairing.Key(System.Net.IPAddress.Parse("fd00:1:2:3::10")), RemotePairing.Key(System.Net.IPAddress.Parse("fd00:1:2:4::10")));
+    }
+
+    [Fact]
+    public void Remembered_sources_are_bounded()
+    {
+        // Never unbounded memory: beyond MaxSources (each with a recent closed window, so none can be forgotten) every new
+        // source shares one count.
+        var pairing = new RemotePairing();
+        var wrong = RemoteCrypto.Random(16);
+        var nonceS = NonceS();
+        var n = 0;
+        while (n < RemotePairing.MaxSources)
+        {
+            pairing.Start(T0);
+            // Three sources closed per window stay below the global cap (3 × 6 = 18).
+            for (var k = 0; k < 3 && n < RemotePairing.MaxSources; k++, n++)
+            {
+                var address = new System.Net.IPAddress([10, 1, (byte)(n >> 8), (byte)n]);
+                for (var i = 0; i <= RemotePairing.WrongProofsAllowed; i++) pairing.TryVerify(nonceS, Pair(wrong, nonceS), T0, out _, source: address);
+            }
+        }
+        pairing.Start(T0);
+        var x = System.Net.IPAddress.Parse("10.2.0.1");
+        var y = System.Net.IPAddress.Parse("10.2.0.2");
+        for (var i = 0; i < 3; i++) Assert.Equal(PairResult.Wrong, pairing.TryVerify(nonceS, Pair(wrong, nonceS), T0, out _, source: x));
+        Assert.Equal(PairResult.Wrong, pairing.TryVerify(nonceS, Pair(wrong, nonceS), T0, out _, source: y));
+        Assert.Equal(PairResult.Wrong, pairing.TryVerify(nonceS, Pair(wrong, nonceS), T0, out _, source: y));
+        // The sixth of the shared count closes the window for both new sources.
+        Assert.Equal(PairResult.Closed, pairing.TryVerify(nonceS, Pair(wrong, nonceS), T0, out _, source: y));
+        Assert.Equal(PairResult.Closed, pairing.TryVerify(nonceS, Pair(wrong, nonceS), T0, out _, source: x));
     }
 
     [Fact]

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import vector from "./protocol-vector-v1.json";
-import { authMac, b64u, closeMac, commandMac, compareCode, deviceKey, fromB64u, hmacParts, pairProof, readyMac, sameMac, sessionKey } from "./protocol";
+import { authMac, b64u, closeMac, commandMac, compareCode, deviceKey, fromB64u, handoverToken, hmacParts, pairProof, readyMac, redeemProof, sameMac, sessionKey,
+  unwrapHandover, vpnMac } from "./protocol";
 
 const S = fromB64u(vector.secretS);
 
@@ -35,6 +36,23 @@ describe("protocol vector v1", () => {
     const Ks = sessionKey(K, vector.nonceS, vector.nonceC);
     expect(b64u(Ks)).toBe(vector.sessionKey);
     expect(commandMac(Ks, vector.seq, vector.method, vector.args)).toBe(vector.commandMac);
+  });
+
+  it("the remote access's vpn frame and handover match protocol vector v1 (RemoteHandoverTests)", () => {
+    const K = fromB64u(vector.deviceKey);
+    const Ks = fromB64u(vector.sessionKey);
+    expect(vpnMac(Ks, vector.vpnOrigin, null)).toBe(vector.vpnFrameMac);
+    expect(vpnMac(Ks, null, null)).not.toBe(vpnMac(Ks, vector.vpnOrigin, null));
+    const token = handoverToken(K, vector.handoverNonce);
+    expect(b64u(token)).toBe(vector.handoverToken);
+    expect(redeemProof(token, vector.nonceS, vector.nonceC)).toBe(vector.handoverProof);
+    const unwrapped = unwrapHandover(token, vector.nonceS, vector.nonceC, vector.handedOverKey, vector.handedOverMac);
+    expect(unwrapped && b64u(unwrapped)).toBe(vector.vpnKey);
+    // Another token, another connection or a wrong MAC unwrap nothing.
+    expect(unwrapHandover(handoverToken(K, vector.nonceS), vector.nonceS, vector.nonceC, vector.handedOverKey, vector.handedOverMac)).toBeNull();
+    expect(unwrapHandover(token, vector.nonceC, vector.nonceS, vector.handedOverKey, vector.handedOverMac)).toBeNull();
+    expect(unwrapHandover(token, vector.nonceS, vector.nonceC, vector.handedOverKey, vector.handoverProof)).toBeNull();
+    expect(unwrapHandover(token, vector.nonceS, vector.nonceC, 5, vector.handedOverMac)).toBeNull();
   });
 
   it("base64url round-trips without padding", () => {

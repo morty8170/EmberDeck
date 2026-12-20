@@ -29,8 +29,12 @@ public interface IFirewallProbe
 }
 
 /// <summary>One adapter as the checks need it: a fixed kind word ("ethernet", "wifi", "virtual", "vpn", "other"), up,
-/// and whether it holds a private address the server could bind (RemoteSecurity.IsLanBindable). No name, no address.</summary>
-public sealed record AdapterFacts(string Id, string Kind, bool Up, bool HasLanAddress);
+/// and whether it holds a private address the server could bind (RemoteSecurity.IsLanBindable). No name, no address.
+/// <see cref="Tailscale"/>: the adapter of the remote access's VPN (NetworkWatch.IsTailscale).</summary>
+public sealed record AdapterFacts(string Id, string Kind, bool Up, bool HasLanAddress)
+{
+    public bool Tailscale { get; init; }
+}
 
 public interface IAdapterProbe
 {
@@ -84,7 +88,10 @@ public static class AdapterKinds
     [
         .. adapters.Select(a => (Adapter: a, Kind: Of(a)))
             .Where(a => a.Kind != null)
-            .Select(a => new AdapterFacts(a.Adapter.Id, a.Kind!, a.Adapter.Status == OperationalStatus.Up, a.Adapter.Addresses.Any(RemoteSecurity.IsLanBindable))),
+            .Select(a => new AdapterFacts(a.Adapter.Id, a.Kind!, a.Adapter.Status == OperationalStatus.Up, a.Adapter.Addresses.Any(RemoteSecurity.IsLanBindable))
+            {
+                Tailscale = NetworkWatch.IsTailscale(a.Adapter),
+            }),
     ];
 }
 

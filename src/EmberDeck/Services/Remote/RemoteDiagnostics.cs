@@ -9,7 +9,8 @@ namespace EmberDeck.Services.Remote;
 /// the section also holds <c>refusals</c>: a count per fixed reason code, the last refusal (code, route class, listener,
 /// time) and when each listener last served the page – never a host, origin, header or path. <c>usb.opened</c> is the
 /// state of the last opening over the cable; <c>diagnosis</c> the automatic diagnosis (checks with fixed parameter words,
-/// phone reports with the device only as a number). The EmberDeck app (Android app plan): <c>usb.apps</c> holds per device on
+/// phone reports with the device only as a number). <c>vpn</c> is the remote access over a private VPN as states and flags
+/// (never its tailnet address or MagicDNS name). The EmberDeck app (Android app plan): <c>usb.apps</c> holds per device on
 /// the cable only its app state, version codes and names and its code; <c>devices.apps</c> per paired device that signed
 /// in as the app only the app's version and the WebView's major version – never a serial, model or name.
 /// </summary>
@@ -20,6 +21,7 @@ public static class RemoteDiagnostics
     [
         RemoteReasons.Off, RemoteReasons.PublicProfile, RemoteReasons.AddressChanged, RemoteReasons.NoFirewallRule,
         RemoteReasons.PortInUse, RemoteReasons.PortReserved, RemoteReasons.NoAddress, RemoteReasons.NotAvailable,
+        RemoteReasons.NoVpnAdapter, RemoteReasons.NoVpnAddress,
     ];
     internal static readonly HashSet<string> FirewallStates = ["ok", "missing", "unknown"];
     internal static readonly HashSet<string> Categories = ["private", "public", "domain", "unknown"];
@@ -61,7 +63,7 @@ public static class RemoteDiagnostics
 
     internal static readonly HashSet<string> RefusalCodes = [.. RemoteRefusalCodes.All];
     internal static readonly HashSet<string> RouteClasses = [.. RemoteRouteClasses.All];
-    internal static readonly HashSet<string> Listeners = ["loopback", "lan"];
+    internal static readonly HashSet<string> Listeners = [.. RemoteListeners.All];
     internal static readonly HashSet<string> OpenStates = [.. RemoteUsbOpenStates.All];
     internal static readonly HashSet<string> CheckIds = [.. RemoteCheckIds.All];
     internal static readonly HashSet<string> CheckStates = [.. RemoteCheckStates.All];
@@ -116,7 +118,7 @@ public static class RemoteDiagnostics
             ["total"] = RemoteRefusalCodes.All.Sum(c => Count(view.Counts, c)),
             ["counts"] = counts,
             ["last"] = last,
-            ["documentServed"] = new JsonObject { ["loopback"] = Time(view.DocumentServed?.Loopback), ["lan"] = Time(view.DocumentServed?.Lan) },
+            ["documentServed"] = new JsonObject { ["loopback"] = Time(view.DocumentServed?.Loopback), ["lan"] = Time(view.DocumentServed?.Lan), ["vpn"] = Time(view.DocumentServed?.Vpn) },
         };
     }
 
@@ -214,6 +216,21 @@ public static class RemoteDiagnostics
                     ? new JsonObject { ["state"] = OneOf(opened.State, OpenStates), ["ok"] = opened.Ok, ["code"] = OneOf(opened.Code, RefusalCodes) }
                     : null,
             },
+            // The remote access over a private VPN: states and flags only – never the tailnet address or the MagicDNS name.
+            ["vpn"] = status.Vpn is { } vpn
+                ? new JsonObject
+                {
+                    ["enabled"] = vpn.Enabled,
+                    ["listening"] = vpn.Listening,
+                    ["reason"] = OneOf(vpn.Reason, Reasons),
+                    ["firewallRule"] = OneOf(vpn.Firewall, FirewallStates),
+                    ["networkCategory"] = OneOf(vpn.Category, Categories),
+                    ["adapterFound"] = vpn.AdapterFound,
+                    ["adapterUp"] = vpn.AdapterUp,
+                    ["address"] = vpn.Address != null,
+                    ["name"] = vpn.Name != null,
+                }
+                : null,
             ["devices"] = devices,
             ["connected"] = new JsonObject
             {

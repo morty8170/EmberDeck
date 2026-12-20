@@ -8,6 +8,7 @@
 import "../locales/en-app-pc";
 import "../locales/en-remote-pc";
 import "../locales/en-usb";
+import "../locales/en-vpn34";
 import type { RemoteStatus } from "../commands";
 import { appCodeInfo, appOf, isAppCode, type AppCode } from "../devices/appCodes";
 import { msg } from "../i18n";
@@ -18,7 +19,8 @@ import { REMOTE_REFUSAL_CODES, type RemoteCheckCode, type RemoteCheckId, type Re
 export const SYMPTOMS = ["refused", "blank", "timeout", "code", "app", "pairing", "usb-not-found", "pc-silent"] as const;
 export type Symptom = (typeof SYMPTOMS)[number];
 export type TroubleDevice = "android" | "iphone" | "ipad";
-export type TroubleVia = "wlan" | "usb";
+/** "vpn": on the road over the remote access's private VPN ("Fernzugriff"). */
+export type TroubleVia = "wlan" | "usb" | "vpn";
 
 export const symptomLabels: Record<Symptom, string> = {
   refused: msg("Zugriff verweigert"),
@@ -48,8 +50,11 @@ const isRefusalCode = (code: string | null | undefined): code is RemoteRefusalCo
  * on, since the PC decides only then whether adb is missing). "settings" leads to the part of "Handy & Tablet" the step
  * names. */
 export type TroubleAction = "firewall" | "network" | "adapter" | "usb-show" | "pair" | "address" | "usb-open" | "retry" | "settings"
-  | "app-install" | "app-remove" | "app-browser";
+  | "app-install" | "app-remove" | "app-browser" | "vpn-firewall" | "vpn-settings";
 export const actionLabels: Record<TroubleAction, string> = {
+  // The remote access over a private VPN: its own firewall rule and its own section.
+  "vpn-firewall": msg("Firewall für VPN freigeben"),
+  "vpn-settings": msg("Unterwegs-Einstellungen öffnen"),
   firewall: msg("Firewall freigeben"),
   network: msg("Netzwerk in Windows öffnen"),
   adapter: msg("Netzwerkadapter wählen"),
@@ -101,7 +106,8 @@ export const REPORT_RECENT_MS = 24 * 60 * 60 * 1000;
 /** The checks the dialog shows live, by the connection (USB checks only for the cable, network checks only for Wi-Fi). */
 export const WLAN_CHECKS: readonly RemoteCheckId[] = ["network-profile", "firewall-rule", "firewall-blocking", "adapter-choice", "adapter-virtual", "listener-lan", "port-free", "self-reach-lan", "phone-reached", "phone-boot"];
 export const USB_CHECKS: readonly RemoteCheckId[] = ["usb-adb", "usb-device", "usb-reverse", "app-installed", "app-install", "app-start", "phone-reached", "phone-boot"];
-export const checksFor = (via: TroubleVia) => (via === "usb" ? USB_CHECKS : WLAN_CHECKS);
+export const VPN_CHECKS: readonly RemoteCheckId[] = ["vpn-adapter", "vpn-profile", "vpn-firewall", "vpn-listener", "vpn-self-reach", "phone-reached", "phone-boot"];
+export const checksFor = (via: TroubleVia) => (via === "usb" ? USB_CHECKS : via === "vpn" ? VPN_CHECKS : WLAN_CHECKS);
 
 export const checkLabels: Record<RemoteCheckId, string> = {
   "network-profile": msg("Netzwerkprofil"),
@@ -121,6 +127,12 @@ export const checkLabels: Record<RemoteCheckId, string> = {
   "app-installed": msg("EmberDeck-App auf dem Handy"),
   "app-install": msg("Letzte App-Installation"),
   "app-start": msg("Start der App"),
+  // The remote access over a private VPN (host: Checks/VpnChecks.cs).
+  "vpn-adapter": msg("Tailscale-Adapter"),
+  "vpn-profile": msg("Netzwerkprofil des VPN-Adapters"),
+  "vpn-firewall": msg("Firewall-Freigabe für VPN"),
+  "vpn-listener": msg("Server im VPN"),
+  "vpn-self-reach": msg("Server antwortet über VPN"),
 };
 export const stateLabels = {
   ok: msg("in Ordnung"), warn: msg("Hinweis"), fail: msg("Problem"), unknown: msg("nicht geprüft"), running: msg("prüft …"),
@@ -214,7 +226,7 @@ const STEPS = {
   notReachedWlan: (r: number) => s("not-reached", r, msg("Vom Handy kommt nichts am PC an"),
     msg("Die Anfrage des Handys erreicht den PC nicht. Meist liegt es am Netz: Gäste-WLAN, Isolation im Router oder ein anderes Netz.")),
   networkCheck: (r: number) => s("network-check", r, msg("Netz prüfen"),
-    msg("Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. VPN an PC und Handy ausschalten, am Handy WLAN statt mobiler Daten nutzen."), { verify: true }),
+    msg("Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. Ein VPN, das allen Verkehr umleitet, an PC und Handy ausschalten und am Handy WLAN statt mobiler Daten nutzen. Für unterwegs gibt es unter Handy & Tablet „Auch unterwegs erreichbar“."), { verify: true }),
   switchUsb: (r: number, usbOn: boolean) => s("switch-usb", r, msg("Auf das USB-Kabel wechseln"),
     usbOn ? msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN.")
       : msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN. Im USB-Assistenten „USB-Verbindung erlauben“ einschalten."),
@@ -239,6 +251,29 @@ const STEPS = {
     msg("Am Kabel hängt ein Handy ohne die App. EmberDeck kann sie selbst installieren; am Handy kann dabei eine Abfrage erscheinen."), { action: "app-install" }),
   appNoCode: (r: number) => s("app-no-code", r, msg("Code der App nachsehen"),
     msg("Zeigt die App einen Code wie E-APP-UNREACHABLE, ihn unter „Fehlermeldung mit Code“ wählen. Sonst helfen die Prüfungen am PC weiter unten, oder das Handy im Browser verbinden."), { action: "app-browser" }),
+  // ---- On the road over the remote access's private VPN (host: Checks/VpnChecks.cs) ----
+  vpnOff: (r: number) => s("vpn-off", r, msg("„Auch unterwegs erreichbar“ einschalten"),
+    msg("Unter Handy & Tablet → „Unterwegs (über Tailscale)“ „Auch unterwegs erreichbar“ einschalten."), { action: "vpn-settings" }),
+  vpnNoAdapter: (r: number) => s("vpn-no-adapter", r, msg("Tailscale am PC installieren"),
+    msg("EmberDeck findet keinen Tailscale-Adapter. Tailscale für Windows installieren und anmelden; „So richtest du Tailscale ein“ unter Handy & Tablet verlinkt die offizielle Seite."), { action: "vpn-settings" }),
+  vpnAdapterDown: (r: number) => s("vpn-adapter-down", r, msg("Tailscale am PC verbinden"),
+    msg("Tailscale ist installiert, aber nicht verbunden. Tailscale am PC öffnen und anmelden; danach geht es von selbst weiter.")),
+  vpnNoAddress: (r: number) => s("vpn-no-address", r, msg("Tailscale-Anmeldung prüfen"),
+    msg("Der Tailscale-Adapter hat noch keine Adresse. In Tailscale am PC anmelden und kurz warten.")),
+  vpnUacDeclined: (r: number) => s("vpn-uac-declined", r, msg("Windows hat die Firewall-Freigabe für VPN nicht erlaubt"),
+    msg("Die Windows-Abfrage wurde abgelehnt oder geschlossen. Erneut freigeben und die Abfrage mit „Ja“ bestätigen."), { action: "vpn-firewall" }),
+  vpnRuleMissing: (r: number) => s("vpn-rule-missing", r, msg("Firewall-Freigabe für VPN fehlt"),
+    msg("Ohne sie erreicht kein Gerät aus dem VPN den PC. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für Adressen aus dem VPN."), { action: "vpn-firewall" }),
+  vpnProfileDomain: (r: number) => s("vpn-profile-domain", r, msg("Firmennetz am VPN-Adapter"),
+    msg("Windows führt den Tailscale-Adapter als Firmennetz (Domäne). Die Firewall-Freigabe für VPN gilt nur für private und öffentliche Netzwerke.")),
+  vpnNotListening: (r: number) => s("vpn-not-listening", r, msg("Der Zugang für unterwegs läuft nicht"),
+    msg("Der Zugang über das VPN nimmt gerade nichts an. Den Grund nennt „Unterwegs (über Tailscale)“ unter Handy & Tablet."), { action: "vpn-settings" }),
+  vpnSelfUnreachable: (r: number) => s("vpn-self-unreachable", r, msg("Server antwortet nicht über die VPN-Adresse"),
+    msg("EmberDeck erreicht sich selbst nicht über seine VPN-Adresse. Tailscale am PC neu verbinden, EmberDeck neu starten und erneut prüfen."), { action: "retry" }),
+  vpnPhone: (r: number) => s("vpn-phone", r, msg("VPN am Handy prüfen"),
+    msg("Tailscale am Handy eingeschaltet und mit demselben Konto angemeldet wie am PC? Handys erlauben nur ein VPN gleichzeitig: ein anderes VPN am Handy ausschalten."), { verify: true }),
+  vpnPair: (r: number) => s("vpn-pair", r, msg("Im Browser einmal „Auch unterwegs nutzen“ tippen"),
+    msg("Ein Browser merkt sich die Kopplung je Adresse: Zu Hause im WLAN am Gerät einmal „Auch unterwegs nutzen“ tippen – die Seite öffnet sich dann über das VPN, ohne neues Koppeln. Die EmberDeck-App nutzt den Weg von selbst."), { verify: true }),
 } as const;
 
 const refusalStep = (code: RemoteRefusalCode, rank: number): TroubleStep => {
@@ -307,9 +342,12 @@ export function refusalOf(input: TroubleInput): RemoteRefusalCode | null {
   const reached = findings(status).get("phone-reached");
   if (reached?.code === "page-refused" && isRefusalCode(reached.params?.refusal)) return reached.params!.refusal as RemoteRefusalCode;
   const last = status.diagnostics?.refusals.last;
-  if (last && last.listener === (via === "usb" ? "loopback" : "lan") && recent(last.at, input.now ?? Date.now(), REFUSAL_RECENT_MS)) return last.code;
+  if (last && last.listener === listenerOf(via) && recent(last.at, input.now ?? Date.now(), REFUSAL_RECENT_MS)) return last.code;
   return null;
 }
+
+/** The host's listener of a connection: the cable's 127.0.0.1, the remote access's VPN listener, else the LAN listener. */
+const listenerOf = (via: TroubleVia) => (via === "usb" ? "loopback" : via === "vpn" ? "vpn" : "lan");
 
 /** The start code that belongs to this problem: read off the phone, the check's, else the newest recent phone report –
  * newest by when it happened, not by when it arrived (a phone sends a kept failure only after its next sign-in). */
@@ -331,7 +369,7 @@ export function bootCodeOf(input: TroubleInput): BootCode | null {
 function documentServed(input: TroubleInput): boolean | null {
   const served = input.status.diagnostics?.refusals.documentServed;
   if (!served) return null;
-  return !!(input.via === "usb" ? served.loopback : served.lan);
+  return !!(input.via === "usb" ? served.loopback : input.via === "vpn" ? served.vpn : served.lan);
 }
 
 /** The steps for a symptom, ordered (most likely and most fixable first), each once. */
@@ -374,6 +412,22 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
     else if (is("listener-lan") && status.enabled && status.usage !== "panel") add(STEPS.notListening(27));
     if (is("self-reach-lan", "self-unreachable")) add(STEPS.selfUnreachable(28));
     networkBlocked = steps.size > 0;
+  } else if (via === "vpn") {
+    // ---- The remote access over a private VPN (vpn-* checks; the status's VPN part where no check says it) ----
+    const vpn = status.vpn;
+    const reason = vpn && !vpn.listening ? vpn.reason : null;
+    const usable = status.usage !== "panel" && status.enabled;
+    if (usable && !vpn?.enabled) add(STEPS.vpnOff(5));
+    if (is("vpn-adapter", "vpn-adapter-missing") || (vpn?.enabled && !vpn.adapterFound)) add(STEPS.vpnNoAdapter(10));
+    else if (is("vpn-adapter", "vpn-adapter-down") || (vpn?.enabled && !vpn.adapterUp)) add(STEPS.vpnAdapterDown(10));
+    else if (is("vpn-adapter", "vpn-address-missing") || reason === "noVpnAddress") add(STEPS.vpnNoAddress(11));
+    if (is("vpn-firewall", "uac-declined")) add(STEPS.vpnUacDeclined(12));
+    else if (is("vpn-firewall", "rule-missing") || reason === "noFirewallRule" || (vpn?.enabled && vpn.firewall === "missing")) add(STEPS.vpnRuleMissing(14));
+    if (is("vpn-profile", "profile-domain")) add(STEPS.vpnProfileDomain(16));
+    if (is("vpn-listener", "port-in-use", "port-reserved") || reason === "portInUse" || reason === "portReserved") add(STEPS.port(26));
+    else if (is("vpn-listener") && vpn?.enabled && usable && steps.size === 0) add(STEPS.vpnNotListening(27));
+    if (is("vpn-self-reach", "self-unreachable")) add(STEPS.vpnSelfUnreachable(28));
+    networkBlocked = steps.size > 0;
   } else {
     // ---- The cable (USB checks) ----
     if (usb && !usb.enabled) add(STEPS.usbEnable(5));
@@ -396,6 +450,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
   const notReached = is("phone-reached", "no-request", "not-reached");
   if (notReached && via === "wlan") { add(STEPS.notReachedWlan(32)); add(STEPS.networkCheck(33)); }
   if (notReached && via === "usb") add(STEPS.usbNoResponse(32));
+  if (notReached && via === "vpn") add(STEPS.vpnPhone(33));
   const boot = bootCodeOf(input);
   if (boot) add(bootStep(boot, 34));
   // ---- The Android app (a code read off the phone, or the one the host reported for the phone on the cable) ----
@@ -415,11 +470,13 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
       if (!boot && !refusal) {
         if (served === false || notReached) {
           if (via === "wlan") { add(STEPS.notReachedWlan(50)); add(STEPS.networkCheck(51)); }
+          if (via === "vpn") add(STEPS.vpnPhone(50));
         } else { add(STEPS.reloadPhone(52)); add(STEPS.browserUpdate(53)); }
       }
       break;
     case "timeout":
       if (via === "wlan") add(STEPS.networkCheck(51));
+      else if (via === "vpn") add(STEPS.vpnPhone(51));
       else add(STEPS.usbReverse(51));
       add(STEPS.typeAddress(55));
       break;
@@ -431,6 +488,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
       if (!appFinding && !missingPhone) add(STEPS.appNoCode(50));
       break;
     case "pairing":
+      if (via === "vpn") add(STEPS.vpnPair(39));
       if (ios) add(STEPS.pairIos(40));
       add(STEPS.pairAgain(41));
       add(STEPS.pairConfirm(42));
@@ -441,6 +499,7 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
     case "pc-silent":
       add(STEPS.pcAwake(45));
       if (via === "wlan") add(STEPS.networkCheck(51));
+      if (via === "vpn") add(STEPS.vpnPhone(51));
       break;
   }
 

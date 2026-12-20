@@ -74,11 +74,13 @@ public sealed partial class RemoteController
     }
 
     /// <summary>Opens the app through the adb side (from <see cref="OpenOverCable"/>), with the Wi-Fi address of the LAN
-    /// listener when it runs on a private IPv4 address (AndroidApp.LanFor): the app tries the cable first, then that.</summary>
+    /// listener when it runs on a private IPv4 address (AndroidApp.LanFor) and the remote access's tailnet address while
+    /// its VPN listener runs (AndroidApp.VpnFor, app 1.1 "Adresse für unterwegs"): the app tries the cable first, then the
+    /// Wi-Fi address, then the VPN address.</summary>
     private Task<bool> OpenInApp(IUsbBridge bridge, string serial, string url)
     {
         var lan = _server is { Listening: true } server ? AndroidApp.LanFor(server.Binding) : null;
-        return bridge.App is { } app ? app.OpenAsync(serial, url, lan) : Task.FromResult(false);
+        return bridge.App is { } app ? app.OpenAsync(serial, url, lan, VpnForApp()) : Task.FromResult(false);
     }
 
     /// <summary>The app of the running USB mode for a device that adb lists right now on the cable in state "device"

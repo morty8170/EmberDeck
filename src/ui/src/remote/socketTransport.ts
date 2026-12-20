@@ -3,11 +3,19 @@
 // signed with a session key, so a command frame that is not from the paired device is dropped by the host.
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { helloClient } from "./appBridge";
-import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, readyMac, sameMac, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
+import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, readyMac, redeemProof, sameMac, sessionKey, unwrapHandover, vpnMac,
+  CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
 
-/** Either a paired device (device id + key) or the secret of a pairing offer (QR code or manual code). */
-export type SocketCredentials = Credentials | { pairSecret: string; name: string } | null;
+/** A paired device handed over to the remote access's VPN address (#handover=, handover.ts): its id, the PC's nonce and the
+ * token the page at home worked out with its key (base64url). Redeemed once, over the socket only. */
+export interface HandoverCredentials { handover: { device: string; nonce: string; token: string } }
+
+/** Either a paired device (device id + key), the secret of a pairing offer (QR code or manual code), or a handover. */
+export type SocketCredentials = Credentials | { pairSecret: string; name: string } | HandoverCredentials | null;
+
+/** The remote access's address as the PC's session said it ({"t":"vpn"}, MAC checked): origins, each null when none. */
+export interface VpnRoute { origin: string | null; named: string | null }
 
 export interface SocketOptions {
   /** Version of the loaded page; "outdated" when the PC reports another one. Empty/undefined: not checked. */
@@ -90,6 +98,8 @@ export function socketTransport(url: string, initial: SocketCredentials, options
   let pairedNow: Credentials | null = null;
   let localCompare = "";
   let pairedFrameSeen = false;
+  // A handover sent on this connection: its token and nonces, to unwrap the PC's answer (null: none).
+  let redeeming: { token: Uint8Array; nonceS: string; nonceC: string; device: string } | null = null;
   // The ready frame's MAC this connection expects (null: none signed in), and whether its host gave it.
   let expectedReady: string | null = null;
   let hostProven = false;
@@ -157,7 +167,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     if (!credentials) { setState("unpaired"); return; }
     const Impl = options.WebSocketImpl ?? (globalThis.WebSocket as unknown as new (u: string) => SocketLike);
     setState("connecting");
-    open = false; seq = 0; Ks = null; pairedNow = null; pairedFrameSeen = false; expectedReady = null; hostProven = false;
+    open = false; seq = 0; Ks = null; pairedNow = null; pairedFrameSeen = false; redeeming = null; expectedReady = null; hostProven = false;
     let socket: SocketLike;
     try { socket = new Impl(url); } catch { scheduleRetry(); return; }
     ws = socket;
@@ -176,6 +186,16 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       case "ready": return onReady(f);
       case "pairWait": return onPairWait(f);
       case "paired": return onPaired(f);
+      case "handedOver": return onHandedOver(f);
+      // The remote access's address, only on the signed-in session and only with the session key's MAC.
+      case "vpn": {
+        if (!open || !Ks) return;
+        const origin = typeof f.origin === "string" ? f.origin : null;
+        const named = typeof f.named === "string" ? f.named : null;
+        if ((f.origin !== null && f.origin !== undefined && origin === null) || (f.named !== null && f.named !== undefined && named === null)) return;
+        if (sameMac(f.mac, vpnMac(Ks, origin, named))) options.onControl?.({ t: "vpn", origin, named });
+        return;
+      }
       case "pong": clearTimeout(pongTimer); if (open) setState("open"); return;
       case "identify":
       case "bye": options.onControl?.(f as { t: string }); return; // a bye is followed by the close with its own code
@@ -193,6 +213,16 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     const nonceS = f.nonceS;
     const nonceC = b64u(randomBytes(16));
     sendFrame({ t: "hello", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0, dpr: env.devicePixelRatio ?? 1, form: options.form ?? "phone", client: helloClient() });
+    if ("handover" in credentials) {
+      // The handover of a paired page at home (handover.ts): the proof with its token, never the token itself.
+      const { device, nonce, token } = credentials.handover;
+      try {
+        const t = fromB64u(token);
+        redeeming = { token: t, nonceS, nonceC, device };
+        sendFrame({ t: "handover", device, nonce, nonceC, proof: redeemProof(t, nonceS, nonceC) });
+      } catch { giveUp(false); }
+      return;
+    }
     if ("key" in credentials) {
       // Only the stored key itself being unusable may let it go (review M-6); anything the host's challenge brings in
       // that cannot be used drops this link and tries again, the key stays.
@@ -260,6 +290,19 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       pairedFrameSeen = true;
       options.onPaired?.(c);
     }
+  }
+
+  /** The PC took the handover: the device's own credential for this address, unwrapped with the token and proven with its
+   * MAC (protocol.ts unwrapHandover); the close 4000 that follows signs in with it. Anything else is no handover. */
+  function onHandedOver(f: Record<string, unknown>) {
+    const r = redeeming;
+    redeeming = null;
+    const key = r && f.device === r.device ? unwrapHandover(r.token, r.nonceS, r.nonceC, f.key, f.mac) : null;
+    if (!r || !key) { giveUp(false); return; }
+    const c = { device: r.device, key: b64u(key) };
+    credentials = c;
+    pairedFrameSeen = true;
+    options.onPaired?.(c);
   }
 
   function onClose(code: number, immediate = false) {

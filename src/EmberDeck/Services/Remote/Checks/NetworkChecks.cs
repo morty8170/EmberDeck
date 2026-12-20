@@ -80,7 +80,8 @@ public sealed class FirewallBlockingCheck(IFirewallProbe probe) : IRemoteCheck
 
 /// <summary>adapter-virtual: the adapter in use (or chosen) is a VPN or a virtual one, or no WLAN/Ethernet; the PC's
 /// private address sits only on a virtual adapter (a Hyper-V external switch moves it to "vEthernet"), which EmberDeck
-/// never binds; or a VPN is up beside it, which often cuts the home network off.</summary>
+/// never binds; or a VPN is up beside it, which often cuts the home network off – except the Tailscale adapter while the
+/// remote access is switched on (it is meant to run beside the home network).</summary>
 public sealed class AdapterVirtualCheck(IAdapterProbe probe) : IRemoteCheck
 {
     public string Id => RemoteCheckIds.AdapterVirtual;
@@ -98,7 +99,8 @@ public sealed class AdapterVirtualCheck(IAdapterProbe probe) : IRemoteCheck
         var real = adapters.Any(a => a.Up && a.HasLanAddress && a.Kind is AdapterKinds.Ethernet or AdapterKinds.Wifi or AdapterKinds.Other);
         if (!real && adapters.FirstOrDefault(a => a.Up && a.HasLanAddress && a.Kind is AdapterKinds.Virtual or AdapterKinds.Vpn) is { } only)
             return NetworkChecks.Done(Id, Fail, C.AdapterVirtual, (P.AdapterKind, only.Kind));
-        if (adapters.Any(a => a.Up && a.Kind == AdapterKinds.Vpn))
+        var remoteAccess = s.Vpn?.Enabled == true;
+        if (adapters.Any(a => a.Up && a.Kind == AdapterKinds.Vpn && !(remoteAccess && a.Tailscale)))
             return NetworkChecks.Done(Id, Warn, C.AdapterVirtual, (P.AdapterKind, AdapterKinds.Vpn));
         return inUse != null
             ? NetworkChecks.Done(Id, Ok, C.Ok, (P.AdapterKind, inUse.Kind))

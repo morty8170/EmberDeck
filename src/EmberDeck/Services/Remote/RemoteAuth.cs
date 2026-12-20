@@ -59,6 +59,15 @@ public sealed class RemoteAuth
     /// <summary>The signed-in device (as it was stored when it signed in); null before sign-in.</summary>
     public RemoteDevice? Device { get; private set; }
 
+    /// <summary>A connection of the remote access's VPN listener: besides the device's key it accepts the device's VPN key
+    /// (<see cref="RemoteHandover.VpnKey"/>, the credential a browser got through the one-tap handover). Never on the LAN
+    /// or loopback listener, so that credential is worth nothing outside the VPN.</summary>
+    public bool AcceptVpnKey { get; init; }
+
+    /// <summary>The session signed in with the device's VPN key (a handed-over browser page), not its own key.</summary>
+    public bool VpnKeyUsed { get { lock (_gate) return _vpnKeyUsed; } }
+    private bool _vpnKeyUsed;
+
     /// <summary>The session key Ks (tests compare it with the protocol vector).</summary>
     internal byte[]? SessionKey { get { lock (_gate) return _sessionKey?.ToArray(); } }
 
@@ -130,8 +139,22 @@ public sealed class RemoteAuth
                 return AuthResult.Wrong;
             store.ExpireInactive(now);
             if (store.Find(id) is not { } device) return AuthResult.Revoked;
-            if (!RemoteCrypto.SameMac(RemoteCrypto.Hmac(device.Key, "auth", nonceS, nonceC), mac)) return AuthResult.Wrong;
-            var sessionKey = RemoteCrypto.Hmac(device.Key, "sess", nonceS, nonceC);
+            // The device's own key, or on the VPN listener its VPN key (a handed-over browser page): the same device record,
+            // the same rights; removing the device ends both.
+            var key = device.Key;
+            var vpnKey = false;
+            if (!RemoteCrypto.SameMac(RemoteCrypto.Hmac(key, "auth", nonceS, nonceC), mac))
+            {
+                if (!AcceptVpnKey) return AuthResult.Wrong;
+                key = RemoteHandover.VpnKey(device.Key);
+                if (!RemoteCrypto.SameMac(RemoteCrypto.Hmac(key, "auth", nonceS, nonceC), mac))
+                {
+                    CryptographicOperations.ZeroMemory(key);
+                    return AuthResult.Wrong;
+                }
+                vpnKey = true;
+            }
+            var sessionKey = RemoteCrypto.Hmac(key, "sess", nonceS, nonceC);
             RemoteDevice seen;
             try
             {
@@ -142,10 +165,13 @@ public sealed class RemoteAuth
             catch
             {
                 CryptographicOperations.ZeroMemory(sessionKey);
+                if (vpnKey) CryptographicOperations.ZeroMemory(key);
                 throw;
             }
             _sessionKey = sessionKey;
-            _readyMac = RemoteCrypto.B64Url(RemoteCrypto.Hmac(device.Key, "ready", nonceS, nonceC));
+            _readyMac = RemoteCrypto.B64Url(RemoteCrypto.Hmac(key, "ready", nonceS, nonceC));
+            if (vpnKey) CryptographicOperations.ZeroMemory(key);
+            _vpnKeyUsed = vpnKey;
             _lastSeq = 0;
             Device = seen;
             return AuthResult.Ok;
@@ -189,6 +215,13 @@ public sealed class RemoteAuth
         }
     }
 
+    /// <summary>A frame of the host signed with the session key: base64url of Hmac(Ks, parts…) (the "vpn" frame,
+    /// RemoteServer.VpnFrame; the page checks it with protocol.ts). Null while no session is open.</summary>
+    public string? Sign(params string[] parts)
+    {
+        lock (_gate) return _sessionKey == null ? null : RemoteCrypto.B64Url(RemoteCrypto.Hmac(_sessionKey, parts));
+    }
+
     /// <summary>Ends the session: the session key is wiped and no further command passes.</summary>
     public void SignOut()
     {
@@ -204,6 +237,7 @@ public sealed class RemoteAuth
         if (_sessionKey != null) CryptographicOperations.ZeroMemory(_sessionKey);
         _sessionKey = null;
         _readyMac = null;
+        _vpnKeyUsed = false;
         _lastSeq = 0;
         Device = null;
     }

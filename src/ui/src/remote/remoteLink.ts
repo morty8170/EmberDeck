@@ -5,14 +5,16 @@
 import type { RemoteTierName } from "../commands";
 import type { HostTransport, TransportState } from "../transportTypes";
 import { sendBootLog } from "./bootLog";
-import { clearCredentials, loadCredentialsState, saveCredentials, type Credentials } from "./credentials";
+import { appBridge } from "./appBridge";
+import { clearCredentials, loadCredentials, loadCredentialsState, saveCredentials, type Credentials } from "./credentials";
 import { phoneReportFrame } from "./diagnostics";
+import { appVpnUrl, HANDOVER_START, handoverTarget, handoverUrl, vpnOrigin, vpnRoute } from "./handover";
 import { CloseCode } from "./protocol";
 import { createDeviceTransport, type FetchLike } from "./httpTransport";
 import { applyPreviewInsets, type InsetsRoot } from "./previewInsets";
 import { createPreviewTransport } from "./previewTransport";
 import { parseScopes, type Scope } from "./scopes";
-import type { SocketLike } from "./socketTransport";
+import type { HandoverCredentials, SocketLike, VpnRoute } from "./socketTransport";
 
 export type LinkRole = "remote" | "preview";
 
@@ -63,6 +65,10 @@ export interface LinkState {
   sessionAt?: number | null;
   /** "Identifizieren" on the PC: the name to show large for a few seconds. */
   identify: { name: string; at: number } | null;
+  /** The remote access's address as the PC's signed-in session says it ({"t":"vpn"}, MAC checked; null: none or off). */
+  vpn?: VpnRoute | null;
+  /** This page was signed in by a handover (#handover=) during this load: it may offer the home screen. */
+  handedOver?: boolean;
 }
 
 export interface RemoteLink {
@@ -75,9 +81,14 @@ export interface RemoteLink {
   forget(): void;
   /** The PC's first data arrived (the dashboard is there): tells the PC "ready" once per page load ("diag", 2.2). */
   reportReady?(): void;
+  /** "Auch unterwegs nutzen": asks the PC for a handover nonce over the signed-in session and answers the VPN address to
+   * open (handover.ts; `to`: this VPN origin instead of the PC's, for an iPhone's home-screen app); null when the PC gave
+   * none or this page holds no key of its own (the app never hands over). */
+  handover?(to?: string): Promise<string | null>;
 }
 
-export type PairReason = "closed" | "declined" | "wrong" | "locked";
+/** "handover": a handover from the page at home was refused (expired, used, the switch went off). */
+export type PairReason = "closed" | "declined" | "wrong" | "locked" | "handover";
 /** The reason of a refused pairing from the close code (socketTransport's onUnpaired) and whether the comparison code
  * was shown already. */
 export function pairReasonOf(code: number | undefined, compared: boolean): PairReason {
@@ -135,7 +146,12 @@ export interface SocketLinkOptions {
   backoff?: (attempt: number) => number;
   pageVersion?: string;
   now?: () => number;
+  /** A handover from the page at home (#handover=, handover.ts takeHandover): used only when this origin holds no key. */
+  handover?: HandoverCredentials | null;
 }
+
+/** How long the page waits for the PC's handover nonce. */
+const handoverWaitMs = 10_000;
 
 /** How often a page asks the app again for a key it holds but cannot hand over yet (review RA M-4). */
 const keyRetryMs = 5000;
@@ -146,9 +162,11 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const now = options.now ?? Date.now;
   const loaded = loadCredentialsState();
   const credentials = loaded.credentials;
+  // A handover from the page at home counts only where this origin has no key yet (a stored one always wins).
+  const handover = !credentials && !appBridge() ? options.handover ?? null : null;
   // The app holds a key for this page but cannot hand it over yet (review RA M-4): "connecting", never the pairing screen.
-  let keyPending = !credentials && loaded.pending;
-  const known = !!credentials || keyPending;
+  let keyPending = !credentials && !handover && loaded.pending;
+  const known = !!credentials || keyPending || !!handover;
   const s = store({
     role: "remote", state: known ? "connecting" : "unpaired", paired: known, pairing: false, compare: null, problem: null,
     scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null, pcControl: null, discordControl: null, agentApprovals: null,
@@ -162,14 +180,20 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   // A new key the app did not take yet (it refuses a key access while the cable is not proven, appBridge.ts): kept for
   // this page load only and saved again at the next sign-in – never in the page's own storage (integration B7).
   let unsaved: Credentials | null = null;
-  const transport = createDeviceTransport(options.url, credentials, {
+  // A handover still to be redeemed (it ends with the PC's answer or its refusal).
+  let redeeming = !!handover;
+  const transport = createDeviceTransport(options.url, credentials ?? handover, {
     form: options.form,
     WebSocketImpl: options.WebSocketImpl,
     fetchImpl: options.fetchImpl,
     backoff: options.backoff ?? ((n) => remoteBackoff(n)),
     pageVersion: options.pageVersion,
     onPairWait: (compare) => s.set({ compare }),
-    onPaired: (c) => { unsaved = saveCredentials(c) ? null : c; s.set({ paired: true, pairing: false, compare: null, problem: null, pairReason: null }); },
+    onPaired: (c) => {
+      unsaved = saveCredentials(c) ? null : c;
+      s.set({ paired: true, pairing: false, compare: null, problem: null, pairReason: null, ...(redeeming ? { handedOver: true } : {}) });
+      redeeming = false;
+    },
     onUnpaired: (code, forget) => {
       const { paired: removed, compare } = s.get();
       unsaved = null;
@@ -177,7 +201,11 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       // can come from anything that answers (a program on the cable's port, the network), and must not cost the pairing.
       // Kept, it is tried again on the next load; a new pairing replaces it (integration I1, B13).
       if (forget) clearCredentials();
-      s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused", pairReason: removed ? null : pairReasonOf(code, !!compare) });
+      // A refused handover is no removed device: the page asks for pairing with the reason "handover".
+      const refusedHandover = redeeming;
+      redeeming = false;
+      s.set({ paired: false, pairing: false, compare: null, problem: removed && !refusedHandover ? "removed" : "refused",
+        pairReason: refusedHandover ? "handover" : removed ? null : pairReasonOf(code, !!compare) });
     },
     onReady: (info) => {
       if (unsaved && saveCredentials(unsaved)) unsaved = null;
@@ -187,8 +215,27 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       // Signed in: the failed starts kept on this device go to the PC now (bootLog.ts).
       sendBootLog((frame) => transport.control(frame), now());
     },
-    onControl: (frame) => { if (frame.t === "identify") s.set({ identify: { name: typeof frame.name === "string" ? frame.name : "", at: now() } }); },
+    onControl: (frame) => {
+      if (frame.t === "identify") s.set({ identify: { name: typeof frame.name === "string" ? frame.name : "", at: now() } });
+      // The remote access's address (signed by the PC's session, checked by the transport): the app keeps it as its way on
+      // the road (same key, switches by itself); a browser page offers the handover.
+      else if (frame.t === "vpn") {
+        const route = vpnRoute({ origin: frame.origin, named: frame.named });
+        s.set({ vpn: route });
+        appBridge()?.setVpn(appVpnUrl(route));
+      }
+    },
   });
+  // Answers to the handover's request go to the link, everything else to the bridge (which registers next).
+  const waiting = new Map<string, (data: unknown) => void>();
+  let forward: (data: unknown) => void = () => undefined;
+  transport.onMessage((data) => {
+    const id = (data as { id?: unknown } | null)?.id;
+    const done = typeof id === "string" ? waiting.get(id) : undefined;
+    if (done) { waiting.delete(id as string); done(data); return; }
+    forward(data);
+  });
+  transport.onMessage = (handler) => { forward = handler; };
   transport.onState((state) => {
     // Without a key yet the transport idles as "unpaired": the page still waits for the app's key (RA M-4).
     if (keyPending && state === "unpaired") return;
@@ -233,6 +280,22 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     reportReady() {
       if (readySent) return;
       readySent = transport.control(phoneReportFrame("ready", null));
+    },
+    handover(to) {
+      const target = to !== undefined ? vpnOrigin(to) : handoverTarget(s.get().vpn ?? null);
+      // Only a browser page with its own key for this origin: the app keeps one key and never needs it.
+      const own = appBridge() ? null : loadCredentials();
+      if (!target || !own || s.get().state !== "open") return Promise.resolve(null);
+      return new Promise((resolve) => {
+        const id = `handover-${now()}-${Math.floor(Math.random() * 1e9)}`;
+        const timer = setTimeout(() => { waiting.delete(id); resolve(null); }, handoverWaitMs);
+        waiting.set(id, (data) => {
+          clearTimeout(timer);
+          const result = (data as { result?: { nonce?: unknown } | null }).result;
+          resolve(result && typeof result.nonce === "string" ? handoverUrl(target, own.device, result.nonce, own.key) : null);
+        });
+        transport.send({ id, method: HANDOVER_START, args: {} });
+      });
     },
   };
 }

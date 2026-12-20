@@ -7,8 +7,10 @@
 // change, and the "remote" event brings changes made elsewhere (devices/useRemoteStatus.ts). Pairing and the device
 // centre open through their window events (devices/openDeviceCenter.ts).
 import "../locales/en-remote-pc";
+import "../locales/en-vpn34";
 import { useEffect, useId, useState } from "react";
 import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletSmartphone, Trash2, Wifi } from "lucide-react";
+import { RemoteAccessSettings } from "./RemoteAccessSettings";
 import { useDeckActions } from "../DeckContext";
 import type { DeviceDefaults, RemoteDeviceInfo, RemoteStatus, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
@@ -318,6 +320,9 @@ export function RemoteSettings() {
         {devices.length > 1 && <button className="text-button" onClick={() => setRemoving("all")}>{t("Alle Geräte entfernen")}</button>}
       </> : <p className="muted">{t("Noch kein Gerät gekoppelt.")}</p>}
     </div>
+
+    {/* The same devices on the road, over Tailscale: a sub-area of its own (RemoteAccessSettings.tsx). */}
+    {status.usage !== "panel" && <><div className="section-divider" /><RemoteAccessSettings status={status} take={remote.take} /></>}
 
     <div className="section-divider" />
     <DefaultsSection />

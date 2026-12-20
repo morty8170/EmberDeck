@@ -424,19 +424,50 @@ public sealed partial class AndroidApp
 
     /// <summary>The arguments that open the app on the device with this serial: "-s &lt;serial&gt; shell am start -n
     /// io.github.morty8170.emberdeck/.OpenFromPc -a io.github.morty8170.emberdeck.OPEN --es url &lt;url&gt; [--es lan
-    /// &lt;lan&gt;]" – the explicit component, never a VIEW intent. adb joins "shell" arguments into one command line on
-    /// the device, so only EmberDeck's own forms get there: <paramref name="url"/> exactly
+    /// &lt;lan&gt;] [--es vpn &lt;vpn&gt;]" – the explicit component, never a VIEW intent. adb joins "shell" arguments into
+    /// one command line on the device, so only EmberDeck's own forms get there: <paramref name="url"/> exactly
     /// <see cref="AdbBridge.PairUrlPattern"/>, <paramref name="lan"/> exactly "http://&lt;RFC-1918 IPv4&gt;:&lt;port&gt;/"
-    /// (<see cref="ValidLan"/>), the serial as adb lists a device on the cable.</summary>
+    /// (<see cref="ValidLan"/>), <paramref name="vpn"/> (the remote access's "Adresse für unterwegs", app 1.1) exactly
+    /// "http://&lt;100.64/10 IPv4&gt;:&lt;port&gt;/" or "http://&lt;name&gt;.ts.net:&lt;port&gt;/" (<see cref="ValidVpn"/>),
+    /// the serial as adb lists a device on the cable. An app before 1.1 ignores the extra "vpn".</summary>
     /// <exception cref="ArgumentException">Anything else.</exception>
-    public static IReadOnlyList<string> OpenArgs(string serial, string url, string? lan)
+    public static IReadOnlyList<string> OpenArgs(string serial, string url, string? lan, string? vpn = null)
     {
         if (serial is null || !AdbBridge.ValidSerial(serial) || !AdbBridge.OnCable(serial)) throw new ArgumentException("Not a device on the cable.", nameof(serial));
         if (url is null || !AdbBridge.PairUrlPattern().IsMatch(url)) throw new ArgumentException("Not EmberDeck's pairing address.", nameof(url));
         if (lan != null && !ValidLan(lan)) throw new ArgumentException("Not a private Wi-Fi address of EmberDeck.", nameof(lan));
+        if (vpn != null && !ValidVpn(vpn)) throw new ArgumentException("Not a VPN address of EmberDeck.", nameof(vpn));
         List<string> args = ["-s", serial, "shell", "am", "start", "-n", Component, "-a", OpenAction, "--es", "url", url];
         if (lan != null) args.AddRange(["--es", "lan", lan]);
+        if (vpn != null) args.AddRange(["--es", "vpn", vpn]);
         return args;
+    }
+
+    /// <summary>"http://&lt;IPv4&gt;:&lt;port&gt;/" with an address of 100.64/10 (the tailnet's, written without leading
+    /// zeros) or "http://&lt;machine&gt;.&lt;tailnet&gt;.ts.net:&lt;port&gt;/" (lower case,
+    /// RemoteSecurity.NormalizeTailnetName), and a port of 1024–65535 – nothing else (no user info, path, query or IPv6).</summary>
+    public static bool ValidVpn(string vpn)
+    {
+        if (vpn is null || VpnPattern().Match(vpn) is not { Success: true } m) return false;
+        if (!int.TryParse(m.Groups["port"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var port) || !RemoteConfig.ValidPort(port)) return false;
+        var host = m.Groups["host"].Value;
+        if (System.Text.RegularExpressions.Regex.IsMatch(host, @"^[0-9.]+\z"))
+        {
+            var octets = host.Split('.');
+            if (octets.Length != 4 || octets.Any(o => o.Length is 0 or > 3 || (o.Length > 1 && o[0] == '0'))) return false;
+            var bytes = octets.Select(o => int.Parse(o, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
+            return bytes.All(b => b <= 255) && bytes[0] == 100 && (bytes[1] & 0xC0) == 64;
+        }
+        return RemoteSecurity.NormalizeTailnetName(host) == host;
+    }
+
+    /// <summary>The app's VPN address of the remote access's listener: "http://&lt;tailnet IPv4&gt;:&lt;port&gt;/" while it
+    /// listens on one (<see cref="ValidVpn"/>), else null (an IPv6-only tailnet address is not passed on).</summary>
+    public static string? VpnFor(RemoteBinding? binding)
+    {
+        if (binding is null || !binding.Vpn || binding.Loopback || binding.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return null;
+        var vpn = "http://" + binding.Address + ":" + binding.Port.ToString(CultureInfo.InvariantCulture) + "/";
+        return ValidVpn(vpn) ? vpn : null;
     }
 
     /// <summary>"http://&lt;IPv4&gt;:&lt;port&gt;/" with an address of 10/8, 172.16/12 or 192.168/16 (written without
@@ -565,11 +596,11 @@ public sealed partial class AndroidApp
     /// EmberDeck's), with EmberDeck's pairing address and, when given, its Wi-Fi address (<see cref="OpenArgs"/>). False
     /// when the device is not there, an address is not EmberDeck's own form (nothing runs), the call failed or Android said
     /// it could not ("Error: …", for example the app is not installed). True only means Android took the intent.</summary>
-    public async Task<bool> OpenAsync(string serial, string url, string? lan)
+    public async Task<bool> OpenAsync(string serial, string url, string? lan, string? vpn = null)
     {
         if (!Ready(serial) || !_forwarded(serial)) return false;
         IReadOnlyList<string> args;
-        try { args = OpenArgs(serial, url, lan); }
+        try { args = OpenArgs(serial, url, lan, vpn); }
         catch (ArgumentException) { Log.Info(Area, "open: refused"); return false; }
         var run = await CallAsync(args, CancellationToken.None).ConfigureAwait(false);
         var opened = run is { ExitCode: 0 } && !run.Output.Contains("Error", StringComparison.Ordinal) && !run.Error.Contains("Error", StringComparison.Ordinal);
@@ -618,4 +649,8 @@ public sealed partial class AndroidApp
     /// <summary>"\z", not "$": "$" also matches before a final line break.</summary>
     [GeneratedRegex(@"^http://(?<ip>[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}):(?<port>[0-9]{4,5})/\z")]
     private static partial Regex LanPattern();
+
+    /// <summary>A host of digits and dots or of lower-case DNS letters, a port without leading zeros; "\z", not "$".</summary>
+    [GeneratedRegex(@"^http://(?<host>[a-z0-9.-]{1,253}):(?<port>[1-9][0-9]{3,4})/\z")]
+    private static partial Regex VpnPattern();
 }

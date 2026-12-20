@@ -93,6 +93,8 @@ english.RemoteRuleFailed=The Windows Firewall rule for phones and tablets could 
 german.RemoteRuleFailed=Die Windows-Firewall-Regel für Handys und Tablets konnte nicht angelegt werden. EmberDeck fragt in seiner Einrichtung erneut.
 english.RemoteRuleKept=The Windows Firewall rule "EmberDeck Remote Display" stays, because Windows did not allow removing it. It only lets devices on your private local network reach a program that is gone. To remove it: Windows Defender Firewall > Advanced settings > Inbound Rules.
 german.RemoteRuleKept=Die Windows-Firewall-Regel "EmberDeck Remote Display" bleibt bestehen, weil Windows das Entfernen nicht erlaubt hat. Sie lässt nur Geräte aus deinem privaten Heimnetz zu einem Programm, das nicht mehr da ist. Entfernen: Windows Defender Firewall > Erweiterte Einstellungen > Eingehende Regeln.
+english.VpnRuleKept=The Windows Firewall rule "EmberDeck Remote Access (VPN)" stays, because Windows did not allow removing it. It only lets devices of your private VPN reach a program that is gone. To remove it: Windows Defender Firewall > Advanced settings > Inbound Rules.
+german.VpnRuleKept=Die Windows-Firewall-Regel "EmberDeck Remote Access (VPN)" bleibt bestehen, weil Windows das Entfernen nicht erlaubt hat. Sie lässt nur Geräte aus deinem privaten VPN zu einem Programm, das nicht mehr da ist. Entfernen: Windows Defender Firewall > Erweiterte Einstellungen > Eingehende Regeln.
 english.StartTest=Start EmberDeck Test
 german.StartTest=EmberDeck Test starten
 english.StartApp=Start and set up EmberDeck
@@ -630,6 +632,39 @@ begin
   if not Result then Log(Format('Firewall rule for the remote display: not removed (%d).', [Code]));
 end;
 
+{ The optional remote access over a private VPN has its own rule ("EmberDeck Remote Access (VPN)": tailnet addresses
+  only), added only by the app's own button – never at install. It goes on uninstall like the rule above: as admin
+  directly, "just for me" with one Windows confirmation when a rule for exactly this program exists. Keep in step with
+  FirewallRule.VpnRuleName in the app. }
+procedure RemoveVpnRule();
+var Code: Integer;
+begin
+  Exec(NetshExe(), 'advfirewall firewall delete rule name="EmberDeck Remote Access (VPN)" program="' + ExpandConstant('{app}\EmberDeck.exe') + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+function UserVpnRuleExists(): Boolean;
+var Output: AnsiString; OutFile: String; Code: Integer;
+begin
+  Result := False;
+  OutFile := ExpandConstant('{tmp}\vpn-rule.txt');
+  if not Exec(ExpandConstant('{sys}\cmd.exe'), '/d /c ""' + NetshExe() + '" advfirewall firewall show rule name="EmberDeck Remote Access (VPN)" verbose > "' + OutFile + '""',
+       '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then Exit;
+  if LoadStringFromFile(OutFile, Output) then
+    Result := Pos(Lowercase(ExpandConstant('{app}\EmberDeck.exe')), Lowercase(String(Output))) > 0;
+  DeleteFile(OutFile);
+end;
+
+function RemoveUserVpnRule(): Boolean;
+var Code: Integer;
+begin
+  Result := True;
+  if not UserVpnRuleExists() then Exit;
+  Result := ShellExec('runas', NetshExe(), 'advfirewall firewall delete rule name="EmberDeck Remote Access (VPN)" dir=in program="' + ExpandConstant('{app}\EmberDeck.exe') + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  if not Result then Log(Format('Firewall rule for the remote access: not removed (%d).', [Code]));
+end;
+
 procedure AddRemoteRule();
 var Code: Integer;
 begin
@@ -800,13 +835,16 @@ begin
     end;
     if IsAdminInstallMode then begin
       RemoveRemoteRule();
+      RemoveVpnRule();
       StopReader();
       if RegKeyExists(HKLM, ServiceKey) then RequireControl('delete ' + CpuService);
       RegDeleteKeyIncludingSubkeys(HKLM, 'SOFTWARE\EmberDeck.CpuSensor');
       RegDeleteKeyIncludingSubkeys(HKLM64, SetupStatusKey);
     end
-    else if not UninstallSilent and not RemoveUserRemoteRule() then
-      MsgBox(CustomMessage('RemoteRuleKept'), mbInformation, MB_OK);
+    else if not UninstallSilent then begin
+      if not RemoveUserRemoteRule() then MsgBox(CustomMessage('RemoteRuleKept'), mbInformation, MB_OK);
+      if not RemoveUserVpnRule() then MsgBox(CustomMessage('VpnRuleKept'), mbInformation, MB_OK);
+    end;
     if not UserDone and RegQueryStringValue(HKCU, RunKey, 'EmberDeck', StartEntry) then
       { The entry may carry --autostart after the quoted path. }
       if Pos(Lowercase(ExpandConstant('{app}\EmberDeck.exe')), Lowercase(StartEntry)) > 0 then

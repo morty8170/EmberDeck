@@ -45,8 +45,10 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * 1,723,136, CSS 602,612; the panel's start measured JS 1,475,638, CSS 474,472, within its budget). JS +30,000 and CSS
  * +8,500 (0.34, hardware detail views merged on top: the sheets of the hardware card's rows with the hour of history, the
  * top programs and the speed test, about 26 kB JS and 8 kB CSS in their own part, loaded when a row is first tapped but
- * counted here like every part a phone loads, and their English texts; measured JS 1,757,189, CSS 611,202). */
-export const remoteBudget = { js: 1_760_000, css: 612_000 };
+ * counted here like every part a phone loads, and their English texts; measured JS 1,757,189, CSS 611,202). JS +7,000
+ * (0.34, the way on the road over a private VPN merged on top: the signed VPN frame, the one-tap handover with its hint
+ * and the VPN connection chip on the phone page; measured JS 1,764,829, CSS within its budget). */
+export const remoteBudget = { js: 1_767_000, css: 612_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- EmberDeck's phone page is plain HTTP on the PC's own address (cable: 127.0.0.1 through adb reverse, Wi-Fi: a private
-     address); the app loads nothing else (Connection.allowedNavigation, MainActivity's request filter). -->
+     address, on the road: the PC's address in a private VPN, which encrypts it); the app loads nothing else
+     (Connection.allowedNavigation, MainActivity's request filter). -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>

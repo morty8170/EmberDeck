@@ -2130,6 +2130,8 @@ export const en: Record<string, string> = {
   ...enHardware34,
   // The widget library with its live preview (0.34): categories, sizes, the page map, setting up an integration.
   ...enLibrary34,
+  // The remote access over a private VPN ("Fernzugriff", 0.34): en-vpn34.ts loads with the settings window, the pairing
+  // dialog and the help (lazy, never with the start) and adds its texts here when imported.
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

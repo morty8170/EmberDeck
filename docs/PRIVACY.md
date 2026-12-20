@@ -124,6 +124,7 @@ Only with your consent does EmberDeck write outside its folder:
 | Discord desktop app (local pipe) | **Discord text channels** switched on and the card open | Requests for servers, channels and messages; nothing is sent to Discord's servers by EmberDeck except getting access as above |
 | `dl.google.com` (Google's Android SDK repository) | Only when you switch on **Allow the USB connection** (**USB-Verbindung erlauben**) under **Settings → Phone & tablet → Over USB (Android)** (**Einstellungen → Handy & Tablet → Per USB (Android)**) and no `adb` is found, or, while it is on, tap **Load the Android tool** (**Android-Werkzeug laden**) or **Update the tool** (**Werkzeug aktualisieren**); never by itself, never while the switch is off | Download of Google's repository list and the Android SDK Platform-Tools for Windows (about 8 MB; size, checksum and Google's signature checked). Like every connection it shows your IP address; nothing about you or your devices is sent |
 | **Incoming:** paired phones and tablets in your own network, to TCP port `47823` on this PC | Only with the optional phone and tablet display turned on, while the network is Private | The data the device is allowed to show and the commands it is allowed to give, as described [below](#phone-and-tablet-optional-local-server); unencrypted (HTTP). Nothing goes to the internet |
+| **Incoming over your private VPN:** your own devices in your Tailscale network, to TCP port `47823` on this PC's address in that network | Only with the optional [remote access](remote-access.md) on (**Reachable on the road too**, **Auch unterwegs erreichbar**, off by default) and its own firewall rule created | The same as for the phone and tablet display over Wi-Fi; HTTP inside the VPN, which encrypts it. EmberDeck itself makes no connection to Tailscale |
 | **Local only:** `127.0.0.1:47823` (USB mode) and the `adb` server at `127.0.0.1:5037` | Only with **Allow the USB connection** on: a second listener on this PC's own loopback address for the phone on the cable (through `adb reverse`), whatever Windows calls the network, and the `adb` server that EmberDeck starts if none runs | Nothing leaves the PC: the phone's requests come through the USB cable. Other programs on this PC can reach both addresses; the listener still needs a paired device's key or a pairing you confirm on the PC |
 | `go.microsoft.com` | Setup only, if WebView2 is missing and you choose to install it | Download of Microsoft's installer |
 | `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on PCs with an Intel or AMD Ryzen processor only, if the CPU temperature driver is missing (pre-selected; can be unticked under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
@@ -216,6 +217,18 @@ for connections from your own home network. It is described in [Phone and tablet
   WebView versions and its codes; never addresses, hosts, ports, adapter or device names, serial numbers, models,
   paths, pairing codes or layout names.
 - **Router:** never forward the port in your router. EmberDeck never opens router ports itself (no UPnP).
+- **Remote access over a private VPN (optional, off by default):** with **Reachable on the road too** (**Auch unterwegs
+  erreichbar**) under **Settings → Phone & tablet → On the road** and its firewall rule **EmberDeck Remote Access (VPN)**
+  (only TCP to EmberDeck's port, only for EmberDeck's program, only addresses of the Tailscale network), EmberDeck
+  listens a third time, on this PC's address in your Tailscale network. It finds that address in Windows' list of
+  network adapters; it never installs, starts or asks Tailscale and sends nothing to Tailscale. It tells your paired
+  devices that address (and the Tailscale name, if you entered one) over their signed-in connection only. Devices that
+  connect this way get the same data and rights as over Wi-Fi ([remote access](remote-access.md)). `remote.json` keeps
+  the switch and, only if you enter it, the PC's Tailscale name (`….ts.net`). The EmberDeck app keeps the address for on
+  the road beside its Wi-Fi address. A browser page you hand over with **Use on the road too** keeps a separate
+  credential of the same device for the VPN address in that page's storage (like the pairing key at home); the one-time
+  handover lives in the address for a moment and is removed at once. The problem report holds only states and yes/no
+  flags for it, never the address or the name.
 - **Over USB (Android):** with **Allow the USB connection** (**USB-Verbindung erlauben**) on, EmberDeck runs `adb`
   (Google's tool) to forward the phone's `127.0.0.1` to this PC over the cable (reachable on the phone itself only); it opens the pairing page on the phone
   with a one-time code, or installs, updates and opens the EmberDeck app (opening it hands the app the PC's port, its
@@ -227,7 +240,7 @@ for connections from your own home network. It is described in [Phone and tablet
   numbers and models stay on this PC (they are shown in the settings, never logged or sent anywhere).
 - **Uninstalling:** the pairing data (`remote-devices.bin`, also a damaged copy set aside and an unfinished write) and
   the whole folder of the downloaded Android tools (`tools`) are always removed; layouts only if you also choose to
-  delete the data. The firewall rule is removed as well; for an installation **Just for me** Windows asks for
+  delete the data. The firewall rule (and the remote access's VPN rule, if you created it) is removed as well; for an installation **Just for me** Windows asks for
   permission first, and if you decline, a message says that the rule stays and where to remove it. The EmberDeck app
   stays on the phone; remove it there like any app (its pairing goes with it).
 
