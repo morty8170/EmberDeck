@@ -966,6 +966,31 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
+    public async Task Ha_events_for_the_clock_screen_saver_only_when_its_layout_shows_the_next_appointment()
+    {
+        // 0.34: the clock screen saver of a device layout may show the next appointment without a calendar widget on the
+        // dashboard, but only when the PC's layout says so, and with both data areas as for the widget.
+        var host = new Host();
+        var table = host.Table();
+        var calendars = RemoteScopes.Default | RemoteScopes.Calendar;
+        var tablet = host.Profile!["deviceLayouts"]!.AsArray().OfType<JsonObject>().Single(l => l["id"]!.GetValue<string>() == "custom-1");
+        // Not yet: no saver lines, a black saver, or the line switched off.
+        foreach (var standby in new[] { (JsonNode?)null, A("""{"dimNight":false,"saver":"black","saverMinutes":5,"shift":true,"infoCalendar":true}"""),
+            A("""{"dimNight":false,"saver":"clock","saverMinutes":5,"shift":true,"infoCalendar":false}"""), A("""{"dimNight":false,"saver":"clock","saverMinutes":5,"shift":true,"infoCalendar":"yes"}""") })
+        {
+            tablet["standby"] = standby;
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(new Caller(RemoteTier.View, calendars, layoutId: "custom-1"), "ha.events", A("{}")));
+        }
+        tablet["standby"] = A("""{"dimNight":false,"saver":"clock","saverMinutes":5,"shift":true,"infoCalendar":true}""");
+        await table.RunAsync(new Caller(RemoteTier.View, calendars, layoutId: "custom-1"), "ha.events", A("""{"days":30}"""));
+        Assert.Equal("""{"days":7}""", host.Only("ha.events").Args.ToJsonString());
+        // The data areas still decide, and another device's layout does not lend its saver.
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View, layoutId: "custom-1"), "ha.events", "{}")).Message);
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(new Caller(RemoteTier.View, calendars), "ha.events", A("{}")));
+        Assert.Single(host.Calls);
+    }
+
+    [Fact]
     public async Task Markets_and_github_take_the_widgets_saved_configuration()
     {
         var host = new Host();

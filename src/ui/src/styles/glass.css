@@ -246,7 +246,9 @@ input[type=range] { min-height: 56px; }
 .all-shortcuts { height: auto; grid-auto-rows: minmax(60px,auto); }
 .app .clock-digits { font-size: calc(clamp(38px, 22cqw, 130px) * var(--font-scale)); font-weight: 580; font-family: var(--clock-font, inherit); }
 .app .clock-content p { gap: 5px; font-size: calc(clamp(12px, 4.4cqw, 22px) * var(--font-scale)); }
-.app .workspace[data-view=standby] .clock-digits { font-size: calc(clamp(66px, 24cqw, 180px) * var(--font-scale)); }
+/* The big clock of the classic Standby page (also in its preview in the settings); a Standby page of widgets (0.34) sizes
+   its clocks like Start (spacing.css). */
+.app :is(.workspace[data-view=standby], .standby-thumb) .standby-page .clock-digits { font-size: calc(clamp(66px, 24cqw, 180px) * var(--font-scale)); }
 .app .media-content:not(.expanded) { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
 .app .media-content:not(.expanded) .track { display: flex; align-self: stretch; min-height: 32px; }
 .app .media-content:not(.expanded) .track > div:last-child { flex: 1; }

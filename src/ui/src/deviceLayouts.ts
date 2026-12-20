@@ -353,7 +353,12 @@ export function invalidDeviceLayoutFields(layout: DeviceLayout): (keyof DeviceLa
   if (layout.controlMode !== undefined && !(controlModes as readonly unknown[]).includes(layout.controlMode)) bad.push("controlMode");
   if (layout.island !== undefined && !(islandModes as readonly unknown[]).includes(layout.island)) bad.push("island");
   const s = layout.standby;
+  // The saver's design and info lines (0.34): a design name of a newer version stays (the device falls back to the plain
+  // time, remote/Standby.tsx cleanStandby), so the layout keeps its other standby choices.
+  const flag = (v: unknown) => v === undefined || typeof v === "boolean";
   if (s !== undefined && !(s && typeof s === "object" && typeof s.dimNight === "boolean" && typeof s.shift === "boolean"
-    && savers.includes(s.saver) && finite(s.saverMinutes, 1, 720))) bad.push("standby");
+    && savers.includes(s.saver) && finite(s.saverMinutes, 1, 720)
+    && (s.clockDesign === undefined || (typeof s.clockDesign === "string" && /^[a-z]{1,24}$/.test(s.clockDesign)))
+    && flag(s.infoDate) && flag(s.infoWeather) && flag(s.infoCalendar))) bad.push("standby");
   return bad;
 }

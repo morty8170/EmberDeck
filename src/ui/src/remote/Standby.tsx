@@ -2,11 +2,14 @@
 // set the device's brightness), after the layout's minutes without a touch a screen saver covers it (a clock, or plain
 // black for OLED screens), and the content shifts by a few pixels every minute against burn-in. A tap wakes the screen;
 // it lands on the saver, never on the widget underneath. The PC's own brightness and OLED protection are not touched.
+// Since 0.34 the clock saver can show a clock design and info lines (SaverPanel.tsx); without them it is the plain time.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { clockDesignIds, type ClockDesign } from "../clock/clockConfig";
 import { locale, t } from "../i18n";
 import { nightDim, standbyShift } from "../shell/display";
 import type { DeviceLayout } from "../types";
 import { appBridge } from "./appBridge";
+import { SaverPanel } from "./SaverPanel";
 
 /** The app's brightness at night (0…1) and the value that gives the choice back to the system. */
 const nightBrightness = 0.15;
@@ -22,16 +25,23 @@ const activity = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 export const saverMinutesOf = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(720, Math.max(1, Math.round(value))) : defaultStandby.saverMinutes;
 
-/** Standby settings as stored on this device (or sent by the PC), each field checked; undefined when it is no object. */
+/** Clock designs a screen saver offers: every design except the world clock (its places are set per clock widget). */
+export const saverDesigns = clockDesignIds.filter((id) => id !== "world");
+
+/** Standby settings as stored on this device (or sent by the PC), each field checked; undefined when it is no object.
+ * The saver's design and lines (0.34) are kept only when valid: an unknown design (a newer version's) is the plain time. */
 export function cleanStandby(value: unknown): StandbySettings | undefined {
   if (!value || typeof value !== "object") return undefined;
   const v = value as Record<string, unknown>;
-  return {
+  const clean: StandbySettings = {
     dimNight: typeof v.dimNight === "boolean" ? v.dimNight : defaultStandby.dimNight,
     saver: v.saver === "clock" || v.saver === "black" || v.saver === "off" ? v.saver : defaultStandby.saver,
     saverMinutes: saverMinutesOf(v.saverMinutes),
     shift: typeof v.shift === "boolean" ? v.shift : defaultStandby.shift,
   };
+  if (typeof v.clockDesign === "string" && (saverDesigns as readonly string[]).includes(v.clockDesign)) clean.clockDesign = v.clockDesign as ClockDesign;
+  for (const key of ["infoDate", "infoWeather", "infoCalendar"] as const) if (v[key] === true) clean[key] = true;
+  return clean;
 }
 
 // The panel's Standby rules (shell/display.ts), applied to every view of a device.
@@ -85,7 +95,9 @@ export function Standby({ settings, enabled = true, children }: { settings?: Sta
     {dimNow && !bridge && <div className="remote-dim" aria-hidden="true" />}
     {enabled && saving && <div ref={saver} className="remote-saver" data-saver={s.saver} role="button" tabIndex={0} aria-label={t("Bildschirmschoner: zum Aufwecken tippen")}
       onClick={wake} onKeyDown={onKey}>
-      {s.saver === "clock" && <time style={{ translate: `${shift.x * 4}px ${shift.y * 4}px` }}>{tick.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</time>}
+      {s.saver === "clock" && (s.clockDesign || s.infoDate || s.infoWeather || s.infoCalendar
+        ? <SaverPanel look={s} time={tick} shift={shift} />
+        : <time style={{ translate: `${shift.x * 4}px ${shift.y * 4}px` }}>{tick.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</time>)}
     </div>}
   </>;
 }

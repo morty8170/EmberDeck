@@ -2,6 +2,7 @@ import { useDeckActions, useProfile } from "../DeckContext";
 import type { Raster } from "../layoutEdit";
 import { panelTarget, type LayoutTarget } from "../layoutTarget";
 import { resolveOrientation } from "../portrait";
+import { standbyTarget } from "../standby/standbyTarget";
 import type { Mode, Profile } from "../types";
 
 /** The raster the panel's Start pages are shown in for a window of this size (landscape fine/coarse or portrait), as
@@ -14,9 +15,12 @@ export function useRaster(): Raster {
   return panelRaster(useProfile().settings);
 }
 
-/** The panel as the layout target of a dialog that was given none: the pages of `mode` in the raster of the window. */
+/** The panel as the layout target of a dialog that was given none: the pages of `mode` in the raster of the window. The
+ * Standby view has its own page in the fine raster (standby/standbyTarget.ts). */
 export function usePanelTarget(mode: Mode = "standard"): LayoutTarget {
   const profile = useProfile();
   const { update } = useDeckActions();
-  return panelTarget(profile, update, useRaster(), profile.settings.gap, mode);
+  const raster = useRaster();
+  if (mode === "standby") return standbyTarget(profile, update, raster.portrait, profile.settings.gap);
+  return panelTarget(profile, update, raster, profile.settings.gap, mode);
 }

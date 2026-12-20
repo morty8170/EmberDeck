@@ -26,6 +26,7 @@ import { formLabel } from "./labels";
 import { HiddenWidgets } from "./HiddenWidgets";
 import { openPairing } from "./openDeviceCenter";
 import { rightOn, RightsList, rightsSummary, ScopesList } from "./RightsPart";
+import { SaverOptions } from "./SaverOptions";
 import { connectionLabel } from "./UsbSection";
 import type { DeviceEditor } from "./useDeviceLayoutEditor";
 
@@ -185,7 +186,12 @@ export function DevicePanel({ device, status, take, edit, editor }: {
   const Icon = device.form === "tablet" ? Tablet : Smartphone;
   const state = paused ? t("pausiert") : device.connected ? t("verbunden") : t("getrennt");
   const standby = shown.standby ?? defaultStandby;
-  const setStandby = (change: Partial<typeof standby>) => changeLayout((l) => { l.standby = { ...(l.standby ?? defaultStandby), ...change }; });
+  const setStandby = (change: Partial<typeof standby>) => changeLayout((l) => {
+    const next = { ...(l.standby ?? defaultStandby), ...change };
+    // The saver's design and lines (0.34) are written only when chosen: "Nur Uhrzeit" and lines off leave no field.
+    for (const key of ["clockDesign", "infoDate", "infoWeather", "infoCalendar"] as const) if (next[key] === undefined || next[key] === false) delete next[key];
+    l.standby = next;
+  });
   const minutes = saverMinutes.includes(standby.saverMinutes) ? saverMinutes : [...saverMinutes, standby.saverMinutes].sort((a, b) => a - b);
   const grants = { launch: rightOn(device, "launch"), pcActions: rightOn(device, "pcActions"), pcControl: rightOn(device, "pcControl"),
     discordControl: rightOn(device, "discordControl"), agentApprovals: rightOn(device, "agentApprovals") };
@@ -235,6 +241,8 @@ export function DevicePanel({ device, status, take, edit, editor }: {
         options={[["off", t("Aus")], ["clock", t("Uhr")], ["black", t("Schwarz")]]} onChange={(saver) => setStandby({ saver })} />
       {standby.saver !== "off" && <ChoiceChips<number> label={t("Bildschirmschoner nach")} value={standby.saverMinutes}
         options={minutes.map((n) => [n, t("{n} min", { n })] as const)} onChange={(value) => setStandby({ saverMinutes: value })} />}
+      {standby.saver === "clock" && <SaverOptions standby={standby} scopes={device.scopes} onChange={setStandby}
+        screen={device.viewport ?? (device.form === "tablet" ? { w: 820, h: 1180 } : { w: 390, h: 844 })} />}
       <Toggle label={t("Pixelverschiebung")} detail={t("Verschiebt den Inhalt jede Minute um wenige Pixel, gegen Einbrennen.")}
         checked={standby.shift} onChange={(shift) => setStandby({ shift })} />
     </Section>

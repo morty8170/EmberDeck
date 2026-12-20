@@ -27,6 +27,7 @@ import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
 import { repairClockConfig } from "./clock/clockConfig";
+import { repairStandbyDesign, validStandbyDesign } from "./standby/standbyDesign";
 import {appRepository} from "./appRepository";
 import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, validDeviceLayoutHead} from "./deviceLayouts";
 import {validGameSettings} from "./gameLibrary";
@@ -531,6 +532,8 @@ const settingRules: SettingRule[] = [
     && (s.pages.gamingStats === undefined || (Array.isArray(s.pages.gamingStats) && s.pages.gamingStats.length >= 1 && s.pages.gamingStats.length <= 6
       && new Set(s.pages.gamingStats).size === s.pages.gamingStats.length && s.pages.gamingStats.every((x) => (gamingStats as readonly string[]).includes(x))))
     && Object.entries(s.pages).every(([k, v]) => k === "gamingStats" || typeof v === "boolean"))],
+  // Standby (0.34): an unknown template of a newer version keeps its page as "custom" (standby/standbyDesign.ts).
+  ["standby", (s) => s.standby === undefined || validStandbyDesign(s.standby), (s) => { const next = repairStandbyDesign(s.standby); if (next) s.standby = next; else delete s.standby; }],
   ["viewBrightness", (s) => s.viewBrightness === undefined || (typeof s.viewBrightness === "object" && s.viewBrightness !== null
     && Object.entries(s.viewBrightness).every(([m, v]) => (modes as readonly string[]).includes(m) && finite(v, 0, 100)))],
   ["rateUnit", (s) => s.rateUnit === undefined || ["mbit", "mbyte"].includes(s.rateUnit)],

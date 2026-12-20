@@ -507,9 +507,13 @@ public sealed partial class RemoteCommandTable
         return ids;
     }
 
-    /// <summary>The calendar widget keeps no range of its own: like the panel, the next seven days.</summary>
+    /// <summary>The calendar widget keeps no range of its own: like the panel, the next seven days. Without a widget only
+    /// for the clock screen saver of the device's layout when it shows the next appointment (0.34); the data areas are
+    /// checked as for the widget (Home Assistant and Calendar).</summary>
     private JsonObject CalendarArgs(Call c)
     {
+        if (Arg.OptStr(c.Args, "widget") is null && RemoteDashboard.SaverShowsAppointment(_savedProfile(), c.LayoutId))
+            return new JsonObject { ["days"] = 7 };
         WidgetOf(c, "calendar");
         return new JsonObject { ["days"] = 7 };
     }
@@ -834,6 +838,16 @@ public static partial class RemoteDashboard
             .SelectMany(page => (page["widgets"] as JsonArray ?? []).OfType<JsonObject>())
             .Where(widget => Text(widget["id"]) is { } id && !hidden.Contains(id))
             .ToList();
+    }
+
+    /// <summary>The device's layout shows the next appointment in its clock screen saver (standby "saver": "clock" with
+    /// "infoCalendar": true; 0.34). Only the layout assigned to the device on the PC counts, never what the device asks.</summary>
+    public static bool SaverShowsAppointment(JsonNode? profile, string? layoutId)
+    {
+        if (profile is not JsonObject saved || layoutId == null) return false;
+        var layout = (saved["deviceLayouts"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(l => Text(l["id"]) == layoutId);
+        return layout?["standby"] is JsonObject standby && Text(standby["saver"]) == "clock"
+            && standby["infoCalendar"] is JsonValue flag && flag.TryGetValue<bool>(out var on) && on;
     }
 
     /// <summary>The Home Assistant entities a device may switch ("ha.toggle", "ha.call"; still each under the domain rules):

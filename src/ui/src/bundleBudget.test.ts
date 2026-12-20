@@ -68,9 +68,10 @@ describe("start budget", () => {
     // choice, the picker's two columns; measured 573,562) and for the clock designs (merged with the widget library:
     // measured JS 1,723,136, CSS 602,612) and for the hardware detail views merged on top (measured JS 1,757,189,
     // CSS 611,202) and the way on the road over a VPN (measured JS 1,764,829) and the 0.34 release texts (measured JS
-    // 1,767,315); a further raise needs a measurement.
-    expect(remoteBudget.js).toBeLessThanOrEqual(1_770_000);
-    expect(remoteBudget.css).toBeLessThanOrEqual(612_000);
+    // 1,767,315) and the designable Standby with the devices' clock screen saver (measured JS 1,783,726, CSS 613,230);
+    // a further raise needs a measurement.
+    expect(remoteBudget.js).toBeLessThanOrEqual(1_786_000);
+    expect(remoteBudget.css).toBeLessThanOrEqual(614_000);
     expect(entryBudgets.remote).toMatchObject(remoteBudget);
   });
 

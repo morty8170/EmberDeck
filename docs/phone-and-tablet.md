@@ -288,7 +288,8 @@ menu).
   [Direct controls](#direct-controls)), **Audio island** (**Audio-Insel**: **Same as the PC** (**Wie am PC**), **On**
   (**An**) or **Off** (**Aus**)), **Automatic views** (on or off),
   start page, **Dim at night** (**Nacht abdunkeln**, 22:00 to 7:00, off unless you switch it on), **Screensaver** (**Bildschirmschoner**: off,
-  clock or black) after a number of minutes, **Pixel shift** (**Pixelverschiebung**), **Rights** (**Rechte**),
+  clock or black) after a number of minutes, with the clock's design and lines (see [The clock
+  screensaver](#the-clock-screensaver)), **Pixel shift** (**Pixelverschiebung**), **Rights** (**Rechte**),
   **Data areas** (**Datenbereiche**) and **Remove device** (**Gerät entfernen**). A row of buttons at the top of the
   device's settings jumps straight to **Rights**, **Data areas**, **Layout**, **Display** (**Anzeige**) and
   **Standby**.
@@ -601,6 +602,27 @@ Android the EmberDeck app shows the dashboard full screen; the system bars come 
 - A phone that is on all day, charging all day, ages its battery. Many phones offer a **charge limit** (for example
   80 %) in their battery settings; use it. Keep the phone cool and out of direct sun.
 - A bright screen on an OLED phone can burn in. Use the dimming, a black screensaver and a low brightness.
+
+### The clock screensaver
+
+With **Screensaver** set to **Clock** (**Uhr**), the device centre offers more for it under **Devices & layouts →
+device → Standby**:
+
+- **Screensaver clock** (**Uhr des Bildschirmschoners**): **Time only** (**Nur Uhrzeit**, the plain dim time as
+  before, the default) or one of the [clock designs](user-guide.md#clock-designs), shown as the same small previews as
+  for the clock widget (every design except the world clock). The clock stays dimmed on black.
+- **Below the clock** (**Unter der Uhr**), each off by default: **Date** (**Datum**), **Weather** (**Wetter**:
+  temperature and sky at the PC's weather location) and **Next event** (**Nächster Termin**: the next appointment from
+  the calendars in [Home Assistant](integrations.md#home-assistant), optional).
+- **How the screensaver looks** (**So sieht der Bildschirmschoner aus**): a preview in the shape of the device's
+  screen, with the PC's data.
+
+A line shows only what the device may see: the weather needs the data area **Weather**, the next event **Smart Home**
+and **Calendar** (**Datenbereiche**). Without them the line stays empty on the device, and the device centre says which
+data area is off. A line also stays empty while the PC has nothing to show (no weather location, no appointment in
+the next seven days): nothing is guessed. The device asks the PC for the weather every 15 minutes and for the
+appointments every 5 minutes, and only while the screensaver shows. The PC answers the appointments without a calendar
+widget on the device's dashboard only for a layout whose clock screensaver shows **Next event**.
 
 ## The EmberDeck app (Android)
 

@@ -396,7 +396,8 @@ public static partial class RemoteProjection
             {
                 "pages" => Each(value, p => Page(p, ctx)),
                 "hidden" => Strings(value),
-                "standby" => Pick(value, "dimNight", "saver", "saverMinutes", "shift"),
+                // The clock screen saver's design and info lines (0.34): plain values only, like the rest.
+                "standby" => Pick(value, "dimNight", "saver", "saverMinutes", "shift", "clockDesign", "infoDate", "infoWeather", "infoCalendar"),
                 _ => Scalar(value),
             };
             if (projected != null) kept[key] = projected;

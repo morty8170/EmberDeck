@@ -29,6 +29,7 @@ import { enWhatsNew34 } from "./en-whatsnew34";
 import { enClock34 } from "./en-clock34";
 import { enHardware34 } from "./en-hardware34";
 import { enLibrary34 } from "./en-library34";
+import { enStandby34 } from "./en-standby34";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -2135,6 +2136,8 @@ export const en: Record<string, string> = {
   ...enLibrary34,
   // The remote access over a private VPN ("Fernzugriff", 0.34): en-vpn34.ts loads with the settings window, the pairing
   // dialog and the help (lazy, never with the start) and adds its texts here when imported.
+  // The designable Standby (0.34): templates, background, drift, editor and the devices' clock screen saver.
+  ...enStandby34,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

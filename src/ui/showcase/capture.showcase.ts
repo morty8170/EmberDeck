@@ -9,6 +9,8 @@ import { installShim } from "./shim";
 import { demoBundle, demoVpn } from "./demo-data";
 import { defaultProfile, newWidget, profileSchema } from "../src/profile";
 import { applyPreset, allCapabilities, presetById } from "../src/onboarding/presets";
+import { applyStandbyTemplate } from "../src/standby/standbyTemplates";
+import type { StandbyTemplateId } from "../src/standby/standbyDesign";
 import type { DeviceLayout, Profile, Shortcut, Widget, WidgetKind } from "../src/types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -1085,6 +1087,81 @@ test("widget library", async () => {
     await viewport(1280, 720);
   }
   await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
+});
+
+// The designable Standby (0.34): the template picker in Einstellungen → Feste Seiten with its live previews, five
+// templates as the view shows them (the demo weather and the demo Home Assistant calendar; the photo frame with the demo
+// pictures), the layout editor on the Standby page, and a phone's clock screen saver with a design and info lines in the
+// device centre's preview of it (Demo-iPhone with every data area).
+const standbyScenes = ["standby-templates", "standby-nightstand", "standby-clockweather", "standby-infowall", "standby-oled", "standby-photo", "standby-editor", "phone-screensaver"];
+test("standby", async () => {
+  test.skip(!standbyScenes.some(wanted), "not selected");
+  const demoPhotos = { id: "0123456789abcdef", name: lang === "en" ? "Holiday" : "Urlaub", kind: "folder" as const };
+  const withTemplate = (id: StandbyTemplateId) => demoProfile("balanced", (p) => {
+    applyStandbyTemplate(p, id, { weather: true, calendar: true });
+    if (id === "photoFrame") p.settings.standby = { ...p.settings.standby!, photoSource: demoPhotos };
+  });
+  if (wanted("standby-templates")) {
+    await useProfile(demoProfile("balanced"));
+    await page.waitForTimeout(3000);
+    // A taller window, so the heading, all six templates and "Anpassen" are in the picture.
+    await viewport(1280, 1000);
+    await openSettings("pages");
+    await scrollPaneTo(".standby-heading");
+    await page.waitForTimeout(4000); // the previews mount when they come into view and read their data
+    await shot("standby-templates");
+    await closeDialogs();
+    await viewport(1280, 720);
+  }
+  const templateViews: [string, StandbyTemplateId][] = [["standby-nightstand", "nightstand"], ["standby-clockweather", "clockWeather"], ["standby-infowall", "infoWall"],
+    ["standby-oled", "minimalOled"], ["standby-photo", "photoFrame"]];
+  for (const [name, id] of templateViews) {
+    if (!wanted(name)) continue;
+    await useProfile(withTemplate(id));
+    await page.waitForTimeout(id === "infoWall" ? 12_000 : 2500); // the hardware graph gets a few values
+    await openView("Standby", 3000);
+    await shot(name);
+    await openView("Start");
+  }
+  if (wanted("standby-editor")) {
+    await useProfile(withTemplate("nightstand"));
+    await page.waitForTimeout(3000);
+    await openSettings("pages");
+    await scrollPaneTo(".standby-templates");
+    await page.getByRole("button", { name: t("Anpassen"), exact: true }).click();
+    await expect(page.locator(".grid-stack.editing")).toBeVisible();
+    await page.waitForTimeout(1500);
+    await shot("standby-editor");
+    await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
+    await openView("Start");
+  }
+  if (wanted("phone-screensaver")) {
+    const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
+    await useProfile(demoProfile("balanced"));
+    await page.waitForTimeout(3000);
+    try {
+      await setRemote({ usage: "devices" });
+      await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+      await page.getByRole("radio", { name: /^Demo-iPhone,/ }).click();
+      await page.waitForTimeout(1500);
+      const panel = page.locator(".device-panel");
+      await panel.getByRole("radiogroup", { name: t("Bildschirmschoner"), exact: true }).getByRole("radio", { name: t("Uhr"), exact: true }).click();
+      await panel.getByRole("radiogroup", { name: t("Uhr des Bildschirmschoners"), exact: true }).getByRole("radio", { name: t("Flip"), exact: true }).click();
+      for (const line of ["Datum", "Wetter", "Nächster Termin"]) {
+        const toggle = panel.locator(".device-section").filter({ has: page.getByRole("radiogroup", { name: t("Uhr des Bildschirmschoners") }) }).getByRole("switch", { name: t(line), exact: true });
+        if ((await toggle.getAttribute("aria-checked")) !== "true") await toggle.click();
+      }
+      // A taller window, so the section fits from the saver's clock down to its preview.
+      await viewport(1280, 1200);
+      await scrollPaneTo(".device-section .field:has(> .clock-design-grid)");
+      await page.waitForTimeout(2500);
+      await shot("phone-screensaver");
+    } finally {
+      await viewport(1280, 720).catch(() => undefined);
+      await setRemote({ usage: "panel" }).catch(() => undefined);
+      await page.waitForTimeout(1500);
+    }
+  }
 });
 
 test("themes", async () => {

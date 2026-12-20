@@ -49,8 +49,10 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * (0.34, the way on the road over a private VPN merged on top: the signed VPN frame, the one-tap handover with its hint
  * and the VPN connection chip on the phone page; measured JS 1,764,829, CSS within its budget). JS +3,000 (0.34, the
  * release texts: the 0.34 entry of the release notes in German and English, the news tour's three steps and their English
- * catalog; measured JS 1,767,315). */
-export const remoteBudget = { js: 1_770_000, css: 612_000 };
+ * catalog; measured JS 1,767,315). JS +16,000 and CSS +2,000 (0.34, the designable Standby merged on top: the clock
+ * screen saver's designs and info lines on phones and tablets, its device-centre options and the Standby's English texts in
+ * the start catalogue; measured JS 1,783,726, CSS 613,230). */
+export const remoteBudget = { js: 1_786_000, css: 614_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -75,6 +77,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "usage/ConsentDialog.tsx", why: "the one-time question about the anonymous usage numbers: App shows it on the PC only" },
   { module: "onboarding/NewsSpotlight.tsx", why: "\"Neu in EmberDeck\" as the large card after an update: App shows it on the PC only" },
   { module: "dialogs/WidgetLibrary.tsx", why: "the widget library with its live preview (0.34): opened from the PC's layout editor and the device centre's editor only (dialogs/lazyLibrary.tsx); a device never edits a layout" },
+  { module: "standby/StandbyBackdrop.tsx", why: "the Standby view's own background and photo note (0.34): App shows them in the panel's Standby only; a device shows its views as cards (remote/DeviceViews.tsx)" },
 ];
 
 /** A chunk's module (Rollup's facadeModuleId, an absolute path) is one of notOnPhoneParts. */

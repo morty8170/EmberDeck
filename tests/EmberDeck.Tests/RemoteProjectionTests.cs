@@ -304,6 +304,24 @@ public sealed partial class RemoteProjectionTests
     }
 
     [Fact]
+    public void Device_standby_keeps_the_screen_savers_plain_choices_and_the_panels_standby_stays_on_the_pc()
+    {
+        // 0.34: the clock screen saver's design and info lines reach the device as plain values; anything nested or unknown
+        // does not. The panel's own Standby (template, background, the photo folder's name) never leaves the PC.
+        var profile = Profile(Widget("w1", "clock", "{}"));
+        profile["deviceLayouts"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "a", ["name"] = "Handy", ["form"] = "phone", ["mode"] = "auto", ["hidden"] = new JsonArray(),
+            ["standby"] = O($$"""{"dimNight":true,"saver":"clock","saverMinutes":5,"shift":true,"clockDesign":"flip","infoDate":true,"infoWeather":false,"infoCalendar":true,"extra":{"x":"{{JwtCanary}}"},"note":"{{JwtCanary}}"}"""),
+        });
+        profile["settings"]!["standby"] = O("""{"template":"photoFrame","background":"photo","photoSource":{"id":"0123456789abcdef","name":"Urlaub","kind":"folder"}}""");
+        var projected = RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, "a");
+        Same("""{"dimNight":true,"saver":"clock","saverMinutes":5,"shift":true,"clockDesign":"flip","infoDate":true,"infoWeather":false,"infoCalendar":true}""",
+            projected["deviceLayouts"]![0]!["standby"]);
+        Assert.False(projected["settings"]!.AsObject().ContainsKey("standby"));
+    }
+
+    [Fact]
     public void Every_settings_key_is_classified()
     {
         // The defaults of a new profile (profile.ts) and every declared setting (types.ts): each one has a decision

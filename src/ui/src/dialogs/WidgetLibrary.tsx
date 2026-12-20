@@ -73,7 +73,10 @@ export function WidgetLibrary({
   const unit = rasterUnit(raster);
   const device = !!target.form;
   const pageCount = target.pages.length;
-  const canAddPage = pageCount < 12;
+  // The Standby page is the only page of its target (maxPages 1): a widget without room there needs room made first.
+  const singlePage = target.maxPages === 1;
+  const canAddPage = pageCount < (target.maxPages ?? 12);
+  const noRoomText = singlePage ? t("Auf dieser Seite ist dafür kein Platz. Ein Widget verkleinern oder entfernen.") : t("Höchstens 12 Seiten. Ein Widget verkleinern oder entfernen.");
   const current = target.pages.find((p) => p.id === pageId)!;
   const sizeTarget = useMemo(() => ({ widgets: current.widgets, raster, form: target.form }),
     // The raster is rebuilt with every render; its two values decide.
@@ -168,7 +171,7 @@ export function WidgetLibrary({
     const widget: Widget = { ...newWidget(entry.kind, 0, 0, unit), config: structuredClone(config) };
     const placed = placeNew(current.widgets, { ...widget, ...size.land }, size, sizeTarget);
     if (placed) { target.write(changePage(pageId, (pg) => ({ ...pg, widgets: placed }))); onClose(); return; }
-    if (!canAddPage) { toast(t("Höchstens 12 Seiten. Ein Widget verkleinern oder entfernen.")); return; }
+    if (!canAddPage) { toast(noRoomText); return; }
     // No room for this size here: it goes onto a new page right after this one, which is then shown.
     const at = target.pages.findIndex((p) => p.id === pageId) + 1;
     insertPage(at, [newPageWidget(widget, size, { raster })]);
@@ -270,6 +273,7 @@ export function WidgetLibrary({
     </div>
     {/* Said once up here; an entry that goes onto a new page only carries the same calm symbol. */}
     {largest ? <p className="library-free">{t("Größte freie Fläche: {w} × {h}", { w: largest.w, h: largest.h })}</p>
+      : singlePage ? <div className="library-full"><p><strong>{t("Diese Seite ist voll.")}</strong>{" "}{t("Ein Widget verkleinern oder entfernen.")}</p></div>
       : <div className="library-full">
         <p><strong>{t("Diese Seite ist voll.")}</strong>{" "}{t("Was du hinzufügst, kommt auf eine neue Seite.")}{" "}
           <FilePlus2 size={16} className="library-new-page" aria-hidden="true" /></p>
@@ -291,7 +295,7 @@ export function WidgetLibrary({
   /* ---------- preview ---------- */
   const setup = entry && !entry.template ? setupState(entry.kind, config, presence) : null;
   const options = entry && !entry.template ? quickOptionsFor(entry.kind) : [];
-  const fitText = size?.placed ? t("Passt auf diese Seite") : canAddPage ? t("Kommt auf eine neue Seite") : t("Höchstens 12 Seiten. Ein Widget verkleinern oder entfernen.");
+  const fitText = size?.placed ? t("Passt auf diese Seite") : canAddPage ? t("Kommt auf eine neue Seite") : noRoomText;
   const summary = size ? `${sizeLabels[size.id]} · ${size.cells.w} × ${size.cells.h} · ${fitText}` : "";
   const mapArea = device ? (raster.portrait ? { w: 9, h: 16 } : { w: 16, h: 9 }) : area;
   // The way to the settings section that sets the integration up (as the widgets' own buttons do); the library closes.
@@ -334,12 +338,12 @@ export function WidgetLibrary({
               {sizes.map((s, index) => <button key={s.id} role="radio" aria-checked={s.id === size.id} tabIndex={sizeRadios.tabIndex(index)}
                 className={`${s.id === size.id ? "active" : ""} ${s.placed ? "" : "new-page"}`} onClick={() => setChosenSizes((all) => ({ ...all, [entry.id]: s.id }))}>
                 <strong>{sizeLabels[s.id]}</strong>
-                <small>{s.cells.w} × {s.cells.h}{!s.placed && <FilePlus2 size={14} className="library-size-new" aria-hidden="true" />}</small>
-                {!s.placed && <span className="sr-only">{t("Kommt auf eine neue Seite")}</span>}
+                <small>{s.cells.w} × {s.cells.h}{!s.placed && !singlePage && <FilePlus2 size={14} className="library-size-new" aria-hidden="true" />}</small>
+                {!s.placed && <span className="sr-only">{singlePage ? t("Kein Platz") : t("Kommt auf eine neue Seite")}</span>}
               </button>)}
             </div>
           </div>
-          <PageMap widgets={current.widgets} placed={placedWidget} raster={raster} area={mapArea} newPage={!size.placed} />
+          {(size.placed || !singlePage) && <PageMap widgets={current.widgets} placed={placedWidget} raster={raster} area={mapArea} newPage={!size.placed} />}
         </div>
         {options.map((o) => {
           const choose = (value: string) => setChosenOptions((all) => ({ ...all, [entry.id]: { ...all[entry.id], [o.id]: value } }));
@@ -354,8 +358,8 @@ export function WidgetLibrary({
   </section>;
   const footer = entry && size && <div className="library-foot">
     <button ref={addButton} className="primary-button library-add-button" disabled={!size.placed && !canAddPage} aria-describedby={summaryId} onClick={add}>
-      {size.placed ? <Plus size={20} aria-hidden="true" /> : <FilePlus2 size={20} aria-hidden="true" />}
-      {size.placed ? t("Hinzufügen") : t("Auf neuer Seite hinzufügen")}<span className="sr-only">{`: ${entry.name}`}</span>
+      {size.placed || singlePage ? <Plus size={20} aria-hidden="true" /> : <FilePlus2 size={20} aria-hidden="true" />}
+      {size.placed || singlePage ? t("Hinzufügen") : t("Auf neuer Seite hinzufügen")}<span className="sr-only">{`: ${entry.name}`}</span>
     </button>
   </div>;
 

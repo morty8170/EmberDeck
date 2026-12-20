@@ -9,6 +9,7 @@ import { loadRepairedProfile, profileErrorText, validPingTarget } from "./profil
 import { displaySlotName } from "./slotNames";
 import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
 import { defaultGamingStats } from "./ModePages";
+import { StandbySettings } from "./standby/StandbySettings";
 import { visualizerLabels, visualizerStyles } from "./bars";
 import { labels, locale, msg, t } from "./i18n";
 import type { ProfileSlotList } from "./commands";
@@ -247,11 +248,8 @@ export function PageSettings({ hidePanelOnly = false }: {
     <Toggle label={t("Lautstärke und Nicht stören auf der Discord-Seite")} checked={pages.discordTiles ?? true} onChange={(v) => set({ discordTiles: v })} />
     {hidePanelOnly ? <p className="info-box">{t("Standby und Panel-Helligkeit gibt es nur für einen Bildschirm am PC – oben unter „EmberDeck zeigen auf“ (Anzeige & Geräte) auf „Zweiter Bildschirm“ oder „Beides“ umstellen.")}</p> : <>
     <div className="section-divider" />
-    <h3>Standby</h3>
-    <Toggle label={t("Sekunden an der Uhr")} checked={pages.standbySeconds ?? false} onChange={(v) => set({ standbySeconds: v })} />
-    <Toggle label={t("Wetter")} checked={pages.standbyWeather ?? true} onChange={(v) => set({ standbyWeather: v })} />
-    <Toggle label={t("Termine")} checked={pages.standbyCalendar ?? true} onChange={(v) => set({ standbyCalendar: v })} />
-    <Toggle label={t("Status (Mitteilungen, Musik, Gespräch)")} checked={pages.standbyStatus ?? true} onChange={(v) => set({ standbyStatus: v })} />
+    {/* Template, "Anpassen", background, drift and when Standby comes (0.34, standby/StandbySettings.tsx). */}
+    <StandbySettings />
     <div className="section-divider" />
     <h3>{t("Panel-Helligkeit je Ansicht")}</h3>
     <p className="muted">{t("Stellt die echte Helligkeit des Touch-Displays (DDC/CI) für einzelne Ansichten um, z. B. Standby dunkel. Endet so eine Ansicht, kommt die Helligkeit von vorher zurück (auch nach dem Beenden), außer du hast sie inzwischen selbst geändert. Unterstützt das Display kein DDC/CI, erscheint ein Hinweis.")}</p>

@@ -1,0 +1,13 @@
+/* The clock screen saver with a design and info lines (0.34, SaverPanel.tsx), on the device and in the device centre's
+   preview of it: the face dimmed like the plain time, the lines in the same grey; it shifts like the time. Black stays
+   black (an OLED pixel off). Sizes follow the saver's own box (container units), so the preview is the same, smaller. */
+.remote-saver-panel { container: saver / size; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: clamp(10px, 3cqmin, 28px); transition: translate 2s ease-in-out; }
+.remote-saver-face { width: min(92%, 1100px); height: clamp(90px, 44cqmin, 420px); opacity: .7; }
+.remote-saver-panel .saver-time { font-size: clamp(40px, 22cqmin, 180px); font-weight: 300; color: #8d929c /* keep-color */; font-variant-numeric: tabular-nums; }
+.remote-saver-info { list-style: none; margin: 0; padding: 0 16px; display: flex; flex-direction: column; align-items: center; gap: .45em;
+  color: #8d929c /* keep-color */; font-size: clamp(16px, 4.6cqmin, 34px); text-align: center; }
+.remote-saver-info li { display: flex; align-items: center; gap: .55em; max-width: 100%; overflow-wrap: anywhere; }
+.remote-saver-info svg { flex: none; width: 1.1em; height: 1.1em; }
+/* On the device the panel fills the saver. */
+.remote-saver > .remote-saver-panel { position: absolute; inset: 0; }

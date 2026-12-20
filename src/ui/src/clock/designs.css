@@ -16,6 +16,8 @@
 .cf-zone { display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: max(12px, min(4.6cqw, 9cqh)); font-weight: 600; color: #e9dfe2; letter-spacing: .2px; flex: none; }
 .cf-zone small { color: var(--muted); font-weight: 500; font-size: 1em; }
 .cf-date { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: max(12px, min(4.6cqw, 9cqh)); color: #e4e9f2; flex: none; }
+/* The line clips for its ellipsis; room below the line box keeps descenders (g, y, comma) whole without moving anything. */
+.cf-date { padding-bottom: .14em; margin-bottom: -.14em; }
 .cf-hint, .arc-line { max-width: 100%; font-size: max(12px, min(4cqw, 8cqh)); color: var(--muted); text-align: center; line-height: 1.25; flex: none; }
 @container clock-face (max-height: 150px) { .cf-zone { display: none; } }
 @container clock-face (max-height: 104px) { .cf-date, .cf-hint { display: none; } }
