@@ -90,6 +90,11 @@ const fromFrame = async (event: PreviewEditEvent | Record<string, unknown>) => {
 /** The device's own pages with the timer moved below the clock, as GridStack in the frame reports it. */
 const timerMoved = (pages: Page[]) => pages.map((page) => ({ ...page, widgets: page.widgets.map((w) => w.id === "own-timer" ? { ...w, x: 0, y: 3 } : w) }));
 const toolbar = (shown: HTMLElement) => getByRole("toolbar", "Layout bearbeiten", shown);
+/** Adds a widget from the library: chosen in its list, then "Hinzufügen" (the library shows it with its sizes first). */
+async function addFromLibrary(name: RegExp) {
+  await click(getByRole("option", name, getByRole("dialog", "Dein Dashboard erweitern")));
+  await click(getByRole("button", /^(Hinzufügen|Auf neuer Seite hinzufügen)/, getByRole("dialog")));
+}
 
 async function renderCenter(initial: RemoteStatus, profile = profileWith()) {
   fakeDeck.reset({ profile });
@@ -117,7 +122,7 @@ describe("editing a device layout in the preview", () => {
     expect(layoutOf("dl-custom").pages![0].widgets[1]).toMatchObject({ id: "own-timer", x: 0, y: 3 });
     // Adding from the library: onto the device's page only.
     await click(getByRole("button", "Widget hinzufügen", toolbar(shown)));
-    await click(getByRole("button", /^Notizen/, getByRole("dialog", "Dein Dashboard erweitern")));
+    await addFromLibrary(/^Notizen/);
     expect(layoutOf("dl-custom").pages![0].widgets.map((w) => w.kind)).toEqual(["clock", "timer", "notes"]);
     // A widget's settings, opened by its gear in the frame: removing works on the device's page.
     expect(await fromFrame({ t: "configure", widgetId: "own-clock" })).toBe(true);
@@ -356,7 +361,7 @@ describe("editing a device layout in the preview", () => {
     expect(queryByRole("dialog", /einstellen$/)).toBeNull();
     await fromFrame({ t: "page", index: 5 });
     await click(getByRole("button", "Widget hinzufügen", toolbar(shown)));
-    await click(getByRole("button", /^Notizen/, getByRole("dialog", "Dein Dashboard erweitern")));
+    await addFromLibrary(/^Notizen/);
     expect(layoutOf("dl-custom").pages![0].widgets.map((w) => w.kind)).toEqual(["clock", "timer", "notes"]);
   });
 
@@ -391,7 +396,7 @@ describe("editing a device layout in the preview", () => {
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Kleiner passt „Spiele“ auf diesem Gerät nicht.");
     // Adding: a new card gets at least the smallest size a phone needs (the clock four rows instead of its three).
     await click(getByRole("button", "Widget hinzufügen", toolbar(shown)));
-    await click(getByRole("button", /^Uhr & Datum/, getByRole("dialog", "Dein Dashboard erweitern")));
+    await addFromLibrary(/^Uhr & Datum/);
     const added = layoutOf("dl-custom").pages!.flatMap((pg) => pg.widgets).find((w) => w.kind === "clock")!;
     const clockMin = phoneMinSize("clock", "phone", false, false);
     expect(clockMin.h).toBeGreaterThan(widgetCatalog.clock.h);
@@ -435,13 +440,13 @@ describe("editing a device layout in the preview", () => {
     await startEditing(shown);
     await fromFrame({ t: "page", index: 1 });
     await click(getByRole("button", "Widget hinzufügen", toolbar(shown)));
-    await click(getByRole("button", /^Timer/, getByRole("dialog", "Dein Dashboard erweitern")));
+    await addFromLibrary(/^Timer/);
     expect(layoutOf("dl-second").pages![1].widgets.map((w) => w.kind)).toEqual(["timer"]);
     await click(getByRole("button", "Geräte", toolbar(shown)));
     await click(getByRole("radio", /^Testgerät/, getByRole("radiogroup", "Geräte", shown)));
     await startEditing(shown);
     await click(getByRole("button", "Widget hinzufügen", toolbar(shown)));
-    await click(getByRole("button", /^Notizen/, getByRole("dialog", "Dein Dashboard erweitern")));
+    await addFromLibrary(/^Notizen/);
     expect(layoutOf("dl-custom").pages![0].widgets.map((w) => w.kind)).toEqual(["clock", "timer", "notes"]);
   });
 

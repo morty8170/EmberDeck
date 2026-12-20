@@ -142,13 +142,3 @@
   .app .widget .weather-content .forecast > div:nth-child(n + 3) { display: none; }
   .app .widget .weather-content .daily-forecast > span:nth-child(n + 3) { display: none; }
 }
-/* Add-widget dialog: widgets that do not fit into the free space are shown, but cannot be chosen. */
-.library-free { margin: 0 0 14px; color: #d9ccd4; font-size: calc(14px * var(--font-scale)); }
-.app .library-card:disabled { opacity: .5; cursor: not-allowed; }
-/* A hint, not a warning: neutral text; a card that goes onto a new page only carries the symbol explained above. */
-.app .library-card .library-fit { color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
-.app .library-card .library-fit.new-page { display: inline-flex; align-items: center; }
-.library-new-page { vertical-align: -3px; color: var(--muted); }
-/* What a widget needs from outside (optional services), as a small chip under the description. */
-.app .library-card > .library-needs { margin-top: auto; padding: 2px 9px; border-radius: 999px; border: 1px solid #ffffff24; background: #ffffff0a;
-  color: #d9ccd4; font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.5; }

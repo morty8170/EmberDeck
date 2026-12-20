@@ -36,12 +36,14 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * 562,278). CSS +1,000 (0.31.1: the media card's visible "⋯" button to its sheet beside the title; measured 563,011).
  * CSS +6,000 (0.34, community reports: the picker for an own timer length with its history, 3.4 kB, loaded when first
  * opened but counted here like every part a phone loads; the compact rows and pages of the audio devices card, which the
- * panel has now too, and the timer's own-time and stop buttons; measured 568,845). JS +30,000 and CSS +31,500 (0.34,
- * lane clock: the twelve clock designs beside digital and analog with their stylesheet, loaded when a clock shows one
- * (clock/designs.tsx, 20.3 kB JS, 24.9 kB CSS) but counted here like every part a phone loads, and the clock's settings
- * and start part; measured JS 1,724,254, CSS 600,169 on its base; the panel's start grew by JS 15.6 kB, CSS 6.4 kB and
- * stays within its budget). */
-export const remoteBudget = { js: 1_730_000, css: 601_000 };
+ * panel has now too, and the timer's own-time and stop buttons; measured 568,845). CSS +4,500 (0.34 polish: the timer ring
+ * sizes its text from its own width, the large "Alarm beenden", the shared "Eigene Zeit" cell, the sleep timer's seven-cell
+ * grid with its fade-out choice, the picker's two columns with a fixed footer; measured 573,562). JS +30,000 and CSS
+ * +29,500 (0.34, lane clock, merged with the widget library: the twelve clock designs beside digital and analog with
+ * their stylesheet, loaded when a clock shows one (clock/designs.tsx, about 20 kB JS and 25 kB CSS) but counted here like
+ * every part a phone loads, the clock's settings and start part, and its design picker in the library; measured JS
+ * 1,723,136, CSS 602,612; the panel's start measured JS 1,475,638, CSS 474,472, within its budget). */
+export const remoteBudget = { js: 1_730_000, css: 603_500 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
@@ -65,6 +67,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "onboarding/whatsNew.ts", why: "the release notes (onboarding/releaseNotes.ts): what's new after an update and \"Hilfe & Info\"; a device shows no tour, no hint cards and no settings" },
   { module: "usage/ConsentDialog.tsx", why: "the one-time question about the anonymous usage numbers: App shows it on the PC only" },
   { module: "onboarding/NewsSpotlight.tsx", why: "\"Neu in EmberDeck\" as the large card after an update: App shows it on the PC only" },
+  { module: "dialogs/WidgetLibrary.tsx", why: "the widget library with its live preview (0.34): opened from the PC's layout editor and the device centre's editor only (dialogs/lazyLibrary.tsx); a device never edits a layout" },
 ];
 
 /** A chunk's module (Rollup's facadeModuleId, an absolute path) is one of notOnPhoneParts. */

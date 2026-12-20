@@ -1,6 +1,16 @@
-/* "Eigene Zeit" (OwnDuration.tsx): three number fields with − and +, the length in words, the last own lengths and the
-   buttons. Theme variables and the dialogs' own surfaces, no glass; every control is at least 44 px. */
-.own-duration { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* "Eigene Zeit" (OwnDuration.tsx): number fields with − and +, the length in words, the last own lengths and the buttons.
+   Theme variables and the dialogs' own surfaces, no glass; every control is at least 44 px. Only the body scrolls: Abbrechen
+   and Starten sit in a footer that never leaves the window (800 x 480 included). A wide dialog puts the fields left and the
+   history (with the sleep timer's fade-out above it) right; a narrow one (phone sheet) stacks them. */
+.dialog-content:has(> .own-duration), .widget-sheet-body:has(> .own-duration) { display: flex; flex-direction: column; overflow: hidden; }
+.dialog-content:has(> .own-duration) { padding-bottom: 0; }
+.own-duration { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
+.own-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 16px;
+  margin: 0 -6px; padding: 4px 6px 12px; }
+.own-main, .own-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@container (min-width: 520px) {
+  .own-scroll { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-content: start; }
+}
 .own-fields { display: flex; justify-content: center; gap: 12px; }
 .own-field { display: grid; justify-items: center; gap: 6px; width: min(96px, 28%); min-width: 72px; }
 .own-step { width: 100%; min-height: 48px; display: grid; place-items: center; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; color: #f4ece8; }
@@ -12,13 +22,22 @@
 .own-unit { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .own-note { margin: 0; text-align: center; min-height: 1.4em; font-size: calc(15px * var(--font-scale)); color: #d9ccd4; }
 .own-note[data-problem] { color: #ffb4a6; }
+/* The history: compact chips in a grid (at most five), not a row each. */
 .own-recent h3 { margin: 0 0 8px; font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 600; color: #d9ccd4; }
-.own-recent ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.own-recent-button { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 6px 14px; text-align: left; border-radius: 14px;
+.own-recent ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 6px; }
+.own-recent-button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 4px 10px; text-align: left; border-radius: 12px;
   background: #2a252b; border: 1px solid #51464e; color: #f4ece8; }
 .own-recent-button svg { color: var(--accent); flex: none; }
-.own-recent-button strong { font-size: calc(17px * var(--font-scale)); font-variant-numeric: tabular-nums; }
-.own-recent-button span { min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+.own-recent-button strong { font-size: calc(16px * var(--font-scale)); font-variant-numeric: tabular-nums; }
+.own-recent-button span { min-width: 0; margin-left: auto; flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .own-empty { margin: 0; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
-.own-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.own-actions { flex: 0 0 auto; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding: 12px 0 16px; border-top: 1px solid #ffffff14; }
 .own-actions > button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* Short windows (800 x 480): the same controls a little tighter, never smaller than 44 px. */
+@media (max-height: 560px) {
+  .own-scroll { gap: 10px; }
+  .own-main, .own-side { gap: 8px; }
+  .own-step { min-height: 44px; }
+  .own-input { height: 48px; }
+  .own-actions { padding: 8px 0 10px; }
+}

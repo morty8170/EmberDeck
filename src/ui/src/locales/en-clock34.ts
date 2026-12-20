@@ -45,7 +45,7 @@ export const enClock34: Record<string, string> = {
   "Vier Punkte unter den Wörtern zählen die Minuten zwischen zwei Fünferschritten.": "Four dots below the words count the minutes between two five-minute steps.",
   "„viertel drei“ und „dreiviertel drei“": "“viertel drei” and “dreiviertel drei”",
   "So sagt man es in Teilen Deutschlands und Österreichs: 2:15 Uhr ist „viertel drei“, 2:45 Uhr „dreiviertel drei“.": "How it is said in parts of Germany and Austria: 2:15 is “viertel drei”, 2:45 “dreiviertel drei” (German words only).",
-  "Eigene": "Own",
+  "Eigene": "Custom",
   "Eigene Farbe der Uhr": "Own colour of the clock",
   "Schrift": "Font",
   "Wie Einstellungen": "As in the settings",

@@ -13,13 +13,12 @@
 import { useContext, useState } from "react";
 import { Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "../DeckContext";
-import { useStoredState } from "../featureHooks";
 import { locale, t } from "../i18n";
 import type { LinkState } from "../remote/remoteLink";
 import { useLinkState } from "../remote/useLink";
 import { OwnDuration } from "../OwnDuration";
 import { OWN_MAX_SLEEP_SECONDS } from "../ownLength";
-import { useSleepLeft, useSleepRecent } from "../SleepTimer";
+import { SleepFade, useSleepFade, useSleepLeft, useSleepRecent } from "../SleepTimer";
 import { hostRole } from "../transport";
 import { RefusalTextContext } from "../widgetContext";
 import { dismissHint, HintChip, useOnceHint } from "./direct/OnceHint";
@@ -52,7 +51,13 @@ function useGuard(need: "pcControl" | "control", method: string) {
     if (hostRole() !== "remote") return;
     action();
   };
-  return { allowed, guard };
+  /** Opening a picker sends nothing, so the device centre's preview opens it as well (its Start then sends nothing either,
+   * TimerWidget.startOwn and SleepDial.startOwn); without the right the way to it, as for every action. */
+  const open = (action: () => void) => () => {
+    if (!allowed) { toast(refusal?.(method) ?? t("Für dieses Gerät nicht freigegeben.")); return; }
+    action();
+  };
+  return { allowed, guard, open };
 }
 
 export interface TimerDialProps {
@@ -91,7 +96,7 @@ export interface TimerDialProps {
 
 /** The dial: the ring (a slider), the middle (start/pause) and the small ↺. */
 export function TimerDial(p: TimerDialProps) {
-  const { allowed, guard } = useGuard(p.need, p.method);
+  const { allowed, guard, open } = useGuard(p.need, p.method);
   const hint = useOnceHint(TIMER_DIAL_HINT, allowed && !p.running);
   const dial = useDirectGesture({
     disabled: p.running,
@@ -118,7 +123,7 @@ export function TimerDial(p: TimerDialProps) {
         <span className="timer-dial-icon" aria-hidden="true">{p.pauseIcon ? <Pause size={16} /> : <Play size={16} />}</span>
       </button>
     </div>
-    {p.onOwn && <button type="button" className="timer-dial-own" aria-label={p.ownLabel} title={p.ownLabel} aria-haspopup="dialog" disabled={p.running} onClick={guard(p.onOwn)}>
+    {p.onOwn && <button type="button" className="timer-dial-own" aria-label={p.ownLabel} title={p.ownLabel} aria-haspopup="dialog" disabled={p.running} onClick={open(p.onOwn)}>
       <Timer size={18} aria-hidden="true" />
     </button>}
     <button type="button" className="timer-dial-reset" aria-label={p.resetLabel} title={p.resetLabel} disabled={p.resetDisabled} onClick={guard(p.onReset)}>
@@ -135,7 +140,7 @@ export function SleepDial() {
   const state = useSnapshotOf("sleepTimer").sleepTimer;
   const left = useSleepLeft();
   const [minutes, setMinutes] = useState(30);
-  const [fade] = useStoredState("emberdeck-sleep-fade", 60);
+  const [fade] = useSleepFade();
   const on = state?.active && left !== null ? state : null;
   const start = async () => {
     if (await run("sleep.start", { mode: "time", minutes, fade })) toast(t("Die Musik stoppt in {n} Minuten.", { n: minutes }));
@@ -147,7 +152,9 @@ export function SleepDial() {
   const [own, setOwn] = useState(false);
   const [recent, remember] = useSleepRecent();
   const startOwn = async (seconds: number) => {
-    setOwn(false); remember(seconds);
+    setOwn(false);
+    if (hostRole() !== "remote") return; // the device centre's preview shows the picker and never sends
+    remember(seconds);
     if (await run("sleep.start", { mode: "time", minutes: seconds / 60, fade })) toast(t("Die Musik stoppt in {n} Minuten.", { n: seconds / 60 }));
   };
   return <><TimerDial time={on ? clock(left ?? 0) : clock(minutes * 60)} status={status}
@@ -159,5 +166,5 @@ export function SleepDial() {
     onToggle={() => void (!on ? start() : run(on.paused ? "sleep.resume" : "sleep.pause"))}
     onReset={() => void run("sleep.cancel")} ownLabel={t("Eigene Zeit")} onOwn={() => setOwn(true)} />
     {own && <OwnDuration title={t("Eigene Zeit")} subtitle={t("Wie lange soll die Musik noch laufen?")} fields="hm" max={OWN_MAX_SLEEP_SECONDS} initial={minutes * 60}
-      recent={recent} startLabel={t("Starten")} onStart={(seconds) => void startOwn(seconds)} onClose={() => setOwn(false)} />}</>;
+      recent={recent} startLabel={t("Starten")} onStart={(seconds) => void startOwn(seconds)} onClose={() => setOwn(false)} extra={<SleepFade hint />} />}</>;
 }

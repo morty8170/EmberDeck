@@ -993,10 +993,51 @@ test("customise", async () => {
   await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
   await page.waitForTimeout(1200);
   await shot("edit-mode");
-  await page.locator('[data-tour="add-widget"]').click();
-  await page.waitForTimeout(1200);
-  await shot("widget-library");
+  // The widget library has its own scenes (test "widget library" below).
+  await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
+});
+
+// The widget library (0.34): the chosen widget live with the demo data at the size it gets, its sizes, quick option and
+// the small map of the page (a Start page with room left); a missing integration with the widget's real state and
+// "Einrichten" (the copy without Home Assistant); the preview as a page of its own on a 7" panel.
+test("widget library", async () => {
+  test.skip(!["widget-library", "widget-library-setup", "widget-library-small"].some(wanted), "not selected");
+  await useProfile(demoProfile("balanced", (p) => { p.layouts.standard[0].widgets = p.layouts.standard[0].widgets.filter((w) => w.y === 0); }));
+  await page.waitForTimeout(8000); // several snapshots, so the hardware graph has a history
+  const library = page.locator(".library-dialog");
+  const openLibrary = async () => {
+    if (!(await page.locator('[data-tour="add-widget"]').count())) {
+      await openSettings();
+      await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
+      await page.waitForTimeout(1200);
+    }
+    await page.locator('[data-tour="add-widget"]').click();
+    await expect(library).toBeVisible();
+    await page.waitForTimeout(800);
+  };
+  const pick = async (name: string) => { await library.getByRole("option", { name: exact(name) }).click(); await page.waitForTimeout(1500); };
+  await openLibrary();
+  await pick("Hardware");
+  await library.getByRole("radio", { name: t("Verlauf"), exact: true }).click();
+  await page.waitForTimeout(2500);
+  if (wanted("widget-library")) await shot("widget-library");
   await closeDialogs();
+  if (wanted("widget-library-setup")) {
+    await page.evaluate(() => (window as any).__showcaseSetFresh(true));
+    await openLibrary();
+    await pick("Home-Schalter");
+    await shot("widget-library-setup");
+    await closeDialogs();
+    await page.evaluate(() => (window as any).__showcaseSetFresh(false));
+  }
+  if (wanted("widget-library-small")) {
+    await viewport(800, 480);
+    await openLibrary();
+    await pick("Timer");
+    await shot("widget-library-small");
+    await closeDialogs();
+    await viewport(1280, 720);
+  }
   await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
 });
 
