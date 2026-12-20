@@ -53,6 +53,18 @@ describe("dependency versions", () => {
     expect(lock.packages[""].dependencies).toEqual(pkg.dependencies);
     expect(lock.packages[""].devDependencies).toEqual(pkg.devDependencies);
   });
+  it("builds the page with the host's version (a phone page reloads in a loop when its version differs from the PC's)", () => {
+    // The phone page compares __APP_VERSION__ (vite.config.ts: package.json) with the ready frame's appVersion (the host's
+    // <Version>, AppInfo.Version) and reloads itself when they differ; Prepare-Release.ps1 sets all three. A version set
+    // in the project file alone left every phone on "EmberDeck wurde aktualisiert" (0.34.0, e2e/remote.spec.ts).
+    const csproj = readFileSync(join(ui, "../EmberDeck/EmberDeck.csproj"), "utf8");
+    const host = /<Version>([^<]+)<\/Version>/.exec(csproj)?.[1];
+    const version = (pkg as unknown as { version: string }).version;
+    expect(host).toBeTruthy();
+    expect(version).toBe(host);
+    expect((lock as unknown as { version: string }).version).toBe(host);
+    expect(lock.packages[""].version).toBe(host);
+  });
 });
 
 describe("hook linter", () => {
