@@ -66,6 +66,19 @@ the hardware widget and the media widget's **Visualizer** (all optional, off by 
 | ![Edit mode with drag handles, resize corners and the edit bar](media/edit-mode.webp) | ![Widget library](media/widget-library.webp) |
 | **Customise layout** | The widget library |
 
+## Widget library, clock designs and hardware details
+
+Pictures of these parts come with the next update of the gallery. What they show, with the guide to read:
+
+- **The widget library** with the chosen widget live on the right, its sizes and quick option, a widget that needs a
+  connection with **Set up**, and the list-first view on a small panel:
+  [The widget library](user-guide.md#the-widget-library).
+- **Clock designs**: the 14 designs side by side, and a clock's settings with the small previews, the live preview and
+  the options of the chosen design: [Clock designs](user-guide.md#clock-designs).
+- **Hardware details**: the **CPU**, **GPU**, **RAM**, **Drives** and **Temperatures** views, the **Network** view with
+  the **Speed test** (finished and running), and the same details in a phone's sheet:
+  [Hardware details and speed test](user-guide.md#hardware-details-and-speed-test).
+
 ## First-run setup
 
 | | |
@@ -107,6 +120,12 @@ connection dot and **Unencrypted (Wi-Fi)** appear only on a real phone or tablet
 | **Settings → Phone & tablet** | **Pair device** (demo QR code and code) |
 | ![Settings section Over USB (Android): the USB connection allowed, ready, and the checklist done with Demo-Pixel connected over USB](media/remote-settings-usb.webp) | ![Setup step How do you want to use EmberDeck with Phone and tablet marked](media/setup-usage.webp) |
 | **Over USB (Android)**, the USB assistant finished (demo state) | The setup's first question |
+
+### On the road (optional)
+
+Pictures of **Settings → Phone & tablet → On the road (via Tailscale)** (the switch, the checks and the firewall rule)
+and of the pairing dialog's note about the road come with the next update of the gallery:
+[Remote access](remote-access.md).
 
 ## Clips
 

@@ -91,10 +91,10 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 | Bereich | Was du bekommst |
 | --- | --- |
 | **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster oder im feineren 24 × 12-Raster (im Hochformat 6 × 12 bzw. 12 × 24, automatisch oder selbst angeordnet), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby, die auch von selbst wechseln können (standardmäßig aus; etwa nach Spiel, Programm im Vordergrund oder Uhrzeit). Rückgängig/Wiederholen, ganze Bearbeitung verwerfen, Position und Größe auch per Tastatur; automatisches Speichern. |
-| **34 Widget-Arten** | Uhr (digital oder analog, jede Zeitzone), Wetter, Hardware-Sensoren, Laufwerke, Akkus kabelloser Geräte, Energiepläne, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer und Musik-Sleep-Timer, Notizen, Checklisten, Bilderrahmen, Nachrichten (RSS/Atom), Spiele, Steam-Freunde, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, KI-Center, Nutzungslimits, Kurse, GitHub und ein **Widget-Baukasten** für eigene. Kleine Karten zeigen das Wichtigste, große zusätzlich Verläufe und Bedienung. |
-| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Zustand, Temperatur, soweit das Laufwerk sie meldet und EmberDeck als Administrator läuft), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (Bluetooth, Xbox- und andere Controller, Logitech-Empfänger, eine Liste kabelloser Razer-Mäuse), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen, auf Wunsch mit Tiefst- und Höchstwert jeder Temperatur seit dem Start. |
+| **34 Widget-Arten** | Uhr (14 Designs von digital und Flip bis Wortuhr und Tagesbogen, jede Zeitzone), Wetter, Hardware-Sensoren, Laufwerke, Akkus kabelloser Geräte, Energiepläne, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer (eigene Zeit, wiederholter Alarm) und Musik-Sleep-Timer, Notizen, Checklisten, Bilderrahmen, Nachrichten (RSS/Atom), Spiele, Steam-Freunde, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, KI-Center, Nutzungslimits, Kurse, GitHub und ein **Widget-Baukasten** für eigene. Kleine Karten zeigen das Wichtigste, große zusätzlich Verläufe und Bedienung. |
+| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Zustand, Temperatur, soweit das Laufwerk sie meldet und EmberDeck als Administrator läuft), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (Bluetooth, Xbox- und andere Controller, Logitech-Empfänger, eine Liste kabelloser Razer-Mäuse), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen, auf Wunsch mit Tiefst- und Höchstwert jeder Temperatur seit dem Start. Ein Tipp auf die Hardware-Karte öffnet Detailansichten: die letzte Stunde, die Last jedes Kerns und die Programme mit der größten Prozessor-, Grafik- oder Speicherlast (nur mit Namen). Ein Speedtest in der Netzwerk-Ansicht, den nur du startest, misst deinen Anschluss gegen die Server von Cloudflare. |
 | **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet Spiele aus Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und von Windows erkannte Spiele. Bibliotheksansicht mit Suche, Filtern, Favoriten, eigenen Namen, ausgeblendeten und selbst hinzugefügten Spielen; optional Steam-Freunde. |
-| **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern; speichert Audioprofile (Ausgabe, Mikrofon und Lautstärken mit einem Tipp, auf Wunsch je Ansicht); ein Sleep-Timer pausiert die Musik (auf Wunsch langsam leiser). Optionale Spotify-Erweiterung mit Warteschlange, Playlists (öffnen und ab jedem Titel abspielen), Lieblingssongs und Geräten. |
+| **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern; speichert Audioprofile (Ausgabe, Mikrofon und Lautstärken mit einem Tipp, auf Wunsch je Ansicht); ein Sleep-Timer pausiert die Musik (mit eigener Zeit, auf Wunsch über 1, 3 oder 5 Minuten langsam leiser). Optionale Spotify-Erweiterung mit Warteschlange, Playlists (öffnen und ab jedem Titel abspielen), Lieblingssongs und Geräten. |
 | **Alltag** | Notizen und Checklisten direkt auf dem Dashboard (im Profil und in den Sicherungen gespeichert), ein Bilderrahmen für einen Ordner oder ausgewählte Bilder, Nachrichten aus eigenen Feeds. |
 | **Individualisierung** | Elf Dashboard-Vorlagen, zehn Themes in Hell und Dunkel (darunter ein schlichtes, flaches ohne Glas), ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. Der Start ist ruhig: „Bewegung reduzieren“ ist standardmäßig an, ein Schalter bringt Partikel und Animationen. |
 | **Komfort** | Oberfläche auf Deutsch oder Englisch, fehlertolerante Suche in Einstellungen und Widget-Bibliothek, Einstellungen öffnen dort, wo du sie verlassen hast, Anleitungsseiten für die optionalen Integrationen, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour (und eine kurze zu den Neuheiten nach einem Update), globale Tastenkürzel, läuft im Infobereich statt in der Taskleiste, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, Mitteilungszentrale mit Nicht stören. |
@@ -128,7 +128,8 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 
 **Einstellungen → Layout anpassen** öffnen, dann Widgets am Kopf ziehen, an der Ecke vergrößern und neue aus der
 Bibliothek hinzufügen. Beim Vergrößern zeigt jede Karte schon, wie sie danach aussieht, und ein Nachbar-Widget rückt
-zur Seite, wenn dort Platz ist. Kurse, GitHub und Nachrichten richtest du direkt auf der Karte ein. Im normalen Betrieb
+zur Seite, wenn dort Platz ist. Die Widget-Bibliothek zeigt jedes Widget vor dem Hinzufügen live mit deinen eigenen
+Daten, in drei Größen und mit einer Schnellauswahl wie dem Design einer Uhr. Kurse, GitHub und Nachrichten richtest du direkt auf der Karte ein. Im normalen Betrieb
 ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas. Bei **Handy & Tablet** allein heißt der Knopf
 **Handy-Layout anpassen** und öffnet das eigene Layout des Handys; bei **Beides** fragt **Layout anpassen …**, ob du den
 PC-Bildschirm oder ein Gerät meinst.
@@ -164,6 +165,14 @@ was es nicht darf. Starts, PC-Aktionen, PC-Steuerung, Discord-Aktionen und Antwo
 zeigen eine Mitteilung am PC; Musik, Lautstärke, Audiogerät, Sleep-Timer und Smart Home wirken wie am Panel ohne. Die
 Einrichtung fragt, welches Gerät du verbindest, und zeigt den passenden Weg; verbindet sich ein Gerät nicht,
 prüft **Es klappt nicht?** am PC die üblichen Ursachen und nennt den nächsten Schritt.
+
+**Unterwegs (freiwillig, standardmäßig aus).** Unter **Einstellungen → Handy & Tablet → Unterwegs (über Tailscale)**
+den Schalter **Auch unterwegs erreichbar** einschalten, dann erreichen die schon gekoppelten Geräte EmberDeck über dein
+eigenes, privates Tailscale-Netz, mit derselben Kopplung und denselben Rechten. Tailscale installierst und meldest du
+selbst am PC und am Handy an; EmberDeck installiert und ruft es nie auf, öffnet keinen Port im Router und antwortet nur
+im Tailscale-Netz, über eine eigene Firewall-Regel. Die Android-App lernt den Weg von selbst, ein Browser braucht zu
+Hause einen Tipp auf **Auch unterwegs nutzen**. Bisher ist das nur mit automatischen Tests geprüft, nicht mit einem
+echten Handy über ein VPN. Siehe [Fernzugriff](docs/remote-access.md) (Englisch).
 
 Grenzen: Die WLAN-Verbindung ist nicht verschlüsselt (einfaches HTTP im Heimnetz) – mit Rechten, die am PC wirken,
 könnte jemand sie auslösen, der deinen WLAN-Verkehr mitlesen und verändern kann; nutze sie also nur im eigenen Netz
@@ -212,12 +221,14 @@ ein Hinweis fragt bei jedem Start, bis du installierst. Die Update-Prüfung selb
   bis du Ja sagst, wird nichts gesendet. Ändern jederzeit unter
   **Einstellungen → Hilfe & Info → Nutzungszahlen**; die Community-Zahlen bei der Frage werden ohne ID abgerufen
   ([Details](docs/PRIVACY.de.md#anonyme-nutzungszahlen)). Die freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem
-  eigenen Netz, standardmäßig aus; die freiwillige EmberDeck-App für Android sammelt nichts und spricht nur mit deinem
+  eigenen Netz, standardmäßig aus; unterwegs ist sie nur erreichbar, wenn du den freiwilligen
+  [Fernzugriff](docs/remote-access.md) über dein eigenes Tailscale-Netz einschaltest; die freiwillige EmberDeck-App für Android sammelt nichts und spricht nur mit deinem
   PC (Safe-Browsing-Abfragen und Nutzungsdaten ihrer WebView sind aus).
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
   (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, nur geprüft, solange sie zu sehen ist; eine
   winzige Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner
-  Steam-Spiele), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein gewähltes Ping-Ziel alle
+  Steam-Spiele), durch den Speedtest nur, wenn du ihn startest (Cloudflares Speedtest-Server sehen deine IP-Adresse und
+  das Ergebnis), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein gewähltes Ping-Ziel alle
   5 Sekunden, nur solange ein Ping angezeigt wird) und durch die Update-Prüfung bei GitHub (etwa alle 12 Stunden) samt Download einer neuen Version.
   Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst, wenn du sie einem Widget hinzufügst oder
   einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste: [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
@@ -260,6 +271,12 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
   installiert und aktualisiert; im Browser kein automatisches Wachhalten über WLAN; kein Vollbild auf dem iPhone;
   braucht iOS bzw. iPadOS 17 oder Chrome 122 (die App: Android System WebView 122) unter Android 10. Details:
   [Grenzen](docs/phone-and-tablet.de.md#grenzen).
+- Unterwegs über Tailscale (freiwillig): bisher nur mit automatischen Tests geprüft, nicht mit einem echten Handy über
+  ein VPN; die Home-Bildschirm-App eines iPhones braucht eventuell eine Kopplung mit dem kurzen Code über die
+  VPN-Adresse; unterstützt wird nur Tailscale. Details: [Grenzen](docs/remote-access.md#limits) (Englisch).
+- Der Speedtest kann auf sehr schnellen Anschlüssen (etwa ab 1 Gbit/s) etwas zu niedrig messen, weil sein Datenlimit
+  eine Richtung nach wenigen Sekunden beendet; der Verlauf der Hardware-Details beginnt mit jedem Start von EmberDeck
+  neu.
 
 Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (Englisch).
 
@@ -268,9 +285,10 @@ Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (
 | Anleitung | Inhalt |
 | --- | --- |
 | [Erste Schritte](docs/getting-started.md) | Herunterladen, installieren, Einrichtung |
-| [Benutzerhandbuch](docs/user-guide.md) | Ansichten, Widgets, Bearbeiten, Themes, Einstellungen, Touch |
+| [Benutzerhandbuch](docs/user-guide.md) | Ansichten, Widgets und Widget-Bibliothek, Uhrendesigns, Hardware-Details und Speedtest, Bearbeiten, Themes, Einstellungen, Touch |
 | [Integrationen](docs/integrations.de.md) | Home Assistant, Discord, SteamGridDB, GitHub, Nachrichten, Kurse, Steam-Freunde, Spotify; Wetter, KI-Agenten, Spiele und Sensoren [auf Englisch](docs/integrations.md) |
 | [Handy und Tablet](docs/phone-and-tablet.de.md) | Freiwillige Anzeige auf iPhone, iPad oder Android: Einrichtung, Koppeln, Gerätezentrale, Rechte, Grenzen |
+| [Fernzugriff](docs/remote-access.md) | Freiwillig: gekoppelte Geräte unterwegs über dein eigenes Tailscale-Netz, mit den ehrlichen Grenzen |
 | [Fehlerbehebung](docs/troubleshooting.md) | Häufige Probleme und Lösungen |
 | [FAQ](docs/faq.md) | Kurze Antworten |
 | [Entwicklung](docs/development.md) | Bauen, testen, Architektur, Releases |

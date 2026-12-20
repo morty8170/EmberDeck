@@ -91,10 +91,10 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 | Area | What you get |
 | --- | --- |
 | **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid or a finer 24 × 12 grid (6 × 12 or 12 × 24 in portrait, arranged automatically or by you), plus fixed Gaming, Media, Development, Discord Stream and Standby views, which can also switch on by themselves (off by default; for example by game, program in the foreground or time of day). Undo and redo, discarding a whole editing session, position and size also by keyboard; changes save automatically. |
-| **34 widget types** | Clock (digital or analog, any time zone), weather, hardware sensors, drives, wireless batteries, power plans, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, shortcuts, open windows, timer and music sleep timer, notes, checklists, picture frame, news (RSS/Atom), games, Steam friends, OLED protection, notifications, calendar, home switches, Discord, AI Center, usage limits, market prices, GitHub and a **widget builder** for your own. Small cards show the essentials, large ones add charts and controls. |
-| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, health, and temperature where the drive reports it and EmberDeck runs as administrator), battery levels of wireless mice, keyboards, headsets and controllers (Bluetooth, Xbox and other controllers, Logitech receivers, a list of wireless Razer mice), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds, and optionally each temperature's lowest and highest value since start. |
+| **34 widget types** | Clock (14 designs from digital and flip to word clock and day arc, any time zone), weather, hardware sensors, drives, wireless batteries, power plans, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, shortcuts, open windows, timer (own time, repeating alarm) and music sleep timer, notes, checklists, picture frame, news (RSS/Atom), games, Steam friends, OLED protection, notifications, calendar, home switches, Discord, AI Center, usage limits, market prices, GitHub and a **widget builder** for your own. Small cards show the essentials, large ones add charts and controls. |
+| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, health, and temperature where the drive reports it and EmberDeck runs as administrator), battery levels of wireless mice, keyboards, headsets and controllers (Bluetooth, Xbox and other controllers, Logitech receivers, a list of wireless Razer mice), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds, and optionally each temperature's lowest and highest value since start. A tap on the hardware card opens detail views: the last hour, the load of every core and the programs that use the most processor, graphics or memory (by name only). A speed test in the network view, started only by you, measures your line against Cloudflare's servers. |
 | **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games Windows recognises. A library view with search, filters, favourites, own names, hidden games and games added by hand; optional Steam friends. |
-| **Audio and media** | Controls any Windows media session, per-app volume, output and microphone, switches between headset and speakers with one tap, saves audio profiles (output, microphone and volumes in one tap, optionally per view), and pauses the music with a sleep timer (optionally fading out). Optional Spotify extension with queue, playlists (open one and play from any song), liked songs and devices. |
+| **Audio and media** | Controls any Windows media session, per-app volume, output and microphone, switches between headset and speakers with one tap, saves audio profiles (output, microphone and volumes in one tap, optionally per view), and pauses the music with a sleep timer (a time of your own, optionally fading out over 1, 3 or 5 minutes). Optional Spotify extension with queue, playlists (open one and play from any song), liked songs and devices. |
 | **Everyday** | Notes and checklists written right on the dashboard (saved in your profile and backups), a picture frame for a folder or chosen pictures, news from your own feeds. |
 | **Personalisation** | Eleven dashboard templates, ten themes with light and dark variants (among them a flat dark one without glass), a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. It starts calm: **Reduce motion** is on by default, and one switch brings particles and animations. |
 | **Comfort** | English or German interface, a forgiving search in the settings and the widget library, settings that reopen where you left them, guide pages for the optional integrations, guided first-run setup with a live preview, an interactive tour (and a short one of what's new after an update), global hotkeys, runs from the notification area instead of the taskbar, autostart only when the panel is connected, OLED burn-in protection for another monitor, and a notification centre with do not disturb. |
@@ -127,7 +127,8 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
 
 Open **Settings → Customise layout**, then drag widgets by their header, resize them
 from the corner and add new ones from the library. While you resize, each card already shows how it will look, and a
-neighbour in the way moves aside when there is room. Markets, GitHub and news widgets are set up right on the card. In
+neighbour in the way moves aside when there is room. The widget library shows each widget live, with your own data,
+before you add it, in three sizes and with a quick choice such as a clock's design. Markets, GitHub and news widgets are set up right on the card. In
 normal use the layout is locked, so a tap never moves anything by accident. With **Phone & tablet** alone the button
 is called **Customise phone layout** and opens the phone's own layout; with **Both**, **Customise layout …** asks
 whether you mean the PC screen or a device.
@@ -162,6 +163,14 @@ Discord actions and answers to AI requests from a device show a notice on the PC
 sleep timer and smart home act without one, as on the panel. The setup asks which device you connect and shows the way
 that fits; if a device does not connect, **Not working?** (**Es klappt nicht?**) on the PC checks the usual causes and
 names the next step.
+
+**Away from home (optional, off by default).** Under **Settings → Phone & tablet → On the road (via Tailscale)**,
+switch on **Reachable on the road too**, and the devices you already paired reach EmberDeck through your own private
+Tailscale network, with the same pairing and the same rights. You install Tailscale and sign in on the PC and the
+phone yourself; EmberDeck never installs or calls it, opens no port in your router, and answers only on your Tailscale
+network through a firewall rule of its own. The Android app learns the way by itself, a browser needs one tap on
+**Use on the road too** at home. So far this was checked with automated tests only, not with a real phone over a VPN.
+See [Remote access](docs/remote-access.md).
 
 Limits: the Wi-Fi connection is not encrypted (plain HTTP in your home network) – with rights that act on the PC,
 someone who can read and change your Wi-Fi traffic could trigger them, so use it only in your own network or over the
@@ -210,11 +219,13 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
   **Settings → Help & info → Usage numbers**; the community numbers shown with the question are fetched without any
   ID ([details](docs/PRIVACY.md#anonymous-usage-numbers)).
   The optional [phone and tablet display](docs/phone-and-tablet.md) is a local server in your own network, off by
-  default; the optional EmberDeck app for Android collects nothing and talks only to your PC (its WebView's Safe
+  default; on the road it is reachable only if you switch on the optional [remote access](docs/remote-access.md) over
+  your own Tailscale network; the optional EmberDeck app for Android collects nothing and talks only to your PC (its WebView's Safe
   Browsing lookups and metrics are off).
 - Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in Claude Code
   or Codex, checked only while shown; a tiny Claude request on **Refresh** or, if you switch it on, every 15 minutes;
-  covers of your Steam games), from a network latency check (a ping to
+  covers of your Steam games), from the speed test only when you start it (Cloudflare's speed test servers see your IP
+  address and the result), from a network latency check (a ping to
   `1.1.1.1` or a ping target you choose, every 5 seconds, only while a ping is on screen) and from the update check on GitHub (about every 12 hours) with the download of a new version.
   News, market prices, GitHub, Steam friends and Spotify only connect once you add them to a widget or set them up,
   and only while needed. The full list is in [docs/PRIVACY.md](docs/PRIVACY.md).
@@ -251,6 +262,11 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
   rights that act on the PC, which a new device has by default; the app is installed and updated only over a USB
   cable; no automatic keep-awake over Wi-Fi in a browser; no full screen on the iPhone; needs iOS or iPadOS 17, or
   Chrome 122 (the app: Android System WebView 122) on Android 10. Details: [Limits](docs/phone-and-tablet.md#limits).
+- On the road through Tailscale (optional): so far checked with automated tests only, not with a real phone over a
+  VPN; an iPhone's Home Screen app may need one pairing with the short code over the VPN address; only Tailscale is
+  supported. Details: [Limits](docs/remote-access.md#limits).
+- The speed test can read somewhat low on very fast lines (around 1 Gbit/s and more), because its data limit ends a
+  direction after a few seconds; the history of the hardware details starts over with every start of EmberDeck.
 
 The full list is in [BUGS.md](BUGS.md). Questions: [FAQ](docs/faq.md).
 
@@ -259,9 +275,10 @@ The full list is in [BUGS.md](BUGS.md). Questions: [FAQ](docs/faq.md).
 | Guide | For |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Download, install, first setup |
-| [User guide](docs/user-guide.md) | Views, widgets, editing, themes, settings, touch |
+| [User guide](docs/user-guide.md) | Views, widgets and the widget library, clock designs, hardware details and speed test, editing, themes, settings, touch |
 | [Integrations](docs/integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games, sensors, GitHub, news, markets, Steam friends, Spotify |
 | [Phone and tablet](docs/phone-and-tablet.md) · [Deutsch](docs/phone-and-tablet.de.md) | Optional display on an iPhone, iPad or Android device: setup, pairing, device centre, rights, limits |
+| [Remote access](docs/remote-access.md) | Optional: your paired devices on the road through your own Tailscale network, with the honest limits |
 | [Troubleshooting](docs/troubleshooting.md) | Common problems and how to fix them |
 | [FAQ](docs/faq.md) | Short answers |
 | [Development](docs/development.md) | Build, test, architecture and releases |

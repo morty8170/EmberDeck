@@ -6,6 +6,79 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **The widget library shows each widget live before you add it.** The right half is the real widget with your own data
+  in the current theme, at the size it will get in your grid; on the left are the search and the categories (**Time &
+  info**, **System**, **Media & audio**, **Control**, **Smart home**, **Games**, **AI & development** and
+  **Custom**). Pick a size (**Small**, **Medium**, **Large**, or **Fitting** when only a smaller one fits) with a small
+  map of where the widget goes, and choose one quick option for some widgets (for example the hardware card's look, the
+  timer's kind or a clock's design). A widget whose connection is missing shows its real "not connected" state, and
+  **Set up** (**Einrichten**) opens the matching settings. [The widget library](docs/user-guide.md#the-widget-library).
+- **14 clock designs.** **Clock & date** has a **Design** (**Design**) with a small preview of each: Digital (as
+  before), Flip, Word clock (**Wortuhr**), Retro LED, LCD, Dot matrix (**Punktmatrix**), Minimal, Outline (**Kontur**),
+  Stacked (**Gestapelt**), Rings (**Ringe**), Analog (six dials), Binary (**Binär**), Day arc (**Tagesbogen**) and World
+  clock (**Weltuhr**). A clock from an earlier version stays the digital clock it was; phones and tablets show the same
+  designs. [Clock designs](docs/user-guide.md#clock-designs).
+- **Options for each clock:** colour, font, 12 or 24 hours, seconds, date with weekday and calendar week, glow and
+  animation for this clock only; the word clock also in German or English, the world clock with up to four places. The
+  **Flip** always animates, also with **Reduce motion**, because the falling flap is the design.
+- **Hardware details.** A tap on a row of the **Hardware** card opens a detail view with the tabs **CPU**, **GPU**,
+  **RAM**, **Drives** (**Laufwerke**), **Network** (**Netzwerk**) and **Temperatures** (**Temperaturen**): the last hour
+  as small charts, the load of every core, and the five programs that use the most processor, graphics (with video
+  memory) or memory. Programs are listed by name only and read only while the view is open; network traffic per program
+  is not shown. On phones and tablets the view opens in the card's sheet, and the program lists there need the data area
+  **Windows**. Values the PC does not report read **Not available** (**Nicht verfügbar**).
+  [Hardware details and speed test](docs/user-guide.md#hardware-details-and-speed-test).
+- **A speed test in the network view.** **Start speed test** (**Speedtest starten**) measures the PC's internet line:
+  ping and jitter, download, upload and the ping under load, in about 10 to 30 seconds, with **Cancel**
+  (**Abbrechen**). It runs only when you start it, never on a schedule, and asks first on a connection Windows counts as
+  metered. The amount of data follows the measured speed (about 350 MB in total at most). The test uses Cloudflare's
+  speed test servers, which see your IP address and the result; the last 50 results stay on the PC. A phone or tablet
+  with the right **Control** (**Bedienen**) can start it, and it measures the PC's line, not the phone's.
+  [Privacy](docs/PRIVACY.md#connections-to-the-outside).
+- **Optional: reach EmberDeck on the road through Tailscale.** Under **Settings → Phone & tablet → On the road (via
+  Tailscale)** (**Einstellungen → Handy & Tablet → Unterwegs (über Tailscale)**) the switch **Reachable on the road
+  too** (**Auch unterwegs erreichbar**) is off by default. Once it is on, devices you already paired use the same
+  pairing and rights through your private Tailscale network: the Android app learns the way by itself, a browser needs
+  one tap on **Use on the road too** (**Auch unterwegs nutzen**) at home. You install Tailscale and sign in on the PC
+  and on the phone yourself; EmberDeck never installs or calls it, opens no port in your router and answers only on
+  your Tailscale network, through a firewall rule of its own (**EmberDeck Remote Access (VPN)**) that you allow once.
+  [Remote access](docs/remote-access.md). So far checked with automated tests only, not with a real phone over a VPN.
+- **Android app 1.1** learns the address for the road from the PC and switches between cable, Wi-Fi and the road by
+  itself. It is installed and updated as before, over the USB cable only.
+- **Help for the road in "Not working?"** (**Es klappt nicht?**): it names the usual causes (the switch is off,
+  Tailscale is not connected on the PC, the firewall rule is missing) and the next step.
+- **Timer: your own time.** The **Timer** widget has an **Own time** button (**Eigene Zeit**) for any length from 1
+  second to 24 hours, with your last five own times to start again; the PC and every phone or tablet offer the same five.
+- **Timer: a repeating alarm.** **Repeat the alarm until I end it** (**Alarm wiederholen, bis ich ihn beende**) in the
+  widget's settings lets the alarm sound again and again until you tap the large **End alarm** (**Alarm beenden**), on
+  the timer or, on the PC, at the bottom of every page and view. It stops by itself after 30 minutes.
+- **Music sleep timer: your own time and a fade-out you can see.** Hours and minutes of your own (up to 12 hours, the
+  last five kept) next to the presets, and **Fade out** (**Leiser werden**: **Off**, **1**, **3** or **5 min**) as one
+  choice on the card, in the picker and in the widget's settings.
+  [Kitchen timer and sleep timer](docs/user-guide.md#kitchen-timer-own-time-and-repeating-alarm).
+- **Skipped what's-new tours.** **Settings → Help & info** lists **Earlier what's-new tours** (**Frühere
+  Neuheiten-Touren**) you have not seen yet, for example after a release without a card such as 0.33.1, each one
+  startable; a started tour leaves the list, and **Hide list** (**Liste ausblenden**) clears it.
+
+### Changed
+
+- **The "New in EmberDeck" card adds at most one short skipped tour** to the current version's tour; if more were
+  skipped, one line points to **Help & info**. Steps of older tours whose control no longer exists are left out.
+- **The weather request also asks Open-Meteo for sunrise, sunset and the length of the day** (the same request, no
+  extra connection); the **Day arc** clock uses them.
+- **The widget library on small and portrait screens** shows the list first, and a tap opens the preview as a page of
+  its own. The arrow keys move through the list and <kbd>Enter</kbd> adds the widget.
+- **Wrong pairing attempts lock out the address that sent them** instead of everyone at once, with a limit for all
+  addresses together as a backstop.
+- **Uninstalling EmberDeck also removes the VPN firewall rule** if you created it.
+
+### Fixed
+
+- **The audio device widget cut off the second device** on smaller cards (community report). Rows are now compact
+  one-liners, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest.
+
 ## [0.33.1] - 2026-12-18
 
 ### Changed

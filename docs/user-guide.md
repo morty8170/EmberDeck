@@ -534,8 +534,9 @@ itself after 30 minutes. Without this setting the timer rings once, as before.
 The moon button in the Media view, or a **Timer** widget set to **Music sleep timer**, pauses the music after a while:
 15, 30, 45, 60 or 90 minutes, an **Own time** (**Eigene Zeit**: hours and minutes, up to 12 hours, with your last five
 own times to start again with one tap) or **After this track**. While it runs you can pause it, add **10
-minutes longer** or stop it. **Fade out slowly** lowers the volume of the playing apps in the last minute and restores
-it afterwards. The timer works with every player that Windows' media controls reach. On small cards, one tap starts
+minutes longer** or stop it. **Fade out** (**Leiser werden**: **Off**, **1**, **3** or **5 min**, one tap on the card,
+in the picker or in the widget's settings; 1 minute by default) lowers the volume of the playing apps in the chosen time
+before the end, never longer than the timer runs, and restores it afterwards. The timer works with every player that Windows' media controls reach. On small cards, one tap starts
 30 minutes and **+** (or a tap on the running timer) opens all choices; on the narrowest cards the single button
 opens them.
 
