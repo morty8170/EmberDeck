@@ -1,5 +1,6 @@
 // The phone's link to the PC, said calmly: a small dot at the top right of the strip above the cards (and the
-// "Unverschlüsselt (WLAN)" chip over plain HTTP; remote.css keeps both off the cards and the audio island); "Verbinde …"
+// "Unverschlüsselt (WLAN)" chip over plain HTTP, "Über VPN – verschlüsselt durch das VPN" over the remote access's VPN;
+// remote.css keeps both off the cards and the audio island); "Verbinde …"
 // as a small banner as soon as a link that was there is being checked or rebuilt (back from the lock
 // screen, a dropped link; the dashboard marks its data as old meanwhile, RemoteApp.tsx); "PC schläft oder ist aus ·
 // zuletzt verbunden HH:MM" only after two failed attempts or ASLEEP_AFTER_MS without a link (the transport keeps trying,
@@ -15,12 +16,13 @@
 // instead (a PC that sleeps or is off answers nothing at all). Every card that needs the PC's side names the next step
 // there ("Es klappt nicht?") and the way to the diagnosis view (PcHelp.tsx); E-INIT-TIMEOUT is kept for the PC (bootLog.ts).
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { CloudOff, LoaderCircle, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
+import { CloudOff, LoaderCircle, Lock, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
 import { locale, t } from "../i18n";
 import { BOOT_CODES, INIT_TIMEOUT_MS } from "./bootCodes";
 import { noteBootFailure } from "./bootLog";
 import { PcHelp } from "./PcHelp";
 import { mayReload } from "./reloadGuard";
+import { onVpnRoute } from "./route";
 import { useLinkState } from "./useLink";
 
 export const RELOAD_SECONDS = 5;
@@ -152,10 +154,15 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
       <span className="remote-dot" role="img" aria-label={label} title={label} />
       {/* Beside the audio island on a narrow screen the short form (an open lock and "WLAN", remote.css); the full text
           stays what screen readers get. */}
-      {link.secure === false && <span className="remote-chip">
+      {/* Over the remote access's VPN (route.ts: the page's own address) the VPN encrypts the link, so the chip says so
+          instead of "Unverschlüsselt (WLAN)"; the cable (secure) shows no chip. */}
+      {link.secure === false && (onVpnRoute() ? <span className="remote-chip" data-route="vpn">
+        <span className="remote-chip-full">{t("Über VPN – verschlüsselt durch das VPN")}</span>
+        <span className="remote-chip-short" aria-hidden="true"><Lock size={10} strokeWidth={2.4} />{t("VPN")}</span>
+      </span> : <span className="remote-chip">
         <span className="remote-chip-full">{t("Unverschlüsselt (WLAN)")}</span>
         <span className="remote-chip-short" aria-hidden="true"><LockOpen size={10} strokeWidth={2.4} />{t("WLAN")}</span>
-      </span>}
+      </span>)}
     </div>
     {notice}
   </>;

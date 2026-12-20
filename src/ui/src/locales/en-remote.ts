@@ -107,6 +107,9 @@ export const enRemote: Record<string, string> = {
   "EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.": "EmberDeck reconnects as soon as the PC can be reached.",
   "Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).": "Does the PC have a new address? Then pair again on the PC (Settings → Phone & tablet → Pair device).",
   "Unverschlüsselt (WLAN)": "Unencrypted (Wi-Fi)",
+  // Over the remote access's VPN (0.34, ConnectionState.tsx with remote/route.ts): the VPN encrypts the link.
+  "Über VPN – verschlüsselt durch das VPN": "Over VPN – encrypted by the VPN",
+  "VPN": "VPN",
   "EmberDeck wurde aktualisiert": "EmberDeck was updated",
   "EmberDeck wurde aktualisiert – lädt neu in {s} s": "EmberDeck was updated – reloading in {s} s",
   "Die Seite hat gerade schon neu geladen. Bitte noch einmal von Hand neu laden.": "The page has just reloaded already. Please reload it once more by hand.",

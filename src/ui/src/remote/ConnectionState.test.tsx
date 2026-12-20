@@ -11,6 +11,10 @@ import { BOOT_LOG_KEY, readBootLog } from "./bootLog";
 import { RELOAD_KEY } from "./reloadGuard";
 import { RemoteLinkContext } from "./useLink";
 
+// The page's own address decides the VPN chip (route.ts, tested with addresses in remoteAccess.test.tsx); here a switch.
+const route = vi.hoisted(() => ({ vpn: false }));
+vi.mock("./route", () => ({ onVpnRoute: () => route.vpn, isVpnHost: () => route.vpn }));
+
 function linkWith(patch: Partial<LinkState>): RemoteLink {
   const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: null, secure: false,
     lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null, ...patch } as LinkState;
@@ -26,7 +30,7 @@ beforeEach(() => {
   // The check whether the PC answers at all: here it never does (a PC that sleeps), unless a test says otherwise.
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); route.vpn = false; });
 
 describe("connection state on a phone", () => {
   it("shows a dot and the unencrypted chip while connected, nothing over the dashboard", async () => {
@@ -36,6 +40,20 @@ describe("connection state on a phone", () => {
     expect(document.querySelector(".remote-chip-short")?.textContent).toBe("WLAN");
     expect(document.querySelector(".remote-dot")?.getAttribute("aria-label")).toBe("Mit dem PC verbunden");
     expect(overlayText()).toBeNull();
+  });
+
+  it("says over the remote access's VPN that the VPN encrypts the link, and nothing on the cable", async () => {
+    route.vpn = true;
+    await show({ state: "open", secure: false });
+    expect(document.querySelector(".remote-chip")?.getAttribute("data-route")).toBe("vpn");
+    expect(document.querySelector(".remote-chip-full")?.textContent).toBe("Über VPN – verschlüsselt durch das VPN");
+    expect(document.querySelector(".remote-chip-short")?.textContent).toBe("VPN");
+    expect(document.body.textContent).not.toContain("Unverschlüsselt");
+    cleanup();
+    // The cable (a secure 127.0.0.1 session) shows no chip at all.
+    route.vpn = false;
+    await show({ state: "open", secure: true });
+    expect(document.querySelector(".remote-chip")).toBeNull();
   });
 
   it("says Verbinde at once when a link that was there is checked or rebuilt, without covering the dashboard", async () => {

@@ -25,6 +25,7 @@ import { settingIndex } from "./settingsSearch";
 import { t } from "./i18n";
 import type { RemoteStatus, RemoteVpnStatus } from "./commands";
 import type { RemoteDiagnosticCheck } from "./remote/diagnostics";
+import { isVpnHost } from "./remote/route";
 import type { Monitor } from "./types";
 
 const monitor: Monitor = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 1280, height: 720 };
@@ -237,6 +238,13 @@ describe("rules and words", () => {
     expect(validTailnetName(" PC.Example-Tailnet.TS.NET ")).toBe("pc.example-tailnet.ts.net");
     for (const bad of ["ts.net", "tail.ts.net", "pc..ts.net", "-pc.tail.ts.net", "pc.tail.ts.net.", "pc.tail.ts.net:47823", "evil.example", "100.101.102.103", "pc_1.tail.ts.net", ""])
       expect(validTailnetName(bad), bad).toBeNull();
+  });
+
+  it("knows the phone page's VPN route by its own address (the chip on the phone)", () => {
+    for (const host of ["100.101.102.103", "100.64.0.7", "100.127.0.1", "pc.example-tailnet.ts.net", "PC.Example-Tailnet.TS.NET", "[fd7a:115c:a1e0::5]"])
+      expect(isVpnHost(host), host).toBe(true);
+    for (const host of ["192.168.1.20", "10.2.0.1", "100.63.0.1", "100.128.0.1", "127.0.0.1", "[::1]", "[fd00::5]", "emberdeck.local", "pc.ts.net.example", ""])
+      expect(isVpnHost(host), host).toBe(false);
   });
 
   it("says what is true in the status line", () => {

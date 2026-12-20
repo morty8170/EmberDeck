@@ -461,7 +461,8 @@ gekoppelte Gerät einmal hochgesetzt, siehe [Rechte nach dem Update](#rechte-nac
   bleibt am PC.**
 - Videos und Web-Wallpaper werden auf dem Handy nicht gezeigt.
 - Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt (WLAN)**
-  in einem schmalen Streifen über den Karten. Läuft am PC Musik, sitzt die Audio-Insel als kleine schwarze Kapsel in
+  in einem schmalen Streifen über den Karten; über den [Fernzugriff](remote-access.md) heißt er **Über VPN –
+  verschlüsselt durch das VPN**, am USB-Kabel gibt es keinen Hinweis. Läuft am PC Musik, sitzt die Audio-Insel als kleine schwarze Kapsel in
   der Mitte dieses Streifens; antippen zeigt den Titel und mit **Bedienen** Wiedergabe, Pause und Titelsprung. Der
   Streifen behält seine Zeile überall, wo die Insel erscheinen kann, auch solange nichts läuft, damit die Karten nie
   springen, wenn Musik startet oder endet. Er klappt nur weg (der Punkt sitzt dann in der oberen Ecke), wo keine Insel

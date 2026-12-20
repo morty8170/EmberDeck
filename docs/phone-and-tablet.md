@@ -475,7 +475,8 @@ see [Rights after updating](#rights-after-updating-to-this-version).
   bleibt am PC.**).
 - Videos and web wallpapers are not shown on phones.
 - The phone shows a small dot for the connection state and a discreet note **Unencrypted (Wi-Fi)** (**Unverschlüsselt
-  (WLAN)**) in a slim strip above the cards. While music plays on the PC, the audio island sits in the middle of that
+  (WLAN)**) in a slim strip above the cards; over the [remote access](remote-access.md) it says **Over VPN – encrypted by
+  the VPN** (**Über VPN – verschlüsselt durch das VPN**), and on the USB cable there is no note. While music plays on the PC, the audio island sits in the middle of that
   strip as a small black capsule; tap it for the title and, with **Control**, play, pause and skip. The strip keeps its
   row wherever the island can appear, also while nothing plays, so the cards never jump when music starts or stops. It
   folds away, with the dot in the top corner, only where no island can appear and nothing else is in it: with the audio

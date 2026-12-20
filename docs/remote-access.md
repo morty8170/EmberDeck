@@ -134,7 +134,8 @@ Common causes:
   own key, and may do on the road exactly what it may do at home. Change rights under **Devices & layouts**
   (**Geräte & Layouts**). Wrong pairing attempts lock out the address that sent them, with a limit for all addresses
   together.
-- **Encryption.** EmberDeck does not use HTTPS here. The VPN encrypts the connection between your devices.
+- **Encryption.** EmberDeck does not use HTTPS here. The VPN encrypts the connection between your devices; the phone
+  shows **Over VPN – encrypted by the VPN** (**Über VPN – verschlüsselt durch das VPN**) in the strip above the cards.
 - **Who is in your Tailscale network.** Every device in your Tailscale network can reach EmberDeck's page and try to
   pair, but only a pairing you confirm on the PC gets in. If you share your Tailscale network with other people or
   devices, keep that in mind, or limit access with Tailscale's own rules.
