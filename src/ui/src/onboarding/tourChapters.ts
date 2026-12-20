@@ -26,7 +26,12 @@ export interface TourStep {
   /** State the app should be in before this step is shown. */
   enter?: TourAction;
 }
-export interface TourChapter { id: string; name: string; summary: string; steps: TourStep[]; exit?: TourAction }
+export interface TourChapter {
+  id: string; name: string; summary: string; steps: TourStep[]; exit?: TourAction;
+  /** Steps of older what's-new tours (onboarding/newsTour.ts): skipped when neither their target nor their fallback is
+   *  there any more, instead of showing a card for a control that no longer exists. */
+  skipMissing?: ReadonlySet<TourStep>;
+}
 
 const dock = '[data-tour="dock"]';
 export const chapters: TourChapter[] = [

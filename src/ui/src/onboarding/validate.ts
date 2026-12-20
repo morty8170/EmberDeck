@@ -34,6 +34,7 @@ export function validOnboarding(value: unknown): value is Onboarding | undefined
     && (o.interests === undefined || (Array.isArray(o.interests) && o.interests.length <= interests.length && o.interests.every((i) => (interests as readonly unknown[]).includes(i))))
     && (o.preset === undefined || (typeof o.preset === "string" && o.preset.length <= 40))
     && (o.seenVersion === undefined || (typeof o.seenVersion === "string" && o.seenVersion.length <= 20))
+    && (o.toursOffered === undefined || (Array.isArray(o.toursOffered) && o.toursOffered.length <= 60 && o.toursOffered.every((v) => typeof v === "string" && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v))))
     && (o.claudeLimitsNotice === undefined || typeof o.claudeLimitsNotice === "boolean")
     && (tour === undefined || (typeof tour === "object" && tour !== null && Array.isArray(tour.done) && tour.done.length <= 30 && tour.done.every((c) => typeof c === "string" && chapterIds.test(c))
       && (tour.dismissed === undefined || typeof tour.dismissed === "boolean")

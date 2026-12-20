@@ -480,6 +480,10 @@ export interface Onboarding {
   tour?: { done: string[]; dismissed?: boolean; resume?: { chapter: string; step: number } };
   /** Version whose "what's new" was shown. */
   seenVersion?: string;
+  /** Versions of the what's-new tours that were offered (on the card, also when closed) or started in Hilfe & Info
+   *  (onboarding/newsTour.ts). Separate from `seenVersion`: a quiet release moves that on without offering anything.
+   *  Missing = every tour up to `seenVersion` (migration 9 in profile.ts writes it). */
+  toursOffered?: string[];
   /** Invitation to the community server (see community.ts): times in ms since 1970. */
   community?: CommunityOffer;
   /** Since 0.26.0 the Claude limits refresh by themselves only when switched on. A profile from before that never

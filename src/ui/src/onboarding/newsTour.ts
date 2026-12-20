@@ -3,11 +3,14 @@
 // are shown together, oldest first. The tour is offered on that card and can be repeated in Hilfe & Info.
 import type { TourChapter, TourStep } from "./tourChapters";
 import { localize, msg, t } from "../i18n";
+import type { Onboarding } from "../types";
 
 /** The closing step several versions end with: one object, so an update across them shows it once, at the end. */
 const later: TourStep = { enter: "settings-help", target: '[data-tour="settings-tab-help"]', title: msg("Später noch einmal"), text: msg("Diese Neuheiten-Tour startest du jederzeit wieder unter Hilfe & Info.") };
 
-const tours: Record<string, TourStep[]> = {
+/** The tours by version. A new version with something to find adds its steps here and its short name to `tourTitles`
+ * (exported so the tests can add a tour of their own). */
+export const tours: Record<string, TourStep[]> = {
   "0.23.0": [
     { enter: "edit", target: '[data-tour="add-widget"]', title: msg("Neue Widgets"), text: msg("Notizen, Checkliste, Bilderrahmen, Laufwerke, Akkus, Energieplan, Nachrichten, Kurse, GitHub und Steam-Freunde findest du in der Widget-Bibliothek.") },
     { enter: "settings-integrations", target: '[data-tour="settings-tab-integrations"]', title: msg("Online-Dienste (optional)"), text: msg("GitHub, Kurse, Steam-Freunde, Spotify und Discord-Textkanäle richtest du unter Integrationen ein. Ohne Einrichtung bleibt alles wie gewohnt.") },
@@ -124,6 +127,122 @@ export function newsTour(seen: string | undefined, current: string): TourChapter
   const closing = steps.indexOf(later);
   if (closing >= 0 && closing < steps.length - 1) steps.push(steps.splice(closing, 1)[0]);
   return { id: `news-${current}`, name: t("Neu in {version}", { version: versions.length > 1 ? `${versions[0]}–${current}` : current }), summary: "", steps, exit: "start" };
+}
+
+// ---- Skipped tours: which ones were offered, what the card adds, what Hilfe & Info lists --------------------------------
+// `onboarding.toursOffered` records the tour versions (keys of `tours`) that were put in front of the person: shown on the
+// "Neu in EmberDeck" card (also when it was closed), or started from Hilfe & Info. It is separate from `seenVersion`:
+// a quiet release (whatsNew.ts) moves `seenVersion` on without showing anything, so the version number alone cannot say
+// what was offered. A profile without the marker counts every tour up to `seenVersion` as offered (migration 9 in
+// profile.ts writes it), except when `seenVersion` is a quiet version: what came before is unknown, so older tours are
+// then only listed in Hilfe & Info and never come on the card.
+
+/** Releases that show no card (`quiet` in whatsNew.ts; a test keeps both lists equal). */
+export const quietVersions: readonly string[] = ["0.33.1"];
+
+/** What the card may carry in total: the version's own tour plus at most one skipped one. */
+export const maxNewsSteps = 8;
+/** How many earlier tours Hilfe & Info lists at most (the newest ones). */
+export const earlierToursShown = 5;
+
+/** The tour versions offered so far (see above). */
+export function offeredTours(o: Onboarding | undefined): Set<string> {
+  if (o?.toursOffered) return new Set(o.toursOffered);
+  const seen = o?.seenVersion;
+  return new Set(seen && !quietVersions.includes(seen) ? Object.keys(tours).filter((v) => compareVersions(v, seen) <= 0) : []);
+}
+/** The onboarding state with these tour versions counted as offered. */
+export const withToursOffered = (o: Onboarding | undefined, keys: readonly string[]): Onboarding =>
+  ({ ...o, toursOffered: [...new Set([...offeredTours(o), ...keys])].sort(compareVersions) });
+/** Every tour counted as offered: "Liste ausblenden" in Hilfe & Info. */
+export const withAllToursOffered = (o: Onboarding | undefined): Onboarding => withToursOffered(o, Object.keys(tours));
+
+/** Short names of the tours for the list in Hilfe & Info, next to the version ("0.31 – Android-App"). One per tour. */
+export const tourTitles: Record<string, string> = {
+  "0.23.0": msg("Neue Widgets"),
+  "0.24.0": msg("Verbunden auf einen Blick"),
+  "0.25.0": msg("Modellnamen und Theme Schlicht"),
+  "0.26.0": msg("Einstellungen neu geordnet"),
+  "0.27.0": msg("Problem melden"),
+  "0.28.0": msg("Handy und Tablet"),
+  "0.29.0": msg("Hilfe bei der Handy-Verbindung"),
+  "0.30.0": msg("Raster, Min/Max und Visualizer"),
+  "0.31.0": msg("Android-App"),
+};
+tourTitles["0.25.1"] = tourTitles["0.25.0"];
+tourTitles["0.26.1"] = tourTitles["0.26.0"];
+
+/** Tours with the same steps (a fix release repeating its feature release's tour) count as one. */
+interface TourGroup { keys: string[]; steps: TourStep[] }
+function groupsOf(keys: string[]): TourGroup[] {
+  const groups: TourGroup[] = [];
+  for (const key of keys) {
+    const group = groups.find((g) => g.steps === tours[key]);
+    if (group) group.keys.push(key); else groups.push({ keys: [key], steps: tours[key] });
+  }
+  return groups;
+}
+/** The steps of several tours: each once, oldest first, the closing "Später noch einmal" last. */
+function stepsOf(groups: TourGroup[]): TourStep[] {
+  const all = [...new Set(groups.flatMap((g) => g.steps))];
+  const steps = all.filter((s, i) => all.findIndex((o) => o.title === s.title && o.text === s.text) === i);
+  const closing = steps.indexOf(later);
+  if (closing >= 0 && closing < steps.length - 1) steps.push(steps.splice(closing, 1)[0]);
+  return steps;
+}
+/** Every key that shares the group's steps up to `current` (one tour, several versions). */
+const keysOfGroups = (groups: TourGroup[], current: string) =>
+  Object.keys(tours).filter((v) => compareVersions(v, current) <= 0 && groups.some((g) => g.steps === tours[v]));
+/** A chapter of tours for `current`. Steps of the tours in `skipped` are left out when their control is no longer there
+ * (Tour.tsx: a step that finds neither target nor fallback is skipped), unlike the version's own, which stay centred. */
+function chapterOf(groups: TourGroup[], skipped: TourGroup[], current: string): TourChapter | null {
+  const steps = stepsOf(groups);
+  if (!steps.length) return null;
+  const own = new Set(groups.filter((g) => !skipped.includes(g)).flatMap((g) => g.steps));
+  const skipMissing = new Set(skipped.flatMap((g) => g.steps).filter((s) => s !== later && !own.has(s)));
+  const first = groups[0].keys[0];
+  const version = groups.length > 1 ? `${first}–${current}` : skipped.includes(groups[0]) ? minor(first) : current;
+  return { id: `news-${current}`, name: t("Neu in {version}", { version }), summary: "", steps, exit: "start", skipMissing };
+}
+
+/** What the "Neu in EmberDeck" card of `current` offers: the version's own tour, plus one skipped tour when it fits
+ * (`maxNewsSteps`). More skipped tours only get the card's hint line (`earlier`): they wait in Hilfe & Info. `offered` are
+ * the tour versions the card puts in front of the person; closing the card records them (`withToursOffered`). Only tours
+ * newer than `seenVersion` count: what a quiet release moved past is not brought back on the card. */
+export interface NewsOffer { chapter: TourChapter | null; offered: string[]; earlier: boolean }
+export function newsOffer(o: Onboarding | undefined, current: string): NewsOffer {
+  if (!current) return { chapter: null, offered: [], earlier: false };
+  const seen = o?.seenVersion;
+  let keys: string[];
+  if (!seen) { const latest = latestOfMinor(current); keys = latest ? [latest] : []; }
+  else { const done = offeredTours(o); keys = newsVersions(seen, current).filter((v) => !done.has(v)); }
+  const groups = groupsOf(keys);
+  const isOwn = (g: TourGroup) => minor(g.keys[g.keys.length - 1]) === minor(current);
+  const own = groups.filter(isOwn), older = groups.filter((g) => !isOwn(g));
+  let chosen = own, earlier = false;
+  if (older.length === 1 && stepsOf([...older, ...own]).length <= maxNewsSteps) chosen = [...older, ...own];
+  else if (older.length) earlier = true;
+  const chapter = chapterOf(chosen, chosen.filter((g) => older.includes(g)), current);
+  return { chapter, offered: chapter ? keysOfGroups(chosen, current) : [], earlier };
+}
+
+/** A tour of an earlier version that was not offered yet, for Hilfe & Info. */
+export interface EarlierTour { id: string; version: string; title: string; keys: string[]; chapter: TourChapter }
+/** The tours before `current`'s own that were not offered, newest first (at most `earlierToursShown`). Each is
+ * startable; steps whose control is gone are skipped while it runs. */
+export function earlierTours(o: Onboarding | undefined, current: string): EarlierTour[] {
+  if (!current) return [];
+  const done = offeredTours(o);
+  const keys = Object.keys(tours).filter((v) => minor(v) !== minor(current) && compareVersions(v, current) < 0).sort(compareVersions);
+  const entries: EarlierTour[] = [];
+  for (const group of groupsOf(keys)) {
+    if (group.keys.every((k) => done.has(k))) continue;
+    const chapter = chapterOf([group], [group], current);
+    if (!chapter) continue;
+    const first = group.keys[0];
+    entries.push({ id: first, version: minor(first), title: tourTitles[first] ? t(tourTitles[first]) : "", keys: group.keys, chapter: { ...chapter, id: `news-earlier-${first}`, name: t("Neu in {version}", { version: minor(first) }) } });
+  }
+  return entries.reverse().slice(0, earlierToursShown);
 }
 
 /** A chapter of the what's-new tour. Its progress is never saved: the onboarding state accepts only the regular
