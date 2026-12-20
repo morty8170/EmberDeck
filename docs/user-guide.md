@@ -149,7 +149,7 @@ earlier version stay the digital clock they were until you pick another design.
 Options, each only where the design uses it:
 
 - **Colour** (**Farbe**): **Like theme** (**Wie Theme**), **Accent colour** (**Akzentfarbe**, the widget's own accent from
-  **Look** (**Aussehen**), else the theme's) or **Own** (**Eigene**) with a colour picker. Light themes darken the colour, dark
+  **Look** (**Aussehen**), else the theme's) or **Custom** (**Eigene**) with a colour picker. Light themes darken the colour, dark
   ones lighten it, so it stays readable.
 - **Font** (**Schrift**): any font installed on the PC, or **Like theme** for the theme's clock font.
 - **Time** (**Uhrzeit**): **As in the settings** (**Wie Einstellungen**, the 12/24 h choice under **Settings →
@@ -230,7 +230,8 @@ The library shows each widget before you add it, as it will look on your dashboa
   small map beside the sizes shows where the widget goes, and the line under the preview says the same in words.
 - **Quick options.** Some widgets offer one choice right there, for example **Hardware** (**Appearance**: values and
   bars, numbers or history), **Timer** (kitchen timer or music sleep timer), **AI Center** (Codex or Claude Code),
-  **Usage limits**, **PC actions** (the group or one action) and **Audio mixer**. The preview follows at once, and the
+  **Usage limits**, **PC actions** (the group or one action), **Audio mixer** and **Clock & date** (the
+  [design](#clock-designs), shown as small clocks). The preview follows at once, and the
   choice goes into the new widget. Everything else stays in the widget's settings.
 - **Missing connection.** If a widget needs something that is not set up yet (Home Assistant, Discord, a weather
   location, Codex or Claude Code), the preview shows the widget's real "not connected" state, never made-up data.

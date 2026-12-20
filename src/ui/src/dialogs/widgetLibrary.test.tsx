@@ -221,16 +221,37 @@ describe("a phone layout (device centre)", () => {
 
 describe("quick options", () => {
   it("are a registry per kind: at most two shown, one id replaces the other, values go into the configuration", () => {
-    const before = quickOptions.clock;
+    const before = quickOptions.notes;
     try {
-      registerQuickOption("clock", { id: "face", label: "Uhr", choices: () => [["digital", "Digital"], ["analog", "Analog"]],
-        value: (c) => c.clockStyle ?? "digital", apply: (c, v) => ({ ...c, clockStyle: v === "analog" ? "analog" : undefined }) });
-      registerQuickOption("clock", { id: "face", label: "Uhr", choices: () => [["analog", "Analog"]], value: () => "analog", apply: (c) => ({ ...c, clockStyle: "analog" }) });
-      expect(quickOptionsFor("clock").map((o) => o.id)).toEqual(["face"]);
-      expect(withQuickOptions("clock", { showDate: true }, { face: "analog" })).toEqual({ showDate: true, clockStyle: "analog" });
-    } finally { if (before) quickOptions.clock = before; else delete quickOptions.clock; }
+      registerQuickOption("notes", { id: "size", label: "Schriftgröße", choices: () => [["m", "Mittel"], ["l", "Groß"]],
+        value: (c) => c.noteSize ?? "m", apply: (c, v) => ({ ...c, noteSize: v === "l" ? "l" : undefined }) });
+      registerQuickOption("notes", { id: "size", label: "Schriftgröße", choices: () => [["l", "Groß"]], value: () => "l", apply: (c) => ({ ...c, noteSize: "l" }) });
+      expect(quickOptionsFor("notes").map((o) => o.id)).toEqual(["size"]);
+      expect(withQuickOptions("notes", { notePaper: true }, { size: "l" })).toEqual({ notePaper: true, noteSize: "l" });
+    } finally { if (before) quickOptions.notes = before; else delete quickOptions.notes; }
     expect(withQuickOptions("timer", {}, { mode: "sleep" })).toEqual({ timerMode: "sleep" });
     expect(withQuickOptions("timer", { timerMode: "sleep" }, { mode: "timer" })).toEqual({});
     expect(quickOptionsFor("sensors")[0].value({})).toBe("bars");
+  });
+
+  it("offer the clock's designs as small still clocks; the preview takes one at once and Hinzufügen stores it", async () => {
+    await open(profileWith([at("weather", "n", 0, 0, 2, 2)]));
+    await click(option(/^Uhr & Datum/));
+    await settleChoice();
+    const designs = getByRole("radiogroup", "Design");
+    // Every design as a radio named by its design, its still clock hidden from screen readers (no text chips).
+    expect(designs.querySelectorAll('[role="radio"]')).toHaveLength(14);
+    expect(designs.querySelectorAll('.clock-thumb[aria-hidden="true"]')).toHaveLength(14);
+    expect(getByRole("radio", "Digital", designs).getAttribute("aria-checked")).toBe("true");
+    await click(getByRole("radio", "Wortuhr", designs));
+    await settleChoice();
+    expect(getByRole("radio", "Wortuhr", designs).getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector(".library-stage .cf-words")).not.toBeNull();
+    await click(getByRole("button", /^Hinzufügen/));
+    expect(added().kind).toBe("clock");
+    expect(added().config).toEqual({ clockDesign: "words" });
+    // The analog design is stored the way older versions read it.
+    expect(withQuickOptions("clock", { showDate: false }, { design: "analog" })).toEqual({ showDate: false, clockStyle: "analog" });
+    expect(withQuickOptions("clock", { clockDesign: "flip" }, { design: "digital" })).toEqual({});
   });
 });

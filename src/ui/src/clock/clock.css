@@ -46,6 +46,11 @@
 .clock-design-tile { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 44px; padding: 6px 6px 8px; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; text-align: center; }
 .clock-design-tile.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .clock-design-name { font-size: 13px; font-weight: 600; line-height: 1.2; }
+/* The widget library's narrow column: smaller tiles, the same previews. */
+.clock-design-grid.compact { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.clock-design-grid.compact .clock-design-tile { gap: 4px; padding: 4px 4px 6px; border-radius: 12px; }
+.clock-design-grid.compact .clock-thumb { height: 62px; border-radius: 8px; }
+.clock-design-grid.compact .clock-design-name { font-size: 12px; }
 /* Each preview is a small clock card of its own (the same container name, so every design scales as in a card). */
 :is(.clock-thumb, .clock-preview-card) { container: deck-widget / size; position: relative; display: block; overflow: hidden; background: linear-gradient(140deg, #ffffff09, transparent), #101b2bc4; }
 .clock-thumb { height: 82px; border-radius: 10px; pointer-events: none; }

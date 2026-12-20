@@ -7,7 +7,7 @@
 // It adds to a page of its layout target (layoutTarget.ts): the panel's pages of `mode` unless another target is given.
 // A phone or tablet layout (the device centre) gets the same list, sizes in its raster and options, but no live card:
 // its cards look different on the device, and only the device centre's own preview draws them as there.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronRight, FilePlus2, Plus, Settings2, Trash2 } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshot } from "../DeckContext";
 import { newWidget, uid } from "../profile";
@@ -341,9 +341,13 @@ export function WidgetLibrary({
           </div>
           <PageMap widgets={current.widgets} placed={placedWidget} raster={raster} area={mapArea} newPage={!size.placed} />
         </div>
-        {options.map((o) => <ChoiceChips key={o.id} label={t(o.label)} value={o.value(config)}
-          options={o.choices().map(([value, text]) => [value, choiceLabel(text)] as const)}
-          onChange={(value) => setChosenOptions((all) => ({ ...all, [entry.id]: { ...all[entry.id], [o.id]: value } }))} />)}
+        {options.map((o) => {
+          const choose = (value: string) => setChosenOptions((all) => ({ ...all, [entry.id]: { ...all[entry.id], [o.id]: value } }));
+          // An option may draw its choices itself (the clock's designs as small still clocks).
+          return o.render ? <Fragment key={o.id}>{o.render({ label: t(o.label), value: o.value(config), config, choose })}</Fragment>
+            : <ChoiceChips key={o.id} label={t(o.label)} value={o.value(config)}
+              options={o.choices().map(([value, text]) => [value, choiceLabel(text)] as const)} onChange={choose} />;
+        })}
         {setup?.state === "unknown" && setupBlock}
       </div>
     </div>

@@ -5,11 +5,14 @@
 // To add one: a QuickOption in `quickOptions` below (or registerQuickOption from another module, e.g. the clock designs),
 // with German labels marked by msg() and their English in a locales/en-*.ts catalog; `value` reads the field (with the
 // widget's own default), `apply` returns the configuration with the choice. At most two per kind are shown, as chips
-// (ChoiceChips) that wrap to the width of the library's column.
+// (ChoiceChips) that wrap to the width of the library's column, or drawn by the option itself (`render`, the clock's
+// designs as small still clocks).
+import type { ReactNode } from "react";
 import { powerActions } from "../PowerWidget";
 import type { PowerAction } from "../power";
 import { msg, t } from "../i18n";
 import type { WidgetConfig, WidgetKind } from "../types";
+import { clockDesignOption } from "../clock/clockQuickOption";
 
 export interface QuickOption {
   /** Unique within its kind. */
@@ -22,7 +25,13 @@ export interface QuickOption {
   value: (config: WidgetConfig) => string;
   /** The configuration with `value` chosen (a copy; the given one stays as it is). */
   apply: (config: WidgetConfig, value: string) => WidgetConfig;
+  /** Draws the choice itself instead of text chips (the clock: small still clocks); it must offer the same choices as
+   * one accessible radio group named `label`, and call `choose` with a value of `choices`. */
+  render?: (view: QuickOptionView) => ReactNode;
 }
+/** What a quick option's own drawing gets: its label (translated), the value now, the configuration as the preview
+ * shows it, and the way to choose. */
+export interface QuickOptionView { label: string; value: string; config: WidgetConfig; choose: (value: string) => void }
 
 /** Reads `key` (missing = `fallback`) and sets it, or removes it for `fallback`, the widget's default (as its settings
  * store it). */
@@ -54,6 +63,8 @@ export const quickOptions: Partial<Record<WidgetKind, QuickOption[]>> = {
   power: [{ id: "action", label: msg("Aktion"),
     choices: () => [["group", msg("Alle als Gruppe")], ...(Object.keys(powerActions) as PowerAction[]).map((id) => [id, powerActions[id].title] as const)],
     ...field("powerAction", "group") }],
+  // Clock: the design, as small still clocks (clock/clockQuickOption.tsx).
+  clock: [clockDesignOption],
   // Audio mixer: only the apps people adjust, or every app.
   mixer: [{ id: "apps", label: msg("Apps im Mixer"),
     choices: () => [["smart", msg("Nur Wichtiges")], ["all", msg("Alle Apps")]], ...field("mixerMode", "smart") }],
