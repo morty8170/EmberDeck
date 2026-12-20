@@ -63,6 +63,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "onboarding/whatsNew.ts", why: "the release notes (onboarding/releaseNotes.ts): what's new after an update and \"Hilfe & Info\"; a device shows no tour, no hint cards and no settings" },
   { module: "usage/ConsentDialog.tsx", why: "the one-time question about the anonymous usage numbers: App shows it on the PC only" },
   { module: "onboarding/NewsSpotlight.tsx", why: "\"Neu in EmberDeck\" as the large card after an update: App shows it on the PC only" },
+  { module: "dialogs/WidgetLibrary.tsx", why: "the widget library with its live preview (0.34): opened from the PC's layout editor and the device centre's editor only (dialogs/lazyLibrary.tsx); a device never edits a layout" },
 ];
 
 /** A chunk's module (Rollup's facadeModuleId, an absolute path) is one of notOnPhoneParts. */

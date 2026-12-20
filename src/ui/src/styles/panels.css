@@ -2,7 +2,7 @@
    device switcher, standby care. */
 /* ===== Touch readability layer (7-10" panels): no text below 13 px, controls at least 44 px. ===== */
 .app :is(.notification-preview span, .notification-preview small, .notification-preview strong, .account-limits small, .agent-account span,
-  .save-status, .quick-switches small, .oled-toggle small, .oled-content small, .library-card > span, .dialog-header p, .empty-state span,
+  .save-status, .quick-switches small, .oled-toggle small, .oled-content small, .dialog-header p, .empty-state span,
   .info-box, .info-box p, .info-box small, .muted small, .swipe-hint small, .toggle-row small, .media-title span, .banner-meta,
   .banner-meta span, .banner-meta time, .mode-rule-title small, .discord-switches button, .discord-switches button span,
   .session-list strong, .session-list span, .agent-badge, .background-choice small, details > summary, .person-initial,
