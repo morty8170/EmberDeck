@@ -167,11 +167,11 @@ describe("the speed test", () => {
       method === "speedtest.start" ? ((args as { confirmMetered?: boolean }).confirmMetered ? { started: true, metered: true } : { started: false, metered: true }) : undefined);
     await click(getByRole("button", "Speedtest starten"));
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("speedtest.start", {});
-    const ask = getByRole("alertdialog", "Getaktete Verbindung");
+    const ask = getByRole("group", "Getaktete Verbindung");
     expect(ask.textContent).toContain("bis zu etwa 75 MB");
     await click(getByRole("button", "Trotzdem messen", ask));
     expect(fakeDeck.actions.run).toHaveBeenLastCalledWith("speedtest.start", { confirmMetered: true });
-    expect(queryByRole("alertdialog")).toBeNull();
+    expect(queryByRole("group", "Getaktete Verbindung")).toBeNull();
   });
 
   it("shows the running phase with its progress and can be cancelled", async () => {

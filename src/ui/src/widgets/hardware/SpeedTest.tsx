@@ -50,7 +50,7 @@ export function SpeedTest() {
     {running && state ? <Running state={state} onCancel={() => void run("speedtest.cancel")} canCancel={mayControl} />
       : <>
         {state && <Outcome state={state} />}
-        {askMetered ? <div className="hw-confirm" role="alertdialog" aria-label={t("Getaktete Verbindung")}>
+        {askMetered ? <div className="hw-confirm" role="group" aria-label={t("Getaktete Verbindung")} aria-live="polite">
           <p>{t("Windows zählt diese Verbindung als getaktet. Ein Speedtest überträgt bis zu etwa 75 MB. Trotzdem messen?")}</p>
           <div className="hw-actions">
             <button className="secondary-button" onClick={() => setAskMetered(false)}>{t("Abbrechen")}</button>
