@@ -36,8 +36,10 @@ export const startBudget = { js: 1_571_000, css: 525_000 };
  * 562,278). CSS +1,000 (0.31.1: the media card's visible "⋯" button to its sheet beside the title; measured 563,011).
  * CSS +6,000 (0.34, community reports: the picker for an own timer length with its history, 3.4 kB, loaded when first
  * opened but counted here like every part a phone loads; the compact rows and pages of the audio devices card, which the
- * panel has now too, and the timer's own-time and stop buttons; measured 568,845). */
-export const remoteBudget = { js: 1_700_000, css: 569_500 };
+ * panel has now too, and the timer's own-time and stop buttons; measured 568,845). CSS +4,500 (0.34 polish: the timer ring
+ * sizes its text from its own width, the large "Alarm beenden", the shared "Eigene Zeit" cell, the sleep timer's seven-cell
+ * grid with its fade-out choice, the picker's two columns with a fixed footer; measured 573,562). */
+export const remoteBudget = { js: 1_700_000, css: 574_000 };
 
 /**
  * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
