@@ -120,7 +120,8 @@ cause (address not found, connection refused, certificate not trusted, time-out,
 ## Weather
 
 **What you get:** current conditions, the next hours and the coming days in the **Weather** widget and the Standby
-view. Data from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), free for non-commercial use; no account or key.
+view, and sunrise and sunset for the clock's [day arc](user-guide.md#clock-designs) (from the same request). Data from
+[Open-Meteo](https://open-meteo.com/) (CC BY 4.0), free for non-commercial use; no account or key.
 
 **Set up:** **Settings → Weather** (or the step **Connections** of the first-run setup): switch on **Show weather**
 (*Wetter anzeigen*) first; the place search and the unit (Celsius or Fahrenheit) appear after it, in the settings also

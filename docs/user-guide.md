@@ -77,7 +77,7 @@ portrait changes and arranges the pages automatically again.
 
 | Widget | Notes |
 | --- | --- |
-| **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, minimal, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
+| **Clock & date** | Fourteen [designs](#clock-designs): digital, Flip, word clock, retro LED, LCD, dot matrix, minimal, outline, stacked, rings, analog (six dials), binary, day arc and world clock. Per clock: colour, font, 12 or 24 hours, seconds, a short or long date with weekday and calendar week, glow; any time zone with a place name |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
 | **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**) |
@@ -122,6 +122,58 @@ full mixer shows the same app choice as the widget; **Show all apps**
 on the current page. An app that Windows plays on another output (set in the Windows app volume settings, for example
 Discord on a headset) has its own strip with that device below its name. Changes made outside EmberDeck (volume keys,
 Windows settings, an app that starts playing) show up right away.
+
+### Clock designs
+
+The **Clock & date** widget's settings start with **Design** (**Design**): a small preview of every design at 10:09,
+then a live preview of the chosen one, then only the options that design uses. A new clock and every clock from an
+earlier version stay the digital clock they were until you pick another design.
+
+| Design | What it shows |
+| --- | --- |
+| **Digital** | The clock as before: time, date line, place name |
+| **Flip** | Hours and minutes (and seconds) on split-flap cards; the upper flap falls at every change |
+| **Word clock** (**Wortuhr**) | A grid of letters in which the time's words light up, in five-minute steps ("IT IS TWENTY FIVE PAST TWO", "ES IST FÜNF NACH HALB DREI"); four dots count the minutes in between. On a card too small for the grid, the lit words alone |
+| **Retro LED** (**Retro-LED**) | Glowing seven-segment digits with the unlit segments faintly visible |
+| **LCD** | A calculator or alarm clock display: slanted digits on a panel, the weekdays with today lit, AM/PM and the date in digits |
+| **Dot matrix** (**Punktmatrix**) | Digits of 5 × 7 dots |
+| **Minimal** | Very thin, airy digits |
+| **Outline** (**Kontur**) | Only the outline of the digits: few lit pixels, kind to OLED screens |
+| **Stacked** (**Gestapelt**) | Hours above minutes, large; on a wide card the date beside them |
+| **Rings** (**Ringe**) | Rings that fill up: the hours (over 24 hours, over 12 with 12 h), the minutes and, with seconds, the seconds; the time in the middle |
+| **Analog** | A dial: **Classic** (**Klassisch**), **Minimal**, **Ring**, **Dots** (**Punkte**), **Orbit** (**Umlauf**: hour and minute as planets on their orbits) or **Sector** (**Sektor**: the twelfth of the current hour lights up); **Numbers** (**Zahlen**) and **Hands** (**Zeiger**) as before |
+| **Binary** (**Binär**) | One column of dots per digit (8, 4, 2, 1), the digits below on larger cards |
+| **Day arc** (**Tagesbogen**) | The sun on its arc from sunrise to sunset at your [weather location](integrations.md#weather), below the horizon at night, with the time, both sun times and the daylight left. Polar day and polar night are named as such |
+| **World clock** (**Weltuhr**) | Two to four places side by side (as rows on narrow cards), each with its time, the day (yesterday, today, tomorrow) and its offset to this PC |
+
+Options, each only where the design uses it:
+
+- **Colour** (**Farbe**): **Like theme** (**Wie Theme**), **Accent colour** (**Akzentfarbe**, the widget's own accent from
+  **Look** (**Aussehen**), else the theme's) or **Own** (**Eigene**) with a colour picker. Light themes darken the colour, dark
+  ones lighten it, so it stays readable.
+- **Font** (**Schrift**): any font installed on the PC, or **Like theme** for the theme's clock font.
+- **Time** (**Uhrzeit**): **As in the settings** (**Wie Einstellungen**, the 12/24 h choice under **Settings →
+  Appearance → Formats**), **12 h** or **24 h** for this clock only.
+- **Show seconds** (**Sekunden anzeigen**; analog: **Second hand**, **Sekundenzeiger**). Only then does the clock wake
+  every second; otherwise once a minute.
+- **Date** (**Datum**): **Off** (**Aus**), **Short** (**Kurz**) or **Long** (**Lang**), with **Weekday** (**Wochentag**)
+  and **Calendar week** (**Kalenderwoche**).
+- **Glow** (**Leuchten**): lit digits, words and dots glow in their colour; dark themes only.
+- **Animation**: **As in the settings** follows **Reduce motion** (**Bewegung reduzieren**, on by default); **On**
+  (**An**) and **Off** (**Aus**) decide for this clock. Changing digits roll in, words and dots fade, rings fill
+  smoothly. The **Flip** always animates, also with **Reduce motion**: the falling flap is the design.
+- Word clock: **Language of the words** (**Sprache der Wörter**: like the interface, German or English), **Minute dots**
+  (**Minutenpunkte**), and for German **"viertel drei" and "dreiviertel drei"** for 2:15 and 2:45 as said in parts of
+  Germany and Austria.
+- World clock: **First place** (**Erster Ort**) is the widget's own time zone (this PC's by default); **More places**
+  (**Weitere Orte**) adds up to three with **Add place** (**Ort hinzufügen**), each with an own name.
+- **Time zone** (**Zeitzone**) and **Place name** (**Ortsname**) as before.
+
+The day arc reads sunrise and sunset with the weather of your location (Open-Meteo, the same request the weather
+widget uses). Without a weather location it shows the time and says so instead of guessing times. Phones and tablets
+show the same designs; a tap on a clock there still opens its details. Screen readers hear each clock as its time and
+date (the world clock as each place with its time); the letter grid, rings and dots are decoration. A clock never
+announces the time by itself.
 
 ## Editing the layout
 

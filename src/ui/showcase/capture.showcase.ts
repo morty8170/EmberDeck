@@ -415,6 +415,40 @@ test("fine grid", async () => {
   await shot("overview-fine-grid");
 });
 
+// The clock designs (0.34): twelve designs on one page of the fine raster (the time as it is when the pictures are taken;
+// the day arc's sunrise and sunset are the demo weather's), then the clock's settings with the design picker – still
+// previews at 10:09:36 – and the live preview of the chosen design.
+const clockScenes = ["clock-designs", "clock-editor"];
+test("clock designs", async () => {
+  test.skip(!clockScenes.some(wanted), "not selected");
+  const designs: Widget["config"][] = [
+    { clockDesign: "flip" }, { clockDesign: "words" }, { clockDesign: "led" }, { clockDesign: "lcd" },
+    { clockDesign: "matrix" }, { clockDesign: "minimal" }, { clockDesign: "outline", clockGlow: true }, { clockDesign: "stacked" },
+    { clockDesign: "rings", showSeconds: true }, { clockStyle: "analog", clockFace: "orbit" }, { clockDesign: "dayarc" },
+    { clockDesign: "world", clockZones: [{ zone: "America/New_York", label: "New York" }, { zone: "Asia/Tokyo", label: "Tokyo" }] },
+  ];
+  await useProfile(demoProfile("balanced", (p) => {
+    p.settings.columns = 24;
+    p.layouts.standard = [{ id: p.layouts.standard[0].id, name: p.layouts.standard[0].name, fine: true,
+      widgets: designs.map((config, i) => ({ ...newWidget("clock"), id: `demo-clock-${i}`, x: (i % 4) * 6, y: Math.floor(i / 4) * 4, w: 6, h: 4, config })) }];
+  }));
+  // A page without a media card: the audio island would sit over the top row of clocks.
+  await page.evaluate(() => (window as any).__showcaseSetMedia(false));
+  try {
+    await page.waitForTimeout(4000);
+    if (wanted("clock-designs")) await shot("clock-designs");
+    if (wanted("clock-editor")) {
+      await page.evaluate((id) => window.dispatchEvent(new CustomEvent("emberdeck:open-widget-settings", { detail: { id, focus: "" } })), "demo-clock-1");
+      await expect(page.getByRole("radiogroup", { name: t("Design"), exact: true })).toBeVisible();
+      await page.waitForTimeout(1500);
+      await shot("clock-editor");
+      await closeDialogs();
+    }
+  } finally {
+    await page.evaluate(() => (window as any).__showcaseSetMedia(true));
+  }
+});
+
 test("presets", async () => {
   test.skip(!wanted("presets"), "not selected");
   for (const id of ["monitor", "smarthome", "media", "ai", "minimal", "daily"]) {
