@@ -1,5 +1,4 @@
 using EmberDeck.Services;
-using EmberDeck.Services.Remote;
 
 namespace EmberDeck;
 
@@ -19,28 +18,4 @@ public partial class MainWindow
     /// rights). The panel's built widgets run their blocks themselves, with their own questions (CustomWidget.tsx), so the
     /// panel never sends it; if it did, nothing runs.</summary>
     private static object CustomRunOnPanel() => throw new InvalidOperationException("Eigene Widgets führen ihre Aktionen am PC selbst aus.");
-
-    /// <summary>A device switches Discord ("Discord bedienen"): a Windows notification "… – ausgelöst von „&lt;Gerät&gt;“"
-    /// before it runs (it can switch the PC's microphone on); the log only notes which action.</summary>
-    private void NoticeDiscordAction(IRemoteCaller caller, string action)
-    {
-        Log.Info("remote", "discord action: " + action);
-        if (_closed || _tray == null) return;
-        var name = caller.Device.Name;
-        var what = DiscordActionName(action);
-        _tray.Notify(Loc.T("Discord vom Gerät", "Discord from a device"),
-            Loc.T($"„{what}“ – ausgelöst von „{name}“.", $"“{what}” – triggered from “{name}”."),
-            () => OpenRemote("center"));
-    }
-
-    /// <summary>What a Discord button of a device did, in the host's language.</summary>
-    internal static string DiscordActionName(string action) => action switch
-    {
-        "mute" => Loc.T("Discord-Mikrofon umgeschaltet", "Discord microphone switched"),
-        "deafen" => Loc.T("Discord-Ton umgeschaltet", "Discord sound switched"),
-        "join" => Loc.T("Discord-Sprachkanal beigetreten", "Joined a Discord voice channel"),
-        "leave" => Loc.T("Discord-Gespräch verlassen", "Left the Discord call"),
-        "userMute" => Loc.T("Discord-Teilnehmer für den PC stumm oder hörbar geschaltet", "Muted or unmuted a Discord participant for the PC"),
-        _ => action,
-    };
 }

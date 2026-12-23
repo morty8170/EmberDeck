@@ -88,6 +88,7 @@ internal static class ProblemRuleSet
     private static string? Claude(JsonObject f) => Check(f, "integrations.claude") ?? Known(CategoryChecks.ClaudeState(Str(f, "integrations.claude.status")));
     private static bool AgentsOff(JsonObject f) => Is(f, "checks.integrations.agentsOff");
     private static string? WebView(JsonObject f) => Check(f, "webview.state") ?? (Str(f, "webview") is { } version ? Known(CategoryChecks.WebViewState(version).State) : null);
+    private static int? WindowsBuild(JsonObject f) => int.TryParse(Str(f, "system.build")?.Split('.')[0], out var build) ? build : null;
     private static bool GraphicsFault(JsonObject f) => Str(f, "context.crash.faultModuleClass")?.StartsWith("graphics-", StringComparison.Ordinal) == true;
     private static bool ScalesDiffer(JsonObject f) => Is(f, "checks.display.scalesDiffer")
         || Objects(f, "monitors").Select(m => Number(m["scale"])).OfType<double>().Select(s => Math.Round(s, 2)).Distinct().Count() > 1;
@@ -267,8 +268,8 @@ internal static class ProblemRuleSet
             new("Treiber PawnIO fehlt", "PawnIO driver is missing"),
             new("Der CPU-Sensordienst braucht den Treiber PawnIO, um die CPU-Temperatur zu lesen, und er ist nicht installiert.",
                 "The CPU sensor service needs the PawnIO driver to read the CPU temperature, and it is not installed."),
-            new("Das Setup erneut ausführen (für alle Benutzer) und die Option für PawnIO angehakt lassen.",
-                "Run the setup again (for all users) and keep the PawnIO option ticked."),
+            new("Das Setup erneut ausführen (für alle Benutzer) und „Treiber für die CPU-Temperatur mitinstallieren“ eingeschaltet lassen.",
+                "Run the setup again (for all users) and leave “Also install the driver for the CPU temperature” switched on."),
             Guide(DocsCpu), DocsCpu),
 
         new("SENS-CPU-SERVICE", [Sensors, Widget], false, Certainty.Likely,
@@ -289,13 +290,13 @@ internal static class ProblemRuleSet
                 "Choose “Start service” and confirm the Windows prompt. If it does not start, run the setup again; it repairs the installation and your data stays."),
             StartService, DocsCpu),
 
-        new("SENS-DRIVE-ADMIN", [Sensors, Widget], false, Certainty.Likely,
-            f => Widgets(f, "storage") > 0 && IsNot(f, "checks.system.admin"),
-            new("Laufwerkstemperatur braucht Administratorrechte", "Drive temperature needs administrator rights"),
-            new("Temperatur und Restlebensdauer der Laufwerke liest EmberDeck nur, wenn es als Administrator gestartet wurde; der Dienst liest keine Laufwerke. Belegung, Typ, Tempo und Zustand kommen auch so.",
-                "EmberDeck reads drive temperature and remaining life only when it was started as administrator; the service does not read drives. Usage, type, speed and health work anyway."),
-            new("Nur wenn du diese Werte brauchst: EmberDeck mit Rechtsklick → „Als Administrator ausführen“ starten. Sonst ist nichts zu tun.",
-                "Only if you need these values: start EmberDeck with right-click → “Run as administrator”. Otherwise there is nothing to do."),
+        new("SENS-DRIVE-ADMIN", [Sensors, Widget], false, Certainty.Possible,
+            f => Widgets(f, "storage") > 0 && IsNot(f, "checks.system.admin") && WindowsBuild(f) < 22000,
+            new("SATA-Laufwerke ohne Temperatur unter Windows 10", "SATA drives without a temperature on Windows 10"),
+            new("Windows 10 gibt die Temperatur von SATA-Laufwerken nur Programmen mit Administratorrechten. NVMe-Laufwerke und alle anderen Angaben kommen auch so.",
+                "Windows 10 gives the temperature of SATA drives only to programs with administrator rights. NVMe drives and everything else work anyway."),
+            new("Unter Windows 11 erscheint die Temperatur von selbst. Unter Windows 10 nur bei Bedarf: EmberDeck mit Rechtsklick → „Als Administrator ausführen“ starten.",
+                "On Windows 11 the temperature appears by itself. On Windows 10 only if you need it: start EmberDeck with right-click → “Run as administrator”."),
             Guide(DocsSensors), DocsSensors),
 
         // ---- Home Assistant ----

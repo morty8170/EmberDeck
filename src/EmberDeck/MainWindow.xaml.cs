@@ -65,6 +65,7 @@ public partial class MainWindow : Window
     private readonly HomeAssistantService _ha;
     private readonly CodexAdapter _codex;
     private readonly ClaudeAdapter _claude;
+    private readonly AgentNotices _agentNotices;
     private readonly DispatcherTimer _timer = new() { Interval = HostSchedule.Visible };
     // Panel placement and the taskbar keep a 2-second check of their own, also while the update runs slower (hidden deck).
     private readonly DispatcherTimer _placement = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -88,6 +89,8 @@ public partial class MainWindow : Window
         InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
         _usageStats = UsageStats.ForArgs(args); _usageStats.Load(_profile);
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
+        // Notices of Claude and Codex whose occasion has passed are gone before the interface reads the list.
+        _agentNotices = new(_notifications, _requests);
         _media = new(_covers); _music = new(_covers);
         _games.ArtAddress = _gameArt.Address;
         _sleep = new(_media, _audio);
@@ -123,6 +126,7 @@ public partial class MainWindow : Window
         _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true;
         _games.SetManual(_profile); ActivityService.Watch(_profile);
         ApplyAgentSettings();
+        ApplyBatterySettings();
         // Agent status and answers reach the dashboard right away (at most about three updates per second) instead of
         // with the next 2-second poll.
         var agentPatch = new Coalescer(TimeSpan.FromMilliseconds(300), () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot() }); }));
@@ -143,7 +147,7 @@ public partial class MainWindow : Window
         UpdateFrame();
         Loaded += async (_, _) => await InitializeAsync();
         ShowInTaskbar = TaskbarButton;
-        _tray = new TrayService(() => ToggleWindow(), () => ShowDeck(true), () => ReportFromTrayAsync().Forget("tray-report"), () => Close(),
+        _tray = new TrayService(ToggleFromTray, () => ShowDeck(true), () => ReportFromTrayAsync().Forget("tray-report"), () => Close(),
             new TrayRemote(SetRemoteEnabled, () => OpenRemote("pair"), () => OpenRemote("center")));
         UpdateRemoteTray();
         // Installers and Windows Update close apps through the Restart Manager (WM_QUERYENDSESSION /

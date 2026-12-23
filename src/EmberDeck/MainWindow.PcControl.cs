@@ -66,19 +66,6 @@ public partial class MainWindow
     private object StartKitchenTimer(JsonNode args) =>
         _kitchen.Start(Arg.Str(args, "id"), Arg.Flag(args, "dnd"), args["dndOn"] is null ? DndOn : Arg.Bool(args, "dndOn"));
 
-    /// <summary>A device changed something of "PC-Steuerung" (RemoteCommands.PcControl.cs): a Windows notification
-    /// "PC-Steuerung vom Gerät" naming the device and what (fixed words, never a window title); the log only notes that one
-    /// came.</summary>
-    private void NoticePcControl(IRemoteCaller caller, string what)
-    {
-        Log.Info("remote", "pc control");
-        if (_closed || _tray == null) return;
-        var name = caller.Device.Name;
-        _tray.Notify(Loc.T("PC-Steuerung vom Gerät", "PC control from a device"),
-            Loc.T($"„{what}“ – ausgelöst von „{name}“.", $"“{what}” – triggered from “{name}”."),
-            () => OpenRemote("center"));
-    }
-
     /// <summary>The panel hands over a timer it kept before this start (TimerService.Adopt).</summary>
     private object AdoptKitchenTimer(JsonNode args) => _kitchen.Adopt(Arg.Str(args, "id"), Arg.Int(args, "duration", 0),
         args["end"] is null ? null : (long)Arg.Number(args, "end", 0), Arg.Int(args, "remaining", -1), Arg.Flag(args, "dndSet"),

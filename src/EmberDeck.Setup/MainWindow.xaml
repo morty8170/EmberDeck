@@ -8,53 +8,63 @@
     <WindowChrome CaptionHeight="0" GlassFrameThickness="0" ResizeBorderThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
   <Grid>
-    <!-- One quiet ember glow behind the mark; everything else is flat. -->
-    <Grid.Background>
-      <RadialGradientBrush Center="0.16,0.22" GradientOrigin="0.16,0.22" RadiusX="0.55" RadiusY="0.8">
-        <GradientStop Color="#33FF7A59" Offset="0"/>
-        <GradientStop Color="#00141116" Offset="1"/>
-      </RadialGradientBrush>
-    </Grid.Background>
     <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition/></Grid.RowDefinitions>
+    <!-- One quiet ember glow behind the mark, and only with it (ApplyLayout); everything else is flat. -->
+    <Rectangle x:Name="Glow" Grid.RowSpan="2" IsHitTestVisible="False">
+      <Rectangle.Fill>
+        <RadialGradientBrush Center="0.12,0.26" GradientOrigin="0.12,0.26" RadiusX="0.5" RadiusY="0.74">
+          <GradientStop Color="#24FF7A59" Offset="0"/>
+          <GradientStop Color="#00FF7A59" Offset="1"/>
+        </RadialGradientBrush>
+      </Rectangle.Fill>
+    </Rectangle>
     <Border x:Name="DragBar" Background="Transparent" MouseLeftButtonDown="OnDrag">
       <Grid>
-        <TextBlock x:Name="TitleText" Text="EmberDeck Setup" Margin="28,0,0,0" VerticalAlignment="Center" FontFamily="{StaticResource Text}" FontSize="13" Foreground="{StaticResource Muted}"/>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <DockPanel Margin="28,0,0,0" VerticalAlignment="Center">
+          <!-- The mark, small, on the pages without the big one (BuildMark, ApplyLayout). -->
+          <Grid x:Name="TitleMark" Width="22" Height="22" Margin="0,0,11,0" Visibility="Collapsed"/>
+          <TextBlock x:Name="TitleText" Text="EmberDeck Setup" VerticalAlignment="Center" FontFamily="{StaticResource Text}" FontSize="13" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
         <!-- Language first: German or English, preselected from Windows; EmberDeck starts in the same language. -->
-        <StackPanel x:Name="LanguageSwitch" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,62,0">
-          <Button x:Name="LangDe" Style="{StaticResource Link}" MinHeight="40" Padding="10,0" Content="Deutsch" Click="OnLanguage" Tag="de"/>
-          <Button x:Name="LangEn" Style="{StaticResource Link}" MinHeight="40" Padding="10,0" Content="English" Click="OnLanguage" Tag="en"/>
+        <StackPanel x:Name="LanguageSwitch" Grid.Column="1" Orientation="Horizontal" Margin="12,4,0,0">
+          <Button x:Name="LangDe" Style="{StaticResource Quiet}" MinWidth="78" MinHeight="44" Padding="8,0" Content="Deutsch" Click="OnLanguage" Tag="de"/>
+          <Button x:Name="LangEn" Style="{StaticResource Quiet}" MinWidth="78" MinHeight="44" Padding="8,0" Content="English" Click="OnLanguage" Tag="en"/>
         </StackPanel>
-        <Button x:Name="CloseButton" Style="{StaticResource Link}" HorizontalAlignment="Right" Margin="0,6,10,0" MinHeight="40" Width="44" Padding="0" Foreground="{StaticResource Muted}"
+        <Button x:Name="CloseButton" Grid.Column="2" Style="{StaticResource Quiet}" Margin="8,4,10,0" Width="44" MinHeight="44" Padding="0"
                 Click="OnClose" AutomationProperties.Name="Schließen" IsCancel="True">
-          <Path Data="M0,0 L12,12 M12,0 L0,12" Stroke="{StaticResource Muted}" StrokeThickness="1.6"/>
+          <Path Data="M0,0 L12,12 M12,0 L0,12" Stroke="{StaticResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
         </Button>
       </Grid>
     </Border>
-    <Grid Grid.Row="1" Margin="28,4,32,28">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <StackPanel VerticalAlignment="Top" Margin="0,18,0,0">
+    <Grid x:Name="PageArea" Grid.Row="1" Margin="28,4,32,28">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="SideColumn" Width="246"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <!-- The brand beside the page. The pages with a choice (options, usage, rights) take the whole width instead
+           (ApplyLayout), so all of it is on screen; so does every page in a narrow window. -->
+      <ScrollViewer x:Name="Side" Style="{StaticResource Scroll}" Margin="0,18,0,0">
+      <StackPanel VerticalAlignment="Top">
         <Grid x:Name="Mark" Width="120" Height="120" HorizontalAlignment="Left" AutomationProperties.Name="EmberDeck-Logo"/>
         <TextBlock Text="EmberDeck" FontFamily="{StaticResource Display}" FontSize="30" FontWeight="Bold" Margin="0,22,0,0"/>
         <TextBlock x:Name="VersionText" Text="Version" Style="{StaticResource Body}" Margin="0,2,0,0"/>
 
         <!-- Community numbers beside the question about the usage numbers (ConsentPage only, CommunityStats): loading
              skeleton of the same size, the tiles, the calm line while nobody is counted, or the fallback. -->
-        <StackPanel x:Name="CommunityPanel" Margin="0,22,18,0" Visibility="Collapsed">
-          <TextBlock x:Name="CommunityOverline" FontFamily="{StaticResource Text}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="2,0,0,7"/>
+        <StackPanel x:Name="CommunityPanel" Margin="0,22,34,0" Visibility="Collapsed">
+          <TextBlock x:Name="CommunityOverline" FontFamily="{StaticResource Text}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="2,0,0,7"/>
           <StackPanel x:Name="CommunitySkeleton">
-            <Border Height="94" CornerRadius="14" Background="{StaticResource Surface}" Padding="14,0">
+            <Border Height="94" CornerRadius="11" Background="{StaticResource Surface}" Padding="14,0">
               <StackPanel VerticalAlignment="Center">
-                <Border Width="98" Height="26" CornerRadius="7" Background="#2B2630" HorizontalAlignment="Left"/>
-                <Border Width="138" Height="11" CornerRadius="5" Background="#2B2630" HorizontalAlignment="Left" Margin="0,14,0,0"/>
-                <Border Width="104" Height="9" CornerRadius="4" Background="#28232B" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                <Border Width="98" Height="26" CornerRadius="7" Background="{StaticResource Rail}" HorizontalAlignment="Left"/>
+                <Border Width="138" Height="11" CornerRadius="5" Background="{StaticResource Rail}" HorizontalAlignment="Left" Margin="0,14,0,0"/>
+                <Border Width="104" Height="9" CornerRadius="4" Background="{StaticResource Rail}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
               </StackPanel>
             </Border>
-            <Border Height="40" CornerRadius="12" Background="{StaticResource Surface}" Margin="0,8,0,0" Padding="14,0">
-              <Border Width="118" Height="10" CornerRadius="5" Background="#2B2630" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            <Border Height="40" CornerRadius="11" Background="{StaticResource Surface}" Margin="0,8,0,0" Padding="14,0">
+              <Border Width="118" Height="10" CornerRadius="5" Background="{StaticResource Rail}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
             </Border>
           </StackPanel>
           <StackPanel x:Name="CommunityTiles" Visibility="Collapsed">
-            <Border Height="94" CornerRadius="14" Background="{StaticResource Surface}" Padding="14,0">
+            <Border Height="94" CornerRadius="11" Background="{StaticResource Surface}" Padding="14,0">
               <StackPanel VerticalAlignment="Center">
                 <DockPanel>
                   <Viewbox Width="24" Height="24" Margin="-1,0,8,1" VerticalAlignment="Center">
@@ -72,7 +82,7 @@
                 <TextBlock x:Name="CommunityMonthSub" FontFamily="{StaticResource Text}" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
             </Border>
-            <Border x:Name="CommunitySecondTile" Height="40" CornerRadius="12" Background="{StaticResource Surface}" Margin="0,8,0,0" Padding="14,0">
+            <Border x:Name="CommunitySecondTile" Height="40" CornerRadius="11" Background="{StaticResource Surface}" Margin="0,8,0,0" Padding="14,0">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Grid x:Name="LiveDot" Width="9" Height="9" Margin="1,0,10,0" VerticalAlignment="Center">
                   <Ellipse x:Name="LiveHalo" Fill="{StaticResource Good}" Opacity="0" RenderTransformOrigin="0.5,0.5">
@@ -86,7 +96,7 @@
             </Border>
           </StackPanel>
           <TextBlock x:Name="CommunityZero" Style="{StaticResource Body}" FontSize="13.5" LineHeight="20" Foreground="{StaticResource Ink}" Margin="2,0,0,0" Visibility="Collapsed"/>
-          <Border x:Name="CommunityFallback" CornerRadius="14" Background="{StaticResource Surface}" Padding="14,12" Visibility="Collapsed">
+          <Border x:Name="CommunityFallback" CornerRadius="11" Background="{StaticResource Surface}" Padding="14,12" Visibility="Collapsed">
             <DockPanel>
               <Viewbox Width="20" Height="20" Margin="0,0,11,0" VerticalAlignment="Top" DockPanel.Dock="Left">
                 <Canvas Width="24" Height="24">
@@ -97,193 +107,254 @@
               <TextBlock x:Name="CommunityFallbackText" Style="{StaticResource Body}" FontSize="13" LineHeight="19"/>
             </DockPanel>
           </Border>
-          <TextBlock x:Name="CommunityCaption" Style="{StaticResource Body}" FontSize="11.5" LineHeight="15" Margin="2,9,0,0"/>
+          <TextBlock x:Name="CommunityCaption" Style="{StaticResource Body}" FontSize="12" LineHeight="16" Margin="2,9,0,0"/>
         </StackPanel>
       </StackPanel>
+      </ScrollViewer>
 
       <!-- Welcome -->
-      <Grid x:Name="WelcomePage" Grid.Column="1" Margin="16,14,0,0">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid x:Name="WelcomePage" Grid.Column="1" Margin="0,14,0,0">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="WelcomeTitle" Style="{StaticResource H1}" Text="EmberDeck installieren"/>
-        <TextBlock x:Name="WelcomeText" Grid.Row="1" Style="{StaticResource Body}" Margin="0,8,0,0"
-                   Text="Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home. Nach der Installation führt dich EmberDeck in wenigen Schritten durch die Einrichtung."/>
-        <StackPanel x:Name="Checks" Grid.Row="2" Margin="0,18,0,0"/>
-        <TextBlock x:Name="TargetText" Grid.Row="4" Style="{StaticResource Body}" FontSize="13" VerticalAlignment="Center" Margin="0,0,0,10"/>
-        <Grid Grid.Row="5" VerticalAlignment="Bottom">
-          <Button x:Name="OptionsButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Content="Optionen" Click="OnOptions"/>
+        <ScrollViewer x:Name="WelcomeScroll" Grid.Row="1" Style="{StaticResource Scroll}" Margin="0,8,-12,8" AutomationProperties.LabeledBy="{Binding ElementName=WelcomeTitle}">
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock x:Name="WelcomeText" Style="{StaticResource Body}"
+                   Text="Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home."/>
+            <StackPanel x:Name="Checks" Margin="0,18,0,0"/>
+          </StackPanel>
+        </ScrollViewer>
+        <!-- A very long folder: two lines, the rest in the tooltip. -->
+        <TextBlock x:Name="TargetText" Grid.Row="2" Style="{StaticResource Small}" MaxHeight="36" TextTrimming="CharacterEllipsis" Margin="0,0,0,10"/>
+        <Grid Grid.Row="3">
+          <Button x:Name="OptionsButton" Style="{StaticResource Quiet}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-14,0,0,0" Content="Optionen" Click="OnOptions"/>
           <Button x:Name="InstallButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" Content="Installieren" IsDefault="True" Click="OnInstall"/>
         </Grid>
       </Grid>
 
-      <!-- Options -->
-      <Grid x:Name="OptionsPage" Grid.Column="1" Margin="16,8,0,0" Visibility="Collapsed">
+      <!-- Options: over the whole width, so every one of them is visible above "Installieren". The gaps between tiles and
+           between switches are margins of the grid's children, so one column works as well (ApplyLayout). -->
+      <Grid x:Name="OptionsPage" Grid.Column="1" Margin="0,8,0,0" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="OptionsTitle" Style="{StaticResource H1}" FontSize="24" Text="Optionen"/>
-        <StackPanel Grid.Row="1" Margin="0,12,0,0">
-          <RadioButton x:Name="AllUsers" Style="{StaticResource Choice}" GroupName="Scope" Checked="OnScope" AutomationProperties.Name="Für alle Benutzer">
-            <StackPanel><TextBlock x:Name="AllUsersTitle" Text="Für alle Benutzer" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="AllUsersText" Style="{StaticResource Body}" FontSize="13" Text="Mit EmberDeck-Dienst für CPU-Temperatur und FPS in Spielen. Windows fragt einmal nach Adminrechten."/></StackPanel>
+        <ScrollViewer Grid.Row="1" Style="{StaticResource Scroll}" Margin="-8,8,-12,8" AutomationProperties.LabeledBy="{Binding ElementName=OptionsTitle}">
+        <StackPanel Margin="8,4,12,0">
+          <UniformGrid x:Name="ScopeTiles" Columns="2" Margin="-5,0">
+          <RadioButton x:Name="AllUsers" Style="{StaticResource Choice}" Margin="5,0,5,8" GroupName="Scope" Checked="OnScope" AutomationProperties.Name="Für alle Benutzer">
+            <StackPanel><TextBlock x:Name="AllUsersTitle" Text="Für alle Benutzer" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="AllUsersText" Style="{StaticResource Small}" Text="Mit CPU-Temperatur und FPS in Spielen. Windows fragt einmal nach Adminrechten."/></StackPanel>
           </RadioButton>
-          <RadioButton x:Name="CurrentUser" Style="{StaticResource Choice}" GroupName="Scope" Checked="OnScope" AutomationProperties.Name="Nur für mich">
-            <StackPanel><TextBlock x:Name="CurrentUserTitle" Text="Nur für mich" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="CurrentUserText" Style="{StaticResource Body}" FontSize="13" Text="Ohne Adminrechte. Die CPU-Temperatur fehlt dann; FPS lassen sich später einmal freischalten."/></StackPanel>
+          <RadioButton x:Name="CurrentUser" Style="{StaticResource Choice}" Margin="5,0,5,8" GroupName="Scope" Checked="OnScope" AutomationProperties.Name="Nur für mich">
+            <StackPanel><TextBlock x:Name="CurrentUserTitle" Text="Nur für mich" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="CurrentUserText" Style="{StaticResource Small}" Text="Ohne Adminrechte. Die CPU-Temperatur fehlt; FPS kannst du später freischalten."/></StackPanel>
           </RadioButton>
-          <!-- With an existing installation the choice is locked (otherwise two copies); this says how to switch. -->
-          <TextBlock x:Name="ScopeLockedText" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,0,0,8" Visibility="Collapsed"/>
+          </UniformGrid>
+          <!-- An existing installation keeps its place (otherwise two copies): what it is and how to switch, instead of the
+               tiles and the folder. -->
+          <StackPanel x:Name="InstalledInfo" Margin="0,0,0,12" Visibility="Collapsed">
+            <TextBlock x:Name="InstalledScope" FontFamily="{StaticResource Text}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"/>
+            <TextBlock x:Name="InstalledPlace" Style="{StaticResource Small}" Foreground="{StaticResource Ink}" Margin="0,2,0,6"/>
+            <TextBlock x:Name="ScopeLockedText" Style="{StaticResource Small}" Visibility="Collapsed"/>
+          </StackPanel>
           <CheckBox x:Name="PawnIoBox" Style="{StaticResource Check}" IsChecked="True" Visibility="Collapsed" AutomationProperties.Name="Treiber für die CPU-Temperatur mitinstallieren"
                     ToolTip="PawnIO: offizieller, signierter Treiber. Setup lädt genau diese Version, prüft Prüfsumme und Signatur und installiert sie. Bleibt beim Entfernen von EmberDeck erhalten.">
-            <TextBlock x:Name="PawnIoText" TextWrapping="Wrap" Text="Treiber für die CPU-Temperatur mitinstallieren (PawnIO, signiert, wird geprüft geladen)"/>
+            <StackPanel><TextBlock x:Name="PawnIoTitle" TextWrapping="Wrap" Text="Treiber für die CPU-Temperatur mitinstallieren"/><TextBlock x:Name="PawnIoText" Style="{StaticResource Small}"/></StackPanel>
           </CheckBox>
-          <Grid Margin="0,4,0,8">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBox x:Name="FolderBox" MinHeight="44" Padding="10,0" VerticalContentAlignment="Center" Background="{StaticResource Surface}" Foreground="{StaticResource Ink}"
-                     BorderBrush="{StaticResource Edge}" CaretBrush="{StaticResource Ink}" FontSize="14" AutomationProperties.Name="Installationsordner" TextChanged="OnFolderChanged"/>
-            <Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource Button}" Margin="8,0,0,0" MinHeight="44" Content="Ändern …" Click="OnBrowse"/>
+          <Grid x:Name="FolderRow" Margin="0,4,0,8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Name="FolderLabel" FontFamily="{StaticResource Text}" FontSize="15" VerticalAlignment="Center" Margin="0,0,16,0" Text="Ordner"/>
+            <TextBox x:Name="FolderBox" Grid.Column="1" Style="{StaticResource TextField}" AutomationProperties.Name="Installationsordner" TextChanged="OnFolderChanged"/>
+            <Button x:Name="BrowseButton" Grid.Column="2" Style="{StaticResource Button}" Margin="8,0,0,0" MinHeight="44" Content="Ändern …" Click="OnBrowse"/>
           </Grid>
-          <CheckBox x:Name="DesktopBox" Style="{StaticResource Check}" Content="Desktop-Verknüpfung" IsChecked="True"/>
-          <CheckBox x:Name="AutostartBox" Style="{StaticResource Check}" Content="Mit Windows starten" ToolTip="Startet nur, wenn der Dashboard-Bildschirm angeschlossen ist."/>
-          <CheckBox x:Name="UpdatesBox" Style="{StaticResource Check}" Content="Updates automatisch installieren" IsChecked="True"/>
-          <CheckBox x:Name="StartBox" Style="{StaticResource Check}" Content="Danach starten und einrichten" IsChecked="True"/>
+          <UniformGrid x:Name="OptionSwitches" Columns="2" Margin="-14,0">
+          <CheckBox x:Name="DesktopBox" Style="{StaticResource Check}" Margin="14,0" Content="Desktop-Verknüpfung" IsChecked="True"/>
+          <CheckBox x:Name="AutostartBox" Style="{StaticResource Check}" Margin="14,0" Content="Mit Windows starten" ToolTip="Startet nur, wenn der Dashboard-Bildschirm angeschlossen ist."/>
+          <CheckBox x:Name="UpdatesBox" Style="{StaticResource Check}" Margin="14,0" Content="Updates automatisch installieren" IsChecked="True"/>
+          <CheckBox x:Name="StartBox" Style="{StaticResource Check}" Margin="14,0" Content="Danach starten und einrichten" IsChecked="True"/>
+          </UniformGrid>
         </StackPanel>
+        </ScrollViewer>
         <Grid Grid.Row="2">
-          <Button x:Name="BackButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Content="Zurück" Click="OnBack"/>
-          <Button x:Name="InstallButton2" Style="{StaticResource Primary}" HorizontalAlignment="Right" Content="Installieren" Click="OnInstall"/>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Button x:Name="BackButton" Grid.Row="1" Style="{StaticResource QuietBack}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-15,0,0,0" Content="Zurück" Click="OnBack"/>
+          <!-- Why "Installieren" is grey: a folder that is not allowed for all users, too little space (above the buttons in a
+               narrow window). -->
+          <TextBlock x:Name="PlaceNote" Grid.Row="1" Grid.Column="1" Style="{StaticResource Small}" Foreground="{StaticResource Warn}" Margin="16,0" VerticalAlignment="Center" TextAlignment="Right" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="InstallButton2" Grid.Row="1" Grid.Column="2" Style="{StaticResource Primary}" HorizontalAlignment="Right" VerticalAlignment="Center" Content="Installieren" Click="OnInstall"/>
         </Grid>
       </Grid>
 
-      <!-- Usage (new installations only): second screen, phone or tablet, or both. Preselected from the monitor count. -->
-      <Grid x:Name="UsagePage" Grid.Column="1" Margin="16,8,0,0" Visibility="Collapsed">
+      <!-- Usage (new installations only): second screen, phone or tablet, or both. Preselected from the monitor count. The
+           app's first-run step shows the same three tiles with the same words (onboarding/UsageStep.tsx) and pictures
+           (SetupArt.cs, sized by ApplyLayout). Below them, what happens after the installation for this choice
+           (RefreshUsageNote). -->
+      <Grid x:Name="UsagePage" Grid.Column="1" Margin="0,8,0,0" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="UsageTitle" Style="{StaticResource H1}" FontSize="24" Text="Wie möchtest du EmberDeck nutzen?"/>
-        <StackPanel Grid.Row="1" Margin="0,12,0,0">
-          <RadioButton x:Name="UsagePanel" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Zweiter Bildschirm">
-            <StackPanel><TextBlock x:Name="UsagePanelTitle" Text="Zweiter Bildschirm" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsagePanelText" Style="{StaticResource Body}" FontSize="13" Text="EmberDeck läuft auf einem zweiten oder kleinen Bildschirm an diesem PC."/></StackPanel>
+        <ScrollViewer Grid.Row="1" Style="{StaticResource Scroll}" Margin="-4,8,-12,8" AutomationProperties.LabeledBy="{Binding ElementName=UsageTitle}">
+        <StackPanel Margin="4,4,12,0">
+          <UniformGrid x:Name="UsageTiles" Columns="3" Margin="-6,0">
+          <RadioButton x:Name="UsagePanel" Style="{StaticResource Choice}" Margin="6,0,6,8" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Zweiter Bildschirm">
+            <DockPanel>
+              <Viewbox x:Name="UsagePanelArt" HorizontalAlignment="Center"/>
+              <StackPanel><TextBlock x:Name="UsagePanelTitle" Text="Zweiter Bildschirm" FontWeight="SemiBold" FontSize="16"/><TextBlock x:Name="UsagePanelText" Style="{StaticResource Small}" Text="Ein kleiner Monitor oder Touch-Panel neben dem PC."/></StackPanel>
+            </DockPanel>
           </RadioButton>
-          <RadioButton x:Name="UsageDevices" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Handy &amp; Tablet">
-            <StackPanel><TextBlock x:Name="UsageDevicesTitle" Text="Handy &amp; Tablet" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsageDevicesText" Style="{StaticResource Body}" FontSize="13" Text="Ein Handy oder Tablet im Heimnetz zeigt dein Dashboard."/></StackPanel>
+          <RadioButton x:Name="UsageDevices" Style="{StaticResource Choice}" Margin="6,0,6,8" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Handy &amp; Tablet">
+            <DockPanel>
+              <Viewbox x:Name="UsageDevicesArt" HorizontalAlignment="Center"/>
+              <StackPanel><TextBlock x:Name="UsageDevicesTitle" Text="Handy &amp; Tablet" FontWeight="SemiBold" FontSize="16"/><TextBlock x:Name="UsageDevicesText" Style="{StaticResource Small}" Text="Dein Dashboard auf Handy oder Tablet. Kein zweiter Monitor nötig."/></StackPanel>
+            </DockPanel>
           </RadioButton>
-          <RadioButton x:Name="UsageBoth" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Beides">
-            <StackPanel><TextBlock x:Name="UsageBothTitle" Text="Beides" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsageBothText" Style="{StaticResource Body}" FontSize="13" Text="Ein Bildschirm am PC und zusätzlich Handy oder Tablet."/></StackPanel>
+          <RadioButton x:Name="UsageBoth" Style="{StaticResource Choice}" Margin="6,0,6,8" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Beides">
+            <DockPanel>
+              <Viewbox x:Name="UsageBothArt" HorizontalAlignment="Center"/>
+              <StackPanel><TextBlock x:Name="UsageBothTitle" Text="Beides" FontWeight="SemiBold" FontSize="16"/><TextBlock x:Name="UsageBothText" Style="{StaticResource Small}" Text="Ein Bildschirm am PC und dazu Handy oder Tablet."/></StackPanel>
+            </DockPanel>
           </RadioButton>
-          <TextBlock x:Name="UsageNote" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,6,0,0" AutomationProperties.LiveSetting="Polite"/>
-          <TextBlock x:Name="UsageLater" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,6,0,0" Text="Du kannst das später jederzeit ändern (Einstellungen → Anzeige &amp; Geräte)."/>
+          </UniformGrid>
+          <TextBlock x:Name="UsageNextTitle" FontFamily="{StaticResource Text}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" Margin="0,10,0,8" Text="So geht es nach der Installation weiter"/>
+          <!-- One column for each thing the choice brings: the screen, Android, iPhone and iPad. -->
+          <UniformGrid x:Name="UsageNext" Rows="1" Margin="-10,0">
+            <DockPanel x:Name="NextScreen" Margin="10,0,10,8">
+              <Viewbox DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Top">
+                <Canvas Width="24" Height="24"><Path Style="{StaticResource TileIcon}" Data="M4,3 H20 A2,2 0 0 1 22,5 V15 A2,2 0 0 1 20,17 H4 A2,2 0 0 1 2,15 V5 A2,2 0 0 1 4,3 Z M8,21 H16 M12,17 V21"/></Canvas>
+              </Viewbox>
+              <StackPanel><TextBlock x:Name="NextScreenTitle" FontFamily="{StaticResource Text}" FontWeight="SemiBold" FontSize="14" Text="Bildschirm"/><TextBlock x:Name="NextScreenText" Style="{StaticResource Small}"/></StackPanel>
+            </DockPanel>
+            <DockPanel x:Name="NextAndroid" Margin="10,0,10,8">
+              <Viewbox DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Top">
+                <Canvas Width="24" Height="24"><Path Style="{StaticResource TileIcon}" Data="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z M17 21v-2 M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10 M21 21v-2 M3 5V3 M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z M7 5V3"/></Canvas>
+              </Viewbox>
+              <StackPanel><TextBlock x:Name="NextAndroidTitle" FontFamily="{StaticResource Text}" FontWeight="SemiBold" FontSize="14" Text="Android"/><TextBlock x:Name="NextAndroidText" Style="{StaticResource Small}"/></StackPanel>
+            </DockPanel>
+            <DockPanel x:Name="NextApple" Margin="10,0,10,8">
+              <Viewbox DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Top">
+                <Canvas Width="24" Height="24"><Path Style="{StaticResource TileIcon}" Data="M12 20h.01 M2 8.82a15 15 0 0 1 20 0 M5 12.859a10 10 0 0 1 14 0 M8.5 16.429a5 5 0 0 1 7 0"/></Canvas>
+              </Viewbox>
+              <StackPanel><TextBlock x:Name="NextAppleTitle" FontFamily="{StaticResource Text}" FontWeight="SemiBold" FontSize="14" Text="iPhone und iPad"/><TextBlock x:Name="NextAppleText" Style="{StaticResource Small}"/></StackPanel>
+            </DockPanel>
+          </UniformGrid>
+          <TextBlock x:Name="UsageNote" Style="{StaticResource Small}" Margin="0,4,0,4" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock x:Name="UsageLater" Style="{StaticResource Small}" Text="Du kannst das später jederzeit ändern (Einstellungen → Anzeige &amp; Geräte)."/>
         </StackPanel>
+        </ScrollViewer>
         <Grid Grid.Row="2">
-          <Button x:Name="UsageBackButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Content="Zurück" Click="OnBack"/>
-          <Button x:Name="UsageInstallButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" Content="Installieren" Click="OnInstall"/>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Button x:Name="UsageBackButton" Style="{StaticResource QuietBack}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-15,0,0,0" Content="Zurück" Click="OnBack"/>
+          <!-- The sentence of UsageLater, beside the button that goes on; a narrow window shows that one instead (ArrangeColumns). -->
+          <TextBlock x:Name="UsageLaterBeside" Grid.Column="1" Style="{StaticResource Small}" Margin="16,0" VerticalAlignment="Center" TextAlignment="Right"/>
+          <Button x:Name="UsageInstallButton" Grid.Column="2" Style="{StaticResource Primary}" HorizontalAlignment="Right" Content="Installieren" Click="OnInstall"/>
         </Grid>
       </Grid>
 
-      <!-- Rights (new installations with a phone or tablet): what such a device may do, everything checked. The rows are built
-           from DeviceRightsChoice.Items (code behind); the choice goes to EmberDeck's first start as a token list. -->
-      <Grid x:Name="RightsPage" Grid.Column="1" Margin="16,8,0,0" Visibility="Collapsed">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <!-- Rights (new installations with a phone or tablet): what such a device may do, one simple answer out of three like
+           in the app (devices/RightsPart.tsx), "Alles erlauben" preselected. Below the tiles stands what the answer includes,
+           or in its place the switches of "Selbst wählen" (ShowRights; two columns, so all of them are in sight). They are
+           built from DeviceRightsChoice.Items (code behind); the choice goes to EmberDeck's first start as a token list. -->
+      <Grid x:Name="RightsPage" Grid.Column="1" Margin="0,8,0,0" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="RightsTitle" Style="{StaticResource H1}" FontSize="24" Text="Was darf ein Handy oder Tablet?"/>
-        <ScrollViewer Grid.Row="1" Margin="0,8,0,6" VerticalScrollBarVisibility="Auto" Focusable="False">
-          <ScrollViewer.Resources>
-            <!-- Slim, dark scroll bar in the setup's colours instead of the light system one. -->
-            <Style TargetType="ScrollBar">
-              <Setter Property="Width" Value="6"/>
-              <Setter Property="MinWidth" Value="6"/>
-              <Setter Property="Template">
-                <Setter.Value>
-                  <ControlTemplate TargetType="ScrollBar">
-                    <Track x:Name="PART_Track" IsDirectionReversed="True">
-                      <Track.Thumb>
-                        <Thumb>
-                          <Thumb.Template>
-                            <ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Background="#4A4250"/></ControlTemplate>
-                          </Thumb.Template>
-                        </Thumb>
-                      </Track.Thumb>
-                    </Track>
-                  </ControlTemplate>
-                </Setter.Value>
-              </Setter>
-            </Style>
-          </ScrollViewer.Resources>
-          <StackPanel x:Name="RightsList" Margin="0,0,12,0"/>
+        <ScrollViewer Grid.Row="1" Style="{StaticResource Scroll}" Margin="-8,8,-12,8" AutomationProperties.LabeledBy="{Binding ElementName=RightsTitle}">
+          <StackPanel Margin="8,4,12,0">
+          <UniformGrid x:Name="RightsTiles" Columns="3" Margin="-6,0">
+          <RadioButton x:Name="RightsAll" Style="{StaticResource Choice}" Margin="6,0,6,8" GroupName="Rights" Checked="OnRightsAnswer">
+            <DockPanel>
+              <Viewbox x:Name="RightsAllIcon" DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,12,0" VerticalAlignment="Top">
+                <Canvas Width="24" Height="24"><Path Style="{StaticResource TileIcon}" Data="M22 14a8 8 0 0 1-8 8 M18 11v-1a2 2 0 0 0-2-2 2 2 0 0 0-2 2 M14 10V9a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1 M10 9.5V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v10 M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></Canvas>
+              </Viewbox>
+              <StackPanel><TextBlock x:Name="RightsAllTitle" TextWrapping="Wrap" Text="Alles erlauben" FontWeight="SemiBold" FontSize="16"/><TextBlock x:Name="RightsAllText" Style="{StaticResource Small}" Text="Steuert den PC und zeigt alle Daten."/></StackPanel>
+            </DockPanel>
+          </RadioButton>
+          <RadioButton x:Name="RightsView" Style="{StaticResource Choice}" Margin="6,0,6,8" GroupName="Rights" Checked="OnRightsAnswer">
+            <DockPanel>
+              <Viewbox x:Name="RightsViewIcon" DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,12,0" VerticalAlignment="Top">
+                <Canvas Width="24" Height="24"><Path Style="{StaticResource TileIcon}" Data="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0 M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"/></Canvas>
+              </Viewbox>
+              <StackPanel><TextBlock x:Name="RightsViewTitle" TextWrapping="Wrap" Text="Nur ansehen" FontWeight="SemiBold" FontSize="16"/><TextBlock x:Name="RightsViewText" Style="{StaticResource Small}" Text="Zeigt dein Dashboard, ändert aber nichts."/></StackPanel>
+            </DockPanel>
+          </RadioButton>
+          <RadioButton x:Name="RightsOwn" Style="{StaticResource Choice}" Margin="6,0,6,8" GroupName="Rights" Checked="OnRightsAnswer">
+            <DockPanel>
+              <Viewbox x:Name="RightsOwnIcon" DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,12,0" VerticalAlignment="Top">
+                <Canvas Width="24" Height="24"><Path Style="{StaticResource TileIcon}" Data="M10 5H3 M12 19H3 M14 3v4 M16 17v4 M21 12h-9 M21 19h-5 M21 5h-7 M8 10v4 M8 12H3"/></Canvas>
+              </Viewbox>
+              <StackPanel><TextBlock x:Name="RightsOwnTitle" TextWrapping="Wrap" Text="Selbst wählen" FontWeight="SemiBold" FontSize="16"/><TextBlock x:Name="RightsOwnText" Style="{StaticResource Small}" Text="Du bestimmst jeden Punkt einzeln."/></StackPanel>
+            </DockPanel>
+          </RadioButton>
+          </UniformGrid>
+          <StackPanel x:Name="RightsAbout" Margin="0,8,0,0">
+          <TextBlock x:Name="RightsIncludes" Style="{StaticResource Body}" FontSize="14" LineHeight="21" Foreground="{StaticResource Ink}" Margin="0,0,0,16" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock x:Name="RightsLater" Style="{StaticResource Small}" Margin="0,0,0,2" Text="Du kannst das später ändern (Einstellungen → Handy &amp; Tablet → „Standardrechte für neue Geräte“)."/>
+          <TextBlock x:Name="RightsNetwork" Style="{StaticResource Small}" Text="Das gilt nur für Geräte, die du am PC koppelst – im WLAN oder per USB-Kabel."/>
+          </StackPanel>
+          <Grid x:Name="RightsList" Margin="0,4,0,0" Visibility="Collapsed">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="RightsGap" Width="32"/><ColumnDefinition x:Name="RightsSecond"/></Grid.ColumnDefinitions>
+          </Grid>
+          </StackPanel>
         </ScrollViewer>
-        <StackPanel Grid.Row="2" Margin="0,0,0,8">
-          <TextBlock x:Name="RightsLater" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,0,0,2" Text="Du kannst das später ändern (Einstellungen → Handy &amp; Tablet → „Standardrechte für neue Geräte“)."/>
-          <TextBlock x:Name="RightsNetwork" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,0,0,2" Text="Das gilt nur für Geräte, die du am PC koppelst – im WLAN oder per USB-Kabel."/>
-          <TextBlock x:Name="RightsWifi" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,0,0,0" Text="Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App."/>
-        </StackPanel>
-        <Grid Grid.Row="3">
-          <Button x:Name="RightsBackButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Content="Zurück" Click="OnRightsBack"/>
-          <Button x:Name="RightsInstallButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" Content="Installieren" Click="OnInstall"/>
+        <Grid Grid.Row="2">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Button x:Name="RightsBackButton" Grid.Row="1" Style="{StaticResource QuietBack}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-15,0,0,0" Content="Zurück" Click="OnRightsBack"/>
+          <!-- Beside the button that confirms, so it is in sight with every answer (above the buttons in a narrow window). -->
+          <TextBlock x:Name="RightsWifi" Grid.Row="1" Grid.Column="1" Style="{StaticResource Small}" Foreground="{StaticResource Ink}" Margin="16,0" VerticalAlignment="Center" TextAlignment="Right" Text="Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App."/>
+          <Button x:Name="RightsInstallButton" Grid.Row="1" Grid.Column="2" Style="{StaticResource Primary}" HorizontalAlignment="Right" VerticalAlignment="Center" Content="Installieren" Click="OnInstall"/>
         </Grid>
       </Grid>
 
       <!-- Windows protection, screen 1: the short note before installing (Smart App Control on or evaluating). -->
-      <Grid x:Name="NoticePage" Grid.Column="1" Margin="16,8,0,0" Visibility="Collapsed">
+      <Grid x:Name="NoticePage" Grid.Column="1" Margin="0,8,0,0" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="NoticeTitle" Style="{StaticResource H1}" FontSize="24" Text="Intelligente App-Steuerung ist eingeschaltet"/>
-        <StackPanel Grid.Row="1" Margin="0,10,0,10">
+        <ScrollViewer x:Name="NoticeScroll" Grid.Row="1" Style="{StaticResource Scroll}" Margin="0,10,-12,10" AutomationProperties.LabeledBy="{Binding ElementName=NoticeTitle}">
+        <StackPanel Margin="0,0,12,0">
           <TextBlock x:Name="NoticeText" Style="{StaticResource Body}" FontSize="14" LineHeight="21"/>
           <TextBlock x:Name="NoticeListTitle" Margin="0,14,0,6" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource Ink}" Text="Betroffen sein können"/>
           <StackPanel x:Name="NoticeList"/>
           <TextBlock x:Name="NoticeFooter" Style="{StaticResource Body}" FontSize="14" LineHeight="21" Margin="0,10,0,0"/>
         </StackPanel>
+        </ScrollViewer>
         <Grid Grid.Row="2">
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-            <Button x:Name="NoticeBackButton" Style="{StaticResource Link}" Content="Zurück" Click="OnBack"/>
-            <Button x:Name="NoticeGuideButton" Style="{StaticResource Link}" Content="Anleitung" Click="OnShowGuide"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-15,0,0,0">
+            <Button x:Name="NoticeBackButton" Style="{StaticResource QuietBack}" Content="Zurück" Click="OnBack"/>
+            <Button x:Name="NoticeGuideButton" Style="{StaticResource Quiet}" Content="Anleitung" Click="OnShowGuide"/>
           </StackPanel>
           <Button x:Name="NoticeInstallButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" Content="Trotzdem installieren" Click="OnInstall"/>
         </Grid>
       </Grid>
 
       <!-- Windows protection, screen 2: the guide (steps, Windows Security, what turning it off means, check again). -->
-      <Grid x:Name="GuidePage" Grid.Column="1" Margin="16,8,0,0" Visibility="Collapsed">
+      <Grid x:Name="GuidePage" Grid.Column="1" Margin="0,8,0,0" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="SecurityTitle" Style="{StaticResource H1}" FontSize="24" Text="So prüfst du die Einstellung"/>
-        <ScrollViewer Grid.Row="1" Margin="0,10,0,10" VerticalScrollBarVisibility="Auto" Focusable="False">
-          <ScrollViewer.Resources>
-            <!-- Slim, dark scroll bar in the setup's colours instead of the light system one. -->
-            <Style TargetType="ScrollBar">
-              <Setter Property="Width" Value="6"/>
-              <Setter Property="MinWidth" Value="6"/>
-              <Setter Property="Template">
-                <Setter.Value>
-                  <ControlTemplate TargetType="ScrollBar">
-                    <Track x:Name="PART_Track" IsDirectionReversed="True">
-                      <Track.Thumb>
-                        <Thumb>
-                          <Thumb.Template>
-                            <ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Background="#4A4250"/></ControlTemplate>
-                          </Thumb.Template>
-                        </Thumb>
-                      </Track.Thumb>
-                    </Track>
-                  </ControlTemplate>
-                </Setter.Value>
-              </Setter>
-            </Style>
-          </ScrollViewer.Resources>
-          <StackPanel Margin="0,0,12,0">
+        <ScrollViewer Grid.Row="1" Style="{StaticResource Scroll}" Margin="-4,10,-12,10" AutomationProperties.LabeledBy="{Binding ElementName=SecurityTitle}">
+          <StackPanel Margin="4,0,12,0">
             <TextBlock x:Name="SecurityText" Style="{StaticResource Body}" FontSize="14" LineHeight="21" Margin="0,0,0,12"/>
             <StackPanel x:Name="SecuritySteps"/>
             <Button x:Name="SecurityOpenButton" Style="{StaticResource Button}" HorizontalAlignment="Left" Margin="0,6,0,0" MinHeight="44" Content="Windows-Sicherheit öffnen" Click="OnSecurityOpen"/>
             <TextBlock x:Name="SecurityFallback" Style="{StaticResource Body}" FontSize="13" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
-            <Border Margin="0,14,0,0" Padding="12,10" CornerRadius="10" BorderThickness="1" BorderBrush="{StaticResource Warn}">
+            <Border Margin="0,14,0,0" Padding="13,10" CornerRadius="11" Background="{StaticResource Field}" BorderThickness="3,0,0,0" BorderBrush="{StaticResource Warn}">
               <TextBlock x:Name="SecurityWarning" Style="{StaticResource Body}" FontSize="13" LineHeight="19" Foreground="{StaticResource Ink}"/>
             </Border>
             <TextBlock x:Name="SecurityStatus" Style="{StaticResource Body}" FontSize="13" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
           </StackPanel>
         </ScrollViewer>
         <Grid Grid.Row="2">
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-            <Button x:Name="SecurityBackButton" Style="{StaticResource Link}" Content="Zurück" Click="OnGuideBack"/>
-            <Button x:Name="SecurityRecheckButton" Style="{StaticResource Link}" Content="Erneut prüfen" Click="OnSecurityRecheck"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-15,0,0,0">
+            <Button x:Name="SecurityBackButton" Style="{StaticResource QuietBack}" Content="Zurück" Click="OnGuideBack"/>
+            <Button x:Name="SecurityRecheckButton" Style="{StaticResource Quiet}" Content="Erneut prüfen" Click="OnSecurityRecheck"/>
           </StackPanel>
           <Button x:Name="SecurityInstallButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" Content="Trotzdem installieren" Click="OnInstall"/>
         </Grid>
       </Grid>
 
       <!-- Progress -->
-      <StackPanel x:Name="ProgressPage" Grid.Column="1" Margin="16,40,0,0" Visibility="Collapsed">
+      <Grid x:Name="ProgressPage" Grid.Column="1" Margin="0,14,0,0" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ScrollViewer Style="{StaticResource Scroll}" Margin="0,0,-12,4" AutomationProperties.LabeledBy="{Binding ElementName=ProgressTitle}">
+        <StackPanel Margin="0,0,12,0">
         <TextBlock x:Name="ProgressTitle" Style="{StaticResource H1}" Text="Wird installiert …"/>
-        <TextBlock x:Name="PercentText" FontFamily="{StaticResource Display}" FontSize="56" FontWeight="Bold" Margin="0,18,0,0" Text="0 %" AutomationProperties.LiveSetting="Polite"/>
-        <Border x:Name="Track" Height="8" CornerRadius="4" Background="#2B2630" Margin="0,8,0,0">
+        <TextBlock x:Name="PercentText" FontFamily="{StaticResource Display}" FontSize="48" FontWeight="Bold" Margin="0,10,0,0" Text="0 %" AutomationProperties.LiveSetting="Polite"/>
+        <Border x:Name="Track" Height="8" CornerRadius="4" Background="{StaticResource Rail}" Margin="0,8,0,0">
           <Border x:Name="Fill" HorizontalAlignment="Left" Width="0" CornerRadius="4">
             <Border.Background>
               <LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FF7A59" Offset="0"/><GradientStop Color="#D63D8F" Offset="1"/></LinearGradientBrush>
@@ -291,18 +362,24 @@
           </Border>
         </Border>
         <TextBlock x:Name="StageText" Style="{StaticResource Body}" Margin="0,14,0,0" Text="Wird vorbereitet …" AutomationProperties.LiveSetting="Polite"/>
-        <StackPanel x:Name="StageList" Margin="0,22,0,0"/>
+        <StackPanel x:Name="StageList" Margin="0,20,0,0"/>
+        <!-- A new installation with a phone or tablet: what to have at hand when it is done. -->
+        <TextBlock x:Name="ProgressNext" Style="{StaticResource Small}" Margin="0,6,0,0" Visibility="Collapsed"/>
+        </StackPanel>
+        </ScrollViewer>
         <!-- Possible until the files are copied (a new installation) or until copying starts (an update). -->
-        <Button x:Name="CancelInstallButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-10,6,0,0" Content="Abbrechen" Click="OnCancelInstall"/>
-      </StackPanel>
+        <Button x:Name="CancelInstallButton" Grid.Row="1" Style="{StaticResource Quiet}" HorizontalAlignment="Left" Margin="-14,0,0,0" Content="Abbrechen" Click="OnCancelInstall"/>
+      </Grid>
 
       <!-- Done -->
-      <Grid x:Name="DonePage" Grid.Column="1" Margin="16,14,0,0" Visibility="Collapsed">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid x:Name="DonePage" Grid.Column="1" Margin="0,14,0,0" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="DoneTitle" Style="{StaticResource H1}" Text="EmberDeck ist bereit"/>
-        <TextBlock x:Name="DoneText" Grid.Row="1" Style="{StaticResource Body}" Margin="0,8,0,0" Text="Gleich startet die Einrichtung: Bildschirm, Dashboard und Design in wenigen Schritten."/>
-        <Grid Grid.Row="3">
-          <Button x:Name="DoneCloseButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Content="Schließen" Click="OnFinishClose"/>
+        <ScrollViewer Grid.Row="1" Style="{StaticResource Scroll}" Margin="0,8,-12,8" AutomationProperties.LabeledBy="{Binding ElementName=DoneTitle}">
+          <TextBlock x:Name="DoneText" Style="{StaticResource Body}" Margin="0,0,12,0" Text="Gleich startet die Einrichtung: Bildschirm, Dashboard und Design in wenigen Schritten."/>
+        </ScrollViewer>
+        <Grid Grid.Row="2">
+          <Button x:Name="DoneCloseButton" Style="{StaticResource Quiet}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-14,0,0,0" Content="Schließen" Click="OnFinishClose"/>
           <Button x:Name="LaunchButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" Content="Jetzt einrichten" IsDefault="True" Click="OnLaunch"/>
         </Grid>
       </Grid>
@@ -310,7 +387,7 @@
       <!-- Done, new installation without a decision in the data folder (ConsentStep): the question about the anonymous
            usage numbers instead of the automatic start. Two equal answers, neither preselected nor the Enter default;
            focus starts on the title. The community numbers stand in the left column (CommunityPanel). -->
-      <Grid x:Name="ConsentPage" Grid.Column="1" Margin="16,6,0,0" Visibility="Collapsed">
+      <Grid x:Name="ConsentPage" Grid.Column="1" Margin="0,6,0,0" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal">
           <Grid Width="20" Height="20" VerticalAlignment="Center">
@@ -326,8 +403,8 @@
         <!-- The question. -->
         <Grid x:Name="ConsentQuestion" Grid.Row="1">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-            <Border Width="40" Height="40" CornerRadius="12" Background="#26FFB47A" VerticalAlignment="Center">
+          <DockPanel x:Name="ConsentHead" Margin="0,16,0,0">
+            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="11" Background="{StaticResource Soft}" VerticalAlignment="Center">
               <Viewbox Width="22" Height="22">
                 <Canvas Width="24" Height="24">
                   <Path Data="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
@@ -337,10 +414,9 @@
             </Border>
             <TextBlock x:Name="ConsentTitle" Style="{StaticResource H1}" FontSize="28" Margin="14,0,0,0" VerticalAlignment="Center"
                        Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}"/>
-          </StackPanel>
-          <ScrollViewer Grid.Row="1" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/></ScrollViewer.Resources>
-            <StackPanel>
+          </DockPanel>
+          <ScrollViewer x:Name="ConsentScroll" Grid.Row="1" Style="{StaticResource Scroll}" Margin="0,14,-12,0" AutomationProperties.LabeledBy="{Binding ElementName=ConsentTitle}">
+            <StackPanel Margin="0,0,12,0">
               <!-- A part that did not start (service, firewall rule): the same note as on the plain done page. -->
               <TextBlock x:Name="ConsentNote" Style="{StaticResource Body}" FontSize="13" LineHeight="19" Foreground="{StaticResource Warn}" Margin="0,0,0,10" Visibility="Collapsed"/>
               <TextBlock x:Name="ConsentText" Style="{StaticResource Body}" FontSize="14" LineHeight="21"/>
@@ -349,17 +425,17 @@
             </StackPanel>
           </ScrollViewer>
           <!-- Equal width for both answers; decline first, also in the Tab order. -->
-          <UniformGrid Grid.Row="2" Rows="1" Columns="2" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button x:Name="ConsentDenyButton" Style="{StaticResource Secondary}" Margin="0,0,5,0" Click="OnConsentDeny"/>
-            <Button x:Name="ConsentGrantButton" Style="{StaticResource Primary}" Margin="5,0,0,0" Click="OnConsentGrant"/>
+          <UniformGrid Grid.Row="2" Rows="1" Columns="2" x:Name="ConsentAnswers" HorizontalAlignment="Right" Margin="0,10,-5,-4">
+            <Button x:Name="ConsentDenyButton" Style="{StaticResource Secondary}" Margin="5,4" Click="OnConsentDeny"/>
+            <Button x:Name="ConsentGrantButton" Style="{StaticResource Primary}" Margin="5,4" Click="OnConsentGrant"/>
           </UniformGrid>
         </Grid>
         <!-- After "Ja, gerne unterstützen": thanks and the invitation to the community on Discord; EmberDeck starts from
              here. The main button is not the Enter default; focus starts on the title. -->
         <Grid x:Name="ConsentThanks" Grid.Row="1" Visibility="Collapsed">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-            <Border Width="40" Height="40" CornerRadius="12" Background="#26FFB47A" VerticalAlignment="Center">
+          <DockPanel Margin="0,16,0,0">
+            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="11" Background="{StaticResource Soft}" VerticalAlignment="Center">
               <Viewbox Width="22" Height="22">
                 <Canvas Width="24" Height="24">
                   <Path Data="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
@@ -369,10 +445,11 @@
             </Border>
             <TextBlock x:Name="ThanksTitle" Style="{StaticResource H1}" FontSize="28" Margin="14,0,0,0" VerticalAlignment="Center"
                        Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}"/>
-          </StackPanel>
+          </DockPanel>
           <!-- The invitation, centred between the title and the buttons: the Discord tile beside the text (as in the app's
                thank-you dialog). -->
-          <Grid Grid.Row="1" VerticalAlignment="Center" Margin="0,14,0,10">
+          <ScrollViewer Grid.Row="1" Style="{StaticResource Scroll}" Margin="0,14,-12,0" AutomationProperties.LabeledBy="{Binding ElementName=ThanksTitle}">
+          <Grid Grid.Row="1" VerticalAlignment="Center" Margin="0,0,12,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <Border Width="66" Height="66" CornerRadius="18" Background="#5865F2" VerticalAlignment="Top" Margin="0,3,20,0">
               <Viewbox Width="36" Height="36">
@@ -386,14 +463,11 @@
               <TextBlock x:Name="ThanksNote" Style="{StaticResource Body}" FontSize="12.5" LineHeight="18" Margin="0,12,0,0"/>
             </StackPanel>
           </Grid>
-          <Grid x:Name="ThanksActions" Grid.Row="2" Margin="0,14,0,0">
-            <Button x:Name="ThanksDiscordButton" Style="{StaticResource Secondary}" HorizontalAlignment="Left" Padding="20,0" Click="OnDiscord">
+          </ScrollViewer>
+          <!-- Equal width here too. -->
+          <UniformGrid x:Name="ThanksActions" Grid.Row="2" Rows="1" Columns="2" HorizontalAlignment="Right" Margin="0,10,-5,-4">
+            <Button x:Name="ThanksDiscordButton" Style="{StaticResource Secondary}" Margin="5,4" Click="OnDiscord">
               <StackPanel Orientation="Horizontal">
-                <Viewbox x:Name="ThanksDiscordLogo" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center">
-                  <Canvas Width="24" Height="24">
-                    <Path Fill="#5865F2" Data="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/>
-                  </Canvas>
-                </Viewbox>
                 <Viewbox x:Name="ThanksDiscordCheck" Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed">
                   <Canvas Width="24" Height="24">
                     <Path Data="M20 6 9 17l-5-5" Stroke="{StaticResource Good}" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
@@ -402,53 +476,63 @@
                 <TextBlock x:Name="ThanksDiscordText" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
-            <Button x:Name="ThanksDoneButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" Click="OnThanksDone"/>
-          </Grid>
+            <Button x:Name="ThanksDoneButton" Style="{StaticResource Primary}" Margin="5,4" Click="OnThanksDone"/>
+          </UniformGrid>
         </Grid>
       </Grid>
 
       <!-- Error -->
-      <Grid x:Name="ErrorPage" Grid.Column="1" Margin="16,14,0,0" Visibility="Collapsed">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid x:Name="ErrorPage" Grid.Column="1" Margin="0,14,0,0" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="ErrorTitle" Style="{StaticResource H1}" Text="Das hat nicht geklappt"/>
-        <TextBlock x:Name="ErrorText" Grid.Row="1" Style="{StaticResource Body}" Margin="0,8,0,0"/>
-        <Button x:Name="ErrorCloseButton" Grid.Row="3" Style="{StaticResource Link}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Content="Schließen" Click="OnFinishClose"/>
-        <WrapPanel Grid.Row="3" HorizontalAlignment="Right">
-          <Button x:Name="LogButton" Style="{StaticResource Link}" Content="Protokoll öffnen" Click="OnLog" Margin="0,0,8,0"/>
-          <Button x:Name="UserInstallButton" Style="{StaticResource Button}" Content="Nur für mich installieren" Click="OnUserInstall" Margin="0,0,8,0" Visibility="Collapsed"/>
-          <Button x:Name="RetryButton" Style="{StaticResource Primary}" MinWidth="160" Content="Erneut versuchen" Click="OnRetry"/>
-        </WrapPanel>
+        <ScrollViewer Grid.Row="1" Style="{StaticResource Scroll}" Margin="0,8,-12,8" AutomationProperties.LabeledBy="{Binding ElementName=ErrorTitle}">
+          <TextBlock x:Name="ErrorText" Style="{StaticResource Body}" Margin="0,0,12,0"/>
+        </ScrollViewer>
+        <!-- Two rows: all four buttons beside each other are wider than the page. The two on the right share a column, so
+             they are equally wide. -->
+        <Grid Grid.Row="2">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Button x:Name="LogButton" Style="{StaticResource Quiet}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-14,0,0,8" Content="Protokoll öffnen" Click="OnLog"/>
+          <Button x:Name="UserInstallButton" Grid.Column="1" Style="{StaticResource Secondary}" Margin="0,0,0,8" Content="Nur für mich installieren" Click="OnUserInstall" Visibility="Collapsed"/>
+          <Button x:Name="ErrorCloseButton" Grid.Row="1" Style="{StaticResource Quiet}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-14,0,0,0" Content="Schließen" Click="OnFinishClose"/>
+          <Button x:Name="RetryButton" Grid.Row="1" Grid.Column="1" Style="{StaticResource Primary}" Content="Erneut versuchen" Click="OnRetry"/>
+        </Grid>
       </Grid>
     </Grid>
 
     <!-- Small confirmation before installing with Smart App Control on: a conscious choice, then it goes on. -->
-    <Grid x:Name="ConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#C0100D12">
-      <Border x:Name="ConfirmCard" Width="440" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="26,22" CornerRadius="16"
-              Background="{StaticResource Surface}" BorderBrush="{StaticResource Edge}" BorderThickness="1"
+    <Grid x:Name="ConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{StaticResource Veil}">
+      <Border x:Name="ConfirmCard" MaxWidth="470" Margin="14,12" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="26,22" CornerRadius="22"
+              Background="{StaticResource Card}" BorderBrush="{StaticResource Edge}" BorderThickness="1"
               AutomationProperties.Name="Trotzdem installieren?">
-        <StackPanel>
-          <TextBlock x:Name="ConfirmTitle" Style="{StaticResource H1}" FontSize="22" Text="Trotzdem installieren?"/>
-          <TextBlock x:Name="ConfirmText" Style="{StaticResource Body}" FontSize="14" LineHeight="21" Margin="0,10,0,20"/>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="ConfirmCancelButton" Style="{StaticResource Link}" Content="Abbrechen" Click="OnConfirmCancel" Margin="0,0,8,0"/>
-            <Button x:Name="ConfirmInstallButton" Style="{StaticResource Primary}" Content="Ja, installieren" Click="OnConfirmInstall"/>
-          </StackPanel>
-        </StackPanel>
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <!-- Without kerning: Segoe UI Variable sets the question mark of "Install anyway?" as far off as a word. -->
+          <TextBlock x:Name="ConfirmTitle" Style="{StaticResource H1}" FontSize="22" Typography.Kerning="False" Text="Trotzdem installieren?"/>
+          <ScrollViewer Grid.Row="1" Style="{StaticResource Scroll}" Margin="0,10,-12,20" AutomationProperties.LabeledBy="{Binding ElementName=ConfirmTitle}">
+            <TextBlock x:Name="ConfirmText" Style="{StaticResource Body}" FontSize="14" LineHeight="21" Margin="0,0,12,0"/>
+          </ScrollViewer>
+          <UniformGrid Grid.Row="2" Rows="1" Columns="2" Margin="-5,0">
+            <Button x:Name="ConfirmCancelButton" Style="{StaticResource Secondary}" MinWidth="120" Margin="5,0" Content="Abbrechen" Click="OnConfirmCancel"/>
+            <Button x:Name="ConfirmInstallButton" Style="{StaticResource Primary}" MinWidth="120" Margin="5,0" Content="Ja, installieren" Click="OnConfirmInstall"/>
+          </UniformGrid>
+        </Grid>
       </Border>
     </Grid>
 
-    <!-- "Mehr zum Datenschutz" on the question about the usage numbers: the details in two columns over the window.
+    <!-- "Mehr zum Datenschutz" on the question about the usage numbers: the details in two columns over the window, the
+         first as wide as its longest word in the language shown.
          "Zurück" or Esc close it and return to the link; Tab stays inside the card. -->
-    <Grid x:Name="PrivacyOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#D9100D12">
-      <Border x:Name="PrivacyCard" Margin="14,12" VerticalAlignment="Center" Padding="26,20,26,16" CornerRadius="16"
-              Background="{StaticResource Surface}" BorderBrush="{StaticResource Edge}" BorderThickness="1" KeyboardNavigation.TabNavigation="Cycle">
+    <Grid x:Name="PrivacyOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{StaticResource Veil}">
+      <Border x:Name="PrivacyCard" Margin="14,12" VerticalAlignment="Center" Padding="26,20,26,16" CornerRadius="22"
+              Background="{StaticResource Card}" BorderBrush="{StaticResource Edge}" BorderThickness="1" KeyboardNavigation.TabNavigation="Cycle">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <TextBlock x:Name="PrivacyTitle" Style="{StaticResource H1}" FontSize="22" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}"/>
-          <ScrollViewer Grid.Row="1" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/></ScrollViewer.Resources>
-            <Grid x:Name="PrivacyRows" Margin="0,0,6,0">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <ScrollViewer Grid.Row="1" Style="{StaticResource Scroll}" Margin="0,14,-12,0" AutomationProperties.LabeledBy="{Binding ElementName=PrivacyTitle}">
+            <Grid x:Name="PrivacyRows" Margin="0,0,12,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
             </Grid>
           </ScrollViewer>
           <Grid Grid.Row="2" Margin="0,8,0,0">

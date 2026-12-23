@@ -49,7 +49,7 @@ public sealed partial class RemoteCommandTable
             var agent = t.AgentOf(c);
             return DeviceRequests(c, agent, await t.Host("agents.requests", []));
         });
-        // Allow once or decline one of them; the host answers the agent and shows a Windows notice naming the device.
+        // Allow once or decline one of them; the host answers the agent and leaves a line in its log (RemoteTrail).
         entries["agents.decide"] = Control(RemoteScopes.Agents, Grant.AgentApprovals, (t, c) => t.Decide(c));
     }
 
@@ -96,7 +96,7 @@ public sealed partial class RemoteCommandTable
         if (!(open["choices"] as JsonArray ?? []).Select(Text).Contains(choice)) throw RemoteRefused.PcOnly();
         // Allowing only what the device shows completely (review L8c): a cut or rewritten text could hide a step.
         if (choice == RemoteApprovals.Accept && Flag(open["complete"]) != true) throw RemoteRefused.PcOnly();
-        await Host("agents.decide", new() { ["request"] = key, ["choice"] = choice, ["device"] = c.Caller.Device.Name });
+        await Host("agents.decide", new() { ["request"] = key, ["choice"] = choice, ["device"] = c.Caller.Device.Id });
         return true;
     }
 }

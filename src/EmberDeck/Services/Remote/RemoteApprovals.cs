@@ -12,7 +12,8 @@ namespace EmberDeck.Services.Remote;
 /// or preview is not on the device), questions (their answers), "for this session" and "cancel" stay at the PC. The
 /// request broker decides under its own lock, so an answer given at the PC first wins and the device's late answer is
 /// refused with <see cref="Gone"/>. Every answer from a device that reached the agent – or whose delivery is uncertain – is
-/// reported on the PC (the host shows a Windows notice naming the device). The host's commands "agents.requests" and
+/// reported once with the device's id; the host writes it to its log (RemoteTrail), without a notification on the PC.
+/// The host's commands "agents.requests" and
 /// "agents.decide" (MainWindow.RemoteData.cs) run this; the remote command table hands the keys to the device only as
 /// handles of its session (RemoteCommands.Data.cs). Nothing here changes how a headless Claude session is started
 /// (--setting-sources user --strict-mcp-config).
@@ -51,9 +52,8 @@ public sealed class RemoteApprovals
     private readonly RequestBroker _broker;
     private readonly Action<string, string, string, bool> _answered;
 
-    /// <param name="answered">Called after a device's answer went to the agent: the device's stored name, the agent
-    /// ("Claude Code", "Codex"), the choice and whether it was delivered (false: the delivery is uncertain). The host shows
-    /// the Windows notice with it (never logged with the name).</param>
+    /// <param name="answered">Called after a device's answer went to the agent: the device's id, the agent
+    /// ("Claude Code", "Codex"), the choice and whether it was delivered (false: the delivery is uncertain).</param>
     public RemoteApprovals(RequestBroker broker, Action<string, string, string, bool> answered)
     {
         _broker = broker ?? throw new ArgumentNullException(nameof(broker));
@@ -68,7 +68,8 @@ public sealed class RemoteApprovals
     public JsonArray Open() => [.. _broker.Read().Where(r => !r.Stale).Select(r => (JsonNode)Summary(r))];
 
     /// <summary>Answers an open request from a device with <paramref name="choice"/> ("accept" or "decline", and only
-    /// what the request offers a device, <see cref="Choices"/>), then reports it. A request that is not open any more
+    /// what the request offers a device, <see cref="Choices"/>), then reports it with
+    /// the <paramref name="device"/>'s id. A request that is not open any more
     /// gives <see cref="Gone"/> and no report. An answer whose delivery failed (the broker's IOException: it may or may not
     /// have reached the agent) is reported as uncertain, and its message reaches the device.</summary>
     public async Task DecideAsync(string key, string choice, string device)
@@ -81,7 +82,7 @@ public sealed class RemoteApprovals
         // Answered in between (the broker checks under its lock): the first answer counts.
         catch (InvalidOperationException) { throw Gone(); }
         // The broker's own text ("Antwortübertragung fehlgeschlagen … keine automatische Zustimmung erfolgt."), so the
-        // device says what happened instead of a file error; the PC hears of it as well.
+        // device says what happened instead of a file error; the report says that the delivery is uncertain.
         catch (IOException ex)
         {
             _answered(device, request.Agent, choice, false);

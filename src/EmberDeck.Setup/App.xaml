@@ -3,25 +3,68 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
   <Application.Resources>
-    <!-- EmberDeck dark palette (same values as the app's Ember theme). -->
-    <SolidColorBrush x:Key="Back" Color="#141116"/>
-    <SolidColorBrush x:Key="Surface" Color="#1E1A20"/>
-    <SolidColorBrush x:Key="SurfaceHover" Color="#28232B"/>
-    <SolidColorBrush x:Key="Edge" Color="#33FFFFFF"/>
-    <SolidColorBrush x:Key="Ink" Color="#F3EFF1"/>
-    <SolidColorBrush x:Key="Muted" Color="#B7AEB4"/>
+    <!-- The colours of the app's own first-run setup, which opens right after this one (src/ui/src/design/controls.css,
+         theme Ember in its classic design): the dark base and steps of ink on it, mixed here to solid colours. 6 % is a
+         field, 8 % whatever can be pressed, 14 % a quiet edge, 48 % the fine line around a control (4.5:1 against the
+         window, 3.6:1 against its fill), 60 % that line under the pointer. The app always starts dark the first time. -->
+    <SolidColorBrush x:Key="Back" Color="#201F2A"/>
+    <SolidColorBrush x:Key="Field" Color="#2D2C36"/>
+    <SolidColorBrush x:Key="Surface" Color="#32303A"/>
+    <SolidColorBrush x:Key="SurfaceHover" Color="#3A3841"/>
+    <SolidColorBrush x:Key="Rail" Color="#46444E"/>
+    <SolidColorBrush x:Key="Edge" Color="#3F3D46"/>
+    <SolidColorBrush x:Key="SecondaryEdge" Color="#8B878A"/>
+    <SolidColorBrush x:Key="SecondaryEdgeHover" Color="#A6A1A1"/>
+    <SolidColorBrush x:Key="Ink" Color="#FFF8F1"/>
+    <SolidColorBrush x:Key="Muted" Color="#CCC6D0"/>
     <SolidColorBrush x:Key="Accent" Color="#FFB47A"/>
+    <SolidColorBrush x:Key="AccentHover" Color="#FFC284"/>
     <SolidColorBrush x:Key="AccentInk" Color="#21160D"/>
+    <!-- A dialog's card, and the veil over the page behind it. -->
+    <SolidColorBrush x:Key="Card" Color="#292833"/>
+    <SolidColorBrush x:Key="Veil" Color="#D915141C"/>
+    <!-- 15 % accent on the base: what is chosen. -->
+    <SolidColorBrush x:Key="Soft" Color="#413536"/>
+    <SolidColorBrush x:Key="FocusRing" Color="#FFC292"/>
     <SolidColorBrush x:Key="Good" Color="#7BD88F"/>
     <SolidColorBrush x:Key="Warn" Color="#F0B45A"/>
     <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontFamily x:Key="Text">Segoe UI Variable Text, Segoe UI</FontFamily>
 
+    <!-- Keyboard focus as in the app: one ring inside the control, on a filled or chosen one in the colour of its label. -->
     <Style x:Key="Focus">
       <Setter Property="Control.Template">
         <Setter.Value>
           <ControlTemplate>
-            <Border BorderBrush="{StaticResource Accent}" BorderThickness="2" CornerRadius="16" Margin="-3"/>
+            <Border BorderBrush="{StaticResource FocusRing}" BorderThickness="2" CornerRadius="9" Margin="2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="FocusOnAccent">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Border BorderBrush="{StaticResource AccentInk}" BorderThickness="2" CornerRadius="9" Margin="2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="FocusOnChosen">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Border BorderBrush="{StaticResource Ink}" BorderThickness="2" CornerRadius="9" Margin="2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Around a row or a text area without a surface of its own (a switch, a scrolling text). -->
+    <Style x:Key="FocusAround">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Border BorderBrush="{StaticResource FocusRing}" BorderThickness="2" CornerRadius="9" Margin="-7,-3"/>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -30,29 +73,35 @@
     <Style x:Key="Button" TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="Background" Value="{StaticResource Surface}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource Edge}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource SecondaryEdge}"/>
       <Setter Property="FontFamily" Value="{StaticResource Text}"/>
       <Setter Property="FontSize" Value="15"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Padding" Value="22,0"/>
+      <Setter Property="Padding" Value="20,0"/>
       <Setter Property="MinHeight" Value="48"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="{TemplateBinding Padding}">
+            <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="11" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.92"/></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.98" ScaleY="0.98"/></Setter.Value></Setter><Setter TargetName="Box" Property="RenderTransformOrigin" Value="0.5,0.5"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.45"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{StaticResource SurfaceHover}"/>
+          <Setter Property="BorderBrush" Value="{StaticResource SecondaryEdgeHover}"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
+    <!-- The one main action of a page. -->
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Button}">
       <Setter Property="Background" Value="{StaticResource Accent}"/>
       <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
@@ -61,19 +110,17 @@
       <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="MinHeight" Value="54"/>
       <Setter Property="MinWidth" Value="200"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusOnAccent}"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{StaticResource AccentHover}"/>
+          <Setter Property="BorderBrush" Value="{StaticResource AccentHover}"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
-    <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Button}">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
-      <Setter Property="Padding" Value="8,0"/>
-      <Setter Property="MinHeight" Value="40"/>
-    </Style>
-    <!-- The equal partner of Primary where a person decides between two answers (the question about the usage numbers):
-         same height, width class, font size and weight, a neutral fill and a border with 4.0:1 against Back (#7A717E;
-         5.0:1 on hover), Ink text. Only the accept answer has the accent colour. -->
-    <SolidColorBrush x:Key="SecondaryEdge" Color="#7A717E"/>
-    <SolidColorBrush x:Key="SecondaryEdgeHover" Color="#8A818E"/>
+    <!-- The equal partner of Primary where a person decides between two answers (the question about the usage numbers, the
+         confirmation, "only for me" after a declined prompt): same height, width class, font size and weight, a neutral
+         fill and a border with 4.5:1 against Back (#8B878A; 6.4:1 on hover), Ink text. Only the main answer is filled. -->
     <Style x:Key="Secondary" TargetType="Button" BasedOn="{StaticResource Button}">
       <Setter Property="Background" Value="{StaticResource Surface}"/>
       <Setter Property="BorderBrush" Value="{StaticResource SecondaryEdge}"/>
@@ -82,12 +129,49 @@
       <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="MinHeight" Value="54"/>
       <Setter Property="MinWidth" Value="200"/>
+    </Style>
+    <!-- A step aside ("Optionen", "Abbrechen", "Schließen"): plain text beside the main action, a surface only under the
+         pointer. At the left edge of a page its margin of -14 lines the text up with the text above it. -->
+    <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource Button}">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Padding" Value="13,0"/>
       <Style.Triggers>
         <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="{StaticResource SurfaceHover}"/>
-          <Setter Property="BorderBrush" Value="{StaticResource SecondaryEdgeHover}"/>
+          <Setter Property="Background" Value="{StaticResource Surface}"/>
+          <Setter Property="BorderBrush" Value="Transparent"/>
         </Trigger>
       </Style.Triggers>
+    </Style>
+    <!-- "Zurück" with its arrow, as in the app's setup (margin -15 at the left edge). -->
+    <Style x:Key="QuietBack" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Setter Property="Padding" Value="7,0,15,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="11" Padding="{TemplateBinding Padding}">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Viewbox Width="20" Height="20" Margin="0,1,3,0" VerticalAlignment="Center">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M15 18 9 12 15 6" Stroke="{TemplateBinding Foreground}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                  </Canvas>
+                </Viewbox>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.98" ScaleY="0.98"/></Setter.Value></Setter><Setter TargetName="Box" Property="RenderTransformOrigin" Value="0.5,0.5"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- An action inside a line of text ("Mehr erfahren", "Jetzt installieren" in the check list). -->
+    <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Quiet}">
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="Padding" Value="8,0"/>
+      <Setter Property="MinHeight" Value="44"/>
     </Style>
     <!-- A link inside running text (a Hyperlink): accent, underlined on hover; with the keyboard also a soft accent
          background, because a Hyperlink inside a TextBlock shows no focus frame of its own. -->
@@ -104,66 +188,158 @@
     </Style>
     <!-- Slim, dark scroll bar in the setup's colours instead of the light system one (used where a text area may scroll). -->
     <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
-      <Setter Property="Width" Value="6"/>
-      <Setter Property="MinWidth" Value="6"/>
+      <Setter Property="Width" Value="10"/>
+      <Setter Property="MinWidth" Value="10"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ScrollBar">
-            <Track x:Name="PART_Track" IsDirectionReversed="True">
-              <Track.Thumb>
-                <Thumb>
-                  <Thumb.Template>
-                    <ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Background="#4A4250"/></ControlTemplate>
-                  </Thumb.Template>
-                </Thumb>
-              </Track.Thumb>
-            </Track>
+            <Grid Background="Transparent">
+              <Border Width="6" HorizontalAlignment="Right" CornerRadius="3" Background="{StaticResource Edge}"/>
+              <Track x:Name="PART_Track" IsDirectionReversed="True">
+                <Track.Thumb>
+                  <Thumb>
+                    <Thumb.Template>
+                      <!-- 4.5:1 against the window, so it can be seen that there is more. -->
+                      <ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border Width="6" HorizontalAlignment="Right" CornerRadius="3" Background="{StaticResource SecondaryEdge}"/></Grid></ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- The middle of a page. Everything fits into the normal window; on a low or strongly scaled screen (and with very
+         long messages) it scrolls with the wheel, a finger or the keyboard, and the buttons below stay in place. -->
+    <Style x:Key="Scroll" TargetType="ScrollViewer">
+      <Style.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/></Style.Resources>
+      <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+      <Setter Property="PanningMode" Value="VerticalOnly"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusAround}"/>
+      <Style.Triggers>
+        <Trigger Property="ComputedVerticalScrollBarVisibility" Value="Visible"><Setter Property="Focusable" Value="True"/></Trigger>
+      </Style.Triggers>
+    </Style>
 
+    <!-- A tile of a choice, one of several of equal weight: the app's surface with its fine line; chosen, the soft accent
+         with an accent line, and its icon (TileIcon) turns accent too. -->
     <Style x:Key="Choice" TargetType="RadioButton">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="FontFamily" Value="{StaticResource Text}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
-      <Setter Property="Margin" Value="0,0,0,8"/>
+      <Setter Property="Padding" Value="15,11"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Box" Background="{StaticResource Surface}" BorderBrush="{StaticResource Edge}" BorderThickness="1.5" CornerRadius="16" Padding="16,10">
+            <Border x:Name="Box" Background="{StaticResource Surface}" BorderBrush="{StaticResource SecondaryEdge}" BorderThickness="1" CornerRadius="11" Padding="{TemplateBinding Padding}">
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/><Setter TargetName="Box" Property="Background" Value="#2A2220"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{StaticResource SurfaceHover}"/><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource SecondaryEdgeHover}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/><Setter TargetName="Box" Property="Background" Value="{StaticResource Soft}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.45"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsChecked" Value="True"><Setter Property="FocusVisualStyle" Value="{StaticResource FocusOnChosen}"/></Trigger>
+      </Style.Triggers>
+    </Style>
+    <!-- A Lucide drawing (24 × 24) inside a tile. -->
+    <Style x:Key="TileIcon" TargetType="Path">
+      <Setter Property="Stroke" Value="{StaticResource Muted}"/>
+      <Setter Property="StrokeThickness" Value="2"/>
+      <Setter Property="StrokeStartLineCap" Value="Round"/>
+      <Setter Property="StrokeEndLineCap" Value="Round"/>
+      <Setter Property="StrokeLineJoin" Value="Round"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}" Value="True"><Setter Property="Stroke" Value="{StaticResource Accent}"/></DataTrigger>
+      </Style.Triggers>
     </Style>
 
+    <!-- The pictures on the tiles of "Wie möchtest du EmberDeck nutzen?" (SetupArt.cs) in the app's shades
+         (styles/setup-device.css): outlines and calm cards; the cards the choice is about light up once it is chosen. -->
+    <Style x:Key="ArtOutline" TargetType="Path">
+      <Setter Property="Fill" Value="#0DFFF8F1"/>
+      <Setter Property="Stroke" Value="#A8FFF8F1"/>
+      <Setter Property="StrokeThickness" Value="2.6"/>
+      <Setter Property="StrokeStartLineCap" Value="Round"/>
+      <Setter Property="StrokeEndLineCap" Value="Round"/>
+    </Style>
+    <Style x:Key="ArtMark" TargetType="Path"><Setter Property="Fill" Value="#A8FFF8F1"/></Style>
+    <Style x:Key="ArtCalm" TargetType="Path"><Setter Property="Fill" Value="#30FFF8F1"/></Style>
+    <Style x:Key="ArtLit" TargetType="Path">
+      <Setter Property="Fill" Value="#3AFFF8F1"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}" Value="True"><Setter Property="Fill" Value="#85FFB47A"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="ArtFirst" TargetType="Path">
+      <Setter Property="Fill" Value="#70FFF8F1"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType={x:Type RadioButton}}}" Value="True"><Setter Property="Fill" Value="{StaticResource Accent}"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- On or off: the app's switch at the end of its line. Still a check box for the keyboard and screen readers. -->
     <Style x:Key="Check" TargetType="CheckBox">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="FontFamily" Value="{StaticResource Text}"/>
       <Setter Property="FontSize" Value="15"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
-      <Setter Property="Margin" Value="0,0,0,6"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusAround}"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
-            <Grid MinHeight="40" Background="Transparent">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <Border x:Name="Box" Width="22" Height="22" CornerRadius="7" BorderThickness="1.5" BorderBrush="{StaticResource Edge}" Background="{StaticResource Surface}" VerticalAlignment="Center">
-                <Path x:Name="Tick" Data="M5,11 L9,15 L17,7" Stroke="{StaticResource AccentInk}" StrokeThickness="2.4" Visibility="Collapsed" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+            <Grid MinHeight="44" Background="Transparent">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="0,0,14,0">
+                <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+              </ContentPresenter>
+              <Border x:Name="Rail" Grid.Column="1" Width="44" Height="26" CornerRadius="13" BorderThickness="1" BorderBrush="{StaticResource SecondaryEdge}" Background="#53505B" VerticalAlignment="Center">
+                <Ellipse x:Name="Knob" Width="18" Height="18" Margin="3,0" HorizontalAlignment="Left" Fill="{StaticResource Ink}"/>
               </Border>
-              <ContentPresenter Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"/>
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{StaticResource Accent}"/><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Rail" Property="BorderBrush" Value="{StaticResource SecondaryEdgeHover}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Rail" Property="Background" Value="{StaticResource Accent}"/><Setter TargetName="Rail" Property="BorderBrush" Value="{StaticResource Accent}"/><Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Knob" Property="Fill" Value="{StaticResource AccentInk}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- The folder: a field with the corners and the line of the buttons beside it. -->
+    <Style x:Key="TextField" TargetType="TextBox">
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="Background" Value="{StaticResource Field}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource SecondaryEdge}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Ink}"/>
+      <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
+      <Setter Property="FontFamily" Value="{StaticResource Text}"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="MinHeight" Value="44"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Grid>
+              <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="11">
+                <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+              </Border>
+              <!-- The ring of the other controls (Focus). -->
+              <Border x:Name="Ring" BorderBrush="{StaticResource FocusRing}" BorderThickness="2" CornerRadius="9" Margin="2" IsHitTestVisible="False" Visibility="Collapsed"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource SecondaryEdgeHover}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.45"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -172,7 +348,7 @@
     <Style x:Key="H1" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource Display}"/>
       <Setter Property="FontSize" Value="30"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
@@ -182,6 +358,11 @@
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="LineHeight" Value="22"/>
+    </Style>
+    <!-- The smaller text below a title or beside the options. -->
+    <Style x:Key="Small" TargetType="TextBlock" BasedOn="{StaticResource Body}">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="LineHeight" Value="18"/>
     </Style>
   </Application.Resources>
 </Application>

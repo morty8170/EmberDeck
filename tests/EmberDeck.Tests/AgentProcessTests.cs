@@ -77,9 +77,14 @@ public sealed class AgentProcessTests : IDisposable
         var pidFile = Path.Combine(_directory, "pid.txt");
         var start = new ProcessStartInfo(AppPaths.PowerShell) { CreateNoWindow = true };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", $"Set-Content -LiteralPath '{pidFile}' -Value $PID; Start-Sleep -Seconds 60" }) start.ArgumentList.Add(arg);
-        var watch = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<TimeoutException>(() => AgentProcesses.RunAsync(start, TimeSpan.FromSeconds(4)));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20));
+        // On a very busy PC PowerShell is stopped before it has written its number: then once more with a longer limit.
+        foreach (var limit in new[] { 4, 30 })
+        {
+            var watch = Stopwatch.StartNew();
+            await Assert.ThrowsAsync<TimeoutException>(() => AgentProcesses.RunAsync(start, TimeSpan.FromSeconds(limit)));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(limit + 16));
+            if (File.Exists(pidFile)) break;
+        }
         // The hanging process is gone: until now the 15-s limit only stopped waiting and left it running.
         var pid = int.Parse(File.ReadAllText(pidFile).Trim());
         await Task.Delay(500);
@@ -124,12 +129,13 @@ public sealed class AgentProcessTests : IDisposable
         Assert.Single(notifications.Read());
         telemetry.NotifyEveryTurn = true;
         telemetry.Apply(Event("UserPromptSubmit"), false, true);
+        Assert.Empty(notifications.Read()); // the new round replaces the last one's notice
         telemetry.Apply(Event("Stop"), false, true);
-        Assert.Equal(2, notifications.Read().Length);
+        Assert.Single(notifications.Read());
         // A failure is always reported.
         telemetry.NotifyEveryTurn = false;
         telemetry.Apply(Event("UserPromptSubmit"), false, true);
         telemetry.Apply(Event("StopFailure"), false, true);
-        Assert.Equal(3, notifications.Read().Length);
+        Assert.Equal("Claude-Fehler", Assert.Single(notifications.Read()).Title);
     }
 }

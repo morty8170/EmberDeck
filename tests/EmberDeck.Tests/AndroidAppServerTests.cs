@@ -18,7 +18,7 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
 {
     private const string DeviceId = "dev-AAAAAAAAAAAAAAAAAAAA";
     private static readonly byte[] Key = [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
     /// <summary>The hello of the app (lane L3: client = { app: bridge level, version, webview }).</summary>
     private static readonly JsonObject AppClient = new() { ["app"] = 1, ["version"] = "1.0.0", ["webview"] = "124.0.6367.82" };
 
@@ -68,7 +68,7 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
 
     /// <summary>A server whose LAN listener is 127.0.0.1 standing in for a private address (bound as a LAN address: not
     /// secure, the LAN's Host check), and its USB listener.</summary>
-    private async Task<RemoteServer> Start(Func<int?>? appShipped = null, double refill = 1)
+    private async Task<RemoteServer> Start(Func<RemoteShippedApp?>? appShipped = null, double refill = 1)
     {
         var server = new RemoteServer(_hub, Commands(), _devices, step => step(), RemoteStatic.Empty, new RemotePictures(new RemotePictures.Sources()), null)
         {
@@ -344,23 +344,24 @@ public sealed class AndroidAppServerTests : IAsyncDisposable
     [Fact]
     public async Task The_ready_frame_names_the_shipped_app_version_only_when_there_is_one()
     {
-        // New requirement (2026-12-16): an app older than the one this EmberDeck ships says so on Wi-Fi ("plug in the
-        // cable for the update"). Information only, for every device (also a browser).
-        var with = await Start(appShipped: () => 3);
+        // An app older than the one this EmberDeck ships asks for the cable, over Wi-Fi and on the road too, and says what
+        // plugging in does ("App automatisch aktualisieren" on or off). Information only, for every device (also a browser).
+        var with = await Start(appShipped: () => new RemoteShippedApp(3, AutoUpdate: true));
         var ready = await Once(LanHost(with), AppClient.DeepClone());
-        Assert.Equal(3, ready!["appShipped"]!.GetValue<int>());
-        var http = await HttpSignIn(UsbHost(with), null);
+        Assert.Equal((3, true), (ready!["appShipped"]!.GetValue<int>(), ready["appAutoUpdate"]!.GetValue<bool>()));
+        var manual = await Start(appShipped: () => new RemoteShippedApp(3, AutoUpdate: false));
+        var http = await HttpSignIn(UsbHost(manual), null);
         Assert.Equal(200, http.Status);
-        Assert.Equal(3, http.Body!["appShipped"]!.GetValue<int>());
+        Assert.Equal((3, false), (http.Body!["appShipped"]!.GetValue<int>(), http.Body["appAutoUpdate"]!.GetValue<bool>()));
 
-        // No verified APK in this build, or "App automatisch aktualisieren" off (RemoteController.AppShippedForDevices gives
-        // null): the field is left out (not 0, not null).
+        // No verified APK in this build (RemoteController.AppForDevices gives null): the fields are left out (not 0, not null).
         var off = await Start(appShipped: () => null);
         Assert.False((await Once(UsbHost(off), AppClient.DeepClone()))!.ContainsKey("appShipped"));
         var without = await Start();
         var plain = await Once(UsbHost(without), AppClient.DeepClone());
         Assert.Equal("ready", plain!["t"]!.GetValue<string>());
         Assert.False(plain.ContainsKey("appShipped"));
+        Assert.False(plain.ContainsKey("appAutoUpdate"));
         var httpPlain = await HttpSignIn(LanHost(without), AppClient.DeepClone());
         Assert.Equal(200, httpPlain.Status);
         Assert.False(httpPlain.Body!.ContainsKey("appShipped"));

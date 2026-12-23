@@ -65,7 +65,7 @@ public sealed partial class RemoteProjectionTests
             ["ready"] = true,
             ["user"] = new JsonObject { ["id"] = "123456789012345678", ["username"] = "someone", ["avatar"] = "hash", ["avatarData"] = "data:image/png;base64,AAAA" },
             ["text"] = new JsonObject { ["enabled"] = true, ["granted"] = true, ["refused"] = false, ["watching"] = WindowCanary },
-            ["voice"] = new JsonObject { ["id"] = "222", ["name"] = "Lobby", ["guild_id"] = "333" },
+            ["voice"] = new JsonObject { ["id"] = "222", ["name"] = "Lobby", ["guild_id"] = "333", ["since"] = "2026-12-22T19:47:26+00:00" },
         },
         ["discordSpeaking"] = new JsonArray("123456789012345678"),
     };
@@ -87,6 +87,22 @@ public sealed partial class RemoteProjectionTests
             }
             foreach (var fragment in Fragments) Assert.DoesNotContain(fragment, text, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData("graph")]
+    [InlineData("numbers")]
+    [InlineData("bars")]
+    public void Gaming_hardware_preference_reaches_the_device(string display)
+    {
+        var profile = Profile(Widget("w1", "sensors", "{}"));
+        profile["deviceLayouts"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "a", ["name"] = "Handy", ["form"] = "phone", ["mode"] = "auto",
+            ["hidden"] = new JsonArray(), ["gamingHardware"] = display,
+        });
+        var sent = RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, "a")["deviceLayouts"]![0]!;
+        Assert.Equal(display, sent["gamingHardware"]?.GetValue<string>());
     }
 
     [Fact]
@@ -254,6 +270,11 @@ public sealed partial class RemoteProjectionTests
                 ["colors"] = new JsonObject { ["enabled"] = true, ["secret"] = WindowCanary },
             },
         });
+        settings["beforeSeason"] = new JsonObject
+        {
+            ["look"] = new JsonObject { ["accent"] = "#ffffff", ["background"] = "dusk", ["backgroundMedia"] = new JsonObject { ["type"] = "image", ["url"] = "https://media.emberdeck.local/p.jpg", ["name"] = WindowCanary } },
+            ["views"] = new JsonObject { ["gaming"] = PromptCanary },
+        };
         settings["brandNewSetting"] = JwtCanary;
         settings["decor"] = new JsonObject { ["logo"] = "deck", ["secret"] = PathCanary };
         return profile;
@@ -283,13 +304,15 @@ public sealed partial class RemoteProjectionTests
             new JsonObject
             {
                 ["id"] = "b", ["name"] = "Tablet", ["form"] = "tablet", ["mode"] = "custom", ["hidden"] = new JsonArray(), ["secret"] = JwtCanary,
-                ["pages"] = new JsonArray(new JsonObject { ["id"] = "dp", ["name"] = "Seite", ["widgets"] = new JsonArray(Widget("dw", "agents", """{"agent":"claude","pinnedSession":"s1","custom":{"blocks":[]}}""")) }),
+                ["pages"] = new JsonArray(new JsonObject { ["id"] = "dp", ["name"] = "Seite", ["follow"] = "landscape", ["widgets"] = new JsonArray(Widget("dw", "agents", """{"agent":"claude","pinnedSession":"s1","custom":{"blocks":[]}}""")) }),
             });
         var projected = RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, "b");
         var layouts = projected["deviceLayouts"]!.AsArray();
         var layout = Assert.Single(layouts)!;
         Assert.Equal("b", layout["id"]?.GetValue<string>());
         Assert.Null(layout["secret"]);
+        // Which side of a page arranges itself is the PC's business: a device gets the places alone.
+        Assert.Equal(["id", "name", "widgets"], layout["pages"]![0]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
         // Its widgets go through the same field allowlist as the panel's.
         var config = layout["pages"]![0]!["widgets"]![0]!["config"]!.AsObject();
         Assert.Equal("claude", config["agent"]?.GetValue<string>());
@@ -319,6 +342,20 @@ public sealed partial class RemoteProjectionTests
         Same("""{"dimNight":true,"saver":"clock","saverMinutes":5,"shift":true,"clockDesign":"flip","infoDate":true,"infoWeather":false,"infoCalendar":true}""",
             projected["deviceLayouts"]![0]!["standby"]);
         Assert.False(projected["settings"]!.AsObject().ContainsKey("standby"));
+    }
+
+    [Fact]
+    public void The_look_from_before_the_Christmas_theme_stays_on_the_pc_and_a_device_shows_what_the_pc_shows()
+    {
+        // The PC ends the season itself (season.ts) and saves the profile; the device only ever gets the look that applies.
+        var profile = Profile(Widget("w1", "clock", "{}"));
+        var settings = profile["settings"]!.AsObject();
+        settings["style"] = "xmas"; settings["background"] = "xmas";
+        settings["beforeSeason"] = O("""{"look":{"accent":"#4fc3f7","background":"peaks","style":"ocean"},"views":{"gaming":""}}""");
+        var projected = RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, null)["settings"]!.AsObject();
+        Assert.Equal("xmas", projected["style"]?.GetValue<string>());
+        Assert.Equal("xmas", projected["background"]?.GetValue<string>());
+        Assert.False(projected.ContainsKey("beforeSeason"));
     }
 
     [Fact]
@@ -356,6 +393,37 @@ public sealed partial class RemoteProjectionTests
         // Every neutral setting has its neutral value.
         foreach (var (key, rule) in RemoteFieldPolicy.SettingsKeys)
             if (rule == RemoteSetting.Neutral) Assert.True(RemoteProjection.NeutralValue(key) != null, key);
+    }
+
+    [Fact]
+    public void Every_field_of_a_device_layout_a_page_and_a_card_is_classified()
+    {
+        // Every field the interface declares (types.ts) leaves the PC or is its editing state and stays. A new one fails here
+        // until somebody has decided it.
+        var types = Repository.Read("src/ui/src/types.ts");
+        string[] Declared(string name, params string[] stays)
+        {
+            var fields = SettingsKeysIn(types, "export interface " + name + " {", "{");
+            Assert.All(stays, field => Assert.Contains(field, fields));
+            return [.. fields.Except(stays).Order(StringComparer.Ordinal)];
+        }
+        static string[] Keys(JsonNode? node) => [.. node!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal)];
+
+        Assert.Equal(Declared("DeviceLayout", "seenPanelWidgets", "widened"), RemoteFieldPolicy.DeviceLayoutKeys.Order(StringComparer.Ordinal));
+        // Pages and cards have no list of their own: a full one shows what leaves the PC.
+        var card = Widget("w1", "clock", "{}");
+        card["portrait"] = O("""{"x":0,"y":0,"w":3,"h":3}""");
+        var profile = Profile();
+        profile["deviceLayouts"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "a", ["name"] = "Handy", ["form"] = "phone", ["mode"] = "custom", ["hidden"] = new JsonArray(),
+            ["seenPanelWidgets"] = new JsonArray("w1"), ["widened"] = O("""{"w1":{"from":{"x":0,"y":0,"w":1,"h":1},"to":{"x":0,"y":0,"w":3,"h":3}}}"""),
+            ["pages"] = new JsonArray(new JsonObject { ["id"] = "p", ["name"] = "Seite", ["fine"] = true, ["follow"] = "both", ["widgets"] = new JsonArray(card) }),
+        });
+        var layout = RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, "a")["deviceLayouts"]![0]!;
+        Assert.Equal(["form", "hidden", "id", "mode", "name", "pages"], Keys(layout));
+        Assert.Equal(Declared("Page", "follow"), Keys(layout["pages"]![0]));
+        Assert.Equal(Declared("Widget"), Keys(layout["pages"]![0]!["widgets"]![0]));
     }
 
     [Fact]

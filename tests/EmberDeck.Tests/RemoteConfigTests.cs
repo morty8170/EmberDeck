@@ -29,11 +29,24 @@ public sealed class RemoteConfigTests : IDisposable
         Assert.Equal(47823, config.Port);
         Assert.Null(config.InterfaceId);
         Assert.True(config.StartHidden);
-        Assert.False(config.UsbEnabled);
+        Assert.True(config.UsbEnabled);
         Assert.Equal(RemoteConfig.Default, config);
         Assert.False(File.Exists(File_));
         // The data folder of this copy, next to profile.json but never inside it.
         Assert.Equal(Path.Combine(AppPaths.Root, "remote.json"), RemoteConfig.DefaultPath);
+    }
+
+    [Theory]
+    [InlineData("""{"usage":"devices","enabled":true}""", true)]
+    [InlineData("""{"usage":"devices","enabled":true,"usbEnabled":false}""", false)]
+    [InlineData("""{"usage":"both","enabled":true,"usbEnabled":true}""", true)]
+    public void Usb_defaults_on_but_preserves_the_saved_choice(string json, bool allowed)
+    {
+        File.WriteAllText(File_, json);
+        var config = RemoteConfig.Load(File_);
+        Assert.Equal(allowed, config.UsbEnabled);
+        config.Save(File_);
+        Assert.Equal(allowed, RemoteConfig.Load(File_).UsbEnabled);
     }
 
     [Fact]

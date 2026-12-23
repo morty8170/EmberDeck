@@ -4,6 +4,8 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Only for the setup window linked below (SetupLayoutTests measures its pages). -->
+    <UseWPF>true</UseWPF>
     <IsPackable>false</IsPackable>
     <!-- The linked setup engine (Setup\Engine.cs) targets .NET Framework 4.8, where ServicePointManager and
          CreateFromSignedFile are the right APIs; only this net10 test build calls them obsolete. -->
@@ -19,6 +21,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- UseWPF takes these two out of the implicit usings. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
     <ProjectReference Include="..\..\src\EmberDeck\EmberDeck.csproj" />
     <!-- The setup front end targets .NET Framework; its engine rules are compiled in here to be tested. -->
     <Compile Include="..\..\src\EmberDeck.Setup\Engine.cs" Link="Setup\Engine.cs" />
@@ -27,6 +32,12 @@
     <Compile Include="..\..\src\EmberDeck.Setup\SetupFlow.cs" Link="Setup\SetupFlow.cs" />
     <Compile Include="..\..\src\EmberDeck.Setup\ConsentStep.cs" Link="Setup\ConsentStep.cs" />
     <Compile Include="..\..\src\EmberDeck.Setup\CommunityStats.cs" Link="Setup\CommunityStats.cs" />
+    <Compile Include="..\..\src\EmberDeck.Setup\WindowFit.cs" Link="Setup\WindowFit.cs" />
+    <Compile Include="..\..\src\EmberDeck.Setup\SetupArt.cs" Link="Setup\SetupArt.cs" />
+    <!-- The setup window itself: its pages are measured, never shown, and the engine never runs. -->
+    <Page Include="..\..\src\EmberDeck.Setup\MainWindow.xaml" Link="Setup\MainWindow.xaml" />
+    <Compile Include="..\..\src\EmberDeck.Setup\MainWindow.xaml.cs" Link="Setup\MainWindow.xaml.cs" />
+    <Resource Include="..\..\src\EmberDeck\Assets\EmberDeck.ico" Link="Setup\EmberDeck.ico" />
     <!-- The pipe server of the EmberDeck system service (FPS for the app). -->
     <Compile Include="..\..\src\EmberDeck.CpuSensor\FrameService.cs" Link="Service\FrameService.cs" />
   </ItemGroup>

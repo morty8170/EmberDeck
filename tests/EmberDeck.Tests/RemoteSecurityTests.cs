@@ -33,7 +33,7 @@ public sealed class RemoteSecurityTests
     public void Ipv6_host_needs_brackets() =>
         Assert.True(RemoteSecurity.IsAllowedHost("[fd12:3456::1]:47823", new(IPAddress.Parse("fd12:3456::1"), 47823, false)));
 
-    /// <summary>Finding A3-4: crafted Host values on a LAN binding. Only the exact "address:port" passes: no userinfo, no
+    /// <summary>Crafted Host values on a LAN binding. Only the exact "address:port" passes: no userinfo, no
     /// space or tab inside, no mapped, shortened or trailing-dot spelling of the address, no leading zero in the port.</summary>
     [Theory]
     [InlineData("user@192.0.2.10:47823")] [InlineData("192.0.2.10 :47823")] [InlineData("192.0.2.10:47823 ")] [InlineData("192.0.2.10\t:47823")]
@@ -42,7 +42,7 @@ public sealed class RemoteSecurityTests
     public void Crafted_lan_hosts_are_refused(string host) =>
         Assert.False(RemoteSecurity.IsAllowedHost(host, new(IPAddress.Parse("192.0.2.10"), 47823, false)));
 
-    /// <summary>Finding A3-4: crafted Host values on the loopback binding of the USB mode. The loopback literals pass exactly
+    /// <summary>Crafted Host values on the loopback binding of the USB mode. The loopback literals pass exactly
     /// as browsers send them; anything else is refused, any spelling of "localhost" included (fail closed).</summary>
     [Theory]
     [InlineData("user@127.0.0.1:47823")] [InlineData("127.0.0.1 :47823")] [InlineData("127.0.0.1\t:47823")] [InlineData("127.0.0.1:47823\t")]
@@ -53,7 +53,7 @@ public sealed class RemoteSecurityTests
     public void Crafted_loopback_hosts_are_refused(string host) =>
         Assert.False(RemoteSecurity.IsAllowedHost(host, new(IPAddress.Loopback, 47823, true)));
 
-    /// <summary>Finding A3-4: the bound address compares without regard to case (IPv6 hex digits are case-insensitive), but
+    /// <summary>The bound address compares without regard to case (IPv6 hex digits are case-insensitive), but
     /// only in the one spelling the binding prints.</summary>
     [Fact]
     public void Bound_address_compares_case_insensitively_in_its_own_spelling_only()
@@ -64,7 +64,7 @@ public sealed class RemoteSecurityTests
         Assert.False(RemoteSecurity.IsAllowedHost("[fd12:3456::abcd%3]:47823", binding));
     }
 
-    /// <summary>Finding A3-4: crafted Origin values. Scheme and host of an origin are case-insensitive (browsers send them in
+    /// <summary>Crafted Origin values. Scheme and host of an origin are case-insensitive (browsers send them in
     /// lower case); everything else must be exactly "http://" plus the checked Host.</summary>
     [Theory]
     [InlineData("http://user@192.0.2.10:47823", false)] [InlineData("http://192.0.2.10 :47823", false)] [InlineData("http://192.0.2.10:47823\t", false)]

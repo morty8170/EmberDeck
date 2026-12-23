@@ -17,8 +17,8 @@ namespace EmberDeck.Services.Remote;
 // asks on the device instead (ruling R20): the answer is a question with the same rows the PC's own question shows
 // (LaunchConfirmation.Rows: kind, program, arguments, start folder, address, steps, origin – hidden and direction
 // characters as [U+XXXX]) and a single-use token; only the same ids again with "confirmed": true and that token, from
-// the same session, within a minute and for the unchanged entry, start it. Every start shows its notice on the PC before
-// it runs; nothing starts while Windows is locked (RunAsync). The launcher's own rules stay: only drive paths for
+// the same session, within a minute and for the unchanged entry, start it. Every start of this
+// part is reported before it runs (RemoteHostHooks.Launched: the tile's kind, never its label or target); nothing starts while Windows is locked (RunAsync). The launcher's own rules stay: only drive paths for
 // programs, scripts and start folders, only http(s) pages, network folders never from a device (their address is
 // checked by a look on the PC, T2).
 public sealed partial class RemoteCommandTable
@@ -121,8 +121,8 @@ public sealed partial class RemoteCommandTable
     /// asking through its own "shortcut.run"; anything else only through <see cref="RemoteHostHooks.RunSaved"/> (without
     /// it, it stays on the PC, before any question). A chain with an audio profile step needs the data area Medien, like
     /// a built widget's audio block. A marked entry answers with the question until the device confirms it with its
-    /// token (<see cref="Confirmed"/>, `key`: the tile or block). The notice on the PC names the tile and goes out before
-    /// anything runs.</summary>
+    /// token (<see cref="Confirmed"/>, `key`: the tile or block). The start is reported before anything runs, with the entry's
+    /// kind only.</summary>
     private async Task<JsonNode?> StartSaved(Call c, string method, string key, JsonObject start)
     {
         var chain = start.ContainsKey("steps");
@@ -131,7 +131,7 @@ public sealed partial class RemoteCommandTable
         if (!system && !quiet && _hooks.RunSaved is null) throw RemoteRefused.PcOnly();
         if ((start["steps"] as JsonArray ?? []).Any(step => Text(step?["type"]) == "audio")) Needs(c, RemoteScopes.Media);
         if (Marked(start) && !Confirmed(c, key, start)) return Ask(c, key, start, StartQuestion(start));
-        _hooks.Launched?.Invoke(c.Caller, method, Text(start["label"]));
+        _hooks.Launched?.Invoke(c.Caller, method, chain ? RemoteTrail.Chain : Text(start["type"]));
         if (system) return await Host("system.open", new() { ["name"] = Text(start["target"]) });
         if (quiet) return await Host("shortcut.run", start);
         await _hooks.RunSaved!(start);
@@ -220,7 +220,7 @@ public sealed partial class RemoteCommandTable
     /// page on the PC, a Home Assistant switch with the rules of the home switches (data area, scripts and scenes with the
     /// grant, never locks or alarms), a PC action with "PC-Aktionen", an audio profile, the music, the microphone and the
     /// sleep timer with the data area Medien, Discord with "Discord bedienen". An imported action (and a PC action that asks
-    /// in its widget) asks on the device first. Everything but the music keys shows its notice on the PC before it runs.</summary>
+    /// in its widget) asks on the device first. Everything but the music keys is reported before it runs.</summary>
     private async Task<JsonNode?> RunCustomBlock(Call c)
     {
         var widget = WidgetOf(c, "custom");
@@ -246,14 +246,14 @@ public sealed partial class RemoteCommandTable
                 var toggle = new JsonObject { ["kind"] = "ha", ["entity"] = entity, ["confirm"] = Flag(action["confirm"]) == true };
                 if (Flag(action["confirm"]) == true && !Confirmed(c, key, toggle))
                     return Ask(c, key, toggle, new JsonObject { ["label"] = label.Length > 0 ? label : entity, ["kind"] = "ha", ["rows"] = Rows(HaRows(entity, label)) });
-                BlockNotice(c, label, entity);
+                ReportBlock(c, RemoteTrail.HomeAssistant);
                 return await Host("ha.toggle", new() { ["entity"] = entity });
             case "power":
                 return await BlockPcAction(c, key, Text(action["action"]) ?? "", label);
             case "audio":
                 Needs(c, RemoteScopes.Media);
                 var profile = SavedAudioProfile(Text(action["profile"])) ?? throw RemoteRefused.NotGranted();
-                BlockNotice(c, label, Text(profile["name"]));
+                ReportBlock(c, RemoteTrail.AudioProfile);
                 await Host("audio.profile", (JsonObject)profile.DeepClone());
                 return true;
             case "deck":
@@ -263,11 +263,9 @@ public sealed partial class RemoteCommandTable
         }
     }
 
-    /// <summary>The notice on the PC for a block that acts outside EmberDeck without a notice of its own (a home switch, an
-    /// audio profile, the sleep timer; lane L8 rule, review RB M1), before the host acts: the block's label, else
-    /// <paramref name="fallback"/>.</summary>
-    private void BlockNotice(Call c, string label, string? fallback) =>
-        _hooks.Launched?.Invoke(c.Caller, "custom.run", label.Length > 0 ? label : fallback);
+    /// <summary>Reports a block that acts outside EmberDeck without a hook of its own (a home switch, an audio profile, the
+    /// sleep timer, the microphones), before the host acts: what kind of thing it switches, never the block's label.</summary>
+    private void ReportBlock(Call c, string what) => _hooks.Launched?.Invoke(c.Caller, "custom.run", what);
 
     /// <summary>The rows of an imported Home Assistant block's question, as the PC's question would show them.</summary>
     private static IEnumerable<LaunchConfirmation.Row> HaRows(string entity, string label)
@@ -296,7 +294,7 @@ public sealed partial class RemoteCommandTable
     }
 
     /// <summary>A PC action of a block: the rules of "power.action" (<see cref="RunPcAction"/>: the grant "PC-Aktionen",
-    /// what Windows offers where the session is, the notice first), asked first on the device like in its widget.</summary>
+    /// what Windows offers where the session is, reported first), asked first on the device like in its widget.</summary>
     private async Task<JsonNode?> BlockPcAction(Call c, string key, string action, string label)
     {
         if (!c.Caller.Device.PcActions) throw RemoteRefused.NotGranted();
@@ -322,7 +320,7 @@ public sealed partial class RemoteCommandTable
                 return await MuteMicrophones(c);
             case "sleepTimer":
                 Needs(c, RemoteScopes.Media);
-                BlockNotice(c, label, Loc.T("Sleep-Timer", "Sleep timer"));
+                ReportBlock(c, RemoteTrail.SleepTimer);
                 return Flag(Field(_hooks.Snapshot()["sleepTimer"], "active")) == true
                     ? await Host("sleep.cancel", [])
                     : await Host("sleep.start", new() { ["mode"] = "time", ["minutes"] = 30, ["fade"] = 60 });
@@ -339,10 +337,9 @@ public sealed partial class RemoteCommandTable
     }
 
     /// <summary>"Mikro stumm" like the microphone tile (mixer.ts microphones/micMuteCalls): the default microphone and the
-    /// one Windows uses for calls; muted when all of them are, so the press mutes them all or opens them all. The notice on
-    /// the PC names what the press does, before it runs (lane L8 rule, review RB M1); the host's "audio.set" is called
-    /// directly here, so the microphone tile's own notice (RemoteCommands.cs SetAudio, final review H-M2) does not come
-    /// twice. Both ways together: a device never opens the PC's microphone silently.</summary>
+    /// one Windows uses for calls; muted when all of them are, so the press mutes them all or opens them all. The report
+    /// says which, before it runs; the host's "audio.set" is called directly here, so the microphone tile's own report
+    /// (RemoteCommands.cs SetAudio) does not come twice.</summary>
     private async Task<JsonNode?> MuteMicrophones(Call c)
     {
         var capture = (Field(_hooks.Snapshot()["audio"], "devices") as JsonArray ?? []).OfType<JsonObject>().Where(d => Text(d["flow"]) == "Capture").ToList();
@@ -351,7 +348,7 @@ public sealed partial class RemoteCommandTable
         // German like every host text a device gets (it translates it, en.ts).
         if (mics.Count == 0) throw new InvalidOperationException("Kein Mikrofon gefunden.");
         var mute = !mics.All(d => Flag(d["mute"]) == true);
-        _hooks.Launched?.Invoke(c.Caller, "custom.run", mute ? Loc.T("Mikrofon stumm", "Microphone muted") : Loc.T("Mikrofon an", "Microphone on"));
+        ReportBlock(c, mute ? RemoteTrail.MicrophoneOff : RemoteTrail.MicrophoneOn);
         foreach (var mic in mics.Where(d => (Flag(d["mute"]) == true) != mute))
             if (Text(mic["id"]) is { } id) await Host("audio.set", new() { ["deviceId"] = id, ["mute"] = mute });
         return true;
@@ -383,7 +380,7 @@ public sealed partial class RemoteCommandTable
                 // The way back ("Wieder beitreten"): only the channel this session just left, never out of another call
                 // the PC's user joined since (the state still naming the call just left is fine: it may not have
                 // caught up yet, and joining the channel Discord is in changes nothing); spent once the join ran (a
-                // refusal by the lock or the notice keeps it).
+                // refusal by the lock or without the hook keeps it).
                 if (!JustLeft(c, channel)) throw Arg.Invalid("id");
                 if (Text(Field(Field(_hooks.Snapshot()["discord"], "voice"), "id")) is { Length: > 0 } now && now != channel)
                     throw new RemoteRefused("Der PC ist schon in einem Gespräch.");
@@ -448,17 +445,17 @@ public sealed partial class RemoteCommandTable
 
     /// <summary>"Discord bedienen" (Grant.DiscordControl, at least "Bedienen"): the host's Discord switches over, so this
     /// may turn the PC's microphone on (the user's decision for this right). With the data area of the voice channel,
-    /// never while Windows is locked, never without the notice on the PC (a table without
-    /// <see cref="RemoteHostHooks.DiscordAction"/> keeps Discord on the PC), the notice before it runs; the device gets
+    /// never while Windows is locked, never without the host hook (a table without
+    /// <see cref="RemoteHostHooks.DiscordAction"/> keeps Discord on the PC), the action is reported first; the device gets
     /// "true", never Discord's answer. The only place in RemoteCommands*.cs that calls the host's "discord.action"
-    /// (RemoteCommandsLaunchTests.The_hosts_discord_command_is_reached_only_after_the_right_and_the_notice).</summary>
+    /// (RemoteCommandsLaunchTests.The_hosts_discord_command_is_reached_only_after_the_right_and_the_report).</summary>
     private async Task<JsonNode?> RunDiscord(Call c, string action, string? id, bool? mute = null)
     {
         if (c.Caller.Tier < RemoteTier.Control || !c.Caller.Device.DiscordControl) throw RemoteRefused.NotGranted();
         Needs(c, RemoteScopes.DiscordVoice);
-        if (_hooks.DiscordAction is not { } notice) throw RemoteRefused.PcOnly();
+        if (_hooks.DiscordAction is not { } report) throw RemoteRefused.PcOnly();
         if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
-        notice(c.Caller, action);
+        report(c.Caller, action);
         var args = new JsonObject { ["action"] = action };
         if (id != null) args["id"] = id;
         if (mute is { } muted) args["mute"] = muted;

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using EmberDeck.Services;
 
@@ -178,18 +179,62 @@ public sealed class DeckScopeTests
     [Fact]
     public void The_panel_deck_keeps_painting_while_other_windows_change_a_normal_window_keeps_the_saving()
     {
-        const string debug = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223";
-        Assert.Equal("--disable-features=CalculateNativeWinOcclusion", WebViewArguments.Join(panelDeck: true, null));
-        Assert.Equal("--disable-features=CalculateNativeWinOcclusion", WebViewArguments.Join(panelDeck: true, " "));
-        Assert.Equal("--disable-features=CalculateNativeWinOcclusion " + debug, WebViewArguments.Join(panelDeck: true, debug));
+        const string debug = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223", names = WebViewArguments.LocalNames;
+        Assert.Equal("--disable-features=CalculateNativeWinOcclusion " + names, WebViewArguments.Join(panelDeck: true, null));
+        Assert.Equal("--disable-features=CalculateNativeWinOcclusion " + names, WebViewArguments.Join(panelDeck: true, " "));
+        Assert.Equal("--disable-features=CalculateNativeWinOcclusion " + names + " " + debug, WebViewArguments.Join(panelDeck: true, debug));
         // A normal window: Chromium may stop drawing it while it is really covered (less GPU and battery).
-        Assert.Null(WebViewArguments.Join(panelDeck: false, null));
-        Assert.Equal(debug, WebViewArguments.Join(panelDeck: false, debug));
+        Assert.Equal(names, WebViewArguments.Join(panelDeck: false, null));
+        Assert.Equal(names + " " + debug, WebViewArguments.Join(panelDeck: false, debug));
         // Set in code for every build (Release clears WEBVIEW2_* variables, so an environment variable cannot do it),
         // decided by the panel setting when the browser environment is created.
         var webView = Source("src/EmberDeck/MainWindow.WebView.cs");
         Assert.Contains("new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = WebViewArguments.Join(PanelFullscreen, null) }", webView, StringComparison.Ordinal);
         Assert.Contains("WebViewArguments.Join(PanelFullscreen, \"--remote-debugging-address=127.0.0.1", webView, StringComparison.Ordinal);
         Assert.DoesNotContain("AdditionalBrowserArguments = \"", webView, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_EmberDecks_own_names_are_never_looked_up_in_the_network()
+    {
+        Assert.Equal("--host-resolver-rules=\"MAP emberdeck.local ~NOTFOUND, MAP *.emberdeck.local ~NOTFOUND\"", WebViewArguments.LocalNames);
+        // A wider pattern ("MAP *", "*.local") would cut off other names: a web wallpaper that may go online, a NAS.
+        var rules = WebViewArguments.LocalNames.Split('"')[1].Split(',').Select(rule => rule.Trim().Split(' ')).ToArray();
+        Assert.All(rules, rule =>
+        {
+            Assert.Equal(3, rule.Length);
+            Assert.Equal("MAP", rule[0]);
+            Assert.Matches(@"^(\*\.)?emberdeck\.local$", rule[1]);
+            Assert.Equal("~NOTFOUND", rule[2]);
+        });
+        // Every name EmberDeck serves something under is covered.
+        string[] hosts = [new Uri("https://emberdeck.local/index.html").Host, BackgroundService.MediaHost, BackgroundService.SlidesHost, BackgroundService.WallpaperHost,
+            BackgroundService.ProjectsHost, PhotoService.Host, CoverStore.Host, GameArtStore.Host, IconStore.Host];
+        Assert.All(hosts, host => Assert.Contains(rules, rule => rule[1] == host || (rule[1].StartsWith("*.", StringComparison.Ordinal) && host.EndsWith(rule[1][1..], StringComparison.Ordinal))));
+    }
+
+    [Fact]
+    public async Task A_start_right_after_an_update_waits_until_the_old_browser_process_is_gone()
+    {
+        static COMException Taken() => new("", unchecked((int)0x8007139F));
+        var waits = new List<TimeSpan>();
+        Task Wait(TimeSpan time) { waits.Add(time); return Task.CompletedTask; }
+
+        // Refused twice (as Windows reports it, or wrapped by the WebView2 library), then the old process has ended.
+        var tries = 0;
+        await WebViewArguments.StartAsync(() => ++tries switch { 1 => throw Taken(), 2 => throw new InvalidOperationException("", Taken()), _ => Task.CompletedTask }, Wait);
+        Assert.Equal(3, tries);
+        Assert.Equal(2, waits.Count);
+
+        // Every other error is told at once.
+        tries = 0; waits.Clear();
+        await Assert.ThrowsAsync<COMException>(() => WebViewArguments.StartAsync(() => { tries++; throw new COMException("", unchecked((int)0x80004005)); }, Wait));
+        Assert.Equal(1, tries);
+        Assert.Empty(waits);
+
+        // It stays taken: about 5 seconds, then the start fails with that error.
+        await Assert.ThrowsAsync<COMException>(() => WebViewArguments.StartAsync(() => throw Taken(), Wait));
+        Assert.Equal(TimeSpan.FromSeconds(5), waits.Aggregate(TimeSpan.Zero, (sum, time) => sum + time));
+        Assert.Contains("await WebViewArguments.StartAsync(() => Browser.EnsureCoreWebView2Async(environment));", Source("src/EmberDeck/MainWindow.WebView.cs"), StringComparison.Ordinal);
     }
 }

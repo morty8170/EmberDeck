@@ -6,6 +6,7 @@ namespace EmberDeck.Tests;
 
 /// <summary>The usage (panel, devices, both, E14): window, taskbar, update pace, autostart and the notification area.
 /// "panel" keeps exactly the behaviour from before the phone and tablet display.</summary>
+[Collection("Desktop windows")] // one of them judges which of its real windows lies in front
 public sealed class UsageModeTests
 {
     [Fact]
@@ -110,7 +111,7 @@ public sealed class UsageModeTests
         var main = Repository.ReadMainWindow();
         Assert.Contains("switch (UsageMode.Switch(before, usage, fullscreen))", main, StringComparison.Ordinal);
         Assert.Contains("case WindowChange.Normal:", main, StringComparison.Ordinal);
-        // Finding A2-9: the device centre opens on the main screen, not on the panel it leaves (often unplugged next).
+        // The window opens on the main screen, not on the panel it leaves (often unplugged next).
         var normalCase = main[main.IndexOf("case WindowChange.Normal:", StringComparison.Ordinal)..];
         normalCase = normalCase[..normalCase.IndexOf("break;", StringComparison.Ordinal)];
         Assert.True(normalCase.IndexOf("MoveToMainScreen();", StringComparison.Ordinal) is var move and >= 0
@@ -289,6 +290,123 @@ public sealed class UsageModeTests
         Assert.False(start.Active);
     }
 
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    public void Tray_click_reveals_hidden_or_covered_windows_and_hides_a_visible_one(bool hidden, bool covered, bool reveal)
+    {
+        Assert.Equal(reveal, TrayService.ShouldReveal(hidden, covered));
+    }
+
+    [Fact]
+    public void With_an_own_dialog_open_the_order_of_the_windows_decides()
+    {
+        System.Drawing.Rectangle screen = new(0, 0, 1920, 1080), deck = new(200, 100, 1200, 800), dialog = new(600, 300, 400, 300);
+        bool Covered(params (System.Drawing.Rectangle, bool)[] frontToBack) => WindowCover.Covered(deck, [screen], (x, y) => WindowCover.OnTop(frontToBack, x, y));
+        Assert.False(Covered((dialog, true), (deck, true), (screen, false)));
+        Assert.True(Covered((screen, false), (dialog, true), (deck, true)));
+        Assert.True(Covered((new(0, 0, 1200, 1080), false), (dialog, true), (deck, true)));
+        Assert.False(Covered((new(0, 0, 100, 100), false), (dialog, true), (deck, true)));
+    }
+
+    [Fact]
+    public void A_deck_that_is_switched_off_by_its_dialog_is_judged_by_what_is_really_in_front()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                // Small own windows in a corner, never activated; the enabled and the disabled deck must be judged alike.
+                static NoFocusForm Window(int width, int height) => new() { FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Size = new(width, height), ShowInTaskbar = false };
+                using var deck = Window(120, 90);
+                using var dialog = Window(30, 20);
+                using var other = Window(160, 120);
+                void Place(System.Drawing.Point corner)
+                {
+                    deck.Location = new(corner.X + 20, corner.Y + 20);
+                    dialog.Location = new(corner.X + 60, corner.Y + 50);
+                    other.Location = new(corner.X + 10, corner.Y + 10);
+                }
+                // The windows of other programs are real here: one that is just passing over the corner (a full-screen panel
+                // that comes to the front) covers the deck truthfully. So the deck goes to the front again until it is free.
+                bool Free()
+                {
+                    for (var tries = 0; tries < 40; tries++)
+                    {
+                        if (tries > 0) Thread.Sleep(50);
+                        Raise(deck); Raise(dialog); System.Windows.Forms.Application.DoEvents();
+                        if (!WindowCover.Covered(deck.Handle)) return true;
+                    }
+                    return false;
+                }
+                // A game in full screen keeps its screen for itself for good: then the corner of another screen has to do.
+                var corners = System.Windows.Forms.Screen.AllScreens.OrderByDescending(s => s.Primary).Select(s => s.WorkingArea.Location).ToArray();
+                Place(corners[0]);
+                deck.Show(); dialog.Show(deck);
+                foreach (var corner in corners) { Place(corner); if (Free()) break; }
+                foreach (var enabled in new[] { true, false })
+                {
+                    EnableWindow(deck.Handle, enabled);
+                    other.Hide();
+                    Assert.True(Free(), $"free, enabled {enabled}");
+                    other.Show(); Raise(other); System.Windows.Forms.Application.DoEvents();
+                    Assert.True(WindowCover.Covered(deck.Handle), $"covered, enabled {enabled}");
+                }
+            }
+            catch (Exception ex) { failure = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
+        if (failure != null) throw new Xunit.Sdk.XunitException(failure.ToString());
+    }
+    /// <summary>On top without ever taking the focus. From a program in the background Windows refuses to put a window on top
+    /// that would become active with it; it would lie behind another program's full screen.</summary>
+    private sealed class NoFocusForm : System.Windows.Forms.Form
+    {
+        protected override bool ShowWithoutActivation => true;
+        protected override System.Windows.Forms.CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000008; return p; } } // WS_EX_NOACTIVATE | WS_EX_TOPMOST
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr window, bool enable);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    private static void Raise(System.Windows.Forms.Form window) => SetWindowPos(window.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); // HWND_TOPMOST; no size, no move, no activation
+
+    [Fact]
+    public void The_deck_counts_as_covered_only_when_most_of_it_is_behind_another_window()
+    {
+        System.Drawing.Rectangle main = new(0, 0, 1920, 1080), left = new(-1280, 0, 1280, 800), deck = new(200, 100, 1200, 800);
+        static bool Covered(System.Drawing.Rectangle window, System.Drawing.Rectangle[] screens, params System.Drawing.Rectangle[] others) =>
+            WindowCover.Covered(window, screens, (x, y) => !others.Any(o => o.Contains(x, y)));
+        Assert.False(Covered(deck, [main]));
+        Assert.True(Covered(deck, [main], main)); // a maximised program
+        // An overlay exactly over the middle, and the flyout of the notification area over a corner.
+        Assert.False(Covered(deck, [main], new System.Drawing.Rectangle(700, 400, 200, 200)));
+        Assert.False(Covered(deck, [main], new System.Drawing.Rectangle(1100, 600, 400, 400)));
+        Assert.True(Covered(deck, [main], new System.Drawing.Rectangle(200, 100, 900, 800))); // two thirds of it
+        // Mostly outside every screen, the middle too: judged by what is on a screen, never always covered.
+        var pushed = deck with { X = 1700 };
+        Assert.False(Covered(pushed, [main]));
+        Assert.True(Covered(pushed, [main], main));
+        Assert.False(Covered(deck with { X = 5000 }, [main]));
+        // A screen left of the main one has negative coordinates.
+        Assert.False(Covered(deck with { X = -1250 }, [main, left]));
+        Assert.True(Covered(deck with { X = -1250 }, [main, left], left));
+    }
+
+    [Theory]
+    [InlineData("MainWindow.Remote.cs")]
+    [InlineData("MainWindow.DeviceStart.cs")]
+    [InlineData("MainWindow.RemoteData.cs")]
+    [InlineData("MainWindow.PcControl.cs")]
+    public void Device_operations_do_not_send_Windows_notifications(string file)
+    {
+        var source = Repository.Read("src/EmberDeck/" + file);
+        Assert.DoesNotContain(".Notify(", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowBalloonTip", source, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Tray_has_remote_entries()
     {
@@ -300,9 +418,11 @@ public sealed class UsageModeTests
             var items = tray.Menu.Items.Cast<System.Windows.Forms.ToolStripItem>().ToList();
             var menu = items.OfType<System.Windows.Forms.ToolStripMenuItem>().ToList();
             System.Windows.Forms.ToolStripMenuItem Item(string de, string en) => menu.Single(i => i.Text == (Loc.English ? en : de));
-            var remote = Item("Handy && Tablet", "Phone && tablet");
+            var remote = Item("Geräte dürfen sich verbinden", "Devices may connect");
             var pair = Item("Gerät koppeln…", "Pair a device…");
-            var devices = Item("Geräte && Layouts…", "Devices && layouts…");
+            var devices = Item("Handy && Tablet…", "Phone && tablet…");
+            // The area's name opens the area and belongs to one entry only; the switch says what its tick means.
+            Assert.Same(devices, Assert.Single(menu, i => i.Text!.Contains(Loc.English ? "tablet" : "Tablet", StringComparison.Ordinal)));
             // The order: show, report, separator, the three remote entries, separator, quit.
             Assert.Equal([Item("EmberDeck anzeigen", "Show EmberDeck"), Item("Problem melden", "Report a problem")], items.Take(2));
             Assert.Equal([remote, pair, devices], items.Skip(3).Take(3));
@@ -321,7 +441,7 @@ public sealed class UsageModeTests
             tray.SetRemote(available: true, enabled: true, connected: 1);
             Assert.Equal(Loc.English ? "EmberDeck · 1 device connected" : "EmberDeck · 1 Gerät verbunden", tray.Tooltip);
 
-            // Ticked → off (emergency stop), then the pairing and the device centre.
+            // Ticked → off (emergency stop), then the pairing and the window "Handy & Tablet".
             remote.PerformClick();
             tray.SetRemote(available: true, enabled: false, connected: 0);
             remote.PerformClick();
@@ -335,18 +455,6 @@ public sealed class UsageModeTests
         Assert.Contains("new TrayRemote(SetRemoteEnabled, () => OpenRemote(\"pair\"), () => OpenRemote(\"center\"))", main, StringComparison.Ordinal);
         Assert.Contains("_tray?.SetRemote(_usage != RemoteUsage.Panel, _remote.Config.Enabled, _remoteHub.Count)", main, StringComparison.Ordinal);
         Assert.Contains("private void SetRemoteEnabled(bool enabled) => _remote.SetEnabled(enabled)", main, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void New_connections_are_announced_without_the_name_in_the_log()
-    {
-        var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
-        var notice = remote[remote.IndexOf("private void NoticeConnection(string name)", StringComparison.Ordinal)..];
-        notice = notice[..notice.IndexOf("\n    }", StringComparison.Ordinal)];
-        Assert.Contains("_tray.Notify(", notice, StringComparison.Ordinal);
-        Assert.Contains("Log.Info(\"remote\", \"device connected\");", notice, StringComparison.Ordinal);
-        Assert.DoesNotMatch(new Regex(@"Log\.\w+\([^;]*name"), notice);
-        Assert.Contains("_remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));", remote, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -381,7 +489,8 @@ public sealed class UsageModeTests
         confirm = confirm[..confirm.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("await Dispatcher.InvokeAsync(", confirm, StringComparison.Ordinal);
         // Preselected with the device defaults (Android app plan, Task 5.2); the answer's rights go on as they are.
-        Assert.Contains("RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, _remote.Config.DeviceDefaults, layouts, request.Cancelled)", confirm, StringComparison.Ordinal);
+        // The first layout choice is named by whether the PC shows the dashboard too.
+        Assert.Matches(new Regex(@"RemotePairPrompt\.Ask\(request\.Name, request\.Compare, request\.Via, request\.Form, _remote\.Config\.DeviceDefaults, layouts, request\.Cancelled,\s+pcShows: _usage != RemoteUsage\.Devices\)"), confirm);
         Assert.Contains("new PairDecision(yes.Grants, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null)", confirm, StringComparison.Ordinal);
         var prompt = Repository.Read("src/EmberDeck/Services/RemotePairPrompt.cs");
         Assert.Contains("cancelled.Register(() => window.Dispatcher.BeginInvoke(() => { if (window.IsVisible) window.Close(); }))", prompt, StringComparison.Ordinal);

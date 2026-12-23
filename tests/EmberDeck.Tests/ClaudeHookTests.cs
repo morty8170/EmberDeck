@@ -66,7 +66,7 @@ public sealed class ClaudeHookTests : IDisposable
     }
 
     [Fact]
-    public async Task AnswerReachesTheHookAndAClosedHookMakesItsRequestStale()
+    public async Task AnswerReachesTheHookAndAClosedHookTakesItsRequestAway()
     {
         var broker = new RequestBroker(_directory);
         using var adapter = new ClaudeAdapter(broker, new NotificationCenter(_directory), "EmberDeck.Tests.Observe." + Guid.NewGuid().ToString("N"));
@@ -80,13 +80,13 @@ public sealed class ClaudeHookTests : IDisposable
         await broker.AnswerAsync(request.Key, id, id, JsonOptions.Node(new { choice = "accept" }));
         Assert.Contains("\"behavior\":\"allow\"", await Finish(hook));
 
-        // 2. The hook goes away (Claude cancelled, terminal closed): exactly this request becomes stale, and an answer
+        // 2. The hook goes away (Claude cancelled, terminal closed): exactly this request leaves the list, and an answer
         // afterwards fails visibly instead of reporting success.
         hook = StartScript(["-PipeName", adapter.ApprovalPipe, "-Interactive"], permission);
         request = await WaitForRequest(broker);
         hook.Kill(true); await hook.WaitForExitAsync();
-        for (var i = 0; i < 100 && !broker.Read().Single(r => r.Key == request.Key).Stale; i++) await Task.Delay(50);
-        Assert.True(broker.Read().Single(r => r.Key == request.Key).Stale);
+        for (var i = 0; i < 100 && broker.Read().Length > 0; i++) await Task.Delay(50);
+        Assert.Empty(broker.Read());
         await Assert.ThrowsAnyAsync<Exception>(() => broker.AnswerAsync(request.Key, id, id, JsonOptions.Node(new { choice = "accept" })));
         hook.Dispose();
     }
@@ -127,7 +127,7 @@ public sealed class ClaudeHookTests : IDisposable
         var session = adapter.Snapshot()["sessions"]!.AsArray().Single()!;
         Assert.Equal("ended", session["status"]!.GetValue<string>());
         Assert.False(Directory.Exists(plugin));
-        Assert.All(broker.Read(), r => Assert.True(r.Stale));
+        Assert.Empty(broker.Read());
     }
 
     [Fact]

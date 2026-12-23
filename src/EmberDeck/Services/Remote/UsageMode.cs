@@ -14,7 +14,7 @@ public enum WindowChange { None, Normal, Panel }
 /// <summary>
 /// The decisions that follow from the usage (E14), pure and tested; MainWindow and App apply them. "panel": exactly the
 /// behaviour from before the phone and tablet display (full screen, KeepOnPanel and the taskbar setting as saved, the
-/// autostart only with its panel), server off. "devices": the window is a normal window (the device centre), no full
+/// autostart only with its panel), server off. "devices": the window is a normal window ("Handy &amp; Tablet"), no full
 /// screen, no KeepOnPanel, no taskbar care for a panel, the autostart starts hidden in the notification area; the server
 /// runs while switched on. "both": the panel as with "panel", and the server.
 /// </summary>

@@ -53,39 +53,39 @@ public sealed class RemoteHostHooks
     /// lock screen, and while the session is not at this screen someone else may be using the PC. Without it every PC
     /// action but locking and switching the displays off is refused (fail-closed).</summary>
     public Func<SessionPresence> Session { get; init; } = () => SessionPresence.Away;
-    /// <summary>Starts a game of the library without any question on the PC (GameService.LaunchAsync) and answers its title;
+    /// <summary>Starts a game of the library without any question on the PC (GameService.LaunchAsync);
     /// a game that would ask first (from an imported profile, a guessed start file) is refused with
     /// <see cref="RemoteRefused.PcOnly"/>. Null: no game starts from a device.</summary>
-    public Func<string, Task<string?>>? LaunchGame { get; init; }
-    /// <summary>A device started something: the caller (its stored name for the notice on the PC, never logged), the
-    /// command and what started (the tile's label, the game's title, the music app's name, "Steam"; null when the host
-    /// chose it, as for "media.resume" without a last app).</summary>
+    public Func<string, Task>? LaunchGame { get; init; }
+    // The hooks below that return nothing report what a device does, once per action (the host: RemoteTrail, one line in
+    // the log with the device's shortened id). They get fixed words only, never a title, a label, an address, a window, a
+    // channel or the text of an entry.
+    /// <summary>A device started something, or a built widget's block or the microphone tile switched something outside
+    /// EmberDeck: the command and, where that says too little, what it was (a tile's kind, RemoteTrail.MicrophoneOn …).</summary>
     public Action<IRemoteCaller, string, string?>? Launched { get; init; }
-    /// <summary>A device runs a PC action ("PC-Aktionen", R42): the caller (its stored name for the notice "ausgelöst
-    /// von …" on the PC, never logged) and the action ("lock", "restart" …). Called before the action runs, so the notice
-    /// is out before the PC locks, sleeps or shuts down.</summary>
+    /// <summary>Called before a PC action runs, with the action ("lock", "restart" …).</summary>
     public Action<IRemoteCaller, string>? PcAction { get; init; }
-    /// <summary>A device changes something of "PC-Steuerung" (RemoteCommands.PcControl.cs, Android app plan): the caller
-    /// (its stored name for the notice "PC-Steuerung vom Gerät … ausgelöst von …" on the PC, never logged) and what, in
-    /// fixed words of the host's language ("Helligkeit", "OLED-Schutz ein" …; never a window title). Called before the
-    /// change runs.</summary>
+    /// <summary>Called before something of "PC-Steuerung" changes, with what ("brightness", "oled on", "timer.start" …).</summary>
     public Action<IRemoteCaller, string>? PcControl { get; init; }
     /// <summary>Runs a saved entry a device started that the PC itself would ask about (a script, a key combination, an
     /// action chain, arguments, another start folder, a tile marked "Vor dem Ausführen bestätigen"), built anew from the
     /// saved profile, without the PC's question: the device asked where the entry is marked (Android app plan, lane L8b;
     /// RemoteCommands.Launch.cs, LauncherService.RunFromDeviceAsync). Null: such entries stay on the PC.</summary>
     public Func<JsonObject, Task>? RunSaved { get; init; }
-    /// <summary>A device switches Discord ("Discord bedienen"): the caller (its stored name for the notice on the PC, never
-    /// logged) and the action ("mute", "deafen", "join", "leave"). Called before the action runs.</summary>
+    /// <summary>Called before a Discord action runs, with the action ("mute", "join" …). Null: Discord stays on the PC.</summary>
     public Action<IRemoteCaller, string>? DiscordAction { get; init; }
+    /// <summary>Called before a task, a tick or a note of a device goes to the interface, with what ("task added", "task
+    /// ticked" …), never with its text (RemoteCommands.Entries.cs).</summary>
+    public Action<IRemoteCaller, string>? Entry { get; init; }
 }
 
 /// <summary>
 /// The commands a phone or tablet may send (E10, E11, A7): a fixed allowlist, never a blocklist. Each entry names the
 /// tier it needs (View, every paired device: what the dashboard shows; Control, granted per device: media, volume,
-/// Home Assistant entities on its dashboard, the sleep timer, and with the device's own grant "PC-Aktionen" (R42) the
-/// actions of the PC actions widget; Launch, granted per device: saved shortcut tiles by id, games of the library, music
-/// apps, Steam's own windows) and its data area (<see cref="RemoteScopes"/>).
+/// Home Assistant entities on its dashboard, the sleep timer, new tasks, ticks and notes in the cards of its dashboard
+/// (RemoteCommands.Entries.cs), and with the device's own grant "PC-Aktionen" (R42) the actions of the PC actions widget;
+/// Launch, granted per device: saved shortcut tiles by id, games of the library, music apps, Steam's own windows) and its
+/// data area (<see cref="RemoteScopes"/>).
 /// A start needs, besides the tier, a Windows session that is not locked, and starts only what the saved profile holds
 /// (a tile marked to ask first asks on the device: RemoteCommands.Launch.cs); since ruling R44 it works over Wi-Fi as
 /// over USB (the person chose it, with a warning on the PC: threat model T31). The rights of their own (PC-Steuerung,
@@ -226,21 +226,30 @@ public sealed partial class RemoteCommandTable
         ["sleep.extend"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("sleep.extend", new() { ["minutes"] = Arg.Number(c.Args, "minutes", 0) })),
         ["sleep.cancel"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.cancel", [])),
         // The speed test of the network detail view: "Bedienen" like the sleep timer – it changes nothing on the PC, but
-        // uses its line for about half a minute and asks Cloudflare, so a device that may only look cannot start one. The
-        // device names nothing but the confirmation for a metered connection; the host marks the test as a device's.
-        ["speedtest.start"] = Control(RemoteScopes.System, async (t, c) => RemoteProjection.SpeedTestStarted(await t.Host("speedtest.start", new() { ["confirmMetered"] = Arg.Flag(c.Args, "confirmMetered"), ["source"] = "device" }))),
+        // uses its line for about half a minute. Forward the choice between two fixed services, never an address.
+        ["speedtest.start"] = Control(RemoteScopes.System, async (t, c) =>
+        {
+            JsonObject args = new() { ["confirmMetered"] = Arg.Flag(c.Args, "confirmMetered"), ["source"] = "device" };
+            if (Arg.Flag(c.Args, "libreSpeed")) args["libreSpeed"] = true;
+            return RemoteProjection.SpeedTestStarted(await t.Host("speedtest.start", args));
+        }),
         ["speedtest.cancel"] = Control(RemoteScopes.System, async (t, _) => await t.Host("speedtest.cancel", [])),
-        // The PC actions widget's actions, only with the device's own grant "PC-Aktionen" (R42, off by default; it lifts
-        // ruling R40 for this grant only): over Wi-Fi too; while Windows is locked or away only what Windows itself offers
-        // there (PcActionAllowed); the widget asks first on the device as on the panel, a notice names the device.
+        // A new task, a tick, a new note in a checklist or notes card of the device's dashboard: plain text, checked here
+        // and written by the PC's interface (RemoteCommands.Entries.cs). Everything else about them stays on the PC.
+        ["lists.add"] = Control(RemoteScopes.Notes, (t, c) => t.AddTask(c)),
+        ["lists.tick"] = Control(RemoteScopes.Notes, (t, c) => t.TickTask(c)),
+        ["notes.add"] = Control(RemoteScopes.Notes, (t, c) => t.AddNote(c)),
+        // The PC actions widget's actions, only with the device's own grant "PC-Aktionen" (R42; it lifts ruling
+        // R40 for this grant only): over Wi-Fi too; while Windows is locked or away only what Windows itself offers
+        // there (PcActionAllowed). The widget asks first on the device as on the panel.
         ["power.action"] = Control(RemoteScopes.None, (t, c) => t.RunPcAction(c)),
         // "discord.action" (with "Discord bedienen"), "shortcut.start" (every kind of saved tile) and "custom.run" (built
         // widgets) are entries of the part RemoteCommands.Launch.cs.
         // ---- Launch ("Starten"): granted per device; over USB and Wi-Fi (R44), not while Windows is locked (RunAsync) ----
         ["games.launch"] = Launch(RemoteScopes.Games, (t, c) => t.LaunchGame(c)),
         ["media.launch"] = Launch(RemoteScopes.Media, (t, c) => t.LaunchMusicApp(c)),
-        ["media.resume"] = Launch(RemoteScopes.Media, async (t, c) => t.Started(c, "media.resume", t.LastMusicApp(), await t.Host("media.resume", []))),
-        ["steam.open"] = Launch(RemoteScopes.Games, async (t, c) => t.Started(c, "steam.open", "Steam", await t.Host("steam.open", SteamOpen(c.Args)))),
+        ["media.resume"] = Launch(RemoteScopes.Media, async (t, c) => t.Started(c, "media.resume", await t.Host("media.resume", []))),
+        ["steam.open"] = Launch(RemoteScopes.Games, async (t, c) => t.Started(c, "steam.open", await t.Host("steam.open", SteamOpen(c.Args)))),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>The allowlist: the core and the three parts, each name once.</summary>
@@ -388,9 +397,10 @@ public sealed partial class RemoteCommandTable
     {
         var imageBase = _hooks.ImageBase(caller);
         var saved = _savedProfile();
-        var profile = saved is JsonObject ? RemoteProjection.Profile(saved, caller.Scopes, caller.Handles, imageBase, caller.Device.LayoutId) : null;
+        var device = caller.Device;
+        var profile = saved is JsonObject ? RemoteProjection.Profile(saved, caller.Scopes, caller.Handles, imageBase, device.LayoutId, device.InterfaceDesign) : null;
         var snapshot = RemoteProjection.Snapshot(_hooks.Snapshot(), caller.Scopes, caller.Handles, imageBase);
-        RemoteDashboard.KeepHaControls(snapshot, RemoteDashboard.HaShown(saved, caller.Device.LayoutId));
+        RemoteDashboard.KeepHaControls(snapshot, RemoteDashboard.HaShown(saved, device.LayoutId));
         return new JsonObject
         {
             ["profile"] = profile,
@@ -616,17 +626,16 @@ public sealed partial class RemoteCommandTable
         return set;
     }
 
-    /// <summary>"audio.set" of a device. A device never opens the PC's microphone silently (final review H-M2; the
-    /// microphone tile is a direct control on phones): unmuting a microphone of the snapshot (a Capture device that is not
-    /// known to be open already) shows the notice on the PC first ("Mikrofon an"), as the built widget's block "Mikro
-    /// stumm" (RemoteCommands.Launch.cs MuteMicrophones) and Discord do. Muting, the volume and speakers stay quiet.</summary>
+    /// <summary>"audio.set" of a device. Unmuting a microphone of the snapshot (a Capture device that is not known to be
+    /// open already) is reported before it runs, as the built widget's block "Mikro stumm" (MuteMicrophones) and Discord
+    /// are: a device never opens the PC's microphone without a trace. Muting, the volume and speakers leave none.</summary>
     private async Task<JsonNode?> SetAudio(Call c)
     {
         var set = AudioSet(c);
         if (set["mute"] is JsonValue mute && !mute.GetValue<bool>() && set["sessionId"] is null
             && (Field(_hooks.Snapshot()["audio"], "devices") as JsonArray ?? []).OfType<JsonObject>()
                 .Any(d => Text(d["id"]) == Text(set["deviceId"]) && Text(d["flow"]) == "Capture" && Flag(d["mute"]) != false))
-            _hooks.Launched?.Invoke(c.Caller, "audio.set", Loc.T("Mikrofon an", "Microphone on"));
+            _hooks.Launched?.Invoke(c.Caller, "audio.set", RemoteTrail.MicrophoneOn);
         return await Host("audio.set", set);
     }
 
@@ -689,7 +698,7 @@ public sealed partial class RemoteCommandTable
     /// <summary>"PC-Aktionen" (R42): one action of the PC actions widget, only with the device's own grant (the tier
     /// "Bedienen" is checked already) and never more than Windows itself offers where the session is
     /// (<see cref="PcActionAllowed"/>, else "Der PC ist gesperrt."). The host's own "power.action" runs exactly that
-    /// action, built anew; the notice on the PC goes out first (the PC may be gone right after).</summary>
+    /// action, built anew; it is reported first (the PC may be gone right after).</summary>
     private async Task<JsonNode?> RunPcAction(Call c)
     {
         if (!c.Caller.Device.PcActions) throw RemoteRefused.NotGranted();
@@ -713,40 +722,26 @@ public sealed partial class RemoteCommandTable
 
     /* ---------------- launch ---------------- */
 
-    /// <summary>The notice on the PC after a start ("gestartet von …"); the answer passes through.</summary>
-    private JsonNode? Started(Call c, string method, string? label, JsonNode? answer)
+    /// <summary>Reports a start of the core once it went through (a refused or failed one started nothing) and passes the
+    /// answer on. Saved tiles and blocks report before they run (RemoteCommands.Launch.cs): a chain may stop half way.</summary>
+    private JsonNode? Started(Call c, string method, JsonNode? answer)
     {
-        _hooks.Launched?.Invoke(c.Caller, method, label);
+        _hooks.Launched?.Invoke(c.Caller, method, null);
         return answer;
     }
 
-    /// <summary>A game of the library, through the host's start that never asks on the PC (<see cref="RemoteHostHooks.LaunchGame"/>);
-    /// the notice names its title.</summary>
+    /// <summary>A game of the library, through the host's start that never asks on the PC (<see cref="RemoteHostHooks.LaunchGame"/>).</summary>
     private async Task<JsonNode?> LaunchGame(Call c)
     {
         var id = GameId(c.Args);
         if (_hooks.LaunchGame is not { } launch) throw RemoteRefused.PcOnly();
-        var title = await launch(id);
-        return Started(c, "games.launch", title, true);
+        await launch(id);
+        return Started(c, "games.launch", true);
     }
 
-    /// <summary>A music app of the host's catalogue (MusicService checks the id itself); the notice names it as the host's
-    /// list of installed music apps does – a list that cannot be read only leaves the name out, never the start.</summary>
-    private async Task<JsonNode?> LaunchMusicApp(Call c)
-    {
-        var id = MusicApp(c.Args);
-        string? name;
-        try { name = (await Host("media.apps", []) as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(app => Text(app["id"]) == id) is { } app ? Text(app["name"]) : null; }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            Log.Info("remote-command", "music app name: " + ex.GetType().Name);
-            name = null;
-        }
-        return Started(c, "media.launch", name, await Host("media.launch", new() { ["id"] = id }));
-    }
-
-    /// <summary>The music app "media.resume" starts when nothing plays: the one of the last track (the state's "mediaLast").</summary>
-    private string? LastMusicApp() => Text(Field(_hooks.Snapshot()["mediaLast"], "appName"));
+    /// <summary>A music app of the host's catalogue (MusicService checks the id itself).</summary>
+    private async Task<JsonNode?> LaunchMusicApp(Call c) =>
+        Started(c, "media.launch", await Host("media.launch", new() { ["id"] = MusicApp(c.Args) }));
 
     private static string MusicApp(JsonObject args)
     {

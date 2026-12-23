@@ -201,8 +201,8 @@ public static partial class HistoryMetrics
         sample.Add(new("cpu.load", "%", Value("windows/cpu/load")));
         sample.Add(new("cpu.temp", "°C", ProcessorTemperature(readings)?.Value));
         var cpu = readings.Where(s => s.Id.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Id.StartsWith("/amdcpu/", StringComparison.Ordinal)).ToList();
-        var clocks = cpu.Where(s => s.Kind == "Clock" && s.Value is > 0 && !s.Name.Contains("Bus", StringComparison.OrdinalIgnoreCase)).Select(s => s.Value!.Value).ToList();
-        sample.Add(new("cpu.clock", "MHz", clocks.Count == 0 ? null : clocks.Average()));
+        var clocks = HardwareService.CoreClocks(cpu);
+        sample.Add(new("cpu.clock", "MHz", clocks.Length > 0 ? clocks.Average() : Value("windows/cpu/clock/0")));
         var power = cpu.Where(s => s.Kind == "Power" && s.Value != null).ToList();
         sample.Add(new("cpu.power", "W", (power.FirstOrDefault(s => s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase)) ?? power.FirstOrDefault())?.Value));
         sample.Add(new("ram.load", "%", Value("windows/ram/load")));

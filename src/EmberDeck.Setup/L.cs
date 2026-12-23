@@ -12,7 +12,8 @@ namespace EmberDeck.Setup;
 internal static class L
 {
     public static bool English { get; set; } = Initial();
-    public static string T(string german, string english) => English ? english : german;
+    /// <summary>"Wi-Fi" is one word: no line ends at its hyphen.</summary>
+    public static string T(string german, string english) => English ? english.Replace("Wi-Fi", "Wi\u2011Fi") : german;
     public static string Code => English ? "en" : "de";
     /// <summary>Language names in installer/EmberDeck.iss ([Languages]).</summary>
     public static string InnoName => English ? "english" : "german";

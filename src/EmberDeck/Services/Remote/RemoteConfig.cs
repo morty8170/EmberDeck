@@ -65,7 +65,9 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
     public const int MinPort = 1024, MaxPort = 65535;
     private const int InterfaceIdLimit = 128;
 
-    public static RemoteConfig Default { get; } = new(RemoteUsage.Panel, false, DefaultPort, null, true, false);
+    // Cable access is ready when the user enables devices. A panel-only installation still starts no listener.
+    // An explicit false in remote.json survives upgrades and setup. This default never requests an adb download.
+    public static RemoteConfig Default { get; } = new(RemoteUsage.Panel, false, DefaultPort, null, true, UsbEnabled: true);
 
     /// <summary>remote.json in this copy's data folder.</summary>
     public static string DefaultPath => AppPaths.FilePath(FileName);

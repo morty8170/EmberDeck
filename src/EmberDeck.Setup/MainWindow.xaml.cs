@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -21,8 +23,8 @@ namespace EmberDeck.Setup;
 /// The branded front of the installer: welcome with checks, options, progress, done/error. The EmberDeck mark is
 /// the progress indicator (tiles light up along the E, as in the in-app setup), so installer and first run read
 /// as one flow. German or English (L); the language switch sits top right on the first pages.
-/// Arguments: --page=welcome|options|usage|rights|progress|done|consent|consent-details|consent-thanks|error|cancelled shows a page for
-/// screenshots (no install, nothing written), --language=de|en preselects the language. For the consent pages only:
+/// Arguments: --page=welcome|options|usage|rights|rights-own|progress|done|consent|consent-details|consent-thanks|error|cancelled
+/// shows a page for screenshots (no install, nothing written), --language=de|en preselects the language. For the consent pages only:
 /// --stats=offline (the fallback, no request), --stats=loading (the skeleton stays) or --stats-url=http://127.0.0.1:&lt;port&gt;/…
 /// (fixed numbers from a server on this PC; any other address is refused and shows the fallback).
 /// </summary>
@@ -46,10 +48,15 @@ public partial class MainWindow : Window
         // Preselected from the monitor count: more than one monitor most likely means a second screen, otherwise a phone or tablet.
         (MonitorCount() > 1 ? UsagePanel : UsageDevices).IsChecked = true;
         BuildRightRows();
+        RightsAll.IsChecked = true;
+        Track.SizeChanged += (_, _) => FillTrack(animate: false);
         BuildMark();
+        foreach (var (picture, usage) in new[] { (UsagePanelArt, "panel"), (UsageDevicesArt, "devices"), (UsageBothArt, "both") }) picture.Child = SetupArt.Draw(usage, this);
         ApplyTexts();
         PrepareWelcome();
-        SourceInitialized += (_, _) => RoundCorners();
+        ((FrameworkElement)Content).SizeChanged += (_, _) => ApplyLayout();
+        SourceInitialized += (_, _) => { RoundCorners(); FitToScreen(start: true); };
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() => FitToScreen(start: false)));
         // Alt+F4 or the taskbar never close the window while the engine is installing; where cancelling is still
         // possible they ask for it, as the Cancel button does. On the question about the usage numbers they are no
         // answer: nothing is written (EmberDeck asks once at its first start), and EmberDeck still starts as chosen.
@@ -79,28 +86,41 @@ public partial class MainWindow : Window
             AutomationProperties.SetItemStatus(button, active ? L.T("ausgewählt", "selected") : "");
         }
         WelcomeTitle.Text = L.T("EmberDeck installieren", "Install EmberDeck");
-        WelcomeText.Text = L.T("Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home, auf einem zweiten Bildschirm, Handy oder Tablet. Nach der Installation führt dich EmberDeck in wenigen Schritten durch die Einrichtung.",
-            "Your touch dashboard for performance, music, games and smart home, on a second screen, phone or tablet. After installation, EmberDeck guides you through the setup in a few steps.");
+        // First the sentence of the app's own welcome (onboarding/Setup.tsx).
+        WelcomeText.Text = L.T("Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home: auf einem kleinen Bildschirm, auf Handy oder Tablet. Nach der Installation richtest du es in wenigen Schritten ein.",
+            "Your touch dashboard for performance, music, games and smart home: on a small screen, a phone or a tablet. After the installation you set it up in a few steps.");
+        // The three choices in the words of the app's first-run step (onboarding/UsageStep.tsx).
         UsageTitle.Text = L.T("Wie möchtest du EmberDeck nutzen?", "How do you want to use EmberDeck?");
         UsagePanelTitle.Text = L.T("Zweiter Bildschirm", "Second screen");
-        AutomationProperties.SetName(UsagePanel, UsagePanelTitle.Text);
-        UsagePanelText.Text = L.T("EmberDeck läuft auf einem zweiten oder kleinen Bildschirm an diesem PC.", "EmberDeck runs on a second or small screen connected to this PC.");
+        UsagePanelText.Text = L.T("Ein kleiner Monitor oder Touch-Panel neben dem PC.", "A small monitor or touch panel next to the PC.");
         UsageDevicesTitle.Text = L.T("Handy & Tablet", "Phone & tablet");
-        AutomationProperties.SetName(UsageDevices, UsageDevicesTitle.Text);
-        UsageDevicesText.Text = L.T("Ein Handy oder Tablet in deinem Heimnetz zeigt das Dashboard.", "A phone or tablet on your home network shows the dashboard.");
+        UsageDevicesText.Text = L.T("Dein Dashboard auf Handy oder Tablet. Kein zweiter Monitor nötig.", "Your dashboard on a phone or tablet. No second monitor needed.");
         UsageBothTitle.Text = L.T("Beides", "Both");
-        AutomationProperties.SetName(UsageBoth, UsageBothTitle.Text);
-        UsageBothText.Text = L.T("Ein Bildschirm am PC und zusätzlich Handy oder Tablet.", "A screen on the PC and a phone or tablet as well.");
-        // The same words as the app's first-run step (onboarding/UsageStep.tsx): nothing here is final.
+        UsageBothText.Text = L.T("Ein Bildschirm am PC und dazu Handy oder Tablet.", "A screen at the PC plus a phone or tablet.");
+        // What comes after the installation, one column for each thing the choice brings (RefreshUsageNote shows them).
+        UsageNextTitle.Text = L.T("So geht es nach der Installation weiter", "What happens after the installation");
+        NextScreenTitle.Text = L.T("Bildschirm", "Screen");
+        NextAndroidTitle.Text = "Android";
+        NextAndroidText.Text = L.T("Einmal per Kabel, dann über WLAN.", "Once by cable, then over Wi-Fi.");
+        NextAppleTitle.Text = L.T("iPhone und iPad", "iPhone and iPad");
+        NextAppleText.Text = L.T("Per WLAN: Code am PC scannen, in Safari öffnen und zum Home-Bildschirm hinzufügen.", "Over Wi-Fi: scan the code on the PC, open it in Safari and add it to the Home Screen.");
+        // Nothing here is final (the app's step says so too).
         UsageLater.Text = L.T("Du kannst das später jederzeit ändern (Einstellungen → Anzeige & Geräte).", "You can change this any time later (Settings → Display & devices).");
+        UsageLaterBeside.Text = KeepPathTogether(UsageLater.Text);
         UsageBackButton.Content = L.T("Zurück", "Back");
-        UsageInstallButton.Content = L.T("Installieren", "Install");
+        // The question and its three answers in the words of the app's own choice (devices/RightsPart.tsx, RightsChoice).
         RightsTitle.Text = L.T("Was darf ein Handy oder Tablet?", "What may a phone or tablet do?");
+        RightsAllTitle.Text = L.T("Alles erlauben", "Allow everything");
+        RightsAllText.Text = L.T("Steuert den PC und zeigt alle Daten.", "Controls the PC and shows all data.");
+        RightsViewTitle.Text = L.T("Nur ansehen", "View only");
+        RightsViewText.Text = L.T("Zeigt dein Dashboard, ändert aber nichts.", "Shows your dashboard, changes nothing.");
+        RightsOwnTitle.Text = L.T("Selbst wählen", "Let me choose");
+        RightsOwnText.Text = L.T("Du bestimmst jeden Punkt einzeln.", "You decide each point yourself.");
         // The page sets the defaults for new devices: where those are changed later (as the app's step "Was darf das Gerät?").
         RightsLater.Text = L.T("Du kannst das später ändern (Einstellungen → Handy & Tablet → „Standardrechte für neue Geräte“).", "You can change this later (Settings → Phone & tablet → “Default rights for new devices”).");
         RightsNetwork.Text = L.T("Das gilt nur für Geräte, die du am PC koppelst – im WLAN oder per USB-Kabel.", "This applies only to devices you pair on the PC – over Wi-Fi or the USB cable.");
-        // The pairing dialog's Wi-Fi sentence (RemotePairPrompt): every right is preselected here.
-        RightsWifi.Text = L.T("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.", "Unencrypted over Wi-Fi – only in your own home network. Safest over the USB cable with the EmberDeck app.");
+        // Always in sight, with every answer: everything is preselected here.
+        RightsWifi.Text = L.T("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.", "Unencrypted over Wi-Fi – only on your own home network. Safest over the USB cable with the EmberDeck app.");
         RightsBackButton.Content = L.T("Zurück", "Back");
         RightsInstallButton.Content = L.T("Installieren", "Install");
         foreach (var row in _rightRows)
@@ -110,38 +130,51 @@ public partial class MainWindow : Window
             AutomationProperties.SetName(row.Box, row.Title.Text);
             AutomationProperties.SetHelpText(row.Box, row.Detail.Text);
         }
+        ShowRights();
         RefreshUsageNote();
         OptionsButton.Content = L.T("Optionen", "Options");
         InstallButton.Content = InstallButton2.Content = L.T("Installieren", "Install");
         OptionsTitle.Text = L.T("Optionen", "Options");
         AllUsersTitle.Text = L.T("Für alle Benutzer", "For all users");
-        AutomationProperties.SetName(AllUsers, AllUsersTitle.Text);
-        AllUsersText.Text = L.T("Mit EmberDeck-Dienst für CPU-Temperatur und FPS in Spielen. Windows fragt einmal nach Adminrechten.",
-            "With the EmberDeck service for CPU temperature and FPS in games. Windows asks for admin rights once.");
+        AllUsersText.Text = L.T("Mit CPU-Temperatur und FPS in Spielen. Windows fragt einmal nach Adminrechten.",
+            "With CPU temperature and FPS in games. Windows asks for admin rights once.");
         CurrentUserTitle.Text = L.T("Nur für mich", "Just for me");
-        AutomationProperties.SetName(CurrentUser, CurrentUserTitle.Text);
-        CurrentUserText.Text = L.T("Ohne Adminrechte. Die CPU-Temperatur fehlt dann; FPS lassen sich später einmal freischalten.",
-            "Without admin rights. The CPU temperature is then missing; FPS can be enabled once later.");
-        ScopeLockedText.Text = L.T("Wechsel: erst unter Einstellungen → Apps deinstallieren (Einstellungen und Dashboards bleiben), dann neu installieren.",
-            "To switch: first uninstall under Settings → Apps (your settings and dashboards stay), then install again.");
-        PawnIoText.Text = L.T("Treiber für die CPU-Temperatur mitinstallieren (PawnIO, signiert, wird geprüft geladen; bleibt beim Entfernen von EmberDeck erhalten)",
-            "Also install the driver for the CPU temperature (PawnIO, signed, downloaded and verified; stays when EmberDeck is removed)");
-        AutomationProperties.SetName(PawnIoBox, L.T("Treiber für die CPU-Temperatur mitinstallieren", "Also install the driver for the CPU temperature"));
+        CurrentUserText.Text = L.T("Ohne Adminrechte. Die CPU-Temperatur fehlt; FPS kannst du später freischalten.",
+            "Without admin rights. No CPU temperature; you can enable FPS later.");
+        // A screen reader says a tile's title and then its sentence, as for the switches with a detail.
+        foreach (var (tile, title, detail) in new[]
+        {
+            (AllUsers, AllUsersTitle, AllUsersText), (CurrentUser, CurrentUserTitle, CurrentUserText),
+            (UsagePanel, UsagePanelTitle, UsagePanelText), (UsageDevices, UsageDevicesTitle, UsageDevicesText), (UsageBoth, UsageBothTitle, UsageBothText),
+            (RightsAll, RightsAllTitle, RightsAllText), (RightsView, RightsViewTitle, RightsViewText), (RightsOwn, RightsOwnTitle, RightsOwnText),
+        })
+        {
+            AutomationProperties.SetName(tile, title.Text);
+            AutomationProperties.SetHelpText(tile, detail.Text);
+        }
+        ScopeLockedText.Text = L.T("Zum Wechseln erst in Windows deinstallieren (Einstellungen → Apps), dann neu installieren. Deine Daten bleiben.",
+            "To switch, first uninstall it in Windows (Settings → Apps), then install again. Your data stays.");
+        PawnIoTitle.Text = L.T("Treiber für die CPU-Temperatur mitinstallieren", "Also install the driver for the CPU temperature");
+        PawnIoText.Text = L.T("PawnIO, signiert und vor der Installation geprüft (bleibt beim Entfernen von EmberDeck erhalten)",
+            "PawnIO, signed and verified before it is installed (stays when EmberDeck is removed)");
+        AutomationProperties.SetName(PawnIoBox, PawnIoTitle.Text);
+        AutomationProperties.SetHelpText(PawnIoBox, PawnIoText.Text);
         PawnIoBox.ToolTip = L.T("PawnIO: offizieller, signierter Treiber. Setup lädt genau diese Version, prüft Prüfsumme und Signatur und installiert sie. Bleibt beim Entfernen von EmberDeck erhalten.",
             "PawnIO: official, signed driver. Setup downloads exactly this version, checks its checksum and signature and installs it. It stays when EmberDeck is removed.");
+        FolderLabel.Text = L.T("Ordner", "Folder");
         AutomationProperties.SetName(FolderBox, L.T("Installationsordner", "Installation folder"));
         BrowseButton.Content = L.T("Ändern …", "Change …");
         DesktopBox.Content = L.T("Desktop-Verknüpfung", "Desktop shortcut");
         AutostartBox.Content = L.T("Mit Windows starten", "Start with Windows");
         AutostartBox.ToolTip = L.T("Mit einem zweiten Bildschirm startet EmberDeck nur, wenn dieser angeschlossen ist.", "With a second screen, EmberDeck only starts when that screen is connected.");
         UpdatesBox.Content = L.T("Updates automatisch installieren", "Install updates automatically");
-        UpdatesBox.ToolTip = L.T("Neue Versionen von GitHub werden nach einem kurzen Hinweis selbst installiert, nur mit gültiger Signatur. Ohne Haken meldet EmberDeck sie nur. Änderbar unter Einstellungen → Hilfe & Info.", "New versions from GitHub are installed by themselves after a short notice, only with a valid signature. Without the tick EmberDeck only reports them. Can be changed under Settings → Help & info.");
+        UpdatesBox.ToolTip = L.T("Neue Versionen von GitHub werden nach einem kurzen Hinweis selbst installiert, nur mit gültiger Signatur. Ausgeschaltet meldet EmberDeck sie nur. Änderbar unter Einstellungen → Hilfe & Info.", "New versions from GitHub are installed by themselves after a short notice, only with a valid signature. Switched off, EmberDeck only reports them. Can be changed under Settings → Help & info.");
         StartBox.Content = L.T("Danach starten und einrichten", "Start and set up afterwards");
         BackButton.Content = L.T("Zurück", "Back");
         ProgressTitle.Text = L.T("Wird installiert …", "Installing …");
         StageText.Text = L.T("Wird vorbereitet …", "Preparing …");
         DoneTitle.Text = L.T("EmberDeck ist bereit", "EmberDeck is ready");
-        DoneText.Text = L.T("Gleich startet die Einrichtung: Bildschirm oder Handy, Dashboard und Design in wenigen Schritten.", "The setup starts in a moment: screen or phone, dashboard and design in a few steps.");
+        DoneText.Text = NextSteps(Usage, startsNow: true);
         DoneCloseButton.Content = L.T("Schließen", "Close");
         LaunchButton.Content = L.T("Jetzt einrichten", "Set up now");
         ErrorTitle.Text = L.T("Das hat nicht geklappt", "That did not work");
@@ -152,6 +185,7 @@ public partial class MainWindow : Window
         ErrorCloseButton.Content = L.T("Schließen", "Close");
         ApplyConsentTexts();
         FillSecurityPage();
+        ApplyLayout();
     }
 
     /// <summary>The question about the anonymous usage numbers and its privacy details (the binding wording of the
@@ -277,20 +311,29 @@ public partial class MainWindow : Window
         byte M(int i) => (byte)Math.Round(C(a, i) * (1 - k) + C(b, i) * k);
         return Color.FromRgb(M(1), M(3), M(5));
     }
+    /// <summary>A key that is not lit, as in the app's setup (setup.css, .setup-mark).</summary>
+    private static readonly Color Unlit = Color.FromRgb(0x2b, 0x26, 0x30);
     private void BuildMark()
     {
         for (var i = 0; i < 9; i++)
         {
             int c = i % 3, r = i / 3;
             var dim = c == 2 && r == 1;
+            var color = dim ? Color.FromRgb(0x3a, 0x2f, 0x40) : Mix("#ff7a59", "#d63d8f", (c + r) / 4.0);
             var tile = new Border
             {
                 Width = 30, Height = 30, CornerRadius = new CornerRadius(8.75), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(7.5 + c * 37.5, 7.5 + r * 37.5, 0, 0), Tag = dim ? Color.FromRgb(0x3a, 0x2f, 0x40) : Mix("#ff7a59", "#d63d8f", (c + r) / 4.0),
-                Background = new SolidColorBrush(Color.FromRgb(0x2a, 0x25, 0x30)), RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform(1, 1),
+                Margin = new Thickness(7.5 + c * 37.5, 7.5 + r * 37.5, 0, 0), Tag = color, BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(0x12, 0xff, 0xff, 0xff)),
+                Background = new SolidColorBrush(Unlit), RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform(1, 1),
             };
             _tiles[i] = tile;
             Mark.Children.Add(tile);
+            // The small one beside the title: always lit, for the pages without the big one.
+            TitleMark.Children.Add(new Border
+            {
+                Width = 6, Height = 6, CornerRadius = new CornerRadius(1.8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(c * 8, r * 8, 0, 0), Background = new SolidColorBrush(color),
+            });
         }
     }
     private Border Tile(int c, int r) => _tiles[r * 3 + c];
@@ -302,7 +345,7 @@ public partial class MainWindow : Window
     }
     private void SetTile(Border tile, bool on, bool animate, int order)
     {
-        var target = on ? (Color)tile.Tag : Color.FromRgb(0x2a, 0x25, 0x30);
+        var target = on ? (Color)tile.Tag : Unlit;
         var brush = (SolidColorBrush)tile.Background;
         if (brush.Color == target) return;
         if (brush.IsFrozen) tile.Background = brush = brush.Clone();
@@ -321,8 +364,93 @@ public partial class MainWindow : Window
     private void AnimateMark() => LightTiles(9, animate: true);
 
     /* ---------------- pages ---------------- */
+    private FrameworkElement? _page;
+    /// <summary>The gaps around the parts of a page as the markup has them (a low window halves them, ApplyLayout).</summary>
+    private readonly Dictionary<FrameworkElement, Thickness> _gaps = new();
+
+    /// <summary>What stands beside the page for this page and window size: the pages with a choice (options, usage, rights)
+    /// take the whole width, so all of it is visible above the main button, and so does every page in a narrow window; the
+    /// small mark then stands beside the title. A low window halves the gaps, saves the mark beside the community numbers
+    /// and names those pages in the title bar. In a window too narrow for two or three columns they stand in one.</summary>
+    private void ApplyLayout()
+    {
+        var content = (FrameworkElement)Content;
+        var width = content.ActualWidth > 0 ? content.ActualWidth : Width;
+        var height = content.ActualHeight > 0 ? content.ActualHeight : Height;
+        var wide = new[] { (Page: (FrameworkElement)OptionsPage, Title: OptionsTitle), (UsagePage, UsageTitle), (RightsPage, RightsTitle) };
+        var side = width >= 760 && wide.All(w => w.Page != _page);
+        var low = height < 500;
+        Side.Visibility = Glow.Visibility = side ? Visibility.Visible : Visibility.Collapsed;
+        TitleMark.Visibility = side ? Visibility.Collapsed : Visibility.Visible;
+        SideColumn.Width = new GridLength(side ? 246 : 0);
+        PageArea.Margin = low ? new Thickness(28, 0, 32, 14) : new Thickness(28, 4, 32, 28);
+        // With half the gaps and smaller titles, what fits into a low window stays in sight without scrolling.
+        foreach (var part in new FrameworkElement[]
+        {
+            WelcomePage, WelcomeScroll, Checks, TargetText, UsageNextTitle, NoticePage, NoticeScroll, NoticeListTitle, NoticeFooter, ProgressPage, PercentText,
+            StageText, StageList, DonePage, ErrorPage, ConsentPage, ConsentHead, ConsentScroll, ConsentChecklist, ConsentData,
+        })
+        {
+            if (!_gaps.TryGetValue(part, out var gap)) _gaps[part] = gap = part.Margin;
+            part.Margin = low ? new Thickness(gap.Left, gap.Top / 2, gap.Right, gap.Bottom / 2) : gap;
+        }
+        foreach (var title in new[] { WelcomeTitle, ProgressTitle, DoneTitle, ErrorTitle }) title.FontSize = low ? 24 : 30;
+        NoticeTitle.FontSize = low ? 22 : 24;
+        Mark.Visibility = low && _page == ConsentPage ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var (page, title) in wide)
+        {
+            title.Visibility = low ? Visibility.Collapsed : Visibility.Visible;
+            page.Margin = new Thickness(0, low ? 0 : 8, 0, 0);
+        }
+        var named = wide.FirstOrDefault(w => low && w.Page == _page).Title;
+        TitleText.Text = named != null ? "EmberDeck Setup · " + named.Text : "EmberDeck Setup";
+        var narrow = width < 600;
+        ArrangeColumns(narrow);
+        // The pictures stand above the words, in a narrow window beside them. An 800 × 480 panel shows them smaller, so
+        // the whole page stays in sight.
+        var tight = height < 480;
+        foreach (var (tile, picture) in new[] { (UsagePanel, UsagePanelArt), (UsageDevices, UsageDevicesArt), (UsageBoth, UsageBothArt) })
+        {
+            tile.Padding = tight ? new Thickness(15, 11, 15, 11) : new Thickness(15);
+            DockPanel.SetDock(picture, narrow ? Dock.Left : Dock.Top);
+            picture.Height = narrow ? 42 : tight ? 40 : 66;
+            picture.Margin = narrow ? new Thickness(0, 0, 14, 0) : new Thickness(0, 0, 0, tight ? 6 : 9);
+        }
+        // Three answers beside each other in a smaller window: their words get the room of the icons.
+        foreach (var icon in new[] { RightsAllIcon, RightsViewIcon, RightsOwnIcon }) icon.Visibility = width >= 600 && width < 760 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Tiles, switches and answers beside each other, or below each other in a narrow window.</summary>
+    private void ArrangeColumns(bool narrow)
+    {
+        ScopeTiles.Columns = narrow ? 1 : 2;
+        // An update has one switch left there: over the whole width, below the driver's.
+        OptionSwitches.Columns = narrow || _existing != null ? 1 : 2;
+        // The notes between the two buttons of a page stand above them.
+        foreach (var note in new[] { PlaceNote, RightsWifi })
+        {
+            Grid.SetRow(note, narrow ? 0 : 1); Grid.SetColumn(note, narrow ? 0 : 1); Grid.SetColumnSpan(note, narrow ? 3 : 1);
+            note.Margin = narrow ? new Thickness(0, 0, 0, 8) : new Thickness(16, 0, 16, 0);
+            note.TextAlignment = narrow ? TextAlignment.Left : TextAlignment.Right;
+        }
+        foreach (var answers in new[] { ConsentAnswers, ThanksActions }) (answers.Rows, answers.Columns) = narrow ? (2, 1) : (1, 2);
+        UsageLater.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+        UsageLaterBeside.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        UsageTiles.Columns = RightsTiles.Columns = narrow ? 1 : 3;
+        (UsageNext.Rows, UsageNext.Columns) = narrow ? (0, 1) : (1, 0);
+        RightsGap.Width = new GridLength(narrow ? 0 : 32);
+        RightsSecond.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        for (var i = 0; i < _rightRows.Count; i++)
+        {
+            Grid.SetRow(_rightRows[i].Box, narrow ? i : i / 2);
+            Grid.SetColumn(_rightRows[i].Box, narrow ? 0 : i % 2 * 2);
+        }
+    }
+
     private void Show(FrameworkElement page)
     {
+        _page = page;
+        ApplyLayout();
         foreach (var p in new FrameworkElement[] { WelcomePage, OptionsPage, UsagePage, RightsPage, NoticePage, GuidePage, ProgressPage, DonePage, ConsentPage, ErrorPage }) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         // The language is chosen before installing; afterwards the switch would only change half the texts.
         LanguageSwitch.Visibility = page == WelcomePage || page == OptionsPage || page == UsagePage || page == RightsPage || page == NoticePage || page == GuidePage ? Visibility.Visible : Visibility.Collapsed;
@@ -350,13 +478,19 @@ public partial class MainWindow : Window
         AllUsers.IsEnabled = !_payload.TestBuild && _existing == null;
         CurrentUser.IsEnabled = _existing == null;
         if (!_directoryTouched) FolderBox.Text = _existing?.Location is { Length: > 0 } location ? location : Engine.DefaultDirectory(AllUsers.IsChecked == true, _payload.Title);
-        FolderBox.IsEnabled = _existing == null;
+        FolderBox.IsEnabled = BrowseButton.IsEnabled = _existing == null;
+        ScopeTiles.Visibility = FolderRow.Visibility = _existing == null ? Visibility.Visible : Visibility.Collapsed;
         ScopeLockedText.Visibility = _existing != null ? Visibility.Visible : Visibility.Collapsed;
-        // An update keeps the update mode from the settings and the shortcuts of the installation (the engine passes no
-        // tasks for an update); only a new installation asks.
+        InstalledInfo.Visibility = ScopeLockedText.Visibility;
+        InstalledScope.Text = AllUsers.IsChecked == true ? L.T("Installiert für alle Benutzer", "Installed for all users") : L.T("Nur für dich installiert", "Installed just for you");
+        InstalledPlace.Text = FolderBox.Text;
+        // An update keeps the update mode and the autostart from the settings and the shortcuts of the installation (the
+        // engine passes no tasks for an update); only a new installation asks.
         UpdatesBox.Visibility = DesktopBox.Visibility = _existing == null ? Visibility.Visible : Visibility.Collapsed;
+        AutostartBox.Visibility = UpdatesBox.Visibility;
         if (_existing != null)
         {
+            StartBox.Content = L.T("Danach starten", "Start afterwards");
             var newer = CompareVersions(_existing.Version, _payload.Version);
             WelcomeTitle.Text = newer > 0 ? L.T("Neuere Version installiert", "Newer version installed") : newer == 0 ? L.T("EmberDeck reparieren", "Repair EmberDeck") : L.T("EmberDeck aktualisieren", "Update EmberDeck");
             WelcomeText.Text = newer > 0
@@ -366,7 +500,7 @@ public partial class MainWindow : Window
                     $"Version {_existing.Version} is already installed. Installing again replaces the program files; your settings and dashboards stay.")
                 : L.T($"Aktualisiert Version {_existing.Version} auf {_payload.Version}. Deine Einstellungen, Dashboards und Zugangsdaten bleiben erhalten.",
                     $"Updates version {_existing.Version} to {_payload.Version}. Your settings, dashboards and credentials stay.");
-            InstallButton.Content = newer > 0 ? L.T("Trotzdem installieren", "Install anyway") : newer == 0 ? L.T("Erneut installieren", "Install again") : L.T("Aktualisieren", "Update");
+            InstallButton.Content = InstallButton2.Content = newer > 0 ? L.T("Trotzdem installieren", "Install anyway") : newer == 0 ? L.T("Erneut installieren", "Install again") : L.T("Aktualisieren", "Update");
         }
         RefreshChecks();
     }
@@ -378,7 +512,9 @@ public partial class MainWindow : Window
         AddCheck(supported, supported ? windows : windows + ": " + reason);
         var free = Engine.FreeBytes(FolderBox.Text);
         var enough = free < 0 || free > _payload.InstalledBytes * 1.2;
-        AddCheck(enough, free < 0 ? L.T("Freier Speicher: nicht lesbar", "Free space: cannot be read") : L.T($"{Format(free)} frei · braucht etwa {Format(_payload.InstalledBytes)}", $"{Format(free)} free · needs about {Format(_payload.InstalledBytes)}"));
+        var tooSmall = L.T($"Zu wenig Platz: {Format(free)} frei, etwa {Format((long)(_payload.InstalledBytes * 1.2))} nötig", $"Not enough space: {Format(free)} free, about {Format((long)(_payload.InstalledBytes * 1.2))} needed");
+        AddCheck(enough, free < 0 ? L.T("Freier Speicher: nicht lesbar", "Free space: cannot be read") : !enough ? tooSmall
+            : L.T($"{Format(free)} frei · braucht etwa {Format(_payload.InstalledBytes)}", $"{Format(free)} free · needs about {Format(_payload.InstalledBytes)}"));
         var webview = Engine.WebView2Installed();
         AddCheck(webview, webview ? L.T("Microsoft WebView2 ist vorhanden", "Microsoft WebView2 is present") : L.T("Microsoft WebView2 fehlt (wird für die Oberfläche gebraucht)", "Microsoft WebView2 is missing (needed for the interface)"),
             webview ? null : L.T("Jetzt installieren", "Install now"), OnInstallWebView);
@@ -389,12 +525,19 @@ public partial class MainWindow : Window
                 "The existing installation is outside “Program Files” and cannot be updated like this: please uninstall it under Settings → Apps → Installed apps (your settings stay) and install again.")
             : L.T("Für alle Benutzer nur unter „Programme“: in anderen Ordnern könnten alle Konten die Programmdateien verändern.",
                 "For all users only under “Program Files”: in other folders every account could change the program files."));
+        // The list above belongs to the welcome page; the options page says beside its button why that is grey.
+        PlaceNote.Text = !supported ? reason : !enough ? tooSmall + "." : placeOk ? "" : _existing != null
+            ? L.T("Die vorhandene Installation liegt außerhalb von „Programme“. Bitte zuerst deinstallieren.", "The existing installation is outside “Program Files”. Please uninstall it first.")
+            : L.T("Für alle Benutzer geht nur ein Ordner unter „Programme“.", "For all users, only a folder under “Program Files” works.");
+        PlaceNote.Visibility = PlaceNote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         InstallButton.IsEnabled = InstallButton2.IsEnabled = UsageInstallButton.IsEnabled = SecurityInstallButton.IsEnabled = NoticeInstallButton.IsEnabled = supported && enough && _payload.Present && placeOk;
         // Smart App Control: a note with the way to the details, never a reason to refuse the installation.
         if (ProtectionNoteNeeded) AddCheck(false, _sac!.State == SmartAppControlState.On
                 ? L.T("Intelligente App-Steuerung ist eingeschaltet: Windows kann einzelne Teile blockieren", "Smart App Control is on: Windows may block some parts")
                 : L.T("Intelligente App-Steuerung prüft noch (Auswertungsmodus)", "Smart App Control is still evaluating (evaluation mode)"),
             L.T("Mehr erfahren", "Learn more"), (_, _) => ShowNotice());
+        FolderBox.ToolTip = FolderBox.Text;
+        TargetText.ToolTip = FolderBox.Text;
         TargetText.Text = (CurrentUser.IsChecked == true ? L.T("Nur für dich", "Just for you") : L.T("Für alle Benutzer", "For all users")) + " · " + FolderBox.Text;
         // CPU temperature: the service needs the PawnIO driver (Intel, AMD Ryzen). Offered only where it is missing and an
         // installation for all users can install it.
@@ -416,21 +559,26 @@ public partial class MainWindow : Window
         row.Children.Add(icon);
         if (action != null)
         {
-            var button = new Button { Content = action, Style = (Style)FindResource("Link"), MinHeight = 32, Margin = new Thickness(8, -6, 0, 0) };
+            var button = new Button { Content = action, Style = (Style)FindResource("Link"), Margin = new Thickness(8, -4, 0, -4) };
             button.Click += onAction;
             DockPanel.SetDock(button, Dock.Right);
             row.Children.Add(button);
         }
-        row.Children.Add(new TextBlock { Text = text, Style = (Style)FindResource("Body"), Foreground = (Brush)FindResource(ok ? "Ink" : "Muted") });
+        // Beside a button the short text stands in its middle.
+        var label = new TextBlock { Text = text, Style = (Style)FindResource("Body"), Foreground = (Brush)FindResource(ok ? "Ink" : "Muted"), VerticalAlignment = action != null ? VerticalAlignment.Center : VerticalAlignment.Top };
+        row.Children.Add(label);
         Checks.Children.Add(row);
     }
 
-    private static string Format(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.#} GB" : $"{bytes / (double)(1 << 20):0} MB";
+    /// <summary>342,4 GB in German, 342.4 GB in English, whatever Windows is set to.</summary>
+    private static string Format(long bytes) => bytes >= 1L << 30
+        ? (bytes / (double)(1L << 30)).ToString("0.#", new NumberFormatInfo { NumberDecimalSeparator = L.T(",", ".") }) + " GB"
+        : $"{bytes / (double)(1 << 20):0} MB";
     /// <summary>SemVer order (pre-releases before the release of the same core); 0 when one of them is not a version.</summary>
     private static int CompareVersions(string a, string b) => SemVer.Compare(a, b) ?? 0;
 
     /* ---------------- events ---------------- */
-    private void OnDrag(object sender, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); }
+    private void OnDrag(object sender, MouseButtonEventArgs e) { if (e.ButtonState != MouseButtonState.Pressed) return; DragMove(); FitToScreen(start: false); }
     private void OnClose(object sender, RoutedEventArgs e) { if (!_installing) Close(); else if (CanCancel) RequestCancel(); }
     private void OnCancelInstall(object sender, RoutedEventArgs e) => RequestCancel();
 
@@ -454,7 +602,7 @@ public partial class MainWindow : Window
         CancelInstallButton.Visibility = CanCancel || _cancel?.Requested == true ? Visibility.Visible : Visibility.Collapsed;
         CloseButton.IsEnabled = !_installing || CanCancel;
     }
-    private void OnOptions(object sender, RoutedEventArgs e) { Show(OptionsPage); AllUsers.Focus(); }
+    private void OnOptions(object sender, RoutedEventArgs e) { Show(OptionsPage); if (!AllUsers.Focus() && !CurrentUser.Focus() && !PawnIoBox.Focus()) StartBox.Focus(); }
 
     /* ---------------- usage (new installations) ---------------- */
     private static int MonitorCount()
@@ -464,16 +612,39 @@ public partial class MainWindow : Window
     }
     private string Usage => UsageBoth.IsChecked == true ? "both" : UsageDevices.IsChecked == true ? "devices" : "panel";
     private void OnUsage(object sender, RoutedEventArgs e) { if (IsLoaded) RefreshUsageNote(); }
-    /// <summary>What the choice means for the Windows firewall, in the current language (nothing for a second screen alone).</summary>
+    /// <summary>What the choice brings, in the current language: what happens after the installation (one column each for
+    /// the screen, Android and iPhone/iPad), what it means for the Windows firewall (nothing for a second screen alone),
+    /// and the main button, which leads on to the rights as long as a phone or tablet is part of the choice.</summary>
     private void RefreshUsageNote()
     {
-        var devices = Usage is "devices" or "both";
+        var devices = DeviceRightsChoice.Needed(Usage);
+        NextScreen.Visibility = Usage == "devices" ? Visibility.Collapsed : Visibility.Visible;
+        NextAndroid.Visibility = NextApple.Visibility = devices ? Visibility.Visible : Visibility.Collapsed;
+        // EmberDeck's setup asks for the screen only when there is more than one.
+        NextScreenText.Text = MonitorCount() > 1
+            ? L.T("EmberDeck fragt dich, auf welchem Bildschirm es laufen soll.", "EmberDeck asks you which screen it should run on.")
+            : L.T("Schließ ihn am besten vorher an, dann kannst du ihn gleich auswählen.", "Connect it first, so you can choose it right away.");
         UsageNote.Text = !devices ? ""
             : CurrentUser.IsChecked == true
-                ? L.T("Ohne Adminrechte öffnet Setup keine Firewall-Regel. EmberDeck fragt bei der Einrichtung, ob Windows den Zugriff aus deinem Heimnetz erlauben soll.",
-                    "Without admin rights Setup adds no firewall rule. EmberDeck asks during its setup whether Windows should allow access from your home network.")
-                : L.T("Windows fragt einmal nach Adminrechten: Setup erlaubt EmberDeck dafür in der Firewall nur Zugriffe aus deinem privaten Heimnetz.",
-                    "Windows asks for admin rights once: Setup allows EmberDeck in the firewall only for access from your private home network.");
+                ? L.T("Ohne Adminrechte öffnet Setup keine Firewall-Regel. EmberDeck fragt dich bei der Einrichtung danach.",
+                    "Without admin rights Setup adds no firewall rule. EmberDeck asks you about it during its setup.")
+                : L.T("Windows fragt einmal nach Adminrechten: Setup erlaubt EmberDeck in der Firewall nur Zugriffe aus deinem Heimnetz.",
+                    "Windows asks for admin rights once: Setup allows EmberDeck in the firewall only for access from your home network.");
+        UsageNote.Visibility = devices ? Visibility.Visible : Visibility.Collapsed;
+        UsageInstallButton.Content = devices ? L.T("Weiter", "Next") : L.T("Installieren", "Install");
+    }
+    /// <summary>What to have at hand for a phone or tablet, the same words while installing and on the done page.</summary>
+    private static string DeviceReady => L.T("Halte dein Handy oder Tablet bereit: Android mit USB-Kabel, iPhone und iPad im WLAN.", "Have your phone or tablet ready: Android with a USB cable, iPhone and iPad on Wi-Fi.");
+    private void ShowProgressNext(bool devices)
+    {
+        ProgressNext.Text = devices ? L.T("Danach geht es mit der Einrichtung weiter. ", "Next, you set up EmberDeck. ") + DeviceReady : "";
+        ProgressNext.Visibility = devices ? Visibility.Visible : Visibility.Collapsed;
+    }
+    /// <summary>The done page of a new installation, for the usage that was chosen.</summary>
+    private static string NextSteps(string usage, bool startsNow)
+    {
+        var start = startsNow ? L.T("Gleich startet die Einrichtung.", "EmberDeck starts in a moment.") : L.T("Beim ersten Start richtest du EmberDeck in wenigen Schritten ein.", "The first time it starts, you set up EmberDeck in a few steps.");
+        return start + " " + (DeviceRightsChoice.Needed(usage) ? DeviceReady : L.T("Du wählst Bildschirm, Dashboard und Design.", "You choose the screen, dashboard and design."));
     }
     private void OnBack(object sender, RoutedEventArgs e) { RefreshChecks(); Show(WelcomePage); }
 
@@ -488,44 +659,54 @@ public partial class MainWindow : Window
     }
     private readonly System.Collections.Generic.List<RightRow> _rightRows = new();
 
-    /// <summary>One check box per row of DeviceRightsChoice.Items, in its order, all checked as the table says. Without
-    /// "Bedienen" the rows that need it stay off and cannot be turned on.</summary>
+    /// <summary>The answer and what it hands over (DeviceRightsChoice.State); the page only shows it.</summary>
+    private readonly DeviceRightsChoice.State _rights = new();
+
+    /// <summary>One switch per row of DeviceRightsChoice.Items, in its order, for "Selbst wählen". Two beside each other,
+    /// read line by line (ArrangeColumns).</summary>
     private void BuildRightRows()
     {
         foreach (var item in DeviceRightsChoice.Items)
         {
+            RightsList.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var title = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap };
-            var detail = new TextBlock { Style = (Style)FindResource("Body"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
-            var box = new CheckBox { Style = (Style)FindResource("Check"), IsChecked = item.Default, Margin = new Thickness(0, 0, 0, 4), Content = new StackPanel { Children = { title, detail } } };
+            var detail = new TextBlock { Style = (Style)FindResource("Small"), FontSize = 12, LineHeight = 16 };
+            // The titles of a line stand level, whatever their details need; so do the switches.
+            var box = new CheckBox { Style = (Style)FindResource("Check"), VerticalContentAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 6), Content = new StackPanel { Children = { title, detail } } };
             box.Checked += OnRightChanged; box.Unchecked += OnRightChanged;
             _rightRows.Add(new RightRow(item, box, title, detail));
             RightsList.Children.Add(box);
         }
     }
+    /// <summary>One of the three tiles. "Selbst wählen" opens the switches as the answer before left them.</summary>
+    private void OnRightsAnswer(object sender, RoutedEventArgs e)
+    {
+        _rights.Choose(sender == RightsOwn ? DeviceRightsChoice.Answer.Own : sender == RightsView ? DeviceRightsChoice.Answer.ViewOnly : DeviceRightsChoice.Answer.Everything);
+        ShowRights();
+        if (sender == RightsOwn && !_reducedMotion) RightsList.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+    }
     private void OnRightChanged(object sender, RoutedEventArgs e)
     {
-        var control = _rightRows[0].Box;
-        if (sender != control) return;
-        // The rows that need "Bedienen" follow it: off and locked without it; with it back on they return as they were.
-        foreach (var row in _rightRows.Skip(1).Where(r => r.Item.Token != "data"))
-        {
-            if (control.IsChecked != true)
-            {
-                if (row.Box.IsEnabled) _rightsBeforeControlOff[row.Item.Token] = row.Box.IsChecked == true;
-                row.Box.IsEnabled = false;
-                row.Box.IsChecked = false;
-            }
-            else
-            {
-                row.Box.IsEnabled = true;
-                row.Box.IsChecked = _rightsBeforeControlOff.TryGetValue(row.Item.Token, out var before) ? before : row.Item.Default;
-            }
-        }
+        if (_showingRights) return;
+        _rights.Switch(_rightRows.FindIndex(r => r.Box == sender), ((CheckBox)sender).IsChecked == true);
+        ShowRights();
     }
-    /// <summary>What the rows were when "Bedienen" was switched off (they come back with it).</summary>
-    private readonly System.Collections.Generic.Dictionary<string, bool> _rightsBeforeControlOff = new();
+    /// <summary>The switches are being set here, not by the person.</summary>
+    private bool _showingRights;
+    /// <summary>What stands below the tiles: what the answer includes, or with "Selbst wählen" the switches in its place.
+    /// They always show what is handed over.</summary>
+    private void ShowRights()
+    {
+        _showingRights = true;
+        for (var i = 0; i < _rightRows.Count; i++) _rightRows[i].Box.IsChecked = _rights.Rows[i];
+        _showingRights = false;
+        var own = _rights.Answer == DeviceRightsChoice.Answer.Own;
+        RightsList.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
+        RightsAbout.Visibility = own ? Visibility.Collapsed : Visibility.Visible;
+        RightsIncludes.Text = DeviceRightsChoice.Includes(_rights.Answer, L.English);
+    }
     /// <summary>The token list of the rights page (DeviceRightsChoice.Tokens), empty for a usage without phones and tablets.</summary>
-    private string DeviceRightsTokens => DeviceRightsChoice.Needed(Usage) ? DeviceRightsChoice.Tokens(_rightRows.Select(r => r.Box.IsChecked == true).ToList()) : "";
+    private string DeviceRightsTokens => DeviceRightsChoice.Needed(Usage) ? DeviceRightsChoice.Tokens(_rights.Rows) : "";
     private void OnRightsBack(object sender, RoutedEventArgs e) { RefreshUsageNote(); Show(UsagePage); (UsagePanel.IsChecked == true ? UsagePanel : UsageDevices.IsChecked == true ? UsageDevices : UsageBoth).Focus(); }
     private void OnScope(object sender, RoutedEventArgs e)
     {
@@ -565,7 +746,7 @@ public partial class MainWindow : Window
     }
     private void OnUserInstall(object sender, RoutedEventArgs e) { CurrentUser.IsChecked = true; if (!_directoryTouched) FolderBox.Text = Engine.DefaultDirectory(false, _payload.Title); Go(SetupFlow.Button.UserInstall); }
 
-    /// <summary>The usage page's own "Installieren" was pressed (a new installation never installs without it).</summary>
+    /// <summary>The usage page's own main button was pressed (a new installation never installs without it).</summary>
     private bool _usageConfirmed;
     /// <summary>The rights page's own "Installieren" was pressed (only asked with a phone or tablet in the usage).</summary>
     private bool _rightsConfirmed;
@@ -582,7 +763,7 @@ public partial class MainWindow : Window
                 break;
             case SetupFlow.Step.Rights:
                 Show(RightsPage);
-                _rightRows[0].Box.Focus();
+                (RightsOwn.IsChecked == true ? RightsOwn : RightsView.IsChecked == true ? RightsView : RightsAll).Focus();
                 break;
             case SetupFlow.Step.Notice: ShowNotice(); break;
             case SetupFlow.Step.Confirm: ShowConfirm(); break;
@@ -600,6 +781,7 @@ public partial class MainWindow : Window
         ProgressTitle.Text = _existing != null ? L.T("Wird aktualisiert …", "Updating …") : L.T("Wird installiert …", "Installing …");
         SetProgress(0, L.T("Wird vorbereitet …", "Preparing …"));
         BuildStages(allUsers, _existing != null);
+        ShowProgressNext(_existing == null && DeviceRightsChoice.Needed(Usage));
         LightTiles(0, animate: false);
         // The done page of a new installation asks about the anonymous usage numbers when the data folder EmberDeck will
         // use has no decision yet; its community numbers load meanwhile (in the background, never waited for).
@@ -635,8 +817,8 @@ public partial class MainWindow : Window
             SetProgress(100, L.T("Fertig.", "Done."));
             LightTiles(9, animate: true);
             DoneTitle.Text = _existing != null ? L.T("EmberDeck ist aktualisiert", "EmberDeck is updated") : L.T("EmberDeck ist bereit", "EmberDeck is ready");
-            DoneText.Text = _existing != null ? L.T("Deine Einstellungen und Dashboards sind geblieben. In „Hilfe & Info“ siehst du, was neu ist.", "Your settings and dashboards stayed. “Help & info” shows what is new.")
-                : L.T("Gleich startet die Einrichtung: Bildschirm oder Handy, Dashboard und Design in wenigen Schritten.", "The setup starts in a moment: screen or phone, dashboard and design in a few steps.");
+            DoneText.Text = _existing != null ? L.T("Deine Einstellungen und Dashboards sind geblieben. In „Hilfe & Info“ siehst du, was neu ist.", "Your settings and dashboards are unchanged. “Help & info” shows what is new.")
+                : NextSteps(options.Usage, options.StartAfter);
             var notes = "";
             // Installed, but a part did not start (e.g. the CPU sensor service): EmberDeck runs, the value is missing.
             if (result.Warning != null) notes += " " + L.T("Hinweis: ", "Note: ") + result.Warning + " " + L.T("CPU-Temperatur und FPS über den Dienst fehlen; alles andere funktioniert.", "CPU temperature and FPS through the service are missing; everything else works.");
@@ -658,18 +840,7 @@ public partial class MainWindow : Window
             if (_existing == null && !_payload.TestBuild) { Engine.SetUpdateMode(UpdatesBox.IsChecked == true); Engine.SetUsage(options.Usage); Engine.SetDeviceRights(options.DeviceRights); }
             if (options.StartAfter && !_askConsent) { await Task.Delay(_reducedMotion ? 400 : 1300); Launch(); }
         }
-        else if (result.Cancelled)
-        {
-            // Cancel page: what happened to the files, then close or start again.
-            ErrorTitle.Text = L.T("Installation abgebrochen", "Installation cancelled");
-            ErrorText.Text = result.Error ?? Engine.CancelledText(_existing != null);
-            UserInstallButton.Visibility = Visibility.Collapsed;
-            LogButton.Visibility = File.Exists(_logPath) ? Visibility.Visible : Visibility.Collapsed;
-            ErrorCloseButton.Visibility = Visibility.Visible;
-            RetryButton.Content = L.T("Erneut installieren", "Install again");
-            LightTiles(0, animate: true);
-            Show(ErrorPage);
-        }
+        else if (result.Cancelled) ShowCancelled(result.Error ?? Engine.CancelledText(_existing != null));
         else
         {
             ErrorTitle.Text = L.T("Das hat nicht geklappt", "That did not work");
@@ -685,6 +856,18 @@ public partial class MainWindow : Window
             LogButton.Visibility = File.Exists(_logPath) ? Visibility.Visible : Visibility.Collapsed;
             Show(ErrorPage);
         }
+    }
+    /// <summary>The page after a cancel: what happened to the files, then close or start again.</summary>
+    private void ShowCancelled(string text)
+    {
+        ErrorTitle.Text = _existing != null ? L.T("Update abgebrochen", "Update cancelled") : L.T("Installation abgebrochen", "Installation cancelled");
+        ErrorText.Text = text;
+        UserInstallButton.Visibility = Visibility.Collapsed;
+        LogButton.Visibility = File.Exists(_logPath) ? Visibility.Visible : Visibility.Collapsed;
+        ErrorCloseButton.Visibility = Visibility.Visible;
+        RetryButton.Content = _existing != null ? L.T("Erneut versuchen", "Try again") : L.T("Erneut installieren", "Install again");
+        LightTiles(0, animate: true);
+        Show(ErrorPage);
     }
     private string _installedDirectory = "";
     private void OnLaunch(object sender, RoutedEventArgs e) => Launch();
@@ -719,7 +902,7 @@ public partial class MainWindow : Window
     private bool _consentOpen;
     /// <summary>The thank-you state after "Ja, gerne unterstützen" is on screen (the decision is written).</summary>
     private bool _thanksOpen;
-    /// <summary>"Danach starten und einrichten" was ticked for this installation.</summary>
+    /// <summary>"Danach starten und einrichten" was on for this installation.</summary>
     private bool _startAfter;
     /// <summary>A page for screenshots (--page=…): nothing is written or started.</summary>
     private bool _preview;
@@ -884,7 +1067,6 @@ public partial class MainWindow : Window
         }
         // Same width as before, so the row does not jump.
         ThanksDiscordButton.MinWidth = Math.Max(ThanksDiscordButton.MinWidth, ThanksDiscordButton.ActualWidth);
-        ThanksDiscordLogo.Visibility = Visibility.Collapsed;
         ThanksDiscordCheck.Visibility = Visibility.Visible;
         ThanksDiscordText.Text = L.T("Discord geöffnet", "Discord opened");
         AutomationProperties.SetName(ThanksDiscordButton, ThanksDiscordText.Text);
@@ -937,9 +1119,9 @@ public partial class MainWindow : Window
     private int _stageIndex = -1;
     private void BuildStages(bool allUsers, bool update)
     {
-        _stages = new[] { ("prepare", update ? L.T("Laufendes EmberDeck schließen", "Close running EmberDeck") : L.T("Vorbereiten", "Prepare")), ("copying", L.T("Dateien kopieren", "Copy files")) }
+        _stages = new[] { ("prepare", update ? L.T("Laufendes EmberDeck schließen", "Close EmberDeck") : L.T("Vorbereiten", "Prepare")), ("copying", L.T("Dateien kopieren", "Copy files")) }
             .Concat(allUsers && !_payload.TestBuild && PawnIoBox.IsChecked == true && PawnIoBox.Visibility == Visibility.Visible ? new[] { ("driver", L.T("Treiber für CPU-Temperatur", "CPU temperature driver")) } : Array.Empty<(string, string)>())
-            .Concat(allUsers && !_payload.TestBuild ? new[] { ("service", L.T("EmberDeck-Dienst einrichten", "Set up EmberDeck service")) } : Array.Empty<(string, string)>())
+            .Concat(allUsers && !_payload.TestBuild ? new[] { ("service", L.T("EmberDeck-Dienst einrichten", "Set up the EmberDeck service")) } : Array.Empty<(string, string)>())
             .Concat(new[] { ("finishing", L.T("Abschließen", "Finish")) }).ToArray();
         _stageIndex = 0; DrawStages();
     }
@@ -957,7 +1139,7 @@ public partial class MainWindow : Window
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             row.Children.Add(done
                 ? (UIElement)new System.Windows.Shapes.Path { Data = Geometry.Parse("M2,8 L6,12 L14,3"), Stroke = (Brush)FindResource("Good"), StrokeThickness = 2.2, Width = 16, Height = 16, Margin = new Thickness(0, 2, 12, 0) }
-                : new Ellipse { Width = 8, Height = 8, Fill = current ? (Brush)FindResource("Accent") : new SolidColorBrush(Color.FromRgb(0x4a, 0x42, 0x4e)), Margin = new Thickness(4, 6, 16, 0), VerticalAlignment = VerticalAlignment.Top });
+                : new Ellipse { Width = 8, Height = 8, Fill = (Brush)FindResource(current ? "Accent" : "Rail"), Margin = new Thickness(4, 6, 16, 0), VerticalAlignment = VerticalAlignment.Top });
             row.Children.Add(new TextBlock { Text = _stages[i].label, Style = (Style)FindResource("Body"), Foreground = (Brush)FindResource(done || current ? "Ink" : "Muted") });
             StageList.Children.Add(row);
         }
@@ -978,11 +1160,19 @@ public partial class MainWindow : Window
     {
         if (stage.Length > 0) StageText.Text = stage;
         if (percent < 0) return;
-        PercentText.Text = $"{percent} %";
-        var width = Track.ActualWidth * percent / 100.0;
-        if (_reducedMotion) Fill.Width = width;
-        else Fill.BeginAnimation(WidthProperty, new DoubleAnimation(width, TimeSpan.FromMilliseconds(180)));
+        _percent = percent;
+        PercentText.Text = L.T($"{percent}\u202f%", $"{percent}%");
+        FillTrack(animate: !_reducedMotion);
         LightTiles(Math.Min(8, percent * 8 / 100), animate: true);
+    }
+    private int _percent;
+    /// <summary>The bar is as long as the number says, also when its place changes: before the first layout, and when the
+    /// window gets another width on another screen.</summary>
+    private void FillTrack(bool animate)
+    {
+        var width = Track.ActualWidth * _percent / 100.0;
+        Fill.BeginAnimation(WidthProperty, animate ? new DoubleAnimation(width, TimeSpan.FromMilliseconds(180)) : null);
+        if (!animate) Fill.Width = width;
     }
 
     /* ---------------- Windows protection (Smart App Control) ---------------- */
@@ -1105,11 +1295,11 @@ public partial class MainWindow : Window
         SecuritySteps.Children.Clear();
         for (var i = 0; i < steps.Length; i++)
         {
-            var badge = new Grid { Width = 34, Height = 34, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top };
-            badge.Children.Add(new Border { CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0x7A, 0x59)) });
+            var badge = new Grid { Width = 34, Height = 34, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Top };
+            badge.Children.Add(new Border { CornerRadius = new CornerRadius(11), Background = (Brush)FindResource("Soft") });
             badge.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(steps[i].Icon), Stroke = (Brush)FindResource("Accent"), StrokeThickness = 1.5, Width = 16, Height = 16, Stretch = Stretch.Uniform, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-            badge.Children.Add(new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = (Brush)FindResource("Accent"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -5, -5),
-                Child = new TextBlock { Text = (i + 1).ToString(), FontSize = 10, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("AccentInk"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+            badge.Children.Add(new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = (Brush)FindResource("Accent"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -6, -6),
+                Child = new TextBlock { Text = (i + 1).ToString(), FontSize = 12, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("AccentInk"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 10), LastChildFill = true };
             AutomationProperties.SetName(row, $"{i + 1}. {steps[i].Text}");
             DockPanel.SetDock(badge, Dock.Left);
@@ -1184,16 +1374,17 @@ public partial class MainWindow : Window
                 break;
             case "options": Show(OptionsPage); break;
             case "usage": RefreshUsageNote(); Show(UsagePage); break;
-            case "rights": UsageDevices.IsChecked = true; Show(RightsPage); break;
+            case "rights":
+            case "rights-own": UsageDevices.IsChecked = true; RightsOwn.IsChecked = page == "rights-own"; Show(RightsPage); break;
             // Screenshots of the note: shows the page as with Smart App Control on, without reading this PC's state.
             case "security": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); ShowNotice(); break;
             case "security-guide": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); FillSecurityPage(); Show(GuidePage); break;
             case "security-confirm": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); ShowNotice(); ShowConfirm(); break;
             case "welcome-security": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); RefreshChecks(); break;
-            case "progress": ProgressTitle.Text = L.T("Wird installiert …", "Installing …"); LightTiles(0, false); BuildStages(true, false); AdvanceStage("copying"); Show(ProgressPage); Dispatcher.BeginInvoke(new Action(() => SetProgress(62, StageName("copying"))), System.Windows.Threading.DispatcherPriority.Loaded); break;
+            case "progress": ProgressTitle.Text = L.T("Wird installiert …", "Installing …"); LightTiles(0, false); BuildStages(true, false); ShowProgressNext(DeviceRightsChoice.Needed(Usage)); AdvanceStage("copying"); SetProgress(45, StageName("copying")); Show(ProgressPage); break;
             case "done": LightTiles(9, false); Show(DonePage); break;
             case "error": ErrorText.Text = L.T("Die Windows-Bestätigung wurde abgelehnt. Ohne Adminrechte kannst du EmberDeck „Nur für mich“ installieren.", "The Windows confirmation was declined. Without admin rights you can install EmberDeck “Just for me”."); UserInstallButton.Visibility = Visibility.Visible; Show(ErrorPage); break;
-            case "cancelled": ErrorTitle.Text = L.T("Installation abgebrochen", "Installation cancelled"); ErrorText.Text = Engine.CancelledText(false); RetryButton.Content = L.T("Erneut installieren", "Install again"); LogButton.Visibility = Visibility.Collapsed; LightTiles(0, false); Show(ErrorPage); break;
+            case "cancelled": ShowCancelled(Engine.CancelledText(_existing != null)); break;
         }
     }
 
@@ -1210,6 +1401,23 @@ public partial class MainWindow : Window
         var url = custom != null ? ConsentStep.PreviewStatsUrl(custom) : new Uri(CommunityStats.Url);
         return url == null ? Task.FromResult<CommunitySnapshot?>(null) : CommunityStats.FetchAsync(url, () => DateTime.UtcNow, CancellationToken.None);
     }
+
+    /// <summary>The window never reaches out of its screen: on a low or strongly scaled one it is as large as the area
+    /// beside the taskbar (WindowFit). Asked when it opens and after it was moved to another screen; a window that fits
+    /// stays where it is.</summary>
+    private void FitToScreen(bool start)
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero || !GetWindowRect(handle, out var now)) return;
+        var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+        var current = new Int32Rect(now.Left, now.Top, now.Right - now.Left, now.Bottom - now.Top);
+        var place = WindowFit.Place(new Int32Rect(area.X, area.Y, area.Width, area.Height), VisualTreeHelper.GetDpi(this).DpiScaleX, current);
+        if (place == current || (!start && place.Width == current.Width && place.Height == current.Height)) return;
+        SetWindowPos(handle, IntPtr.Zero, place.X, place.Y, place.Width, place.Height, 0x0004 | 0x0010 /* SWP_NOZORDER | SWP_NOACTIVATE */);
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
     /* Windows 11: rounded window corners like other modern windows. */
     private void RoundCorners()

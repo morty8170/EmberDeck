@@ -42,6 +42,8 @@ public sealed class RemoteStatusViewTests
         Assert.DoesNotContain("qqur", json);     // base64 of the key bytes
         Assert.Contains("\"layoutId\":\"layout-1\"", json);
         Assert.Contains("\"viewport\":{\"w\":390,\"h\":844,\"dpr\":3}", json);
+        var known = info with { Viewport = new Viewport(412, 915, 2.625) { Platform = "android" } };
+        Assert.Contains("\"viewport\":{\"w\":412,\"h\":915,\"dpr\":2.625,\"platform\":\"android\"}", JsonSerializer.Serialize(known, JsonOptions.Default));
         // The grants as commands.ts (RemoteDeviceInfo) names them.
         Assert.Contains("\"haScripts\":true", json);
         Assert.Contains("\"pcActions\":false", json);

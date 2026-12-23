@@ -54,7 +54,7 @@ public sealed class RemoteLoopbackTestTests
 
     private const string TypeName = "EmberDeck.Services.Remote.RemoteLoopbackTest";
 
-    /// <summary>Finding A3-1: this check runs in Release too (it used to sit inside #if DEBUG itself).</summary>
+    /// <summary>This check runs in Release too (it used to sit inside #if DEBUG itself).</summary>
     [Fact]
     public void The_host_uses_the_switch_only_inside_debug_blocks()
     {
@@ -79,7 +79,7 @@ public sealed class RemoteLoopbackTestTests
     [Fact]
     public void The_release_host_does_not_contain_the_switch()
     {
-        // Finding A3-1: proven on the compiled program, not only on its sources.
+        // Proven on the compiled program, not only on its sources.
         Assert.Null(typeof(RemoteConfig).Assembly.GetType(TypeName));
         Assert.DoesNotContain(typeof(RemoteConfig).Assembly.GetTypes(), type => type.FullName?.Contains("RemoteLoopbackTest", StringComparison.Ordinal) == true);
     }

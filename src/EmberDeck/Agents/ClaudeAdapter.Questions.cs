@@ -1,3 +1,5 @@
+using EmberDeck.Services;
+
 namespace EmberDeck.Agents;
 
 /// <summary>
@@ -88,10 +90,10 @@ public sealed partial class ClaudeAdapter
     }
 
     internal static string QuestionAnswer(string kind, JsonObject updatedInput) => (kind == "PreToolUse"
-        ? new JsonObject { ["hookSpecificOutput"] = new JsonObject { ["hookEventName"] = "PreToolUse", ["permissionDecision"] = "allow", ["permissionDecisionReason"] = "In EmberDeck beantwortet.", ["updatedInput"] = updatedInput } }
+        ? new JsonObject { ["hookSpecificOutput"] = new JsonObject { ["hookEventName"] = "PreToolUse", ["permissionDecision"] = "allow", ["permissionDecisionReason"] = Loc.T("In EmberDeck beantwortet.", "Answered in EmberDeck."), ["updatedInput"] = updatedInput } }
         : new JsonObject { ["hookSpecificOutput"] = new JsonObject { ["hookEventName"] = "PermissionRequest", ["decision"] = new JsonObject { ["behavior"] = "allow", ["updatedInput"] = updatedInput } } }).ToJsonString();
 
-    private const string QuestionDeclinedMessage = "Die Rückfrage wurde in EmberDeck ohne Antwort abgelehnt.";
+    private static string QuestionDeclinedMessage => Loc.T("Die Rückfrage wurde in EmberDeck ohne Antwort abgelehnt.", "The question was declined in EmberDeck without an answer.");
     internal static string QuestionDeclined(string kind) => kind == "PreToolUse"
         ? JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PreToolUse", permissionDecision = "deny", permissionDecisionReason = QuestionDeclinedMessage } })
         : JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PermissionRequest", decision = new { behavior = "deny", message = QuestionDeclinedMessage } } });

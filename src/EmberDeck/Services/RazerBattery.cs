@@ -12,11 +12,13 @@ namespace EmberDeck.Services;
 ///   command that changes a setting;
 /// - the collection is opened without read or write access (feature reports need none), so the mouse input that
 ///   Windows holds is never touched;
-/// - a level counts only when two readings in a row agree; a device that fails three rounds is left alone for 15 minutes;
+/// - a level counts only when two readings in a row agree;
+/// - asked seldom, and left alone for 15 minutes after three failed rounds (<see cref="ReceiverSchedule"/>); not asked at
+///   all while Windows has a value for the mouse;
 /// - all HID calls run on one dedicated thread with a hard time limit, so a hanging driver cannot hold the read.
 /// Not tried with real devices (no test hardware); see BUGS.md.
 /// </summary>
-public sealed class RazerBatteryProvider : IBatteryProvider
+internal sealed class RazerBatteryProvider : ICommandBatteryProvider
 {
     public string Name => "Razer";
     internal const ushort Vendor = 0x1532;
@@ -39,56 +41,60 @@ public sealed class RazerBatteryProvider : IBatteryProvider
 
     private readonly IRazerHid _hid;
     private readonly TimeSpan _limit;
-    private readonly Func<DateTimeOffset> _now;
+    private readonly ReceiverSchedule _schedule;
     private readonly Dictionary<string, BatteryDevice> _last = [];
-    private readonly Dictionary<ushort, (int Failures, DateTimeOffset Until)> _suspended = [];
 
     public RazerBatteryProvider() : this(new RazerHid(), TimeSpan.FromSeconds(4), () => DateTimeOffset.UtcNow) { }
-    internal RazerBatteryProvider(IRazerHid hid, TimeSpan limit, Func<DateTimeOffset> now) { _hid = hid; _limit = limit; _now = now; }
+    internal RazerBatteryProvider(IRazerHid hid, TimeSpan limit, Func<DateTimeOffset> now) { _hid = hid; _limit = limit; _schedule = new(now); }
 
-    public async Task<IReadOnlyList<BatteryDevice>> ReadAsync(List<UnsupportedDevice> unsupported, CancellationToken token)
+    public Task<IReadOnlyList<BatteryDevice>> ReadAsync(List<UnsupportedDevice> unsupported, CancellationToken token) => ReadAsync(new(true, [], Force: true), unsupported, token);
+    public async Task<IReadOnlyList<BatteryDevice>> ReadAsync(BatteryQuery query, List<UnsupportedDevice> unsupported, CancellationToken token)
     {
         // One dedicated thread for all synchronous HID calls; if it does not finish in time it is abandoned (it holds no
         // lock), and the service skips this provider while it still runs.
-        var work = Task.Factory.StartNew(() => ReadAll(token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        var work = Task.Factory.StartNew(() => ReadAll(query, token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         var (devices, silent) = await work.WaitAsync(_limit, token);
         foreach (var name in silent) unsupported.Add(new(name, "Antwortet nicht (schläft, ausgeschaltet oder nicht verbunden)."));
         return devices;
     }
 
-    private (List<BatteryDevice> Devices, List<string> Silent) ReadAll(CancellationToken token)
+    private (List<BatteryDevice> Devices, List<string> Silent) ReadAll(BatteryQuery query, CancellationToken token)
     {
         var result = new List<BatteryDevice>();
         var silent = new List<string>();
-        var now = _now();
-        foreach (var group in _hid.Devices().Where(d => Models.ContainsKey(d.ProductId)).GroupBy(d => d.ProductId))
+        var groups = _hid.Devices().Where(d => Models.ContainsKey(d.ProductId)).GroupBy(d => d.ProductId).ToList();
+        _schedule.Present(groups.Select(g => $"razer:{g.Key:x4}").ToHashSet());
+        if (query.Woken) _schedule.Wake();
+        foreach (var group in groups)
         {
             token.ThrowIfCancellationRequested();
             var (name, transaction) = Models[group.Key];
             var key = $"razer:{group.Key:x4}";
-            if (_suspended.TryGetValue(group.Key, out var pause) && pause.Until > now)
+            if (group.Select(d => query.Windows(d.Container)).FirstOrDefault(w => w != null) is { } windows)
             {
-                if (_last.TryGetValue(key, out var kept)) result.Add(kept with { Connected = false });
+                _last.Remove(key);
+                if (BatteryQuery.Adopt(windows, key, name) is { } own) result.Add(own);
                 continue;
             }
-            BatteryDevice? reading = null;
-            foreach (var device in group)
+            if (!query.Ask) continue;
+            if (_schedule.Due(key, query))
             {
-                if (ReadLevel(device.Path, transaction) is not { } level) continue;
-                var charging = Query(device.Path, transaction, 0x84) is { } c ? c == 1 : (bool?)null;
-                reading = new(key, name, "mouse", "wireless", level, charging, true, Name);
-                break;
+                BatteryDevice? reading = null;
+                foreach (var device in group)
+                {
+                    if (ReadLevel(device.Path, transaction, token) is not { } level) continue;
+                    var charging = Query(device.Path, transaction, 0x84, token) is { } c ? c == 1 : (bool?)null;
+                    reading = new(key, name, "mouse", "wireless", level, charging, true, Name);
+                    break;
+                }
+                if (reading != null) { _schedule.Answered(key); _last[key] = reading; }
+                else
+                {
+                    _schedule.Silent(key);
+                    if (_last.TryGetValue(key, out var old)) _last[key] = old with { Connected = false };
+                }
             }
-            if (reading != null)
-            {
-                _suspended.Remove(group.Key);
-                _last[key] = reading;
-                result.Add(reading);
-                continue;
-            }
-            var failures = (_suspended.TryGetValue(group.Key, out var known) ? known.Failures : 0) + 1;
-            _suspended[group.Key] = (failures, failures >= 3 ? now.AddMinutes(15) : default);
-            if (_last.TryGetValue(key, out var old)) result.Add(old with { Connected = false });
+            if (_last.TryGetValue(key, out var known)) result.Add(known);
             else silent.Add(name);
         }
         // Wired and wireless ids of the same mouse: one entry, the one with a value first.
@@ -96,16 +102,17 @@ public sealed class RazerBatteryProvider : IBatteryProvider
     }
 
     /// <summary>Battery level in percent, only when two readings in a row agree.</summary>
-    private int? ReadLevel(string path, byte transaction)
+    private int? ReadLevel(string path, byte transaction, CancellationToken token)
     {
-        var first = Query(path, transaction, 0x80);
+        var first = Query(path, transaction, 0x80, token);
         if (first == null) return null;
-        var second = Query(path, transaction, 0x80);
+        var second = Query(path, transaction, 0x80, token);
         return second == first ? Percent(first.Value) : null;
     }
 
-    private byte? Query(string path, byte transaction, byte command)
+    private byte? Query(string path, byte transaction, byte command, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested(); // switched off meanwhile: nothing more is sent
         var answer = _hid.Exchange(path, Request(transaction, command));
         return answer == null ? null : Value(answer, transaction, command);
     }
@@ -149,7 +156,7 @@ internal interface IRazerHid
     byte[]? Exchange(string path, byte[] request);
 }
 
-internal sealed record RazerHidDevice(string Path, ushort ProductId);
+internal sealed record RazerHidDevice(string Path, ushort ProductId, string? Container = null);
 
 /// <summary>Collections of allowlisted Razer products with a 91-byte feature report, opened without access rights.</summary>
 internal sealed class RazerHid : IRazerHid
@@ -158,9 +165,9 @@ internal sealed class RazerHid : IRazerHid
     {
         var list = new List<RazerHidDevice>();
         foreach (var path in HidDevices.Paths())
-            if (HidDevices.Probe(path) is { } probe && probe.Vendor == RazerBatteryProvider.Vendor && probe.FeatureLength == RazerBatteryProvider.ReportLength
+            if (HidDevices.Probe(path, RazerBatteryProvider.Vendor) is { } probe && probe.Feature == RazerBatteryProvider.ReportLength
                 && RazerBatteryProvider.Models.ContainsKey(probe.Product))
-                list.Add(new(path, probe.Product));
+                list.Add(new(path, probe.Product, HidDevices.Container(path)));
         return list;
     }
 

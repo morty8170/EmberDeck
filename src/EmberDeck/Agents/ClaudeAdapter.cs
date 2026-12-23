@@ -42,7 +42,7 @@ public sealed partial class ClaudeAdapter : IDisposable
     /// <param name="findExecutable">Tests: how the CLI is found (null: the real search).</param>
     internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe, string? approvalBridgePipe = null, bool? agentsOff = null, Func<string?>? findExecutable = null)
     {
-        _broker = broker; _telemetry = new(notifications); _agentsOff = agentsOff ?? AgentStart.Off; _executable = new(findExecutable ?? FindExecutable, TimeSpan.FromMinutes(5));
+        _broker = broker; _telemetry = new(notifications, Settle); _agentsOff = agentsOff ?? AgentStart.Off; _executable = new(findExecutable ?? FindExecutable, TimeSpan.FromMinutes(5));
         _ = ListenAsync(_pipe, false); _ = ListenAsync(observationPipe, true);
         // Tests with their own observation channel get their own approval channel too.
         _ = ListenExternalAsync(approvalBridgePipe ?? (observationPipe == ObservationPipe ? ApprovalBridgePipe : observationPipe + ".Approve"));
@@ -57,6 +57,9 @@ public sealed partial class ClaudeAdapter : IDisposable
             integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
             telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
             limitsProbing = Volatile.Read(ref _probing) == 1, limitsAuto = AutoLimits,
+            limitsBlocked = _agentsOff ? "agentsOff" : AutomaticCopy ? "testCopy" : null,
+            limitsProbeEmpty = ProbeProblem() == "empty",
+            limitsProbeError = ProbeProblem() is "timeout" or "failed" ? _probeProblem : null,
             sessions = _telemetry.Sessions.Values.OrderByDescending(x => x["updatedAt"]?.GetValue<DateTimeOffset>() ?? x["startedAt"]?.GetValue<DateTimeOffset>()).Select(SnapshotSession).ToArray()
         });
     }
@@ -121,6 +124,20 @@ public sealed partial class ClaudeAdapter : IDisposable
         _settingsLegacy = legacy;
         return legacy;
     }
+    private bool _bridgeCurrent;
+    /// <summary>Claude runs copies of the hook scripts beside EmberDeck's data (Configure-Claude.ps1). After an update they are
+    /// still those of the version before: written again, once per start and without touching Claude's settings.</summary>
+    internal static void RenewBridge(string scripts, string bridge)
+    {
+        foreach (var name in new[] { "Claude-Observe.ps1", "Claude-Approve.ps1" })
+        {
+            var shipped = File.ReadAllBytes(Path.Combine(scripts, name)); var copy = Path.Combine(bridge, name);
+            if (File.Exists(copy) && File.ReadAllBytes(copy).AsSpan().SequenceEqual(shipped)) continue;
+            Directory.CreateDirectory(bridge);
+            File.WriteAllBytes(copy + ".tmp", shipped);
+            File.Move(copy + ".tmp", copy, true);
+        }
+    }
     /// <summary>Hook events of the observation (kept identical in Configure-Claude.ps1): enough for status, questions and
     /// answers. Tool events (PreToolUse, PostToolUse, PostToolUseFailure) and PermissionRequest are no longer
     /// registered: each hook starts a PowerShell (~0.5 s) that Claude waits for, around every tool call.</summary>
@@ -177,6 +194,13 @@ public sealed partial class ClaudeAdapter : IDisposable
             try { await ConfigureObservationAsync(true); }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException or JsonException) { Log.Error("claude-settings-migrate", ex); }
         }
+        bool observing; lock (_gate) observing = _observationEnabled;
+        if (observing && !_bridgeCurrent)
+        {
+            try { RenewBridge(Path.Combine(AppContext.BaseDirectory, "scripts"), Path.Combine(AppPaths.Root, "claude-bridge")); _bridgeCurrent = true; }
+            // A hook that runs right now holds its script: the next check writes it.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("claude-bridge", ex); }
+        }
         var executable = _executable.Get(renew: force); if (executable == null) return;
         if (!AuthDue(DateTimeOffset.UtcNow, _authAt, _authFailed, force)) return;
         var start = new ProcessStartInfo(executable) { CreateNoWindow = true };
@@ -224,6 +248,7 @@ public sealed partial class ClaudeAdapter : IDisposable
         lock (_gate) _telemetry.Sessions[id] = JsonOptions.Node(new { id, title = "Test", cwd, status = "running", owned = true, headless, startedAt = DateTimeOffset.UtcNow, connectionId = id, output = "" });
     }
     internal void ApplyObservedForTest(JsonNode payload) { lock (_gate) _telemetry.Apply(payload, false, true); }
+    internal void ApplyStatusLineForTest(JsonNode payload) { lock (_gate) _telemetry.Apply(payload, true, true); }
     /// <summary>A task EmberDeck started headless is still running.</summary>
     internal bool HasActiveWork() { lock (_gate) return _runs.Count > 0; }
 
@@ -262,6 +287,7 @@ public sealed partial class ClaudeAdapter : IDisposable
             {
                 var session = _telemetry.Sessions[id];
                 session["status"] = "starting"; session["error"] = null; session["step"] = null;
+                _telemetry.NewRound(id);
                 session["output"] = Clip((session["output"]?.GetValue<string>() ?? "") + "\n\n› " + prompt + "\n\n", 16000);
             }
             else { _telemetry.Sessions[id] = JsonOptions.Node(new { id, title = prompt[..Math.Min(prompt.Length, 200)], cwd, status = "starting", owned = true, headless = !terminal, startedAt = DateTimeOffset.UtcNow, connectionId = id, output = "" }); _telemetry.Prune(DateTimeOffset.UtcNow); }
@@ -307,11 +333,17 @@ public sealed partial class ClaudeAdapter : IDisposable
         lock (_gate)
             if (_telemetry.Sessions.TryGetValue(id, out var session) && session["status"]?.GetValue<string>() != "ended")
             { session["status"] = "ended"; session["step"] = null; session["updatedAt"] = DateTimeOffset.UtcNow; }
-        _broker.Invalidate(id);
+        Withdraw(id);
         process?.Dispose();
         // A hook still closing can hold a file for a moment; the folder then stays in the data folder (nothing removes it later).
         try { Directory.Delete(plugin, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("claude-hooks-cleanup", ex); }
         Changed?.Invoke();
+    }
+    /// <summary>The session or its task is over: nothing waits for an answer any more.</summary>
+    private void Withdraw(string id)
+    {
+        _broker.Invalidate(id);
+        lock (_gate) { _asked.RemoveAll(x => x.Session == id); _telemetry.Answered(id, here: false); }
     }
 
     /// <summary>Hook events of EmberDeck's own sessions. Headless ones only need the approval (PreToolUse) and questions
@@ -390,7 +422,7 @@ public sealed partial class ClaudeAdapter : IDisposable
                         session["error"] = Clip(errors.Length > 0 ? errors.ToString().Trim() : "Claude wurde ohne Ergebnis beendet.", 2000);
                     }
                 }
-                _broker.Invalidate(id);
+                Withdraw(id);
                 process.Dispose();
                 try { Directory.Delete(plugin, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("claude-hooks-cleanup", ex); }
                 Changed?.Invoke();
@@ -416,7 +448,7 @@ public sealed partial class ClaudeAdapter : IDisposable
             switch (item["type"]?.GetValue<string>())
             {
                 case "rate_limit_event":
-                    _telemetry.ApplyRateLimitEvent(item["rate_limit_info"]);
+                    ApplyRateLimits(item["rate_limit_info"]);
                     return false;
                 case "system" when item["subtype"]?.GetValue<string>() == "init":
                     session["model"] = item["model"]?.DeepClone(); session["status"] = "running"; break;
@@ -451,19 +483,36 @@ public sealed partial class ClaudeAdapter : IDisposable
     }
 
     private DateTimeOffset _limitsProbe;
+    /// <summary>How the last probe ended: null (limits received, or none asked yet), "empty" (Claude answered without
+    /// limits), "timeout" (no answer in time) or "failed" (Claude ended with an error or did not start).</summary>
+    private volatile string? _probeProblem;
+    internal void LimitsProbeForTest(DateTimeOffset started, string? problem) { _limitsProbe = started; _probeProblem = problem; }
+    /// <summary>The last probe's problem while it still matters: limits that arrived since then (from a task, a session's
+    /// status line or a later probe) end it.</summary>
+    private string? ProbeProblem()
+    {
+        if (_probeProblem == null || _telemetry.LimitsAt is not { } at || at < _limitsProbe) return _probeProblem;
+        var limits = _telemetry.CurrentLimits()?["rateLimits"];
+        return limits?["primary"]?["usedPercent"] == null && limits?["secondary"]?["usedPercent"] == null ? _probeProblem : null;
+    }
+    internal bool ApplyRateLimits(JsonNode? info) { lock (_gate) return _telemetry.ApplyRateLimitEvent(info); }
+    /// <summary>A copy with its own data folder that a program drives (tests, pictures), not one a person tries things in.</summary>
+    private static bool AutomaticCopy => AppPaths.TestCopy && AgentStart.Inspected;
+    internal static bool ProbeAllowed(bool automaticCopy, bool agentsOff, bool auto, bool force)
+        => !automaticCopy && !agentsOff && (auto || force);
     private int _probing;
     /// <summary>
     /// Reads the account limits with a minimal print-mode request (no tools, no MCP, one-line system
-    /// prompt, not persisted; ~1.6k tokens). The CLI reports both windows in its rate_limit_event.
+    /// prompt, not persisted; ~1.6k tokens). The CLI reports the account's windows in its rate_limit_event (the 5-hour one
+    /// is missing where the plan has none).
     /// Status line data only exists in interactive terminal sessions, Desktop never provides it.
     /// </summary>
     public async Task<bool> ProbeLimitsAsync(bool force = false)
     {
-        // A --data-dir test copy (tests, showcase) never spends the person's Claude usage on this request.
-        if (AppPaths.TestCopy || _agentsOff) return false;
+        // An automatic copy (tests, showcase) never spends the person's Claude usage on this request.
         // Automatic probes only with "Claude-Limits automatisch aktualisieren" (the host also asks only while a limits or
         // agent widget or the KI-Center is shown); "Aktualisieren" (force) always works.
-        if (!force && !AutoLimits) return false;
+        if (!ProbeAllowed(AutomaticCopy, _agentsOff, AutoLimits, force)) return false;
         if (!force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromMinutes(15)) return false;
         if (force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromSeconds(30)) return false;
         if (Interlocked.Exchange(ref _probing, 1) == 1) return false;
@@ -475,6 +524,7 @@ public sealed partial class ClaudeAdapter : IDisposable
             var executable = _executable.Get();
             lock (_gate) if (executable == null || _auth?["loggedIn"]?.GetValue<bool>() != true) return false;
             _limitsProbe = DateTimeOffset.UtcNow;
+            _probeProblem = null;
             File.WriteAllText(mcp, """{"mcpServers":{}}""");
             var start = new ProcessStartInfo(executable!)
             {
@@ -495,16 +545,20 @@ public sealed partial class ClaudeAdapter : IDisposable
             while ((line = await process.StandardOutput.ReadLineAsync(timeout.Token)) != null)
             {
                 if (!line.Contains("rate_limit_event", StringComparison.Ordinal)) continue;
-                try { lock (_gate) applied |= _telemetry.ApplyRateLimitEvent(JsonNode.Parse(line)?["rate_limit_info"]); }
+                try { applied |= ApplyRateLimits(JsonNode.Parse(line)?["rate_limit_info"]); }
                 // The limits then stay as they were; a changed event format would fail every probe, so it is recorded.
                 catch (JsonException ex) { Log.Swallow("claude-limits-event", ex); }
             }
             await process.WaitForExitAsync(timeout.Token);
-            if (applied) Changed?.Invoke();
+            _probeProblem = applied ? null : process.ExitCode == 0 ? "empty" : "failed";
             return applied;
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception)
-        { Log.Error("claude-limits", ex); return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception)
+        {
+            Log.Error("claude-limits", ex);
+            _probeProblem = ex is OperationCanceledException ? "timeout" : "failed";
+            return false;
+        }
         finally
         {
             // A probe that timed out is ended with its children instead of staying in the background.
@@ -523,10 +577,13 @@ public sealed partial class ClaudeAdapter : IDisposable
             if (_telemetry.Sessions.TryGetValue(id, out var session)) session["status"] = "interrupted";
         }
         try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already ended: the run loop reports it */ }
-        _broker.Invalidate(id); Changed?.Invoke();
+        Withdraw(id); Changed?.Invoke();
         return true;
     }
 
+    /// <summary>How long the panel offers the decision of a session EmberDeck started; the hook's own timeout is 10 minutes
+    /// (PluginHooks).</summary>
+    internal TimeSpan DecisionWindow { get; set; } = TimeSpan.FromMinutes(9);
     private static string Clip(string text, int length) => text.Length <= length ? text : text[^length..];
     private async Task ListenAsync(string name, bool observe)
     {
@@ -572,7 +629,7 @@ public sealed partial class ClaudeAdapter : IDisposable
             // fallback answer: "deny" for headless sessions (closing the pipe without an answer would let Claude fall back
             // to its own rules), no decision for terminal sessions (Claude then shows its own permission dialog).
             // "answered" makes sure only one answer reaches the hook: the person's or the fallback.
-            var mustAnswer = ""; var headless = true; var answered = 0;
+            var mustAnswer = ""; var headless = true; var answered = 0; string? key = null; Asked? asked = null;
             try
             {
                 var line = await reader.ReadLineAsync(_stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -588,8 +645,6 @@ public sealed partial class ClaudeAdapter : IDisposable
                     var source = input["kind"]?.GetValue<string>();
                     if (source is not ("Hook" or "StatusLine")) return;
                     lock (_gate) _telemetry.Apply(input["payload"]!, source == "StatusLine", true);
-                    // The session went on in the terminal: an open external approval of it was decided there.
-                    if (source == "Hook") RetractExternal(input["payload"]?["session_id"], input["payload"]?["hook_event_name"]);
                     Changed?.Invoke(); return;
                 }
                 var id = input["session_id"]?.GetValue<string>() ?? ""; var kind = input["hook_event_name"]?.GetValue<string>() ?? "";
@@ -600,8 +655,11 @@ public sealed partial class ClaudeAdapter : IDisposable
                     // A known own session decides the fallback even when Apply turns the event away below.
                     if (_telemetry.Sessions.TryGetValue(id, out var known) && known["owned"]?.GetValue<bool>() == true) headless = known["headless"]?.GetValue<bool>() == true;
                     var session = _telemetry.Apply(input, false, false);
-                    cwd = session["cwd"]!.GetValue<string>();
+                    // Where the command runs, which is not the session's project after a "cd".
+                    cwd = ClaudeTelemetry.Folder(input);
                     headless = session["headless"]?.GetValue<bool>() == true;
+                    // Only a session in a terminal can go on without this answer (a headless one has no dialog of its own).
+                    if (kind == "PermissionRequest" && !headless) _asked.Add(asked = new(id, input));
                 }
                 Changed?.Invoke();
                 var tool = input["tool_name"]?.GetValue<string>() ?? "";
@@ -612,34 +670,39 @@ public sealed partial class ClaudeAdapter : IDisposable
                 // alone would let it run without any answer. One that cannot be shown completely gets the fallback.
                 var toolInput = input["tool_input"];
                 var asking = tool == QuestionTool;
-                if (asking && Questions(toolInput) == null) { answered = 1; await writer.WriteLineAsync(FallbackAnswer(kind, headless)); return; }
+                if (asking && Questions(toolInput) == null) { answered = 1; AskedInClaude(asked); await writer.WriteLineAsync(FallbackAnswer(kind, headless)); return; }
                 if (kind == "PreToolUse") lock (_gate) if (_telemetry.Sessions.TryGetValue(id, out var waiting)) waiting["status"] = "waiting";
                 Changed?.Invoke();
-                var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var delivered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 // The person's answer is written to the hook by the broker's reply itself: if the hook is gone, the
-                // broker marks the request stale and the interface reports "Antwortübertragung fehlgeschlagen" instead of
-                // a success.
-                var key = _broker.Add("Claude Code", id, id, cwd, "PermissionRequest", input, asking ? QuestionChoices(headless) : ["accept", "decline"], async response =>
+                // broker lists the request as unclear and the interface reports "Antwortübertragung fehlgeschlagen" instead
+                // of a success.
+                key = _broker.Add("Claude Code", id, id, cwd, "PermissionRequest", input, asking ? QuestionChoices(headless) : ["accept", "decline"], async response =>
                 {
                     if (Interlocked.Exchange(ref answered, 1) == 1) throw new IOException("Claude wartet nicht mehr auf diese Anfrage.");
-                    try { await writer.WriteLineAsync(asking ? QuestionReply(kind, toolInput, response, headless) : ApprovalAnswer(kind, response["choice"]?.GetValue<string>() == "accept")); }
-                    finally { delivered.TrySetResult(); }
+                    var allow = response["choice"]?.GetValue<string>() == "accept";
+                    // Its tool reports back later: that event is not about another request with the same command.
+                    if (allow && asked != null) lock (_gate) asked.Place = Place.Allowed;
+                    try { await writer.WriteLineAsync(asking ? QuestionReply(kind, toolInput, response, headless) : ApprovalAnswer(kind, allow)); delivered.TrySetResult(true); }
+                    finally { delivered.TrySetResult(false); }
                 }, asking ? response => QuestionAccepts(toolInput, response) : null);
                 // The hook script sends nothing more: a finished read means it closed the pipe (Claude cancelled the
                 // request, the terminal was closed or the decision was made in the terminal).
                 using var watch = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 var closed = WaitForCloseAsync(reader, watch.Token);
-                var timeout = Task.Delay(TimeSpan.FromMinutes(9), watch.Token);
-                var first = await Task.WhenAny(delivered.Task, closed, timeout);
+                var timeout = Task.Delay(DecisionWindow, watch.Token);
+                var first = await (asked == null ? Task.WhenAny(delivered.Task, closed, timeout) : Task.WhenAny(delivered.Task, closed, timeout, asked.Retracted.Task));
+                var here = false;
                 if (first != delivered.Task && Interlocked.Exchange(ref answered, 1) == 0)
                 {
-                    _broker.InvalidateKey(key);
+                    if (first == timeout) AskedInClaude(asked);
+                    _broker.InvalidateKey(key, unclear: _stop.IsCancellationRequested);
                     if (first != closed && !_stop.IsCancellationRequested)
                         try { await writer.WriteLineAsync(FallbackAnswer(kind, headless)); } catch (IOException) { /* the hook closed meanwhile: nobody waits for an answer */ }
                 }
-                else await delivered.Task;
+                else here = await delivered.Task;
                 watch.Cancel();
-                if (kind == "PreToolUse") lock (_gate) if (_telemetry.Sessions.TryGetValue(id, out var resumed) && resumed["status"]?.GetValue<string>() == "waiting") resumed["status"] = "running";
+                Settled(id, asked, here);
                 Changed?.Invoke();
             }
             catch (OperationCanceledException) { /* EmberDeck is closing: the pipe closes with it */ }
@@ -653,6 +716,7 @@ public sealed partial class ClaudeAdapter : IDisposable
                 Log.Error("claude-hook", ex);
                 await AnswerFallbackAsync();
             }
+            finally { Release(asked, key); }
             async Task AnswerFallbackAsync()
             {
                 if (writer == null || mustAnswer.Length == 0 || Interlocked.Exchange(ref answered, 1) == 1) return;
@@ -667,10 +731,11 @@ public sealed partial class ClaudeAdapter : IDisposable
         try { while (await reader.ReadLineAsync(cancel) != null) { } }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { /* a broken or cancelled pipe counts as closed */ }
     }
-    /// <summary>The person's decision for an approval hook.</summary>
+    /// <summary>The person's decision for an approval hook. Claude Code shows the reason in its terminal and hands it to
+    /// Claude, so this and the reasons below are in the interface's language, unlike the texts for the interface.</summary>
     internal static string ApprovalAnswer(string kind, bool allow)
     {
-        var message = allow ? "Einmalig in EmberDeck erlaubt." : "In EmberDeck abgelehnt.";
+        var message = allow ? Loc.T("Einmalig in EmberDeck erlaubt.", "Allowed once in EmberDeck.") : Loc.T("In EmberDeck abgelehnt.", "Declined in EmberDeck.");
         return kind == "PreToolUse"
             ? JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PreToolUse", permissionDecision = allow ? "allow" : "deny", permissionDecisionReason = message } })
             : JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PermissionRequest", decision = new { behavior = allow ? "allow" : "deny", message } } });
@@ -680,8 +745,9 @@ public sealed partial class ClaudeAdapter : IDisposable
     internal static string FallbackAnswer(string kind, bool headless) => headless ? DenyAnswer(kind) : "{}";
     /// <summary>The "deny" answer for an approval hook.</summary>
     internal static string DenyAnswer(string kind) => kind == "PreToolUse"
-        ? JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PreToolUse", permissionDecision = "deny", permissionDecisionReason = "EmberDeck konnte diese Anfrage nicht verarbeiten; nichts wurde erlaubt." } })
-        : JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PermissionRequest", decision = new { behavior = "deny", message = "EmberDeck konnte diese Anfrage nicht verarbeiten; nichts wurde erlaubt." } } });
+        ? JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PreToolUse", permissionDecision = "deny", permissionDecisionReason = NothingAllowed } })
+        : JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PermissionRequest", decision = new { behavior = "deny", message = NothingAllowed } } });
+    private static string NothingAllowed => Loc.T("EmberDeck konnte diese Anfrage nicht verarbeiten; nichts wurde erlaubt.", "EmberDeck could not handle this request; nothing was allowed.");
     /// <summary>An oversized line that is an approval (PermissionRequest, or PreToolUse of a headless session), found
     /// cheaply in its text without parsing it, with whether its session is headless (unknown counts as headless, so it
     /// is denied); null otherwise.</summary>
@@ -702,7 +768,8 @@ public sealed partial class ClaudeAdapter : IDisposable
         lock (_gate)
         {
             foreach (var process in _runs.Values) try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already ended */ }
-            foreach (var id in _telemetry.Sessions.Keys) { _broker.Invalidate(id); _broker.Invalidate(ExternalConnection(id)); }
+            // Nobody can say what becomes of the requests that are open now: the next start lists them for a while.
+            foreach (var id in _telemetry.Sessions.Keys) { _broker.Invalidate(id, unclear: true); _broker.Invalidate(ExternalConnection(id), unclear: true); }
         }
     }
 }

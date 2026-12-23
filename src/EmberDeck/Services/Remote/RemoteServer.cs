@@ -199,7 +199,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             if (VpnFrame(session) is { } frame) session.SendControl(frame);
     }
 
-    /// <summary>A device signed in (its stored name, for the PC's notification). Raised through <c>runOnUi</c>.</summary>
+    /// <summary>A device signed in (its id). Raised through <c>runOnUi</c>.</summary>
     public event Action<string>? SessionOpened;
 
     /// <summary>Time a new connection has to sign in or pair (tests shorten or lengthen it).</summary>
@@ -894,7 +894,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     session.Close(RemoteSession.Normal);
                     return;
                 }
-                if (stored.LayoutId != session.LayoutId) _hub.Reassign(stored.Id, stored.LayoutId);
+                if (stored.LayoutId != session.LayoutId || stored.InterfaceDesign != session.Device.InterfaceDesign)
+                    _hub.Reassign(stored.Id, stored.LayoutId, stored.InterfaceDesign);
 
                 // The remote access's one-tap handover: a nonce for this device only, only while the VPN listener runs
                 // (every paired device may ask: it moves the same device to the VPN address, with no right of its own).
@@ -1306,8 +1307,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 return;
             }
             unsigned.Release();
-            var name = device.Name;
-            server.Post(() => server.SessionOpened?.Invoke(name), "opened");
+            var deviceId = device.Id;
+            server.Post(() => server.SessionOpened?.Invoke(deviceId), "opened");
 
             var frames = new RateGate(FramesPerSecond * server.RateRefill, FrameBurst);
             var commands = new CommandGate(server.RateRefill);

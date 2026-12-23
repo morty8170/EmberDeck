@@ -209,6 +209,66 @@ public sealed class DiscordProtocolTests
         Assert.Equal(["token-1", "token-2"], tokens);
     }
 
+    /* ---------------- the time of a call ---------------- */
+
+    [Fact]
+    public async Task ACallsTimeCountsFromTheMomentDiscordReportsItAndNotFromTheFirstLook()
+    {
+        using var scope = Scope(Token());
+        await using var fake = new FakeDiscord();
+        var now = new DateTimeOffset(2026, 12, 22, 20, 0, 0, TimeSpan.Zero);
+        using var discord = new DiscordConnection { PipePrefix = fake.Prefix, Clock = () => now };
+        var changed = new SemaphoreSlim(0);
+        discord.VoiceChanged += () => changed.Release();
+        Assert.Null((await discord.ReadAsync())["voice"]);
+
+        // The person joins; nothing shows Discord for a quarter of an hour, then somebody looks.
+        fake.Voice = new JsonObject { ["id"] = "900", ["name"] = "Lounge" };
+        await fake.SendAsync("VOICE_CHANNEL_SELECT", new { channel_id = "900" });
+        Assert.True(await changed.WaitAsync(5000));
+        var joined = now;
+        now = now.AddMinutes(15);
+        Assert.Equal(joined, (await discord.ReadAsync())["voice"]!["since"]!.GetValue<DateTimeOffset>());
+
+        // Another channel is another call; the same one again after a short break is not.
+        now = now.AddMinutes(1); var second = now;
+        fake.Voice = new JsonObject { ["id"] = "901" };
+        Assert.Equal(second, (await discord.ReadAsync())["voice"]!["since"]!.GetValue<DateTimeOffset>());
+        await fake.SendAsync("VOICE_CHANNEL_SELECT", new { channel_id = (string?)null });
+        Assert.True(await changed.WaitAsync(5000));
+        now = now.AddSeconds(30);
+        Assert.Equal(second, (await discord.ReadAsync())["voice"]!["since"]!.GetValue<DateTimeOffset>());
+
+        // Left, and back much later: a new one.
+        fake.Voice = null;
+        Assert.Null((await discord.ReadAsync())["voice"]);
+        now = now.AddMinutes(10);
+        fake.Voice = new JsonObject { ["id"] = "901" };
+        Assert.Equal(now, (await discord.ReadAsync())["voice"]!["since"]!.GetValue<DateTimeOffset>());
+    }
+
+    [Fact]
+    public async Task OnlyThePipesThatExistAreLookedFor()
+    {
+        // Before the connections: they take the simulated web access with them.
+        using var scope = new FakeScope(Token());
+        using var none = new DiscordConnection { PipePrefix = "emberdeck-test-none-" + Guid.NewGuid().ToString("N") + "-" };
+        Assert.Empty(none.Pipes());
+        Assert.False(none.Reachable);
+        await using var fake = new FakeDiscord();
+        using var discord = new DiscordConnection { PipePrefix = fake.Prefix };
+        Assert.Equal([fake.Prefix + "0"], discord.Pipes());
+        // Discord runs, but no application is set up here: nothing to connect with.
+        Assert.False(discord.Reachable);
+        scope.Secrets["discord-id"] = ClientId;
+        scope.Secrets["discord-secret"] = "secret-of-the-test-app";
+        Assert.True(discord.Reachable);
+        // Looking takes no connection; once there is one, there is nothing to look for.
+        Assert.Equal(0, fake.Connections);
+        Assert.True((await discord.ReadAsync())["ready"]!.GetValue<bool>());
+        Assert.False(discord.Reachable);
+    }
+
     /* ---------------- helpers ---------------- */
 
     internal static byte[] Frame(uint operation, string json)
@@ -261,6 +321,8 @@ internal sealed class FakeDiscord : IAsyncDisposable
     public Func<string, JsonObject?>? RefuseToken { get; set; }
     public bool CloseOnRefusal { get; set; }
     public JsonNode? Pong { get; private set; }
+    /// <summary>The voice channel the account is in (GET_SELECTED_VOICE_CHANNEL).</summary>
+    public JsonObject? Voice { get; set; }
     public ConcurrentQueue<JsonNode> Handshakes { get; } = new();
     public ConcurrentQueue<JsonNode> Received { get; } = new();
     public int Connections;
@@ -320,7 +382,7 @@ internal sealed class FakeDiscord : IAsyncDisposable
             object? data = command switch
             {
                 "AUTHENTICATE" => new { user = new { id = "42", username = "tester" } },
-                "GET_SELECTED_VOICE_CHANNEL" => null,
+                "GET_SELECTED_VOICE_CHANNEL" => Voice?.DeepClone(),
                 "GET_VOICE_SETTINGS" => new { mute = false, deaf = false },
                 "GET_GUILDS" => new { guilds = Array.Empty<object>() },
                 _ => new { },
@@ -328,6 +390,9 @@ internal sealed class FakeDiscord : IAsyncDisposable
             await WriteAsync(pipe, 1, new { cmd = command, nonce = frame["nonce"]!.GetValue<string>(), evt = (string?)null, data });
         }
     }
+
+    /// <summary>Something happened in Discord: an event to the current connection.</summary>
+    public Task SendAsync(string evt, object data) => WriteAsync(_current!, 1, new { cmd = "DISPATCH", evt, data });
 
     /// <summary>Ends the current connection like a Discord client that quits.</summary>
     public void Drop() => _current?.Dispose();

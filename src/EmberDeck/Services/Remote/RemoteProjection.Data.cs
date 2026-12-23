@@ -176,7 +176,8 @@ public static partial class RemoteProjection
     /// <summary>The usage limits of an agent (data area "KI-Agenten", with its status and counts; the core's projection of
     /// "codex" and "claude" calls this): the two windows Codex and Claude Code report ("rateLimits.primary" and
     /// ".secondary") as used percent, length in minutes and reset time, and when they were read ("limitsAt"). Never the
-    /// plan, credits, account or anything else of the agent's answer; a window that is not a number is no data.</summary>
+    /// plan, credits, account or anything else of the agent's answer. A window with a length but no number keeps its place
+    /// without a value, as on the PC; anything else that is not a number is no data.</summary>
     private static void AgentLimits(JsonObject agent, JsonObject source)
     {
         Put(agent, source, "limits", limits => limits is JsonObject l
@@ -186,8 +187,8 @@ public static partial class RemoteProjection
     }
 
     private static JsonObject? RateWindow(JsonNode? node) =>
-        node is JsonObject window && FiniteNumber(window["usedPercent"]) is { } used
-            ? new JsonObject { ["usedPercent"] = used, ["windowDurationMins"] = FiniteNumber(window["windowDurationMins"]), ["resetsAt"] = FiniteNumber(window["resetsAt"]) }
+        node is JsonObject window && (FiniteNumber(window["usedPercent"]), FiniteNumber(window["windowDurationMins"])) is var (used, length) && (used ?? length) != null
+            ? new JsonObject { ["usedPercent"] = used, ["windowDurationMins"] = length, ["resetsAt"] = FiniteNumber(window["resetsAt"]) }
             : null;
 
     /// <summary>A finite JSON number, else null.</summary>

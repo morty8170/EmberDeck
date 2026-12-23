@@ -44,6 +44,27 @@ public sealed partial class DiscordConnection : IDisposable
     private readonly HashSet<string> _speaking = [];
     private readonly Lock _speakingLock = new();
 
+    // The voice channel this account is in and since when, noted when Discord says so, whatever is on screen.
+    private (string Channel, DateTimeOffset Since, DateTimeOffset? Left)? _call;
+    private readonly Lock _callLock = new();
+    /// <summary>The same channel again within this time (Discord restarted, or the connection was lost and came back with the
+    /// next look for it) is still the same call.</summary>
+    internal static readonly TimeSpan CallBreak = TimeSpan.FromMinutes(2);
+    /// <summary>The time now (tests set their own).</summary>
+    internal Func<DateTimeOffset> Clock { get; init; } = () => DateTimeOffset.UtcNow;
+    /// <summary>Since when the call in this channel goes on; null outside a call.</summary>
+    private DateTimeOffset? NoteCall(string? channel)
+    {
+        lock (_callLock)
+        {
+            var now = Clock();
+            if (channel == null) { if (_call is { Left: null } open) _call = open with { Left = now }; return null; }
+            if (_call is not { } call || call.Channel != channel || now - call.Left > CallBreak) _call = (channel, now, null);
+            else if (call.Left != null) _call = call with { Left = null };
+            return _call.Value.Since;
+        }
+    }
+
     /// <summary>Someone in the current voice channel started or stopped speaking. Raised on the reader thread.</summary>
     public event Action? SpeakingChanged;
     /// <summary>Members, their mute state or the selected channel changed; read the state again. Raised on a background thread.</summary>
@@ -69,6 +90,8 @@ public sealed partial class DiscordConnection : IDisposable
             // refused too, the account hint below is shown.
             catch (InvalidDataException ex) when (TokenRefused(ex) && !_tokenFresh && CredentialStore.HasOwn("discord-id")) { _token = null; await EnsureConnectedAsync(); }
             var voice = await RequestAsync("GET_SELECTED_VOICE_CHANNEL", new { });
+            // Noted with the event already; here for a call that was going on before the connection.
+            if (NoteCall(voice?["id"]?.GetValue<string>()) is { } since) voice!["since"] = since;
             var audio = await RequestAsync("GET_VOICE_SETTINGS", new { });
             await FollowChannelAsync(voice?["id"]?.GetValue<string>());
             await AddAvatarsAsync(voice);
@@ -78,7 +101,7 @@ public sealed partial class DiscordConnection : IDisposable
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidDataException or HttpRequestException or JsonException)
         {
-            _pipe?.Dispose(); _pipe = null; _subscribedChannel = null; ClearSpeaking();
+            _pipe?.Dispose(); _pipe = null; _subscribedChannel = null; ClearSpeaking(); NoteCall(null);
             // A refused token is never sent again: the next attempt fetches a new one.
             if (TokenRefused(ex)) _token = null;
             // Discord closed or busy: again in 30 s (looking for the pipe asks nobody). A refusal waits longer each time.
@@ -192,7 +215,11 @@ public sealed partial class DiscordConnection : IDisposable
                     if (removed) SpeakingChanged?.Invoke();
                     VoiceChanged?.Invoke();
                     break;
-                case "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE" or "VOICE_CHANNEL_SELECT" or "VOICE_SETTINGS_UPDATE":
+                case "VOICE_CHANNEL_SELECT":
+                    NoteCall(data?["channel_id"]?.GetValue<string>());
+                    VoiceChanged?.Invoke();
+                    break;
+                case "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE" or "VOICE_SETTINGS_UPDATE":
                     VoiceChanged?.Invoke();
                     break;
                 case "MESSAGE_CREATE" or "MESSAGE_UPDATE" or "MESSAGE_DELETE":
@@ -483,14 +510,31 @@ public sealed partial class DiscordConnection : IDisposable
         }
     }
 
-    /// <summary>The first of Discord's pipes (0-9) that belongs to this Windows account, or null when Discord is not running.</summary>
+    /// <summary>Discord is set up here and its app runs, but there is no connection: what the regular update asks before it
+    /// connects without anything showing Discord (a look at the names of the pipes, nothing is opened).</summary>
+    internal bool Reachable => !Connected && Clock() >= _retry && Pipes().Any() && Credential("discord-id") != null;
+
+    /// <summary>The names of Discord's local pipes (0-9) that exist now, the lowest first; all of them where Windows does
+    /// not list them.</summary>
+    internal IReadOnlyList<string> Pipes()
+    {
+        try
+        {
+            var there = Directory.EnumerateFiles(@"\\.\pipe\", PipePrefix + "?").Select(path => path[(path.LastIndexOf('\\') + 1)..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return [.. AllPipes().Where(there.Contains)];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { Log.Swallow("discord-pipes", ex); return [.. AllPipes()]; }
+        IEnumerable<string> AllPipes() => Enumerable.Range(0, 10).Select(i => PipePrefix + i);
+    }
+
+    /// <summary>The first of Discord's pipes that belongs to this Windows account, or null when Discord is not running.</summary>
     private async Task<NamedPipeClientStream?> OpenPipeAsync()
     {
-        for (int i = 0; i < 10; i++)
+        foreach (var name in Pipes())
         {
             // The connection is used only when the pipe belongs to this Windows account, so a program of another account
             // that creates "discord-ipc-N" first never receives the access token sent later (see OwnedByThisAccount).
-            var candidate = new NamedPipeClientStream(".", PipePrefix + i, PipeDirection.InOut, PipeOptions.Asynchronous);
+            var candidate = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
             try
             {
                 await candidate.ConnectAsync(100);

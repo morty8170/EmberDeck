@@ -18,7 +18,20 @@ namespace EmberDeck.Agents;
 public sealed partial class ClaudeAdapter
 {
     private bool _approvalsEnabled;
-    private readonly Dictionary<string, (string Session, TaskCompletionSource Retracted)> _external = [];
+    /// <summary>The requests of sessions in a terminal or an IDE (external ones and EmberDeck's own terminal sessions), which
+    /// Claude may decide itself (<see cref="Settle"/>).</summary>
+    private readonly List<Asked> _asked = [];
+    /// <summary>Allowed: allowed here, its tool has not reported back yet. InClaude: nobody answered here in time, so Claude
+    /// asks in its own dialog. Here: waits for an answer in EmberDeck.</summary>
+    private enum Place { Allowed, InClaude, Here }
+    private sealed class Asked(string session, JsonNode request)
+    {
+        public string Session { get; } = session;
+        public JsonNode Request { get; } = request;
+        public Place Place { get; set; } = Place.Here;
+        /// <summary>Completes once Claude decided the request itself.</summary>
+        public TaskCompletionSource Retracted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
     /// <summary>Same derivation as the observation pipe: account-bound, and a test copy gets its own.</summary>
     internal static string ApprovalBridgePipe => "EmberDeck.Claude.Approve." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WindowsIdentity.GetCurrent().User!.Value)))[..24]
         + (AppPaths.Isolated ? "." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(AppPaths.Root.ToLowerInvariant())))[..8] : "");
@@ -31,8 +44,6 @@ public sealed partial class ClaudeAdapter
     internal const int ExternalRequestLimit = 256 * 1024;
     internal const string ExternalAccepted = """{"accepted":true}""";
     internal const string ExternalRejected = """{"accepted":false}""";
-    /// <summary>Hook events of the observation that show the session went on without the panel's answer.</summary>
-    internal static readonly HashSet<string> RetractingEvents = new(StringComparer.Ordinal) { "UserPromptSubmit", "Stop", "StopFailure", "SessionEnd" };
     internal static string ExternalConnection(string session) => "external:" + session;
     /// <summary>Tests: switch the option without Claude's settings file.</summary>
     internal bool ExternalApprovalsEnabled { get { lock (_gate) return _approvalsEnabled; } set { lock (_gate) _approvalsEnabled = value; } }
@@ -63,16 +74,19 @@ public sealed partial class ClaudeAdapter
     /// it is no PermissionRequest of a usable session.</summary>
     internal static JsonObject? ExternalRequest(JsonNode? input)
     {
-        static string Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
+        static string Text(JsonNode? node) => ClaudeTelemetry.Text(node);
         if (input is not JsonObject o || Text(o["hook_event_name"]) != "PermissionRequest") return null;
         var id = Text(o["session_id"]); var cwd = Text(o["cwd"]); var tool = Text(o["tool_name"]);
         if (id.Length is 0 or > 128 || tool.Length is 0 or > 200 || !Path.IsPathFullyQualified(cwd) || cwd.StartsWith(@"\\", StringComparison.Ordinal)) return null;
         if (o["tool_input"] is not (null or JsonObject)) return null;
-        return new JsonObject
+        var request = new JsonObject
         {
             ["hook_event_name"] = "PermissionRequest", ["session_id"] = id, ["cwd"] = cwd, ["tool_name"] = tool,
             ["tool_input"] = o["tool_input"]?.DeepClone() ?? new JsonObject(), ["external"] = true,
         };
+        // Which agent of the session asks (none: the main agent), see Over.
+        if (Text(o["agent_id"]) is { Length: > 0 and <= 128 } agent) request["agent_id"] = agent;
+        return request;
     }
 
     private async Task ListenExternalAsync(string name)
@@ -114,7 +128,7 @@ public sealed partial class ClaudeAdapter
         {
             using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 8192, true);
             await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
-            string? key = null; var answered = 0;
+            string? key = null; var answered = 0; Asked? asked = null;
             try
             {
                 var line = await reader.ReadLineAsync(_stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -127,21 +141,22 @@ public sealed partial class ClaudeAdapter
                 var toolInput = request["tool_input"];
                 var asking = request["tool_name"]!.GetValue<string>() == QuestionTool;
                 if (asking && Questions(toolInput) == null) { await writer.WriteLineAsync(ExternalRejected); return; }
-                var retracted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var delivered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 lock (_gate)
                 {
                     // Off, or a session EmberDeck runs itself (it has its own approval hooks): Claude decides as usual.
                     if (!_approvalsEnabled || (_telemetry.Sessions.TryGetValue(id, out var own) && own["owned"]?.GetValue<bool>() == true)) request = null;
                     else
                     {
-                        // Registers or updates the observed session (project must exist and match) and marks it waiting.
+                        // Registers or updates the observed session (the project of a new one must exist) and marks it
+                        // waiting. The card names the folder the command runs in, not the session's project.
                         var session = _telemetry.Apply(request, false, true);
-                        request["cwd"] = cwd = session["cwd"]!.GetValue<string>();
+                        request["cwd"] = cwd = ClaudeTelemetry.Folder(request);
                         request["session_title"] = session["title"]?.DeepClone();
+                        _asked.Add(asked = new(id, request));
                     }
                 }
-                if (request == null) { await writer.WriteLineAsync(ExternalRejected); return; }
+                if (request == null || asked == null) { await writer.WriteLineAsync(ExternalRejected); return; }
                 // Confirm first, then show the card: the script waits only ~1.5 s for this line, and an answer from the
                 // panel must never be written before it (or at the same time) on the same pipe. Saving the card and
                 // updating the interface happen after the confirmation, so a slow disk cannot make the script give up.
@@ -151,25 +166,26 @@ public sealed partial class ClaudeAdapter
                     if (Interlocked.Exchange(ref answered, 1) == 1) throw new IOException("Claude wartet nicht mehr auf diese Anfrage.");
                     // Only ever a one-time decision: no updatedPermissions, so nothing is remembered for later. A question
                     // answered "im Terminal" gives no decision, so Claude asks there.
-                    try { await writer.WriteLineAsync(asking ? QuestionReply("PermissionRequest", toolInput, response, headless: false) : ApprovalAnswer("PermissionRequest", response["choice"]?.GetValue<string>() == "accept")); }
-                    finally { delivered.TrySetResult(); }
+                    try { await writer.WriteLineAsync(asking ? QuestionReply("PermissionRequest", toolInput, response, headless: false) : ApprovalAnswer("PermissionRequest", response["choice"]?.GetValue<string>() == "accept")); delivered.TrySetResult(true); }
+                    finally { delivered.TrySetResult(false); }
                 }, asking ? response => QuestionAccepts(toolInput, response) : null);
-                lock (_gate) _external[key] = (id, retracted);
                 Changed?.Invoke();
                 using var watch = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 var closed = WaitForCloseAsync(reader, watch.Token);
                 var timeout = Task.Delay(ExternalWindow, watch.Token);
-                var first = await Task.WhenAny(delivered.Task, closed, timeout, retracted.Task);
+                var first = await Task.WhenAny(delivered.Task, closed, timeout, asked.Retracted.Task);
+                var here = false;
                 if (first != delivered.Task && Interlocked.Exchange(ref answered, 1) == 0)
                 {
-                    _broker.InvalidateKey(key);
+                    if (first == timeout) AskedInClaude(asked);
+                    _broker.InvalidateKey(key, unclear: _stop.IsCancellationRequested);
                     // No decision: Claude shows its own dialog. Nothing is written when the hook is gone or EmberDeck ends.
                     if (first != closed && !_stop.IsCancellationRequested)
                         try { await writer.WriteLineAsync("{}"); } catch (IOException) { /* the hook closed meanwhile: nobody waits for an answer */ }
                 }
-                else await delivered.Task;
+                else here = await delivered.Task;
                 watch.Cancel();
-                lock (_gate) if (_telemetry.Sessions.TryGetValue(id, out var resumed) && resumed["status"]?.GetValue<string>() == "waiting") resumed["status"] = "running";
+                Settled(id, asked, here);
             }
             catch (OperationCanceledException) { /* EmberDeck is closing: the pipe closes with it and Claude asks itself */ }
             catch (Exception ex) when (ex is ClaudeSessionRejectedException or InvalidDataException or JsonException or TimeoutException or IOException)
@@ -180,19 +196,81 @@ public sealed partial class ClaudeAdapter
             catch (Exception ex) { Log.Error("claude-approve", ex); }
             finally
             {
-                if (key != null) { lock (_gate) _external.Remove(key); if (Volatile.Read(ref answered) == 0) _broker.InvalidateKey(key); }
+                Release(asked, key);
                 Changed?.Invoke();
             }
         }
     }
 
-    /// <summary>An observed event shows the session went on (new prompt, end of turn, end of session): open external
-    /// approvals of it are withdrawn without a decision.</summary>
-    private void RetractExternal(JsonNode? session, JsonNode? hookEvent)
+    /// <summary>The hook of a request is done with: one that is still open (an error on the way) leaves the list with it,
+    /// so no button stays that leads nowhere.</summary>
+    private void Release(Asked? asked, string? key)
     {
-        if (session is not JsonValue sessionValue || !sessionValue.TryGetValue<string>(out var id)) return;
-        if (hookEvent is not JsonValue eventValue || !eventValue.TryGetValue<string>(out var name) || !RetractingEvents.Contains(name)) return;
+        lock (_gate) if (asked is { Place: Place.Here }) _asked.Remove(asked);
+        if (key != null) _broker.InvalidateKey(key, unclear: _stop.IsCancellationRequested);
+    }
+
+    /// <summary>EmberDeck gives no decision, so Claude asks in its own dialog: still a question, only not one for here.</summary>
+    private void AskedInClaude(Asked? asked)
+    {
+        lock (_gate) if (asked is { Retracted.Task.IsCompleted: false }) asked.Place = Place.InClaude;
+    }
+
+    /// <summary>A request of the session is done with: answered <paramref name="here"/>, decided in Claude itself or
+    /// withdrawn. Its notice goes and the session works on, unless another question of it still waits. Not while EmberDeck
+    /// ends: what becomes of an open request is unclear then, so its notice is there again after the next start.</summary>
+    private void Settled(string id, Asked? asked, bool here)
+    {
         lock (_gate)
-            foreach (var (_, item) in _external.Where(pair => pair.Value.Session == id)) item.Retracted.TrySetResult();
+        {
+            if (asked is { Place: Place.Here } || (asked is { Place: Place.Allowed } && !here)) _asked.Remove(asked);
+            // The event that took a request away has told the telemetry already; a question may have followed since.
+            if (asked is { Retracted.Task.IsCompleted: true } || Waits(id) || (!here && _stop.IsCancellationRequested)) return;
+            _telemetry.Answered(id, here);
+            if (_telemetry.Sessions.TryGetValue(id, out var session) && ClaudeTelemetry.Text(session["status"]) == "waiting") session["status"] = "running";
+        }
+    }
+
+    /// <summary>Whether a question of the session waits for an answer, here or in Claude's own dialog (a headless session has
+    /// none).</summary>
+    private bool Waits(string id) => _telemetry.Sessions.TryGetValue(id, out var session) && session["headless"]?.GetValue<bool>() == true ? _broker.HasOpen(id)
+        : _asked.Any(x => x.Session == id && x.Place != Place.Allowed && !x.Retracted.Task.IsCompleted);
+
+    /// <summary>A hook event the telemetry accepted: withdraws the requests that it shows to be decided in Claude itself, without
+    /// a decision, and says whether another question of the session still waits.</summary>
+    private bool Settle(string id, JsonNode hook)
+    {
+        lock (_gate)
+        {
+            var over = _asked.Where(x => x.Session == id && !x.Retracted.Task.IsCompleted && Over(hook, x)).OrderBy(x => x.Place);
+            // One tool that ran is one request, also when the same command was asked about twice: first the one allowed here.
+            foreach (var item in (ClaudeTelemetry.Text(hook["hook_event_name"]) is "PostToolUse" or "PostToolUseFailure" ? over.Take(1) : over).ToArray())
+                if (item.Place == Place.Here) item.Retracted.TrySetResult(); else _asked.Remove(item);
+            return Waits(id);
+        }
+    }
+
+    /// <summary>Whether an event shows that a request is over. Each agent of a session speaks for itself ("agent_id", which
+    /// only the main agent does not have): its next round and its end for all it asked, a tool that ran for the request about
+    /// exactly this tool. Once Claude asks in its own dialog, the agent's next step tells it too, also one it asks about (what it
+    /// asks at the same time was asked before). The end of the session ends everything, and the end of the main agent's answer what agents asked when none works on in the background.</summary>
+    private static bool Over(JsonNode hook, Asked asked)
+    {
+        static string Text(JsonNode? node) => ClaudeTelemetry.Text(node);
+        string kind = Text(hook["hook_event_name"]), agent = Text(hook["agent_id"]);
+        if (kind == "SessionEnd") return true;
+        if (agent != Text(asked.Request["agent_id"]))
+            // "background_tasks" lists what still runs. Without it (older versions of Claude Code) a request stays here, and one
+            // in Claude's own dialog is not waited for.
+            return agent.Length == 0 && kind == "Stop" && !(hook["background_tasks"] is JsonArray tasks
+                ? tasks.Any(task => Text(task?["type"]) is not ("shell" or "monitor" or "MCP task")) : asked.Place == Place.Here);
+        return kind switch
+        {
+            "UserPromptSubmit" or "Stop" or "StopFailure" => true,
+            "PostToolUse" or "PostToolUseFailure" => JsonNode.DeepEquals(asked.Request["tool_name"], hook["tool_name"]) && JsonNode.DeepEquals(asked.Request["tool_input"], hook["tool_input"]),
+            "PreToolUse" or "PermissionRequest" or "SessionStart" => asked.Place == Place.InClaude,
+            "Notification" => asked.Place == Place.InClaude && Text(hook["notification_type"]) == "idle_prompt",
+            _ => false,
+        };
     }
 }

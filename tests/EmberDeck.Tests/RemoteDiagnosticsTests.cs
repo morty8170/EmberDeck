@@ -90,12 +90,17 @@ public sealed class RemoteDiagnosticsTests
         Assert.Contains("USB-Geräte: device 1, unauthorized 1, offline 0, wireless 1", lines);
         Assert.Contains("Geräte: 3 (view 1, control 1, launch 1)", lines);
         Assert.Contains("Verbunden: 2 (sicher 1, unsicher 1)", lines);
-        Assert.Contains("Geräte-Layouts: automatisch 1, eigen 2", lines);
+        Assert.Contains("Geräte-Layouts: wie am PC 1, eigene Anordnung 2", lines);
 
         var english = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(facts), english: true);
         Assert.Contains("== Phone & tablet ==", english.Text, StringComparison.Ordinal);
         Assert.Contains("Usage: both | on: yes | Binding: lan+loopback | listening: yes | Reason: -", english.Text, StringComparison.Ordinal);
         Assert.Contains("Connected: 2 (secure 1, insecure 1)", english.Text, StringComparison.Ordinal);
+        Assert.Contains("Device layouts: same as the PC 1, own arrangement 2", english.Text, StringComparison.Ordinal);
+
+        // With phones and tablets only the PC shows no dashboard: the same pages are the default pages there.
+        var devices = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(RemoteDiagnostics.From(Status() with { Usage = "devices" }, Profile())));
+        Assert.Contains("Geräte-Layouts: Standardseiten 1, eigene Anordnung 2", devices.Text, StringComparison.Ordinal);
     }
 
     [Fact]

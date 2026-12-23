@@ -57,6 +57,165 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         Assert.Null(again.Find("dev-other-AAAAAAAAAAAAAA"));
     }
 
+    [Theory]
+    [InlineData("ios", "ios")]
+    [InlineData("android", "android")]
+    [InlineData("arbitrary device data", null)]
+    [InlineData(null, null)]
+    public void The_preview_persists_only_the_known_platforms(string? reported, string? expected)
+    {
+        var store = new RemoteDeviceStore(File_);
+        var device = Device();
+        store.Add(device);
+        store.Touch(device.Id, T0, new Viewport(915, 412, 2.625) { Platform = reported });
+        var saved = Assert.Single(new RemoteDeviceStore(File_).All);
+        Assert.Equal(new Viewport(915, 412, 2.625) { Platform = expected }, saved.LastViewport);
+    }
+
+    [Fact]
+    public void A_later_report_without_a_platform_keeps_the_last_known_one()
+    {
+        // Chrome on Android set to "desktop site" names no platform: the size is new, the pairing is the same phone.
+        var store = new RemoteDeviceStore(File_);
+        var device = Device();
+        store.Add(device);
+        store.Touch(device.Id, T0, new Viewport(412, 915, 2.625) { Platform = "android" });
+        store.Touch(device.Id, T0, new Viewport(980, 2176, 2.625));
+        Assert.Equal(new Viewport(980, 2176, 2.625) { Platform = "android" }, store.Find(device.Id)!.LastViewport);
+        // A report that names one counts; one with no usable size changes nothing.
+        store.Touch(device.Id, T0, new Viewport(393, 852, 3) { Platform = "ios" });
+        store.Touch(device.Id, T0, new Viewport(393, 90, 3) { Platform = "android" });
+        store.Touch(device.Id, T0, null);
+        Assert.Equal(new Viewport(393, 852, 3) { Platform = "ios" }, new RemoteDeviceStore(File_).Find(device.Id)!.LastViewport);
+    }
+
+    [Theory]
+    [InlineData(240, 4096, 3, true)]
+    [InlineData(239, 852, 3, false)]
+    [InlineData(393, 239, 3, false)]
+    [InlineData(4097, 852, 3, false)]
+    [InlineData(393, 16000, 3, false)]
+    [InlineData(393, 852, 0, false)]
+    [InlineData(393, 852, 10.5, false)]
+    [InlineData(393, 852, double.NaN, false)]
+    public void Only_a_size_a_phone_or_tablet_can_have_is_kept(int width, int height, double dpr, bool kept)
+    {
+        var store = new RemoteDeviceStore(File_);
+        var known = Device();
+        store.Add(known);
+        store.Touch(known.Id, T0, new Viewport(width, height, dpr));
+        Assert.Equal(kept ? new Viewport(width, height, dpr) : known.LastViewport, store.Find(known.Id)!.LastViewport);
+        // A size that came with the pairing (or an older file) goes through the same limit.
+        store.Add(Device("dev-c-AAAAAAAAAAAAAAAAAA") with { LastViewport = new Viewport(width, height, dpr) });
+        Assert.Equal(kept, new RemoteDeviceStore(File_).Find("dev-c-AAAAAAAAAAAAAAAAAA")!.LastViewport != null);
+    }
+
+    private static DeviceScreen Phone(ScreenSide? portrait = null, ScreenSide? landscape = null) => new(393, 852, false) { Portrait = portrait, Landscape = landscape };
+    private static readonly ScreenSide Upright = new(393, 852, 59, 0, 34, 0), Turned = new(852, 393, 0, 59, 21, 59);
+
+    [Fact]
+    public void Both_ways_a_device_was_held_are_kept_with_their_free_edges()
+    {
+        var store = new RemoteDeviceStore(File_);
+        var id = Device().Id;
+        store.Add(Device() with { LastViewport = null });
+        // Signed in upright, then turned during the session.
+        store.Touch(id, T0, new Viewport(393, 852, 3) { Platform = "ios", Screen = Phone(Upright) });
+        Assert.True(store.SetScreen(id, new Viewport(852, 393, 3) { Screen = Phone(landscape: Turned) }));
+        // The size stays the one of the sign-in; the screen knows both ways, also after a restart.
+        var both = new Viewport(393, 852, 3) { Platform = "ios", Screen = Phone(Upright, Turned) };
+        Assert.Equal(both, new RemoteDeviceStore(File_).Find(id)!.LastViewport);
+        // Known already, or nothing said: nothing is written.
+        var written = File.GetLastWriteTimeUtc(File_);
+        Assert.True(store.SetScreen(id, new Viewport(393, 852, 3) { Screen = Phone(Upright) }));
+        Assert.True(store.SetScreen(id, new Viewport(590, 713, 2)));
+        Assert.True(store.SetScreen(id, null));
+        Assert.Equal(written, File.GetLastWriteTimeUtc(File_));
+        // A sign-in that says no screen (typing, two apps side by side) keeps it, and so does a change of the rights.
+        store.Touch(id, T0.AddHours(1), new Viewport(590, 713, 2));
+        store.ChangeAll(RemoteDefaults.Everything.ApplyTo);
+        Assert.Equal(new Viewport(590, 713, 2) { Platform = "ios", Screen = both.Screen }, new RemoteDeviceStore(File_).Find(id)!.LastViewport);
+        // Another screen (a foldable phone opened) starts again. It is no right, and a removed device gets nothing.
+        var opened = new DeviceScreen(701, 841, false) { Landscape = new(841, 701, 0, 0, 0, 0) };
+        Assert.True(store.SetScreen(id, new Viewport(841, 701, 2) { Screen = opened }));
+        Assert.Equal(opened, new RemoteDeviceStore(File_).Find(id)!.LastViewport!.Screen);
+        Assert.True(RemoteDeviceStore.SameRights(Device(), Device() with { LastViewport = both }));
+        Assert.False(store.SetScreen("dev-ZZZZZZZZZZZZZZZZZZZZ", both));
+        // A device that never said a usable size gets both with its first screen.
+        store.Add(Device("dev-b-AAAAAAAAAAAAAAAAAA", fill: 0x43) with { LastViewport = null });
+        Assert.True(store.SetScreen("dev-b-AAAAAAAAAAAAAAAAAA", both));
+        Assert.Equal(both, new RemoteDeviceStore(File_).Find("dev-b-AAAAAAAAAAAAAAAAAA")!.LastViewport);
+    }
+
+    [Fact]
+    public void An_older_EmberDeck_reads_the_file_with_a_screen_and_this_one_reads_the_old_file()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device() with { LastViewport = new Viewport(393, 852, 3) { Platform = "ios", Screen = Phone(Upright, Turned) } });
+        // Every version since 0.28 takes only "version": 1, at most 8 levels, and the size by its four names; anything else
+        // in the file costs it all devices. So the screen is one more value inside the size.
+        var plain = ProtectedData.Unprotect(File.ReadAllBytes(File_), RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser);
+        var root = System.Text.Json.Nodes.JsonNode.Parse(plain, documentOptions: new() { MaxDepth = 8 })!;
+        Assert.Equal(1, root["version"]!.GetValue<int>());
+        var item = root["devices"]![0]!.AsObject();
+        var size = item["lastViewport"]!.AsObject();
+        Assert.Equal((393, 852, 3.0, "ios"), (size["w"]!.GetValue<int>(), size["h"]!.GetValue<int>(), size["dpr"]!.GetValue<double>(), size["platform"]!.GetValue<string>()));
+        Assert.Equal(["w", "h", "dpr", "platform", "screen"], size.Select(p => p.Key));
+
+        void Stored(System.Text.Json.Nodes.JsonNode? screen, bool named)
+        {
+            size.Remove("screen");
+            if (named) size["screen"] = screen;
+            File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(root.ToJsonString()), RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser));
+        }
+        // As the older version wrote it: the device and its size stay, the screen is simply not known yet.
+        Stored(null, named: false);
+        Assert.Equal(new Viewport(393, 852, 3) { Platform = "ios" }, Assert.Single(new RemoteDeviceStore(File_).All).LastViewport);
+        // Nonsense in the file costs only the screen, or the side it stands in, never the device.
+        foreach (var odd in new[] { "7", "[]", "{}", """{"w":393,"h":852,"bars":false}""", """{"w":852,"h":393,"bars":false,"portrait":{"w":393,"h":852,"top":0,"right":0,"bottom":0,"left":0}}""",
+            """{"w":393,"h":852,"bars":false,"portrait":{"w":393,"h":852,"top":900,"right":0,"bottom":0,"left":0}}""", """{"w":393,"h":852,"bars":false,"landscape":{"w":393,"h":852,"top":0,"right":0,"bottom":0,"left":0}}""" })
+        {
+            Stored(System.Text.Json.Nodes.JsonNode.Parse(odd), named: true);
+            Assert.Equal(new Viewport(393, 852, 3) { Platform = "ios" }, Assert.Single(new RemoteDeviceStore(File_).All).LastViewport);
+        }
+        Stored(System.Text.Json.Nodes.JsonNode.Parse("""{"w":393,"h":852,"bars":false,"portrait":{"w":393,"h":852,"top":59,"right":0,"bottom":34,"left":0},"landscape":{"w":4,"h":3}}"""), named: true);
+        Assert.Equal(Phone(Upright), Assert.Single(new RemoteDeviceStore(File_).All).LastViewport!.Screen);
+    }
+
+    [Fact]
+    public void The_interface_draws_the_same_sizes_the_host_accepts()
+    {
+        // deviceSizes.ts fromDevice drops a size outside the host's limits and nothing inside them.
+        var body = Repository.Read("src/ui/src/preview/deviceSizes.ts");
+        body = body[body.IndexOf("export function fromDevice", StringComparison.Ordinal)..];
+        Assert.Contains(Viewport.MinSide.ToString(System.Globalization.CultureInfo.InvariantCulture), body, StringComparison.Ordinal);
+        Assert.Contains(Viewport.MaxSide.ToString(System.Globalization.CultureInfo.InvariantCulture), body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("glass", "glass")]
+    [InlineData("classic", "classic")]
+    [InlineData(null, null)]
+    [InlineData("other", null)]
+    public void Design_is_kept_for_the_pairing_and_invalid_values_follow_the_PC(string? design, string? expected)
+    {
+        var device = Device() with { InterfaceDesign = design };
+        new RemoteDeviceStore(File_).Add(device);
+        var again = new RemoteDeviceStore(File_);
+        Assert.Equal(expected, again.Find(device.Id)!.InterfaceDesign);
+    }
+
+    [Fact]
+    public void Preferred_orientation_is_kept_on_disk_even_when_the_phone_turns()
+    {
+        var store = new RemoteDeviceStore(File_);
+        var device = Device() with { PreferredOrientation = "landscape", LastViewport = new Viewport(393, 852, 3) };
+        store.Add(device);
+        var again = Assert.Single(new RemoteDeviceStore(File_).All);
+        Assert.Equal("landscape", again.PreferredOrientation);
+        Assert.Equal(device.LastViewport, again.LastViewport);
+    }
+
     [Fact]
     public void Expire_after_90_days()
     {
@@ -150,6 +309,8 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         Assert.Equal("tablet", device.Form);
         Assert.Equal(RemoteScopes.Default, device.Scopes);
         Assert.Null(device.LastViewport);
+        Assert.Null(device.InterfaceDesign); // A paired device from an older version follows the PC.
+        Assert.Null(device.PreferredOrientation);
         // Written before "PC-Aktionen" existed (no field), or with a value that is not true: off (R42).
         Assert.False(device.PcActions);
         Assert.False(device.HaScripts);
@@ -314,6 +475,29 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         Assert.Null(Assert.Single(new RemoteDeviceStore(File_).All).LastClient);
         // It never changes the rights.
         Assert.True(RemoteDeviceStore.SameRights(Device(), Device() with { LastClient = "app 9" }));
+    }
+
+    [Fact]
+    public void The_apps_wifi_address_is_kept_alone_and_only_in_its_own_form()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device());
+        Assert.Null(store.Find(Device().Id)!.AppLan);
+        // Built from numbers: the repository keeps no private address as text.
+        var lan = "http://" + string.Join('.', 192, 168, 0, 20) + ":47823/";
+        Assert.True(store.SetAppLan(Device().Id, lan));
+        Assert.Equal(lan, new RemoteDeviceStore(File_).Find(Device().Id)!.AppLan);
+        // Only that field: a sign-in and a change of the rights keep it, and it is no right.
+        store.Touch(Device().Id, T0.AddMinutes(1), null, null);
+        store.ChangeAll(RemoteDefaults.Everything.ApplyTo);
+        Assert.Equal(lan, new RemoteDeviceStore(File_).Find(Device().Id)!.AppLan);
+        Assert.True(RemoteDeviceStore.SameRights(Device(), Device() with { AppLan = lan }));
+        // "" is "none was given"; anything but a private address in EmberDeck's form is "not known".
+        Assert.True(store.SetAppLan(Device().Id, ""));
+        Assert.Equal("", new RemoteDeviceStore(File_).Find(Device().Id)!.AppLan);
+        Assert.True(store.SetAppLan(Device().Id, "http://192.0.2.10:47823/"));
+        Assert.Null(new RemoteDeviceStore(File_).Find(Device().Id)!.AppLan);
+        Assert.False(store.SetAppLan("dev-ZZZZZZZZZZZZZZZZZZZZ", lan));
     }
 
     [Fact]

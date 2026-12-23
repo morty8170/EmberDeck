@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 namespace EmberDeck.Services;
@@ -33,12 +32,12 @@ internal sealed partial class GpuProcessCounters : IDisposable
             try
             {
                 if (!_opened) Open();
-                var status = PdhCollectQueryData(_query);
+                var status = Pdh.Collect(_query);
                 // No instance at all (no process uses a graphics engine right now) is no failure.
-                if (status != 0 && status != PdhNoData) throw new InvalidOperationException($"PdhCollectQueryData: 0x{status:X8}");
-                var memory = Dedicated(Items(_memory, PdhFmtLarge));
+                if (status != 0 && status != Pdh.NoData) throw new InvalidOperationException($"PdhCollectQueryData: 0x{status:X8}");
+                var memory = Dedicated(Pdh.Items(_memory, Pdh.FmtLarge));
                 if (!_collected) { _collected = true; return (null, memory, null); }
-                return (Utilization(Items(_engine, PdhFmtDouble | PdhFmtNoCap100)), memory, null);
+                return (Utilization(Pdh.Items(_engine, Pdh.FmtDouble | Pdh.FmtNoCap100)), memory, null);
             }
             catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
             {
@@ -60,50 +59,17 @@ internal sealed partial class GpuProcessCounters : IDisposable
 
     private void Open()
     {
-        Check(PdhOpenQueryW(null, IntPtr.Zero, out _query), "PdhOpenQuery");
+        _query = Pdh.Open();
         _opened = true;
-        Check(PdhAddEnglishCounterW(_query, EnginePath, IntPtr.Zero, out _engine), "GPU Engine");
-        Check(PdhAddEnglishCounterW(_query, MemoryPath, IntPtr.Zero, out _memory), "GPU Process Memory");
+        _engine = Pdh.Add(_query, EnginePath);
+        _memory = Pdh.Add(_query, MemoryPath);
     }
 
     private void CloseQuery()
     {
-        if (_query != IntPtr.Zero) _ = PdhCloseQuery(_query);
+        Pdh.Close(_query);
         _query = _engine = _memory = IntPtr.Zero;
         _opened = _collected = false;
-    }
-
-    private static void Check(uint status, string what)
-    {
-        if (status != 0) throw new InvalidOperationException($"{what}: 0x{status:X8}");
-    }
-
-    /// <summary>Every instance of a counter with its value (instances Windows marks as not valid yet are left out).</summary>
-    private static List<(string Instance, double Value)> Items(IntPtr counter, uint format)
-    {
-        var list = new List<(string, double)>();
-        uint size = 0;
-        var status = PdhGetFormattedCounterArrayW(counter, format, ref size, out _, IntPtr.Zero);
-        if (status == PdhNoData || size == 0) return list;
-        if (status != PdhMoreData) throw new InvalidOperationException($"PdhGetFormattedCounterArray: 0x{status:X8}");
-        var buffer = Marshal.AllocHGlobal((int)size);
-        try
-        {
-            status = PdhGetFormattedCounterArrayW(counter, format, ref size, out var count, buffer);
-            if (status == PdhNoData) return list;
-            if (status != 0) throw new InvalidOperationException($"PdhGetFormattedCounterArray: 0x{status:X8}");
-            for (var i = 0; i < count; i++)
-            {
-                var item = buffer + i * ItemSize;
-                var name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(item));
-                var cstatus = (uint)Marshal.ReadInt32(item, 8);
-                if (name == null || (cstatus != PdhCStatusValidData && cstatus != PdhCStatusNewData)) continue;
-                var value = (format & PdhFmtLarge) != 0 ? Marshal.ReadInt64(item, 16) : BitConverter.Int64BitsToDouble(Marshal.ReadInt64(item, 16));
-                list.Add((name, value));
-            }
-        }
-        finally { Marshal.FreeHGlobal(buffer); }
-        return list;
     }
 
     /// <summary>A counter instance: "pid_1234_luid_0x00000000_0x0000D1A5_phys_0_eng_3_engtype_VideoDecode" (an engine of a
@@ -146,15 +112,4 @@ internal sealed partial class GpuProcessCounters : IDisposable
 
     [GeneratedRegex(@"^pid_(\d+)_luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)_phys_(\d+)(?:_eng_(\d+)_engtype_(.*))?$")]
     private static partial Regex InstancePattern();
-
-    private const uint PdhFmtDouble = 0x00000200, PdhFmtLarge = 0x00000400, PdhFmtNoCap100 = 0x00008000;
-    private const uint PdhMoreData = 0x800007D2, PdhNoData = 0x800007D5, PdhCStatusValidData = 0, PdhCStatusNewData = 1;
-    /// <summary>PDH_FMT_COUNTERVALUE_ITEM_W on x64: the name's pointer, then status (4 bytes, 4 padding) and the value.</summary>
-    private const int ItemSize = 24;
-
-    [DllImport("pdh.dll", CharSet = CharSet.Unicode)] private static extern uint PdhOpenQueryW(string? dataSource, IntPtr userData, out IntPtr query);
-    [DllImport("pdh.dll", CharSet = CharSet.Unicode)] private static extern uint PdhAddEnglishCounterW(IntPtr query, string path, IntPtr userData, out IntPtr counter);
-    [DllImport("pdh.dll")] private static extern uint PdhCollectQueryData(IntPtr query);
-    [DllImport("pdh.dll", CharSet = CharSet.Unicode)] private static extern uint PdhGetFormattedCounterArrayW(IntPtr counter, uint format, ref uint bufferSize, out uint itemCount, IntPtr buffer);
-    [DllImport("pdh.dll")] private static extern uint PdhCloseQuery(IntPtr query);
 }

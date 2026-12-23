@@ -1,7 +1,7 @@
 namespace EmberDeck.Services.Remote;
 
-/// <summary>What the PC shows about a connected phone or tablet (settings, device centre, tray). Never the device key, the
-/// picture capability or the handles.</summary>
+/// <summary>What the PC shows about a connected phone or tablet (settings, "Handy &amp; Tablet", tray). Never the device
+/// key, the picture capability or the handles.</summary>
 public sealed record RemoteSessionStatus(
     string SessionId,
     string DeviceId,
@@ -38,8 +38,6 @@ public sealed class RemoteSession : IRemoteCaller
     /// <summary>The socket's close gets this long (a peer that never answers the handshake, a full TCP buffer); then the
     /// session ends anyway (leases, capability and hub entry go), so a close never takes more than about a second.</summary>
     public static readonly TimeSpan SocketCloseWait = TimeSpan.FromMilliseconds(400);
-    /// <summary>Largest side of a reported viewport (CSS pixels); anything else is ignored.</summary>
-    internal const int MaxSide = 16384;
 
     private readonly Func<string, CancellationToken, Task> _send;
     private readonly Func<int, Task> _close;
@@ -74,7 +72,7 @@ public sealed class RemoteSession : IRemoteCaller
         _device = device;
         _send = send;
         _close = close;
-        _viewport = viewport ?? device.LastViewport;
+        _viewport = Viewport.Known(viewport, device.LastViewport);
         Secure = secure;
         ImageCap = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
         Publisher = new StatePublisher(SendEvent);
@@ -142,7 +140,11 @@ public sealed class RemoteSession : IRemoteCaller
     public JsonObject ProjectPatch(JsonObject patch) => RemoteProjection.Patch(patch, Scopes, Handles, ImageBase, _haEntities ?? NoEntities);
 
     /// <summary>The saved profile as this device may see it, with only its own device layout.</summary>
-    public JsonObject ProjectProfile(JsonNode profile) => RemoteProjection.Profile(profile, Scopes, Handles, ImageBase, LayoutId);
+    public JsonObject ProjectProfile(JsonNode profile)
+    {
+        var device = Device;
+        return RemoteProjection.Profile(profile, device.Scopes, Handles, ImageBase, device.LayoutId, device.InterfaceDesign);
+    }
 
     /// <summary>Sends "profile" (the projected profile and the id of the layout in it) unless the device has exactly that
     /// already. UI thread only. True when it went out.</summary>
@@ -158,10 +160,10 @@ public sealed class RemoteSession : IRemoteCaller
         return true;
     }
 
-    /// <summary>The PC assigned another device layout (or none).</summary>
-    internal void Assign(string? layoutId)
+    /// <summary>The PC assigned a different layout or design.</summary>
+    internal void Assign(string? layoutId, string? interfaceDesign)
     {
-        lock (_gate) _device = _device with { LayoutId = layoutId };
+        lock (_gate) _device = _device with { LayoutId = layoutId, InterfaceDesign = interfaceDesign };
     }
 
     /* ---------------- frames ---------------- */
@@ -175,7 +177,7 @@ public sealed class RemoteSession : IRemoteCaller
     /// <summary>A control frame <c>{"t":…}</c> (ready, identify, bye, pong).</summary>
     public void SendControl(JsonObject frame) => Enqueue(frame.ToJsonString());
 
-    /// <summary>Control frames from the device this session answers itself: "vis" (visibility and size), "ping" (answered
+    /// <summary>Control frames from the device this session answers itself: "vis" (visibility, size and screen), "ping" (answered
     /// with "pong") and "diag" (the phone's start report, <see cref="PhoneReported"/>). False for every other frame
     /// (commands go to the command table).</summary>
     public bool HandleControl(JsonObject frame)
@@ -226,22 +228,33 @@ public sealed class RemoteSession : IRemoteCaller
         catch (Exception ex) { Log.Info("remote-session", "diag: " + ex.GetType().Name); }
     }
 
+    /// <summary>Screens a session passes on at most to be kept (<see cref="ScreenLearned"/>): turning the device, opening a
+    /// foldable phone. Later ones still show in the preview, but are not written.</summary>
+    public const int MaxScreens = 16;
+    private int _screens;
+
+    /// <summary>The device showed its screen another way than known (<see cref="Viewport"/>.Screen): the PC keeps it with the
+    /// pairing. Raised on the thread that read the frame, at most <see cref="MaxScreens"/> times.</summary>
+    public event Action<RemoteSession>? ScreenLearned;
+
     private void ApplyVisibility(JsonObject frame)
     {
         if (frame["visible"] is not JsonValue value || !value.TryGetValue<bool>(out var visible)) return;
-        bool changed;
+        bool changed, learned;
         lock (_gate)
         {
             var viewport = _viewport;
-            if (Side(frame["w"]) is { } w && Side(frame["h"]) is { } h) viewport = new Viewport(w, h, viewport?.Dpr ?? 1);
+            if (Viewport.Side(frame["w"]) is { } w && Viewport.Side(frame["h"]) is { } h)
+                viewport = Viewport.Known(new Viewport(w, h, viewport?.Dpr ?? 1) { Screen = DeviceScreen.Read(frame["screen"], w, h) }, viewport);
             changed = visible != _visible || viewport != _viewport;
+            learned = viewport?.Screen != _viewport?.Screen && _screens < MaxScreens;
+            if (learned) _screens++;
             _visible = visible;
             _viewport = viewport;
         }
+        if (learned) ScreenLearned?.Invoke(this);
         if (changed) Changed?.Invoke();
     }
-
-    private static int? Side(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var side) && side is > 0 and <= MaxSide ? side : null;
 
     private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 

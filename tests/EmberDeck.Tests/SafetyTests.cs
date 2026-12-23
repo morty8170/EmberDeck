@@ -31,12 +31,14 @@ public sealed class SafetyTests : IDisposable
         Assert.False(sent); Assert.Single(broker.Read());
     }
     [Fact]
-    public async Task DisconnectAndRestartPreserveOnlyInactiveRequests()
+    public async Task AWithdrawnRequestGoesAndARestartPreservesOnlyInactiveOnes()
     {
         var broker = Broker(); var sent = false;
         var key = broker.Add("Codex", "c", "s", "p", "approval", new JsonObject(), ["accept"], _ => { sent = true; return Task.CompletedTask; });
+        // After a restart nobody can say what became of it: listed for a while, never answerable.
         var restarted = Broker(); Assert.True(Assert.Single(restarted.Read()).Stale);
-        broker.Invalidate("c"); Assert.True(Assert.Single(broker.Read()).Stale);
+        // The agent no longer waits: nothing is left to see or to tap.
+        broker.Invalidate("c"); Assert.Empty(broker.Read());
         await Assert.ThrowsAsync<InvalidOperationException>(() => broker.AnswerAsync(key, "s", "c", new JsonObject { ["choice"] = "accept" })); Assert.False(sent);
     }
     [Fact]
@@ -85,7 +87,7 @@ public sealed class SafetyTests : IDisposable
         var key=broker.Add("Codex","c","b","p","approval",new JsonObject(),["accept"],_=>{sent=true;return Task.CompletedTask;});
         broker.Invalidate("c","a");
         await broker.AnswerAsync(key,"b","c",new JsonObject{["choice"]="accept"});
-        Assert.True(sent);Assert.True(Assert.Single(broker.Read()).Stale);
+        Assert.True(sent);Assert.Empty(broker.Read());
     }
     [Fact]
     public void FileApprovalRequiresExactAffectedPaths()
@@ -243,6 +245,26 @@ public sealed class SafeHttpTests
             using var http = ThroughProxy(((IPEndPoint)listener.LocalEndpoint).Port);
             await Assert.ThrowsAnyAsync<HttpRequestException>(() => http.GetAsync("https://example.com/"));
             Assert.Equal("CONNECT example.com:443 HTTP/1.1", await firstLine.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Fact]
+    public async Task TheNextAddressIsTriedWhenOneDoesNotAnswer()
+    {
+        // Before, only the first address counted: an IPv6 address that leads nowhere, or a proxy that listens on one of
+        // the two addresses of "localhost", ended every connection.
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await using (var stream = await SafeHttp.ConnectAsync([IPAddress.IPv6Loopback, IPAddress.Loopback], port, limit.Token)) Assert.True(stream.CanWrite);
+            await Assert.ThrowsAsync<System.Net.Sockets.SocketException>(() => SafeHttp.ConnectAsync([IPAddress.IPv6Loopback], port, limit.Token));
+            using var stopped = new CancellationTokenSource();
+            stopped.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SafeHttp.ConnectAsync([IPAddress.IPv6Loopback, IPAddress.Loopback], port, stopped.Token));
         }
         finally { listener.Stop(); }
     }

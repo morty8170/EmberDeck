@@ -4,9 +4,9 @@ using EmberDeck.Services.Remote;
 namespace EmberDeck;
 
 // "Handy & Tablet": the usage (panel, devices, both) and what it does to the window, the local server's start and stop
-// (RemoteController), the USB mode (loopback listener and adb reverse, AdbBridge), the commands of the settings and the
-// device centre (commands.ts: remote.*; panel only – a device's command table never contains them), the notification-area
-// entries, the leases a device holds and what a device may start (RemoteHostHooks).
+// (RemoteController), the USB mode (loopback listener and adb reverse, AdbBridge), the commands of its settings and its
+// window (commands.ts: remote.*; panel only – a device's command table never contains them), the notification-area
+// entries, the leases a device holds, what a device may start (RemoteHostHooks) and the trail of what it did (RemoteTrail).
 public partial class MainWindow
 {
     // One store per data folder: created once here and reused (the server and the commands share it).
@@ -19,6 +19,8 @@ public partial class MainWindow
     private AndroidAppPackage? _androidApk;
     /// <summary>What each device's last hello said about the EmberDeck app (in memory; the server writes, the status shows).</summary>
     private readonly RemoteClients _remoteClients = new();
+    /// <summary>What devices did here, as lines of the log; the PC shows no Windows notification for it.</summary>
+    private readonly RemoteTrail _remoteTrail = new();
     /// <summary>The controller's server (built on its first start); "Problem melden" reads its refusals.</summary>
     private IRemoteServer _remoteServer = null!;
     /// <summary>The usage the window follows (remote.json; never the profile).</summary>
@@ -53,10 +55,10 @@ public partial class MainWindow
         AppInfo.TakeInstallerDeviceRights();
         _remoteServer = CreateRemoteServer();
         _remote = new RemoteController(_remoteServer, _remoteHub, _remoteDevices, network, new FirewallRule(),
-            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download) { Clients = _remoteClients };
+            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download) { Clients = _remoteClients, ShippedApp = _androidApk };
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
-        _remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));
+        _remote.Connected += _remoteTrail.Connected;
         _remote.GrantsRaised += count => Dispatcher.BeginInvoke(() => NoticeGrantsRaised(count));
         // Sessions come and go, a device shows the dashboard or not: the status, the tray and the update's pace follow.
         _remoteHub.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; UpdateDeckVisibility(); RemoteChanged(); });
@@ -84,8 +86,8 @@ public partial class MainWindow
         _remoteHub, RemoteCommandTable.Build(Commands(), () => _profile, RemoteHooks()), _remoteDevices, RunOnUi, RemoteStatic.Load(),
         new RemotePictures(_covers, _gameArt, _icons, _photos, _backgrounds), ConfirmPairingAsync)
     {
-        // The phone on Wi-Fi learns which app version plugging in the cable brings (only while it updates itself).
-        AppShipped = () => _remote.AppShippedForDevices(_androidApk),
+        // The phone learns, over Wi-Fi and on the road too, which app version plugging in the cable brings.
+        AppShipped = () => _remote.AppForDevices(),
         Clients = _remoteClients,
     });
 
@@ -94,16 +96,17 @@ public partial class MainWindow
 
     /// <summary>
     /// A right pairing proof waits for the person at the PC (E8): the host's own window (RemotePairPrompt, never the web
-    /// interface), on the UI thread. It offers the device layouts of the profile for the device's form and "Neues
-    /// automatisches Layout" (the device centre creates that layout and assigns it with remote.device.set; the host never
-    /// writes the profile here). It closes by itself when the device leaves or the server stops.
+    /// interface), on the UI thread. It offers a new layout like the PC (the window "Handy &amp; Tablet" creates it and
+    /// assigns it with remote.device.set; the host never writes the profile here) and the device layouts of the profile for
+    /// the device's form. It closes by itself when the device leaves or the server stops. The status names the question and
+    /// what came of it (RemoteController.AskPairing).
     /// </summary>
-    private async Task<PairDecision?> ConfirmPairingAsync(PairRequest request)
+    private async Task<PairDecision?> ConfirmPairingAsync(PairRequest request) => await _remote.AskPairing(request, async () =>
     {
         // While the one-time raise of the device rights is pending a new device's rights could be lifted by it later:
         // declined (RemoteController.TryRaisePending tries the raise first).
         if (!_remote.TryRaisePending()) return null;
-        var decision = await Dispatcher.InvokeAsync(() =>
+        return await Dispatcher.InvokeAsync(() =>
         {
             if (_closed || request.Cancelled.IsCancellationRequested) return null;
             var layouts = RemotePairPrompt.LayoutsFor(_profile, request.Form);
@@ -111,19 +114,18 @@ public partial class MainWindow
             if (_remoteLoopbackTest) return RemoteLoopbackTest.Confirm(layouts);
 #endif
             // Every right preselected from the device defaults (remote.json "deviceDefaults"; after the update everything).
-            var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, _remote.Config.DeviceDefaults, layouts, request.Cancelled);
+            var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, _remote.Config.DeviceDefaults, layouts, request.Cancelled,
+                pcShows: _usage != RemoteUsage.Devices);
             if (answer is not { } yes) return null;
-            // Only a layout that is there; anything else means a new automatic one.
+            // Only a layout that is there; anything else means a new one.
             return new PairDecision(yes.Grants, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
         }).Task;
-        if (decision != null) _remote.PairingConfirmed();
-        return decision;
-    }
+    });
 
     /// <summary>What the remote command table needs from this window: the state for "init", the session's picture path,
     /// the leases of a device, each held as <c>Holders.Remote(session)</c> (the panel's commands keep theirs), and for the
-    /// tier "Starten" the session lock, the game start that never asks on the PC and the notice after a start; for the PC
-    /// actions where the session is and their notice.</summary>
+    /// tier "Starten" the session lock, the game start that never asks on the PC, the session presence for PC
+    /// actions, and the trail of what devices did.</summary>
     private RemoteHostHooks RemoteHooks() => new()
     {
         Snapshot = () => _publisher.Snapshot,
@@ -135,12 +137,15 @@ public partial class MainWindow
         SessionLocked = () => _sessionLock.IsLocked,
         Session = () => _sessionLock.Presence,
         LaunchGame = async id => await _games.LaunchAsync(id, RemoteRefused.PcOnly),
-        Launched = NoticeLaunch,
-        PcAction = NoticePcAction,
-        PcControl = NoticePcControl,
+        // The answer belongs on the device that asked: no Windows notification on the PC, whatever the action. Each one
+        // leaves a line in the log with the device's shortened id and fixed words, never a name (RemoteTrail).
+        Launched = _remoteTrail.Launched,
+        PcAction = _remoteTrail.PcAction,
+        PcControl = _remoteTrail.PcControl,
         // Lane L8b (MainWindow.DeviceStart.cs): every kind of saved tile, and the Discord buttons.
         RunSaved = RunSavedFromDeviceAsync,
-        DiscordAction = NoticeDiscordAction,
+        DiscordAction = _remoteTrail.Discord,
+        Entry = _remoteTrail.Entry,
     };
 
     /// <summary>The window runs: the server starts if the usage, the switch and the network allow it.</summary>
@@ -155,8 +160,8 @@ public partial class MainWindow
         EmitRemoteStatus();
     }
 
-    /// <summary>The notification-area entries ("Handy &amp; Tablet" ticked when on; only with a usage that includes
-    /// devices) and the tooltip "n Geräte verbunden".</summary>
+    /// <summary>The notification-area entries ("Geräte dürfen sich verbinden" ticked when on; only with a usage that
+    /// includes devices) and the tooltip "n Geräte verbunden".</summary>
     private void UpdateRemoteTray() => _tray?.SetRemote(_usage != RemoteUsage.Panel, _remote.Config.Enabled, _remoteHub.Count);
 
     /// <summary>Sends the current status to the interface (after every change).</summary>
@@ -269,9 +274,6 @@ public partial class MainWindow
         return RemoteStatusNow();
     }
 
-    /// <summary>The USB assistant: opens the pairing page on the phone with this serial (adb, one-time cable secret).</summary>
-    private async Task<object> RemoteUsbOpen(JsonNode args) => await _remote.OpenOnPhone(Arg.Str(args, "serial"));
-
     /// <summary>"App installieren" / "App aktualisieren": the EmberDeck app on the phone with this serial (adb install).</summary>
     private async Task<object> RemoteAppInstall(JsonNode args) => await _remote.InstallApp(Arg.Str(args, "serial"));
 
@@ -296,8 +298,8 @@ public partial class MainWindow
 
     /// <summary>
     /// The usage changed while EmberDeck runs (the server has followed already): "devices" turns the full-screen panel
-    /// into a normal window (the device centre) and gives the panel its taskbar back; "panel" and "both" put the window
-    /// back onto the panel exactly as before. A window that was normal anyway keeps its size and place. The autostart reads
+    /// into a normal window (it shows "Handy &amp; Tablet") and gives the panel its taskbar back; "panel" and "both" put the
+    /// window back onto the panel exactly as before. A window that was normal anyway keeps its size and place. The autostart reads
     /// the usage from remote.json at the next sign-in.
     /// </summary>
     private void ApplyUsage(RemoteUsage usage)
@@ -310,7 +312,7 @@ public partial class MainWindow
             case WindowChange.Normal:
                 _panelMissing = false;
                 _placeGaveUpFor = null;
-                // The device centre opens on the main screen, not on the panel it leaves (which is often unplugged next).
+                // The window opens on the main screen, not on the panel it leaves (which is often unplugged next).
                 MoveToMainScreen();
                 ApplyDisplay(JsonOptions.Node(new { id = "", fullscreen = false }));
                 ApplyTaskbar();
@@ -336,71 +338,19 @@ public partial class MainWindow
         NativeFrame.MoveTo(handle, main.WorkingArea.Left, main.WorkingArea.Top);
     }
 
-    /* ---------------- notification area, notices, stopping ---------------- */
+    /* ---------------- notification area, stopping ---------------- */
 
-    /// <summary>"Handy &amp; Tablet" ticked or not in the notification area: the switch of the settings (Notaus).</summary>
+    /// <summary>"Geräte dürfen sich verbinden" ticked or not in the notification area: the switch of the settings
+    /// (Notaus).</summary>
     private void SetRemoteEnabled(bool enabled) => _remote.SetEnabled(enabled).Forget("remote-enable");
 
-    /// <summary>Shows the window and tells the interface where to go ("pair", "center" or "settings"); from the
-    /// notification area.</summary>
+    /// <summary>Shows the window and tells the interface where to go: "pair" the pairing, "center" the window "Handy &amp;
+    /// Tablet", "settings" its page in the settings; from the notification area.</summary>
     internal void OpenRemote(string target)
     {
         ShowDeck(true);
         Emit("remote.open", new { target });
     }
-
-    /// <summary>A Windows notification for a new connection (not again for the same device within ten minutes,
-    /// RemoteController.NoticeQuiet), with the device's stored name; the log only notes that a device connected.</summary>
-    private void NoticeConnection(string name)
-    {
-        if (_closed || _tray == null) return;
-        Log.Info("remote", "device connected");
-        _tray.Notify(Loc.T("Gerät verbunden", "Device connected"),
-            Loc.T($"„{name}“ zeigt jetzt EmberDeck. Klicken, um die Geräte zu öffnen.", $"“{name}” now shows EmberDeck. Click to open the devices."),
-            () => OpenRemote("center"));
-    }
-
-    /// <summary>A device started something (tier "Starten", over USB or Wi-Fi, R44): a Windows notification with the
-    /// device's stored name and what started (the tile's label, the game's title, the music app, Steam; for "media.resume"
-    /// without a last app the music playback); the log only notes which kind of start it was.</summary>
-    private void NoticeLaunch(IRemoteCaller caller, string method, string? label)
-    {
-        Log.Info("remote", "launch: " + method);
-        if (_closed || _tray == null) return;
-        var name = caller.Device.Name;
-        var what = !string.IsNullOrEmpty(label) ? label : method == "media.resume" ? Loc.T("Musikwiedergabe", "Music playback") : null;
-        _tray.Notify(Loc.T("Vom Gerät gestartet", "Started from a device"),
-            what == null
-                ? Loc.T($"Gestartet von „{name}“.", $"Started from “{name}”.")
-                : Loc.T($"„{what}“ gestartet von „{name}“.", $"“{what}” started from “{name}”."),
-            () => OpenRemote("center"));
-    }
-
-    /// <summary>A device runs a PC action ("PC-Aktionen", R42): a Windows notification "ausgelöst von „&lt;Gerät&gt;“" with
-    /// the action's name as the PC actions widget calls it, before the action runs; the log only notes which action.</summary>
-    private void NoticePcAction(IRemoteCaller caller, string action)
-    {
-        Log.Info("remote", "pc action: " + action);
-        if (_closed || _tray == null) return;
-        var name = caller.Device.Name;
-        var what = PcActionName(action);
-        _tray.Notify(Loc.T("PC-Aktion vom Gerät", "PC action from a device"),
-            Loc.T($"„{what}“ – ausgelöst von „{name}“.", $"“{what}” – triggered from “{name}”."),
-            () => OpenRemote("center"));
-    }
-
-    /// <summary>The names of PowerWidget.tsx (powerActions), in the host's language.</summary>
-    internal static string PcActionName(string action) => action switch
-    {
-        "lock" => Loc.T("Sperren", "Lock"),
-        "sleep" => Loc.T("Energiesparen", "Sleep"),
-        "displayoff" => Loc.T("Bildschirme aus", "Displays off"),
-        "hibernate" => Loc.T("Ruhezustand", "Hibernate"),
-        "logoff" => Loc.T("Abmelden", "Sign out"),
-        "restart" => Loc.T("Neu starten", "Restart"),
-        "shutdown" => Loc.T("Herunterfahren", "Shut down"),
-        _ => action,
-    };
 
     /// <summary>"update.install": once the installer runs, the devices get bye "update" (they reload after the update).
     /// If EmberDeck is still running after <see cref="UpdateTakeover"/>, the update did not happen and the server comes

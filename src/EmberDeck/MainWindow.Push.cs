@@ -58,6 +58,16 @@ public partial class MainWindow
     /// <summary>Something shows Discord (demand "discord": widget, view, built widget, settings and status pages, the
     /// automatic Discord view) or its text channels are on (mentions become notices).</summary>
     private bool DiscordWanted() => _demand.Active("discord") || _discordConnection.TextEnabled;
+    private DateTimeOffset _discordLookedAt;
+    /// <summary>Nothing shows Discord, but it is set up and its app has started: connect once, so the time of a call counts
+    /// from its beginning. From then on Discord reports changes itself and nothing is read regularly.</summary>
+    private bool DiscordStarted()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (_discordConnection.Connected || now - _discordLookedAt < HostSchedule.DiscordFallback) return false;
+        _discordLookedAt = now;
+        return _discordConnection.Reachable;
+    }
     private async Task PushDiscordAsync()
     {
         if (_closed) return;

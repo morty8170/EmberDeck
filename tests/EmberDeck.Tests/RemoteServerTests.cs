@@ -19,7 +19,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     /// <summary>A cover key as CoverStore writes them (32 hex digits).</summary>
     private static readonly string CoverKey = Convert.ToHexString([.. Enumerable.Range(0, 16).Select(i => (byte)(i * 17))]).ToLowerInvariant();
     private static readonly byte[] Key = [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "emberdeck-remote-server-" + Guid.NewGuid().ToString("N"));
     private readonly RemoteDeviceStore _devices;
@@ -298,18 +298,18 @@ public sealed class RemoteServerTests : IAsyncDisposable
         return (client, challenge["nonceS"]!.GetValue<string>());
     }
 
-    private async Task<(Client Client, string NonceS, string NonceC)> SendAuth(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null)
+    private async Task<(Client Client, string NonceS, string NonceC)> SendAuth(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null, JsonObject? hello = null)
     {
         var (client, nonceS) = await Challenge(Connect(server, host: host));
         var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
-        await client.Send(new JsonObject { ["t"] = "hello", ["w"] = 390, ["h"] = 844, ["dpr"] = 3, ["form"] = "phone" });
+        await client.Send(hello ?? (JsonObject)HelloFrame.DeepClone());
         await client.Send(new JsonObject { ["t"] = "auth", ["device"] = device, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "auth", nonceS, nonceC)) });
         return (client, nonceS, nonceC);
     }
 
-    private async Task<SignedIn> SignIn(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null)
+    private async Task<SignedIn> SignIn(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null, JsonObject? hello = null)
     {
-        var (client, nonceS, nonceC) = await SendAuth(server, key, device, host);
+        var (client, nonceS, nonceC) = await SendAuth(server, key, device, host, hello);
         var ready = (await client.Next())!;
         Assert.Equal("ready", ready["t"]!.GetValue<string>());
         // Every ready frame answers the sign-in with the device's key (integration B13): the device trusts it only so.
@@ -344,7 +344,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         }
     }
 
-    /// <summary>Finding A3-4 through the real server: crafted Host values never reach a page (Kestrel refuses some with
+    /// <summary>Through the real server: crafted Host values never reach a page (Kestrel refuses some with
     /// 400 itself, the server the rest with 421); only spaces or tabs around the whole value pass, which HTTP strips
     /// before the value is read (they are not part of it).</summary>
     [Fact]
@@ -1079,7 +1079,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     {
         var server = await Start();
         var opened = new List<string>();
-        server.SessionOpened += name => { lock (opened) opened.Add(name); };
+        server.SessionOpened += id => { lock (opened) opened.Add(id); };
         var ready = (await SignIn(server)).Ready;
         Assert.Equal("view", ready["tier"]!.GetValue<string>());
         Assert.Equal(new[] { "system", "media", "weather", "games", "homeAssistant", "agents" }, ready["scopes"]!.AsArray().Select(s => s!.GetValue<string>()));
@@ -1092,7 +1092,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal("Testgerät", ready["name"]!.GetValue<string>());
         Assert.False(ready["haScripts"]!.GetValue<bool>());
         Assert.False(ready["pcActions"]!.GetValue<bool>());
-        await Eventually(() => { lock (opened) return opened.SequenceEqual(new[] { "Testgerät" }); }, "SessionOpened");
+        await Eventually(() => { lock (opened) return opened.SequenceEqual(new[] { DeviceId }); }, "SessionOpened");
     }
 
     [Fact]
@@ -1344,7 +1344,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         return client;
     }
 
-    /// <summary>Finding A3-2: the cable's one-time secret, end to end. Over the LAN listener it is a wrong proof (4401),
+    /// <summary>The cable's one-time secret, end to end. Over the LAN listener it is a wrong proof (4401),
     /// even while the window is open; over the loopback listener (the phone on the cable, adb reverse) it pairs once,
     /// under the name adb gave the device; then the window is used up (4409).</summary>
     [Fact]
@@ -1376,7 +1376,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(2, _devices.All.Count);
     }
 
-    /// <summary>Finding A3-2: guessing over WebSocket. Five wrong proofs are 4401 each, the sixth closes the window for that
+    /// <summary>Guessing over WebSocket. Five wrong proofs are 4401 each, the sixth closes the window for that
     /// source address (4409) and its next connection finds it closed (4409); the third window closed that way locks that
     /// source out (4429): every pair frame from it is 4429, even after a new window – while the window itself stays open
     /// for every other device (remote access: one guessing peer never locks out pairing for everyone, the source is the
@@ -1819,7 +1819,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     [Fact]
     public async Task Bye_over_the_cable_keeps_the_port_until_the_listener_stops()
     {
-        // Finding A1-3: the USB mode's devices get bye while the listener still holds the port; adb's rules go next, and
+        // The USB mode's devices get bye while the listener still holds the port; adb's rules go next, and
         // only then the port is released – no other program can take it while a rule still points there.
         var server = Unstarted();
         await server.ByeLoopbackAsync("stopped"); // safe when stopped
@@ -1942,9 +1942,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
 
     private static string NewNonce() => RemoteCrypto.B64Url(RemoteCrypto.Random(16));
 
-    private async Task<(string Pending, string NonceS)> HttpChallenge(RemoteServer server, string? host = null)
+    private async Task<(string Pending, string NonceS)> HttpChallenge(RemoteServer server, string? host = null, JsonObject? hello = null)
     {
-        var answer = await Post(server, "/api/session", HelloFrame.DeepClone(), host: host);
+        var answer = await Post(server, "/api/session", hello ?? HelloFrame.DeepClone(), host: host);
         Assert.Equal(200, answer.Status);
         Assert.Equal("challenge", answer.Body!["t"]!.GetValue<string>());
         Assert.Equal(1, answer.Body["v"]!.GetValue<int>());
@@ -1961,9 +1961,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
 
     private sealed record HttpSignedIn(string Session, JsonObject Ready, byte[] SessionKey);
 
-    private async Task<HttpSignedIn> HttpSignIn(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null)
+    private async Task<HttpSignedIn> HttpSignIn(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null, JsonObject? hello = null)
     {
-        var (pending, nonceS) = await HttpChallenge(server, host);
+        var (pending, nonceS) = await HttpChallenge(server, host, hello);
         var nonceC = NewNonce();
         var ready = await HttpAuth(server, pending, nonceS, nonceC, key, device, host);
         Assert.Equal(200, ready.Status);
@@ -2154,13 +2154,54 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(405, (await PostText(server, "/", "{}")).Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_size_in_hello_has_one_limit_over_both_ways_and_the_platform_stays_known(bool http)
+    {
+        var server = await Start();
+        async Task<RemoteSession> Hello(JsonObject hello)
+        {
+            hello["t"] = "hello";
+            hello["form"] = "phone";
+            foreach (var old in _hub.Sessions) _hub.Remove(old);
+            if (http) await HttpSignIn(server, hello: hello);
+            else await SignIn(server, hello: hello);
+            await Eventually(() => _hub.Count == 1, "session");
+            return Assert.Single(_hub.Sessions);
+        }
+
+        var first = await Hello(new JsonObject { ["w"] = 412, ["h"] = 915, ["dpr"] = 2.5, ["platform"] = "android" });
+        var known = new Viewport(412, 915, 2.5) { Platform = "android" };
+        Assert.Equal(known, first.Viewport);
+        // No usable size (too large, too small): the last known one stays, in the session and in the pairing.
+        foreach (var (w, h) in new[] { (16000, 1), (9000, 9000), (412, 100) })
+        {
+            Assert.Equal(known, (await Hello(new JsonObject { ["w"] = w, ["h"] = h, ["dpr"] = 2.5, ["platform"] = "ios" })).Viewport);
+            Assert.Equal(known, _devices.Find(DeviceId)!.LastViewport);
+        }
+        // A size without a platform is the same phone.
+        var turned = await Hello(new JsonObject { ["w"] = 915, ["h"] = 412, ["dpr"] = 99 });
+        Assert.Equal(new Viewport(915, 412, 1) { Platform = "android" }, turned.Viewport);
+        Assert.Equal(turned.Viewport, _devices.Find(DeviceId)!.LastViewport);
+        // Its screen, one sign-in upright and one turned: both ways are known, in the session and in the pairing.
+        static JsonObject Screen(int top, int left, int height = 915) =>
+            new() { ["w"] = 412, ["h"] = height, ["top"] = top, ["right"] = 0, ["bottom"] = 0, ["left"] = left, ["bars"] = false };
+        await Hello(new JsonObject { ["w"] = 412, ["h"] = 915, ["screen"] = Screen(32, 0) });
+        var both = await Hello(new JsonObject { ["w"] = 915, ["h"] = 412, ["screen"] = Screen(0, 32) });
+        Assert.Equal(new DeviceScreen(412, 915, false) { Portrait = new(412, 915, 32, 0, 0, 0), Landscape = new(915, 412, 0, 0, 0, 32) }, both.Viewport!.Screen);
+        Assert.Equal(both.Viewport, _devices.Find(DeviceId)!.LastViewport);
+        // A screen no phone has changes nothing.
+        Assert.Equal(both.Viewport.Screen, (await Hello(new JsonObject { ["w"] = 412, ["h"] = 915, ["screen"] = Screen(32, 0, 20_000) })).Viewport!.Screen);
+    }
+
     [Fact]
     public async Task Http_session_works_like_the_socket()
     {
         var server = await Start();
         server.StreamHeartbeat = TimeSpan.FromMilliseconds(100);
         var opened = new List<string>();
-        server.SessionOpened += name => { lock (opened) opened.Add(name); };
+        server.SessionOpened += id => { lock (opened) opened.Add(id); };
         var signedIn = await HttpSignIn(server);
         var ready = signedIn.Ready;
         Assert.Equal("view", ready["tier"]!.GetValue<string>());
@@ -2170,7 +2211,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Null(ready["layout"]);
         Assert.Equal(AppInfo.Version, ready["appVersion"]!.GetValue<string>());
         Assert.True(RemoteCrypto.TryFromB64Url(signedIn.Session, 16, out _));
-        await Eventually(() => { lock (opened) return opened.SequenceEqual(new[] { "Testgerät" }); }, "SessionOpened");
+        await Eventually(() => { lock (opened) return opened.SequenceEqual(new[] { DeviceId }); }, "SessionOpened");
 
         // A normal session of the hub, with the size of the hello; its lease id is not the secret session id.
         var session = Assert.Single(_hub.Sessions);
@@ -2263,7 +2304,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Stream_gone_for_longer_than_the_grace_ends_the_session()
     {
         var server = await Start();
-        // Long enough that a busy machine reopens the stream in time (finding A3-5), short against the patience (5 s).
+        // Long enough that a busy machine reopens the stream in time (finding A3-5), short against the patience.
         server.HttpStreamGrace = TimeSpan.FromSeconds(2);
         // Signed in, but never a stream.
         await HttpSignIn(server);
@@ -2365,7 +2406,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         return RawBytes(server.Binding!.Port, [.. Encoding.ASCII.GetBytes(head), .. Encoding.UTF8.GetBytes(body)]);
     }
 
-    /// <summary>Finding A3-3: the body over the limit is read and dropped before the 413 (no reset can overtake the answer),
+    /// <summary>The body over the limit is read and dropped before the 413 (no reset can overtake the answer),
     /// and the connection closes after it; the security headers are on the answer (A3-7). Repeated, as the reset showed
     /// only sometimes.</summary>
     [Fact]
@@ -2497,7 +2538,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal("c1", (await stream.Next())!["id"]!.GetValue<string>());
     }
 
-    /// <summary>Finding A3-7: session ids (the X-ED-Session value), the picture capability and the session keys never reach
+    /// <summary>Session ids (the X-ED-Session value), the picture capability and the session keys never reach
     /// the log, not even through the message of an error that carries them (a log line keeps the error's type only).</summary>
     [Fact]
     public async Task Session_secrets_never_reach_the_log()

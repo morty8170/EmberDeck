@@ -42,8 +42,10 @@ public sealed class SensorRange
     /// <summary>Starts over: the next reading is the first value of every sensor.</summary>
     public void Reset() { lock (_gate) _range.Clear(); }
 }
-public sealed class HardwareService : IDisposable
+/// <param name="drives">Windows' own answers about the drives (null: the program's shared reader).</param>
+public sealed class HardwareService(DriveHealth? drives = null) : IDisposable
 {
+    private readonly DriveHealth _drives = drives ?? DriveHealth.Shared;
     private readonly Computer _computer = new() { IsCpuEnabled = true, IsGpuEnabled = true, IsMemoryEnabled = true, IsStorageEnabled = true, IsMotherboardEnabled = false, IsNetworkEnabled = false };
     private ulong _idle, _kernel, _user;
     private long _networkBytes;
@@ -68,14 +70,16 @@ public sealed class HardwareService : IDisposable
             readings.Add(new("windows/ram/used", "RAM belegt", "Windows", "Data", "GB", (memory.TotalPhys - memory.AvailPhys) / 1073741824d));
             readings.Add(new("windows/ram/total", "RAM gesamt", "Windows", "Data", "GB", memory.TotalPhys / 1073741824d));
         }
+        var storageNow = StorageDue(_storageAt, DateTimeOffset.UtcNow, StorageShown());
+        if (storageNow) _storageAt = DateTimeOffset.UtcNow;
         try
         {
             if (!_opened) { _computer.Open(); _opened = true; }
-            var storageNow = StorageDue(_storageAt, DateTimeOffset.UtcNow, StorageShown());
-            if (storageNow) _storageAt = DateTimeOffset.UtcNow;
             foreach (var hardware in _computer.Hardware) ReadHardware(hardware, readings, hardware.HardwareType != HardwareType.Storage || storageNow);
         }
         catch (Exception ex) { Error = "Einige Hardware-Sensoren sind nicht zugänglich. Windows-Messwerte bleiben verfügbar."; Log.Error("sensors", ex); AppControl.Record("modules", ex); }
+        AddWindowsDrives(readings, storageNow ? _drives.Read() : _drives.Known());
+        AddWindowsClocks(readings, _windowsClock.Read);
         var service = CpuSensorAccess.Read();
         CpuTemperatureIssue = ApplyCpuTemperatures(readings, service.Temperature, service.Issue, _amd ??= CpuSensorAccess.Vendor == "AuthenticAMD");
         foreach (var drive in DriveInfo.GetDrives().Where(x => FixedAndReady(x.DriveType, () => x.IsReady)))
@@ -117,6 +121,49 @@ public sealed class HardwareService : IDisposable
         if (readings.Any(s => CpuTemperature(s) && s.Value != null)) return null;
         return serviceTemperature != null && !plausible ? ImplausibleServiceTemperature : serviceIssue;
     }
+
+    // LibreHardwareMonitor reports both per-core and aggregate/effective clocks on Ryzen.
+    // Avoid mixing those with each other, the bus, or the Windows fallback.
+    internal static double[] CoreClocks(IEnumerable<SensorReading> readings)
+    {
+        var clocks = readings.Where(s => (s.Id.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Id.StartsWith("/amdcpu/", StringComparison.Ordinal))
+            && s.Kind == "Clock" && s.Value is > 0 and < 20000 && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase)
+            && !s.Name.Contains("Average", StringComparison.OrdinalIgnoreCase) && !s.Name.Contains("Bus", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var primary = clocks.Where(s => !s.Name.Contains("Effective", StringComparison.OrdinalIgnoreCase)).ToArray();
+        return (primary.Length > 0 ? primary : clocks).Select(s => s.Value!.Value).ToArray();
+    }
+
+    /// <summary>The temperatures Windows gives for the drives the sensor library does not list: without administrator
+    /// rights it lists none. Same ids and names as the library's, so a sensor chosen on a card stays the same one with and
+    /// without those rights.</summary>
+    internal static void AddWindowsDrives(List<SensorReading> readings, IReadOnlyList<DriveValues> drives)
+    {
+        foreach (var drive in drives)
+        {
+            if (readings.Any(s => DriveNumber(s.Id) == drive.Number)) continue;
+            foreach (var (index, value) in drive.Temperatures)
+                readings.Add(new($"/{drive.Kind}/{drive.Number}/temperature/{index}",
+                    index > 0 ? $"Temperature #{index}" : drive.Kind == "nvme" ? "Composite Temperature" : "Temperature", drive.Model, "Temperature", "°C", value));
+        }
+    }
+    /// <summary>Windows' number of the drive a library sensor belongs to ("/nvme/1/temperature/0": 1), else null.</summary>
+    internal static int? DriveNumber(string id) =>
+        id.Split('/') is ["", "nvme" or "ssd" or "hdd", var number, _, ..] && int.TryParse(number, out var parsed) ? parsed : null;
+
+    /// <summary>Windows' own clocks where the sensor library has none. An estimate gets an id of its own: it is no
+    /// average of what the cores do right now, and it stays out of the history.</summary>
+    internal static void AddWindowsClocks(List<SensorReading> readings, Func<WindowsCpuClock.Clocks> read)
+    {
+        if (CoreClocks(readings).Length != 0) return;
+        var clocks = read();
+        var mhz = clocks.Mhz.Where(value => value is > 0 and < 20000).ToArray();
+        if (mhz.Length == 0) return;
+        if (clocks.Estimated) { readings.Add(new(EstimatedClock, "Takt (Schätzung)", "Windows", "Clock", "MHz", mhz.Average())); return; }
+        readings.Add(new("windows/cpu/clock/0", "Takt (Durchschnitt)", "Windows", "Clock", "MHz", mhz.Average()));
+        readings.Add(new("windows/cpu/clock/1", "Schnellster Kern", "Windows", "Clock", "MHz", mhz.Max()));
+    }
+    internal const string EstimatedClock = "windows/cpu/clock/2";
+    private readonly WindowsCpuClock _windowsClock = new();
 
     /// <summary>A CPU temperature sensor (in process or from the service). Intel's "Distance to TjMax" is a difference,
     /// legitimately 0 at the limit, and no temperature.</summary>
@@ -188,7 +235,7 @@ public sealed class HardwareService : IDisposable
         }
         foreach (var child in hardware.SubHardware) ReadHardware(child, readings, update);
     }
-    public void Dispose() { _computer.Close(); }
+    public void Dispose() { _computer.Close(); _windowsClock.Dispose(); }
     [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out ulong idle, out ulong kernel, out ulong user);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
     [StructLayout(LayoutKind.Sequential)] private struct MemoryStatus { public uint Length, MemoryLoad; public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual; }

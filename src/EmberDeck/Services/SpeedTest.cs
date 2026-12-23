@@ -9,26 +9,31 @@ using System.Text.RegularExpressions;
 namespace EmberDeck.Services;
 
 /// <summary>
-/// Where the speed test measures: a small request for the latency, a download of a given size and an upload. One provider
-/// today (<see cref="CloudflareSpeedProvider"/>); another one only needs these four parts, the measuring is the same.
+/// The measurement server is selected before the run. There is no automatic failover to a different operator.
 /// </summary>
 public interface ISpeedTestProvider
 {
     /// <summary>The provider's name as the interface shows it (the privacy note names it).</summary>
     string Name { get; }
+    /// <summary>Smallest downloadable block. Reserve full blocks so the cap also bounds the server's response.</summary>
+    int DownloadBlock => 1;
+    /// <summary>The largest download of at most <paramref name="wanted"/> bytes that the server is meant to answer.</summary>
+    long DownloadSize(long wanted) => wanted;
+    /// <summary>Largest single upload the server is asked to take.</summary>
+    long MaxUpload => long.MaxValue;
     /// <summary>A request the server answers at once with (almost) nothing.</summary>
     Uri Latency();
     /// <summary>A download of <paramref name="bytes"/> bytes.</summary>
     Uri Download(long bytes);
     /// <summary>Where the upload is sent to (POST, any content).</summary>
-    Uri Upload();
+    Uri Upload(long bytes);
     /// <summary>How long the server worked on a request, when it says (taken out of a latency sample).</summary>
     TimeSpan? ServerTime(HttpResponseMessage response);
 }
 
 /// <summary>
 /// Cloudflare's public measurement endpoints (speed.cloudflare.com, the same the browser speed test uses): "__down?bytes=N"
-/// answers N bytes, "__up" takes a POST, and the Server-Timing header says the server's own time ("cfRequestDuration", or
+/// answers N bytes, "__up?bytes=N" takes a POST, and the Server-Timing header says the server's own time ("cfRequestDuration", or
 /// now "cfSpeedEdge" and "cfSpeedWorker"). Only the request pattern of Cloudflare's MIT-licensed reference
 /// (github.com/cloudflare/speedtest) is followed; the code is EmberDeck's own. Cloudflare sees the PC's IP address and the
 /// measurement; the location headers it answers with are never read or kept.
@@ -38,8 +43,12 @@ public sealed partial class CloudflareSpeedProvider : ISpeedTestProvider
     private static readonly Uri Base = new("https://speed.cloudflare.com/");
     public string Name => "Cloudflare";
     public Uri Latency() => new(Base, "__down?bytes=0");
+    /// <summary>Above 10 MB Cloudflare serves the sizes of its own test page and refuses many others with 403 (measured in
+    /// December 2026: 12, 15 and 16 MB refused every time; every size up to 10 MB and 25 MB answered every time). 16 MB
+    /// was the fourth request of a stream, so the test failed on every line fast enough to get there.</summary>
+    public long DownloadSize(long wanted) => wanted >= 25_000_000 ? 25_000_000 : Math.Min(wanted, 10_000_000);
     public Uri Download(long bytes) => new(Base, "__down?bytes=" + bytes.ToString(CultureInfo.InvariantCulture));
-    public Uri Upload() => new(Base, "__up");
+    public Uri Upload(long bytes) => new(Base, "__up?bytes=" + bytes.ToString(CultureInfo.InvariantCulture));
 
     public TimeSpan? ServerTime(HttpResponseMessage response) =>
         response.Headers.TryGetValues("Server-Timing", out var values) ? ParseServerTiming(string.Join(",", values)) : null;
@@ -65,8 +74,33 @@ public sealed partial class CloudflareSpeedProvider : ISpeedTestProvider
     private static partial Regex ServerTimingPattern();
 }
 
-/// <summary>A speed test that cannot go on, with a German host text for the interface (English in en-host.ts).</summary>
-public sealed class SpeedTestException(string message, Exception? inner = null) : Exception(message, inner);
+/// <summary>
+/// LibreSpeed public server 50 (Clouvider, Frankfurt) in https://librespeed.org/backend-servers/servers.php.
+/// Only the fixed HTTPS measurement endpoints, no server discovery, getIP or telemetry requests.
+/// The LibreSpeed PHP backend serves ckSize blocks of 1 MiB and accepts uploads at empty.php.
+/// </summary>
+internal sealed class LibreSpeedProvider : ISpeedTestProvider
+{
+    private static readonly Uri Base = new("https://fra.speedtest.clouvider.net/backend/");
+    public string Name => "LibreSpeed";
+    public int DownloadBlock => 1_048_576;
+    /// <summary>The upload size LibreSpeed's own client uses: a server set up for it accepts at least this much.</summary>
+    public long MaxUpload => 20 * 1_048_576;
+    public Uri Latency() => new(Base, "empty.php");
+    public Uri Download(long bytes) => new(Base, "garbage.php?ckSize=" + (bytes / DownloadBlock).ToString(CultureInfo.InvariantCulture));
+    public Uri Upload(long bytes) => new(Base, "empty.php");
+    public TimeSpan? ServerTime(HttpResponseMessage response) => null;
+}
+
+/// <summary>A speed test that cannot go on, with a German host text for the interface (English in en-host.ts).
+/// <paramref name="definitive"/>: the server's decision (403, 429) or an answer that makes the numbers wrong; it ends the
+/// whole test. Anything else counts like a broken connection: it ends one stream while the others go on.
+/// <paramref name="size"/>: a refusal that can be about the size asked for (403, 413).</summary>
+public sealed class SpeedTestException(string message, Exception? inner = null, bool definitive = false, bool size = false) : Exception(message, inner)
+{
+    public bool Definitive => definitive;
+    public bool Size => size;
+}
 
 /// <summary>Limits of one speed test. Defaults: 20 latency samples, four parallel streams per direction. A direction
 /// moves at most as many bytes as about <see cref="TargetWindow"/> at the rate it measures (its cap grows with the rate
@@ -88,8 +122,13 @@ public sealed record SpeedTestOptions
     /// <summary>First request size of a stream; each next one is up to four times larger while a request ends within a
     /// second, up to <see cref="MaxRequest"/>.</summary>
     public long FirstRequest { get; init; } = 250_000;
+    /// <summary>First upload of a stream. Small, because an upload only counts once the server has answered it: also a
+    /// line with a few hundred kbit/s confirms several of these in time. A fast line outgrows it within a few round trips.</summary>
+    public long FirstUpload { get; init; } = 32_000;
     public long MaxRequest { get; init; } = 25_000_000;
     public TimeSpan PhaseLimit { get; init; } = TimeSpan.FromSeconds(12);
+    /// <summary>How long an upload may run past <see cref="PhaseLimit"/> while the server has not confirmed anything yet.</summary>
+    public TimeSpan FirstAnswer { get; init; } = TimeSpan.FromSeconds(25);
     /// <summary>A direction is not ended as stable before this (the first second is the connections' start).</summary>
     public TimeSpan MinPhase { get; init; } = TimeSpan.FromSeconds(3);
     public TimeSpan StableFor { get; init; } = TimeSpan.FromSeconds(2);
@@ -117,7 +156,7 @@ public sealed record SpeedResult(double Download, double Upload, double Ping, do
 /// and upload (several parallel streams with growing request sizes; the rate is the 90th percentile of the one-second
 /// rates, so the start of the connections does not pull it down; a direction ends when the rate is stable, its byte cap is
 /// reached or its time is up; the byte cap follows the measured rate within its bounds, see <see cref="NextCap"/>). Small requests on their own connection during both directions give the latency under load.
-/// Everything goes through the given clients (SafeHttp, public addresses only, no compression). Cancelled with the token.
+/// Everything goes through the given clients (<see cref="Clients"/>). Cancelled with the token.
 /// </summary>
 public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient transfer, HttpClient probe, SpeedTestOptions? options = null)
 {
@@ -126,12 +165,38 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
 
     public const string Unreachable = "Der Messserver ist nicht erreichbar. Besteht eine Internetverbindung?";
     public const string TimedOut = "Zeitüberschreitung: Der Messserver antwortet nicht.";
+    public const string UploadTooSlow = "Der Upload ist zu langsam für eine Messung: Der Messserver hat keine Daten bestätigt.";
     public const string Refused = "Der Messserver hat die Messung abgelehnt.";
+    public const string RateLimited = "Zu viele Anfragen. Warte etwas oder wechsle den Messdienst.";
+    public const string Blocked = "Cloudflare hat die Messung abgelehnt (HTTP 403). Wähle LibreSpeed für eine neue Messung.";
+    public const string LibreSpeedBlocked = "LibreSpeed hat die Messung abgelehnt (HTTP 403). Wähle Cloudflare für eine neue Messung.";
     public const string Stalled = "Die Verbindung ist während der Messung stehen geblieben.";
     public const string Compressed = "Der Messserver hat komprimierte Daten geschickt; die Messung wäre falsch.";
 
     /// <summary>How long a stream waits before it asks again when the reserved bytes have reached a cap that may still grow.</summary>
     private static readonly TimeSpan CapWait = TimeSpan.FromMilliseconds(40);
+
+    /// <summary>Below this upload rate (Mbit/s) written bytes say little: whole requests fit into the send buffers of
+    /// Windows. The rate then comes from what the server confirmed.</summary>
+    private const double SlowUpload = 2;
+
+    /// <summary>Two clients of their own per test (public addresses only, no redirects, no cookies, no compression): one
+    /// for the transfers, one for the latency samples, so a sample never waits behind a download. HTTP/1.1 on purpose:
+    /// every parallel stream then has a TCP connection of its own. HTTP/2 would put all of them on one connection, where a
+    /// single lost packet or a small server window limits the whole measurement (more HTTP/2 connections are only opened
+    /// once the server's stream limit is used up, not for four streams).</summary>
+    internal static (HttpClient Transfer, HttpClient Probe) Clients(bool publicOnly = true)
+    {
+        HttpClient Client(int timeout)
+        {
+            var client = SafeHttp.Create(publicOnly, TimeSpan.FromSeconds(timeout), redirects: false, cookies: false, decompress: false);
+            client.DefaultRequestVersion = HttpVersion.Version11;
+            client.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact;
+            client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("identity");
+            return client;
+        }
+        return (Client(60), Client(15));
+    }
 
     public async Task<SpeedResult> RunAsync(IProgress<SpeedProgress>? progress, CancellationToken token)
     {
@@ -166,6 +231,16 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
     }
 
     private string? _lastFailure;
+    private bool _retriedProbe;
+
+    private SpeedTestException Rejection(HttpResponseMessage response) => new(response.StatusCode switch
+    {
+        HttpStatusCode.TooManyRequests => RateLimited,
+        HttpStatusCode.Forbidden => provider is LibreSpeedProvider ? LibreSpeedBlocked : Blocked,
+        _ when (int)response.StatusCode >= 500 => Unreachable,
+        _ => Refused,
+    }, definitive: response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden,
+        size: response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.RequestEntityTooLarge);
 
     /// <summary>One latency sample in ms (the time to the answer's headers, less the server's own time), or null.</summary>
     private async Task<double?> SampleAsync(CancellationToken token)
@@ -177,7 +252,28 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
         {
             using var response = await probe.GetAsync(provider.Latency(), HttpCompletionOption.ResponseHeadersRead, limit.Token);
             var elapsed = clock.Elapsed;
-            if (!response.IsSuccessStatusCode) { _lastFailure = Refused; return null; }
+            // Retry only a small latency probe, once and after the provider's delay. A transfer retry
+            // could double-count uploaded bytes and distort the result. Never loop on a refusal.
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && !_retriedProbe)
+            {
+                var retry = response.Headers.RetryAfter;
+                var wait = retry?.Delta ?? (retry?.Date - DateTimeOffset.UtcNow) ?? TimeSpan.FromSeconds(5);
+                if (wait <= TimeSpan.FromSeconds(5))
+                {
+                    _retriedProbe = true;
+                    response.Dispose();
+                    if (wait > TimeSpan.Zero) await Task.Delay(wait, token);
+                    return await SampleAsync(token);
+                }
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                // Only the server's own "no" ends the test; a single 502 or 503 is a lost sample like a time-out.
+                var refusal = Rejection(response);
+                if (refusal.Definitive) throw refusal;
+                _lastFailure = refusal.Message;
+                return null;
+            }
             await response.Content.CopyToAsync(Stream.Null, limit.Token);
             var server = provider.ServerTime(response) ?? TimeSpan.Zero;
             return Math.Max(0, (elapsed - (server < elapsed ? server : TimeSpan.Zero)).TotalMilliseconds);
@@ -193,13 +289,24 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
         // The cap starts at the lower bound and follows the measured rate up to the upper bound (see NextCap), so a fast
         // line gets enough bytes for a real measurement window and a slow one never moves more than the lower bound.
         var (floor, ceiling) = upload ? (_o.UploadMin, _o.UploadMax) : (_o.DownloadMin, _o.DownloadMax);
+        var block = upload ? 1 : provider.DownloadBlock;
+        long Align(long bytes) => bytes / block * block;
+        floor = Align(floor);
+        ceiling = Align(ceiling);
+        if (floor <= 0) throw new SpeedTestException(Refused);
         ceiling = Math.Max(floor, ceiling);
         long cap = floor;
         var streams = upload ? _o.UploadStreams : _o.DownloadStreams;
-        long moved = 0, reserved = 0;
+        // moved: bytes on their way; acknowledged: in requests the server answered with success; dropped: in uploads that
+        // failed after bytes were written. answeredAt: when the last success came (ticks of the clock).
+        // served: the largest download the server answered so far.
+        long moved = 0, reserved = 0, acknowledged = 0, dropped = 0, answeredAt = 0, served = 0;
+        var broken = 0;
+        var unanswered = false;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var clock = Stopwatch.StartNew();
         Exception? failure = null;
+        SpeedTestException? rejection = null;
 
         long Reserve(long wanted)
         {
@@ -208,13 +315,15 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
                 var now = Interlocked.Read(ref reserved);
                 var take = Math.Min(wanted, Interlocked.Read(ref cap) - now);
                 if (take <= 0) return 0;
+                if (!upload) take = provider.DownloadSize(take);
                 if (Interlocked.CompareExchange(ref reserved, now + take, now) == now) return take;
             }
         }
 
         async Task StreamAsync()
         {
-            var size = _o.FirstRequest;
+            var largest = upload ? Math.Min(_o.MaxRequest, provider.MaxUpload) : _o.MaxRequest;
+            var size = Math.Max(block, Align(upload ? _o.FirstUpload : _o.FirstRequest));
             while (!stop.IsCancellationRequested)
             {
                 var take = Reserve(size);
@@ -226,19 +335,40 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
                     continue;
                 }
                 var started = clock.Elapsed;
+                long own = 0;
+                void Count(int n) { own += n; Interlocked.Add(ref moved, n); }
                 try
                 {
-                    if (upload) await UploadAsync(take, n => Interlocked.Add(ref moved, n), stop.Token);
-                    else await DownloadAsync(take, n => Interlocked.Add(ref moved, n), stop.Token);
+                    if (upload) await UploadAsync(take, Count, stop.Token);
+                    else
+                    {
+                        await DownloadAsync(take, Count, stop.Token);
+                        for (var most = Interlocked.Read(ref served); take > most; most = Interlocked.Read(ref served))
+                            Interlocked.CompareExchange(ref served, take, most);
+                    }
+                    Interlocked.Exchange(ref answeredAt, clock.Elapsed.Ticks);
+                    Interlocked.Add(ref acknowledged, take);
                 }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
+                catch (SpeedTestException ex) when (ex.Size && !upload && Interlocked.Read(ref served) is > 0 and var fits && fits < take)
+                {
+                    // Smaller downloads were answered, so the server refuses this size, not the test: the stream goes on
+                    // with the size that works and never asks for more again (at most one such refusal per stream).
+                    Interlocked.Add(ref reserved, -take);
+                    largest = size = fits;
+                    continue;
+                }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    Interlocked.CompareExchange(ref failure, ex, null);
+                    // A broken stream must not mask a definitive refusal from a parallel request.
+                    if (ex is SpeedTestException { Definitive: true } denied) Interlocked.CompareExchange(ref rejection, denied, null);
+                    else Interlocked.CompareExchange(ref failure, ex, null);
+                    if (upload) Interlocked.Add(ref dropped, own);
+                    Interlocked.Increment(ref broken);
                     return;
                 }
                 // Larger requests while one ends within a second: fewer request starts, a steadier stream.
-                if (clock.Elapsed - started < TimeSpan.FromSeconds(1)) size = Math.Min(_o.MaxRequest, size * 4);
+                if (clock.Elapsed - started < TimeSpan.FromSeconds(1)) size = Math.Max(block, Align(Math.Min(largest, size * 4)));
             }
         }
 
@@ -246,7 +376,7 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
         var prober = ProbeUnderLoadAsync(stop.Token);
         var samples = new List<(double Seconds, long Bytes)> { (0, 0) };
         var lastChange = TimeSpan.Zero;
-        long lastBytes = 0;
+        long lastBytes = 0, lastAccepted = 0;
         var baseProgress = upload ? 0.6 : 0.15;
         var span = upload ? 0.4 : 0.45;
         var shown = 0.0;
@@ -258,7 +388,8 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
                 var now = clock.Elapsed;
                 var bytes = Interlocked.Read(ref moved);
                 samples.Add((now.TotalSeconds, bytes));
-                if (bytes != lastBytes) { lastBytes = bytes; lastChange = now; }
+                var accepted = Interlocked.Read(ref acknowledged);
+                if (bytes != lastBytes || accepted != lastAccepted) { lastBytes = bytes; lastAccepted = accepted; lastChange = now; }
                 var current = CurrentRate(samples);
                 var limit = Interlocked.Read(ref cap);
                 // The rate of the last second once there is one; a line that reaches the lower bound before that is fast:
@@ -267,15 +398,30 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
                     : bytes >= limit && now > TimeSpan.Zero ? bytes / now.TotalSeconds : null;
                 if (perSecond is { } rate)
                 {
-                    limit = NextCap(limit, rate, _o.TargetWindow, floor, ceiling);
+                    limit = Align(NextCap(limit, rate, _o.TargetWindow, floor, ceiling));
                     Interlocked.Exchange(ref cap, limit);
                 }
                 // The bar never runs backwards when the cap grows: it keeps the furthest share it showed.
                 shown = Math.Max(shown, Math.Max(now / _o.PhaseLimit, (double)bytes / limit));
                 progress?.Report(new(upload ? "upload" : "download", Math.Min(baseProgress + span, baseProgress + span * shown), current, ping, jitter, down));
-                var finished = workers.All(w => w.IsCompleted);
-                if (finished || bytes >= limit || now >= _o.PhaseLimit) break;
-                if (now >= _o.MinPhase && Stable(samples, _o.StableWithin, _o.StableFor.TotalSeconds)) break;
+                if (Volatile.Read(ref rejection) != null || workers.All(w => w.IsCompleted)) break;
+                if (bytes >= limit)
+                {
+                    // A completed write is not a successful POST. At the cap no more data can be sent, so the answers
+                    // that are still missing get LatencyTimeout, also past the time limit of the phase.
+                    if (!upload || accepted + Interlocked.Read(ref dropped) >= bytes) break;
+                    if (now - lastChange >= _o.LatencyTimeout) { unanswered = true; break; }
+                    continue;
+                }
+                // A slow line may need longer than the phase until the first upload is confirmed; the written bytes wait
+                // in the send buffers meanwhile, which is no stalled connection.
+                if (upload && accepted == 0 && bytes > 0)
+                {
+                    if (now >= _o.FirstAnswer) break;
+                    continue;
+                }
+                if (now >= _o.PhaseLimit) break;
+                if ((!upload || accepted > 0) && now >= _o.MinPhase && Stable(samples, _o.StableWithin, _o.StableFor.TotalSeconds)) break;
                 if (now - lastChange >= _o.Stall)
                 {
                     if (bytes == 0 && failure != null) break;
@@ -286,7 +432,7 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
         finally
         {
             stop.Cancel();
-            // The streams and the latency samples end with this cancel, as wanted; their own failures are in `failure`.
+            // The streams and the latency samples end with this cancel. Keep any earlier failures.
             try { await Task.WhenAll(workers); } catch (OperationCanceledException) { /* ended by the cancel above */ }
             try { await prober; } catch (OperationCanceledException) { /* ended by the cancel above */ }
         }
@@ -294,7 +440,15 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
         var total = Interlocked.Read(ref moved);
         // A refusal or a compressed answer makes the numbers wrong: no result. A stream that broke off on a flaky line
         // while others went on still leaves a measurement of the line (the others carried it).
-        if (total == 0 || failure is SpeedTestException) throw Explain(failure);
+        if (rejection != null) throw rejection;
+        if (total == 0) throw Explain(failure);
+        // Every stream broke off before a single request was complete: no measurement of the line.
+        if (acknowledged == 0 && failure != null && (upload || broken == streams)) throw Explain(failure);
+        // At least one successful POST is required. At the byte cap every completed body must
+        // have been acknowledged. Never turn a delayed refusal or a timeout into a saved result.
+        if (unanswered) throw failure != null ? Explain(failure) : new SpeedTestException(TimedOut);
+        if (upload && acknowledged == 0) throw new SpeedTestException(UploadTooSlow);
+        if (upload && acknowledged * 8 / TimeSpan.FromTicks(answeredAt).TotalSeconds / 1_000_000 is < SlowUpload and var confirmed) return (confirmed, total);
         samples.Add((clock.Elapsed.TotalSeconds, total));
         return (RateOf(samples), total);
     }
@@ -302,21 +456,26 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
     private async Task DownloadAsync(long bytes, Action<int> counted, CancellationToken token)
     {
         using var response = await transfer.GetAsync(provider.Download(bytes), HttpCompletionOption.ResponseHeadersRead, token);
-        if (!response.IsSuccessStatusCode) throw new SpeedTestException(Refused);
+        if (!response.IsSuccessStatusCode) throw Rejection(response);
         // The rate counts what travels: a compressed answer would count far more than arrived.
-        if (response.Content.Headers.ContentEncoding.Count > 0) throw new SpeedTestException(Compressed);
+        if (response.Content.Headers.ContentEncoding.Any(value => !value.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+            throw new SpeedTestException(Compressed, definitive: true);
+        // A captive portal or a server's HTML error page can return 200. Never record that as a download.
+        if (response.Content.Headers.ContentType?.MediaType?.Equals("text/html", StringComparison.OrdinalIgnoreCase) == true)
+            throw new SpeedTestException(Refused, definitive: true);
         await using var stream = await response.Content.ReadAsStreamAsync(token);
         var buffer = new byte[64 * 1024];
         long left = bytes;
         int read;
-        while (left > 0 && (read = await stream.ReadAsync(buffer, token)) > 0) { counted(read); left -= read; }
+        while (left > 0 && (read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(left, buffer.Length)), token)) > 0) { counted(read); left -= read; }
+        if (left > 0) throw new SpeedTestException(Refused);
     }
 
     private async Task UploadAsync(long bytes, Action<int> counted, CancellationToken token)
     {
         using var content = new CountingContent(bytes, counted);
-        using var response = await transfer.PostAsync(provider.Upload(), content, token);
-        if (!response.IsSuccessStatusCode) throw new SpeedTestException(Refused);
+        using var response = await transfer.PostAsync(provider.Upload(bytes), content, token);
+        if (!response.IsSuccessStatusCode) throw Rejection(response);
     }
 
     /// <summary>Latency samples on the probe's own connection while a direction runs (loaded latency); failures are
@@ -326,7 +485,9 @@ public sealed class SpeedTestRunner(ISpeedTestProvider provider, HttpClient tran
         while (!token.IsCancellationRequested)
         {
             try { await Task.Delay(_o.LoadedProbe, token); } catch (OperationCanceledException) { return; }
-            if (await SampleAsync(token) is { } ms) lock (_loaded) _loaded.Add(ms);
+            // A refused optional probe should stop the probes, not replay data transfers or drop a valid result.
+            try { if (await SampleAsync(token) is { } ms) lock (_loaded) _loaded.Add(ms); }
+            catch (SpeedTestException) { return; }
         }
     }
 

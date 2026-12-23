@@ -75,10 +75,10 @@ public sealed class RemoteCommandsTests
         return names;
     }
 
-    private sealed class Caller(RemoteTier tier, RemoteScopes scopes = RemoteScopes.Default, string? layoutId = "auto-1", bool haScripts = false, bool secure = false, bool pcActions = false) : IRemoteCaller
+    private sealed class Caller(RemoteTier tier, RemoteScopes scopes = RemoteScopes.Default, string? layoutId = "auto-1", bool haScripts = false, bool secure = false, bool pcActions = false, string? design = null) : IRemoteCaller
     {
         public string SessionId => "s1";
-        public RemoteDevice Device { get; } = new("d1", "Testgerät", "phone", tier, scopes, haScripts, layoutId, null, new byte[32], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) { PcActions = pcActions };
+        public RemoteDevice Device { get; } = new("d1", "Testgerät", "phone", tier, scopes, haScripts, layoutId, null, new byte[32], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) { PcActions = pcActions, InterfaceDesign = design };
         public RemoteTier Tier => tier;
         public RemoteScopes Scopes => scopes;
         public RemoteHandles Handles { get; } = new();
@@ -93,11 +93,11 @@ public sealed class RemoteCommandsTests
         public readonly List<string> Leases = [];
         /// <summary>Games started through the hook that never asks on the PC.</summary>
         public readonly List<string> Games = [];
-        /// <summary>The notices "gestartet von …" on the PC.</summary>
-        public readonly List<string> Notices = [];
+        /// <summary>What the table reported as started (RemoteHostHooks.Launched): the device's id and fixed words.</summary>
+        public readonly List<string> Reports = [];
         /// <summary>The notices "ausgelöst von …" of PC actions, each with the host's power calls made so far (the notice
         /// comes first).</summary>
-        public readonly List<string> PcNotices = [];
+        public readonly List<string> PcReports = [];
         public bool Locked;
         /// <summary>Where the Windows session is, for the PC actions.</summary>
         public SessionPresence Presence = SessionPresence.Unlocked;
@@ -130,8 +130,8 @@ public sealed class RemoteCommandsTests
             SessionLocked = () => Locked,
             Session = () => Presence,
             LaunchGame = id => { if (AskingGames.Contains(id)) throw RemoteRefused.PcOnly(); Games.Add(id); return Task.FromResult<string?>("Lantern Woods"); },
-            Launched = (caller, method, label) => Notices.Add($"{caller.Device.Name}|{method}|{label}"),
-            PcAction = (caller, action) => PcNotices.Add($"{caller.Device.Name}|{action}|{Calls.Count(c => c.Name == "power.action")}"),
+            Launched = (caller, method, what) => Reports.Add($"{caller.Device.Id}|{method}|{what}"),
+            PcAction = (caller, action) => PcReports.Add($"{caller.Device.Id}|{action}|{Calls.Count(c => c.Name == "power.action")}"),
         });
 
         public (string Name, JsonObject Args) Only(string name) => Assert.Single(Calls, c => c.Name == name);
@@ -291,17 +291,17 @@ public sealed class RemoteCommandsTests
     public async Task Launch_works_over_wifi_with_the_level()
     {
         // Ruling R44 (changed on purpose; until then SR-25 refused every start over plain HTTP in the home network): the
-        // level "Programme starten" takes effect over Wi-Fi as over USB, with the same notices on the PC.
+        // level "Programme starten" takes effect over Wi-Fi as over USB, with the same reports to the host.
         var host = new Host();
         var table = host.Table();
         var wifi = new Caller(RemoteTier.Launch, secure: false);
         foreach (var (method, args) in Starts) await table.RunAsync(wifi, method, A(args));
-        Assert.Equal(["shortcut.run", "media.apps", "media.launch", "media.resume", "steam.open"], host.Calls.Select(c => c.Name));
+        Assert.Equal(["shortcut.run", "media.launch", "media.resume", "steam.open"], host.Calls.Select(c => c.Name));
         Assert.Equal(["steam:730"], host.Games);
-        Assert.Equal(5, host.Notices.Count);
+        Assert.Equal(5, host.Reports.Count);
         // The same device over the USB link (loopback, secure) starts them as before.
         foreach (var (method, args) in Starts) await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), method, A(args));
-        Assert.Equal(10, host.Notices.Count);
+        Assert.Equal(10, host.Reports.Count);
     }
 
     [Fact]
@@ -329,36 +329,31 @@ public sealed class RemoteCommandsTests
         foreach (var (method, args) in Starts)
             Assert.Equal(LockedText, (await Refused(table, wifi, method, args)).Message);
         Assert.Empty(host.Games);
-        Assert.Equal(["Testgerät|shortcut.start|Editor"], host.Notices);
+        Assert.Equal(["d1|shortcut.start|app"], host.Reports);
     }
 
     [Fact]
-    public async Task The_notice_names_what_started()
+    public async Task A_start_reports_the_command_and_never_what_it_was_called()
     {
-        // Each notice on the PC names the device and what started: the tile, the game, the music app, Steam.
+        // One report per start, with the device and fixed words: never the tile's label, the game's title or the music app.
         var host = new Host();
-        host.Answers["media.apps"] = _ => new[] { new { id = "spotify", name = "Spotify", icon = (string?)null, running = false } };
         host.State = new JsonObject { ["mediaLast"] = new JsonObject { ["title"] = "Lied", ["app"] = "tidal", ["appName"] = "TIDAL" } };
         var table = host.Table();
         foreach (var (method, args) in Starts) await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), method, A(args));
         Assert.Equal(
-            ["Testgerät|shortcut.start|Editor", "Testgerät|games.launch|Lantern Woods", "Testgerät|media.launch|Spotify", "Testgerät|media.resume|TIDAL", "Testgerät|steam.open|Steam"],
-            host.Notices);
-        // Nothing known about the last music app: the host words it itself ("Musikwiedergabe").
-        host.State = new JsonObject();
-        await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), "media.resume", A("{}"));
-        Assert.Equal("Testgerät|media.resume|", host.Notices[^1]);
+            ["d1|shortcut.start|app", "d1|games.launch|", "d1|media.launch|", "d1|media.resume|", "d1|steam.open|"],
+            host.Reports);
     }
 
     [Fact]
-    public async Task A_music_app_name_that_cannot_be_read_never_blocks_the_start()
+    public async Task A_music_app_starts_without_reading_the_list_of_music_apps()
     {
         var host = new Host();
         host.Answers["media.apps"] = _ => throw new IOException("list not readable");
         var table = host.Table();
         await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), "media.launch", A("""{"id":"spotify"}"""));
-        Assert.Equal("""{"id":"spotify"}""", host.Only("media.launch").Args.ToJsonString());
-        Assert.Equal(["Testgerät|media.launch|"], host.Notices);
+        Assert.Equal("""{"id":"spotify"}""", Assert.Single(host.Calls).Args.ToJsonString());
+        Assert.Equal(["d1|media.launch|"], host.Reports);
     }
 
     [Fact]
@@ -390,7 +385,7 @@ public sealed class RemoteCommandsTests
         foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-share", "sc-odd", "sc-empty" })
             Assert.Equal(PcOnly, (await Refused(table, usb, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
         Assert.Empty(host.Calls);
-        Assert.Empty(host.Notices);
+        Assert.Empty(host.Reports);
 
         // An app with an empty argument and its own folder as start folder, a web page and a local folder start.
         foreach (var id in new[] { "sc-same-folder", "sc-web", "sc-docs" })
@@ -412,7 +407,7 @@ public sealed class RemoteCommandsTests
         var run = host.Only("shortcut.run").Args;
         Assert.Equal("""{"id":"sc1","label":"Editor","type":"app","target":"C:\\Tools\\editor.exe"}""", run.ToJsonString());
         Assert.DoesNotContain("cmd.exe", run.ToJsonString());
-        Assert.Equal(["Testgerät|shortcut.start|Editor"], host.Notices);
+        Assert.Equal(["d1|shortcut.start|app"], host.Reports);
 
         // An id the profile does not have, or none: nothing starts.
         Assert.Equal(NotGranted, (await Refused(table, usb, "shortcut.start", """{"id":"gone"}""")).Message);
@@ -462,7 +457,7 @@ public sealed class RemoteCommandsTests
                      ("steam.open", """{"action":"install"}"""), ("games.launch", """{"id":"C:\\Games\\x.exe"}"""), ("games.launch", "{}") })
             await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(usb, method, A(args)));
         Assert.Empty(host.Games);
-        Assert.Equal(["media.apps", "media.launch", "steam.open", "media.resume"], host.Calls.Select(c => c.Name));
+        Assert.Equal(["media.launch", "steam.open", "media.resume"], host.Calls.Select(c => c.Name));
 
         // A table without the quiet game start never starts a game (the host's own would ask on the PC).
         var quiet = RemoteCommandTable.Build(host.Commands(), () => host.Profile, new RemoteHostHooks
@@ -607,14 +602,14 @@ public sealed class RemoteCommandsTests
             foreach (var action in PowerService.Actions)
                 Assert.Equal(NotGranted, (await Refused(table, caller, "power.action", $$"""{"action":"{{action}}"}""")).Message);
         Assert.Empty(host.Calls);
-        Assert.Empty(host.PcNotices);
+        Assert.Empty(host.PcReports);
     }
 
     [Fact]
     public async Task Pc_actions_run_exactly_the_widgets_actions_with_the_grant()
     {
         // With the grant and at least "Bedienen", at an unlocked screen: every action of the PC actions widget, over
-        // Wi-Fi too; the host gets exactly the action, built anew, and the notice "ausgelöst von …" goes out before the
+        // Wi-Fi too; the host gets exactly the action, built anew, and the action is reported before the
         // action runs. (Locked or away: Pc_actions_follow_what_windows_offers_where_the_session_is.)
         var host = new Host();
         var table = host.Table();
@@ -622,15 +617,15 @@ public sealed class RemoteCommandsTests
         foreach (var action in PowerService.Actions)
             await table.RunAsync(wifi, "power.action", A($$"""{"action":"{{action}}","window":"123","force":true}"""));
         Assert.Equal(PowerService.Actions.Select(action => $$"""{"action":"{{action}}"}"""), host.Calls.Select(c => c.Args.ToJsonString()));
-        Assert.Equal(PowerService.Actions.Select((action, i) => $"Testgerät|{action}|{i}"), host.PcNotices);
+        Assert.Equal(PowerService.Actions.Select((action, i) => $"d1|{action}|{i}"), host.PcReports);
         await table.RunAsync(new Caller(RemoteTier.Launch, pcActions: true), "power.action", A("""{"action":"lock"}"""));
 
-        // Anything else is an invalid request: nothing runs, no notice.
+        // Anything else is an invalid request: nothing runs, no report.
         var before = host.Calls.Count;
         foreach (var args in new[] { """{"action":"format"}""", """{"action":"LOCK"}""", "{}", """{"action":5}""" })
             await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(wifi, "power.action", A(args)));
         Assert.Equal(before, host.Calls.Count);
-        Assert.Equal(PowerService.Actions.Length + 1, host.PcNotices.Count);
+        Assert.Equal(PowerService.Actions.Length + 1, host.PcReports.Count);
     }
 
     [Theory]
@@ -667,14 +662,14 @@ public sealed class RemoteCommandsTests
         {
             await table.RunAsync(caller, "power.action", A($$"""{"action":"{{action}}"}"""));
             Assert.Equal($$"""{"action":"{{action}}"}""", host.Only("power.action").Args.ToJsonString());
-            Assert.Equal([$"Testgerät|{action}|0"], host.PcNotices);
+            Assert.Equal([$"d1|{action}|0"], host.PcReports);
         }
         else
         {
-            // "Der PC ist gesperrt.", before any notice and without the host's action.
+            // "Der PC ist gesperrt.", before any report and without the host's action.
             Assert.Equal(LockedText, (await Refused(table, caller, "power.action", $$"""{"action":"{{action}}"}""")).Message);
             Assert.Empty(host.Calls);
-            Assert.Empty(host.PcNotices);
+            Assert.Empty(host.PcReports);
         }
     }
 
@@ -762,6 +757,10 @@ public sealed class RemoteCommandsTests
             ["sleep.resume"] = (RemoteTier.Control, RemoteScopes.Media),
             ["sleep.extend"] = (RemoteTier.Control, RemoteScopes.Media),
             ["sleep.cancel"] = (RemoteTier.Control, RemoteScopes.Media),
+            // A task, a tick, a note: text the PC checks, written by its own interface (RemoteCommandsEntriesTests).
+            ["lists.add"] = (RemoteTier.Control, RemoteScopes.Notes),
+            ["lists.tick"] = (RemoteTier.Control, RemoteScopes.Notes),
+            ["notes.add"] = (RemoteTier.Control, RemoteScopes.Notes),
             // Besides the tier the device's own grant "PC-Aktionen" (R42).
             ["power.action"] = (RemoteTier.Control, RemoteScopes.None),
             // Launch: over USB and Wi-Fi (R44), not while Windows is locked (RunAsync). "shortcut.start" (saved tiles by
@@ -869,25 +868,25 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
-    public async Task A_device_never_unmutes_the_pcs_microphone_silently()
+    public async Task A_device_never_unmutes_the_pcs_microphone_without_a_report()
     {
         // Final review H-M2: the microphone tile (direct on phones) opens a muted microphone with "audio.set" mute:false –
-        // the notice on the PC comes first, as for the built widget's block "Mikro stumm" and Discord. Muting, the volume,
-        // a speaker and a microphone that is open already change nothing a person at the PC must learn.
+        // it is reported first, as for the built widget's block "Mikro stumm" and Discord. Muting, the volume, a speaker and
+        // a microphone that is open already leave no report.
         var host = new Host();
         host.State = A("""{"audio":{"devices":[{"id":"mic-1","flow":"Capture","mute":true},{"id":"mic-2","flow":"Capture","mute":false},{"id":"out-1","flow":"Render","mute":true}]}}""");
         var seen = new List<int>();
-        host.Answers["audio.set"] = _ => { seen.Add(host.Notices.Count); return true; };
+        host.Answers["audio.set"] = _ => { seen.Add(host.Reports.Count); return true; };
         var table = host.Table();
         var phone = new Caller(RemoteTier.Control);
         string Handle(string id) => phone.Handles.Handle(RemoteHandles.AudioDevice, id);
         await table.RunAsync(phone, "audio.set", A($$"""{"deviceId":"{{Handle("mic-1")}}","mute":false}"""));
-        Assert.Equal(["Testgerät|audio.set|" + Loc.T("Mikrofon an", "Microphone on")], host.Notices);
+        Assert.Equal(["d1|audio.set|microphone on"], host.Reports);
         Assert.Equal([1], seen);
         foreach (var quiet in new[] { $$"""{"deviceId":"{{Handle("mic-1")}}","mute":true}""", $$"""{"deviceId":"{{Handle("mic-1")}}","volume":0.5}""",
             $$"""{"deviceId":"{{Handle("out-1")}}","mute":false}""", $$"""{"deviceId":"{{Handle("mic-2")}}","mute":false}""" })
             await table.RunAsync(phone, "audio.set", A(quiet));
-        Assert.Single(host.Notices);
+        Assert.Single(host.Reports);
         Assert.Equal(5, host.Calls.Count(c => c.Name == "audio.set"));
     }
 
@@ -1076,6 +1075,23 @@ public sealed class RemoteCommandsTests
     }
 
     /* ---------------- init and the dashboard ---------------- */
+
+    [Theory]
+    [InlineData("glass", null, "glass")]
+    [InlineData("glass", "classic", "classic")]
+    [InlineData(null, "glass", "glass")]
+    [InlineData(null, null, null)]
+    [InlineData("unknown", null, null)]
+    public async Task Init_resolves_the_design_even_without_a_layout(string? pc, string? device, string? expected)
+    {
+        var host = new Host();
+        host.Profile!["settings"]!["interfaceDesign"] = pc;
+        var phone = new Caller(RemoteTier.View, layoutId: null, design: device);
+        var init = (await host.Table().RunAsync(phone, "init", A("{}")))!;
+        var settings = init["profile"]!["settings"]!.AsObject();
+        Assert.Equal(expected != null, settings.ContainsKey("interfaceDesign"));
+        Assert.Equal(expected, settings["interfaceDesign"]?.GetValue<string>());
+    }
 
     [Fact]
     public async Task Init_gives_the_projected_profile_and_state()

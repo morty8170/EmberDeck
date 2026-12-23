@@ -26,7 +26,7 @@ public sealed class CodexAdapter : IDisposable
     /// <summary>The app server's input; a test connects a stream pair here instead of a process.</summary>
     private TextWriter? _input;
     /// <summary>Broker keys of Codex's open server requests (connection, JSON-RPC id), so "serverRequest/resolved" can
-    /// mark exactly that request stale.</summary>
+    /// take exactly that request away.</summary>
     private readonly Dictionary<(string Connection, string Wire), string> _requestKeys = [];
     private string _connectionId = "";
     private string? _pausedConnection;
@@ -121,13 +121,27 @@ public sealed class CodexAdapter : IDisposable
         var list = await CallAsync("thread/list", new { limit = 30, sortKey = "updated_at", useStateDbOnly = true });
         lock (_stateGate)
         {
-            _account = account["account"]?.DeepClone();
-            ApplyThreadList(list["data"] as JsonArray);
+            _account = Field(account, "account")?.DeepClone();
+            ApplyThreadList(Field(list, "data") as JsonArray);
         }
-        try { var limits = await CallAsync("account/rateLimits/read", new { }); lock (_stateGate) { _limits = limits; _limitsAt = DateTimeOffset.UtcNow; } } catch (Exception ex) { Log.Error("codex-limits", ex); }
-        try { var models = await CallAsync("model/list", new { }); lock (_stateGate) _models = models["data"]?.DeepClone(); } catch (Exception ex) { Log.Error("codex-models", ex); }
+        try { var limits = await CallAsync("account/rateLimits/read", new { }); lock (_stateGate) ApplyAccountLimits(limits); } catch (Exception ex) { Log.Error("codex-limits", ex); }
+        try { var models = await CallAsync("model/list", new { }); lock (_stateGate) _models = Field(models, "data")?.DeepClone(); } catch (Exception ex) { Log.Error("codex-models", ex); }
         Changed?.Invoke();
     }
+    /// <summary>A field of an answer whose shape belongs to Codex: null unless <paramref name="node"/> is an object (the
+    /// indexer of JsonNode throws on a list or a plain value).</summary>
+    private static JsonNode? Field(JsonNode? node, string name) => (node as JsonObject)?[name];
+    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+    // App-server can return multiple budgets. Only the Codex account budget belongs in the shared
+    // gauges. An update for a model-specific budget must not replace the account windows.
+    private void ApplyAccountLimits(JsonNode data)
+    {
+        var limits = Field(Field(data, "rateLimitsByLimitId"), "codex") ?? Field(data, "rateLimits");
+        if (limits is not JsonObject || limits["limitId"]?.ToString() is { Length: > 0 } id && id != "codex") return;
+        _limits = new JsonObject { ["rateLimits"] = limits.DeepClone() };
+        _limitsAt = DateTimeOffset.UtcNow;
+    }
+
     /// <summary>Saved threads of other clients: exactly the latest list (until now old entries stayed until a restart and
     /// the list grew with every new thread). Own sessions are kept up to 50, the oldest finished ones go first.</summary>
     internal void ApplyThreadList(JsonArray? threads)
@@ -137,9 +151,9 @@ public sealed class CodexAdapter : IDisposable
             var listed = new HashSet<string>();
             foreach (var thread in threads ?? [])
             {
-                if (thread?["id"]?.GetValue<string>() is not string id || _owned.Contains(id)) continue;
+                if (Text(Field(thread, "id")) is not string id || _owned.Contains(id)) continue;
                 listed.Add(id);
-                _sessions[id] = JsonOptions.Node(new { id, title = thread["name"]?.GetValue<string>() ?? thread["preview"]?.GetValue<string>() ?? "Gespeicherte Sitzung", cwd = thread["cwd"]?.GetValue<string>() ?? "", status = "saved", owned = false, updatedAt = thread["updatedAt"]?.GetValue<long>(), model = (string?)null });
+                _sessions[id] = JsonOptions.Node(new { id, title = Text(thread!["name"]) ?? Text(thread["preview"]) ?? "Gespeicherte Sitzung", cwd = Text(thread["cwd"]) ?? "", status = "saved", owned = false, updatedAt = thread["updatedAt"] is JsonValue at && at.TryGetValue<long>(out var updated) ? updated : (long?)null, model = (string?)null });
             }
             foreach (var id in _sessions.Keys.Where(id => !_owned.Contains(id) && !listed.Contains(id)).ToArray()) _sessions.Remove(id);
             var finished = _owned.Where(id => _sessions.TryGetValue(id, out var s) && s["status"]?.GetValue<string>() is not ("starting" or "running" or "waiting") && !_openTurns.Contains(id))
@@ -244,28 +258,43 @@ public sealed class CodexAdapter : IDisposable
         return _connectionId;
     }
     private static async Task DrainErrorsAsync(Process process) { try { while (await process.StandardError.ReadLineAsync() != null) { } } catch (IOException) { /* the server ended: nothing left to drain */ } }
+    private void HandleMessage(string connection, JsonObject message)
+    {
+        var method = message["method"]?.GetValue<string>();
+        if (method == null && message["id"] is JsonValue value && value.TryGetValue<long>(out var id) && _calls.TryGetValue(id, out var completion))
+        {
+            if (message["error"] != null) completion.TrySetException(new InvalidOperationException(Text(Field(message["error"], "message")) ?? "Codex-Protokollfehler."));
+            else completion.TrySetResult(message["result"]?.DeepClone() ?? new JsonObject());
+        }
+        else if (method != null && message["id"] != null && connection == _connectionId) HandleRequest(connection, method, message["id"]!.DeepClone(), message["params"] ?? new JsonObject());
+        else if (method != null && connection == _connectionId) HandleEvent(method, message["params"] ?? new JsonObject());
+    }
     private async Task ReadLoopAsync(TextReader output, string connection)
     {
+        var unexpected = false; // logged once per connection
         try
         {
             while (await output.ReadLineAsync(_stop.Token) is string line)
             {
                 if (line.Length > 8_000_000) throw new InvalidDataException("Codex-Nachricht ist zu groß.");
-                var message = JsonNode.Parse(line); if (message == null) continue;
-                var method = message["method"]?.GetValue<string>();
-                if (method == null && message["id"] is JsonValue value && value.TryGetValue<long>(out var id) && _calls.TryGetValue(id, out var completion))
+                JsonObject? message = null;
+                // One message in a form EmberDeck does not know (a newer Codex) is left out; the connection stays.
+                try { message = JsonNode.Parse(line) as JsonObject; if (message != null) HandleMessage(connection, message); }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException or KeyNotFoundException)
                 {
-                    if (message["error"] != null) completion.TrySetException(new InvalidOperationException(message["error"]?["message"]?.GetValue<string>() ?? "Codex-Protokollfehler."));
-                    else completion.TrySetResult(message["result"]?.DeepClone() ?? new JsonObject());
+                    if (!unexpected) Log.Error("codex-message", ex);
+                    unexpected = true;
+                    // A request waits for its answer: declined, never left open.
+                    if (message?["id"] is { } wireId && message["method"] != null)
+                        _ = SendAsync(new { id = wireId.DeepClone(), error = new { code = -32602, message = "EmberDeck could not read this request; no approval granted." } }, connection);
                 }
-                else if (method != null && message["id"] != null && connection == _connectionId) HandleRequest(connection, method, message["id"]!.DeepClone(), message["params"] ?? new JsonObject());
-                else if (method != null && connection == _connectionId) HandleEvent(method, message["params"] ?? new JsonObject());
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.Error("codex-stream", ex); }
         finally
         {
-            broker.Invalidate(connection);
+            // Nobody can say what became of requests that were still open: they stay listed as unclear for a while.
+            broker.Invalidate(connection, unclear: true);
             lock (_stateGate) foreach (var wire in _requestKeys.Keys.Where(k => k.Connection == connection).ToArray()) _requestKeys.Remove(wire);
             lock (_stateGate) { if (connection == _connectionId) { _openTurns.Clear(); foreach (var pending in _calls.Values) pending.TrySetException(new IOException("Codex-Verbindung unterbrochen.")); Status = _pausedConnection==connection?"Bereit (pausiert)":"Nicht verbunden"; Services.Report.Breadcrumbs.Add("agents", "codex", _pausedConnection == connection ? "paused" : "disconnected"); foreach (var session in _sessions.Values.Where(x => x["owned"]?.GetValue<bool>() == true && x["status"]?.GetValue<string>() is "starting" or "running" or "waiting")) session["status"] = "disconnected"; SaveSessions(); } }
             Changed?.Invoke();
@@ -276,7 +305,7 @@ public sealed class CodexAdapter : IDisposable
         if (method == "serverRequest/resolved")
         {
             // Codex no longer waits for this request (answered elsewhere, turn ended, interrupted): the card on the
-            // panel becomes stale instead of staying answerable until the turn ends.
+            // panel goes at once instead of staying answerable until the turn ends.
             string? key; string? waitingThread = null;
             lock (_stateGate)
             {
@@ -291,14 +320,14 @@ public sealed class CodexAdapter : IDisposable
         }
         lock (_stateGate)
         {
-            if (method == "account/rateLimits/updated") { _limits = data.DeepClone(); _limitsAt = DateTimeOffset.UtcNow; }
+            if (method == "account/rateLimits/updated") ApplyAccountLimits(data);
             var id = data["threadId"]?.GetValue<string>();
             if (id != null && _sessions.TryGetValue(id, out var session))
             {
-                if (method == "turn/started") { session["status"] = "running"; session["turnId"] = data["turn"]?["id"]?.DeepClone(); _openTurns.Add(id); }
+                if (method == "turn/started") { session["status"] = "running"; session["turnId"] = data["turn"]?["id"]?.DeepClone(); _openTurns.Add(id); notifications.Expire(AgentNotices.CodexEnds(id)); }
                 // Work goes on in a turn that is still open (e.g. after a retried error): it is running again.
                 if (method is "item/started" or "item/agentMessage/delta" && _openTurns.Contains(id) && session["status"]?.GetValue<string>() == "error") session["status"] = "running";
-                if (method == "turn/completed") { _openTurns.Remove(id); session["status"] = data["turn"]?["status"]?.GetValue<string>() ?? "completed"; broker.Invalidate(_connectionId,id); notifications.Add("codex:" + id + ":" + data["turn"]?["id"], "Codex", "Aufgabe beendet", session["title"]?.GetValue<string>() ?? "", "normal"); _ = PauseIdleAsync(_connectionId); }
+                if (method == "turn/completed") { _openTurns.Remove(id); session["status"] = data["turn"]?["status"]?.GetValue<string>() ?? "completed"; broker.Invalidate(_connectionId,id); notifications.Add("codex:" + id + ":" + data["turn"]?["id"], "Codex", "Aufgabe beendet", session["title"]?.GetValue<string>() ?? "", "normal", AgentNotices.CodexEnds(id)); _ = PauseIdleAsync(_connectionId); }
                 if (method == "item/started")
                 {
                     session["step"] = data["item"]?["type"]?.DeepClone();
@@ -365,7 +394,8 @@ public sealed class CodexAdapter : IDisposable
         if (choices.Length == 0)
         {
             // Still declined (fail-closed), but visibly: e.g. "item/permissions/requestApproval" used to vanish silently.
-            notifications.Add("codex:" + session + ":unsupported:" + wireId.ToJsonString(), "Codex", "Nicht unterstützte Codex-Anfrage abgelehnt",
+            // (With the connection: the ids of a new app server begin again.)
+            notifications.Add("codex:" + session + ":unsupported:" + connection + ":" + wireId.ToJsonString(), "Codex", "Nicht unterstützte Codex-Anfrage abgelehnt",
                 "Codex fragte nach „" + (method.Length > 80 ? method[..80] : method) + "“. EmberDeck unterstützt das nicht und hat abgelehnt; im ursprünglichen Agenten prüfen.", "normal");
             _ = SendAsync(new { id = wireId, error = new { code = -32601, message = "This request is not supported by EmberDeck; no approval granted." } },connection); return;
         }
@@ -430,5 +460,5 @@ public sealed class CodexAdapter : IDisposable
         catch(OperationCanceledException)when(_stop.IsCancellationRequested){ /* EmberDeck is closing */ }
         catch(Exception ex){Log.Error("codex-idle-release",ex);}
     }
-    public void Dispose() { _stop.Cancel(); if (_process is { HasExited: false }) _process.Kill(true); _process?.Dispose(); broker.Invalidate(_connectionId); }
+    public void Dispose() { _stop.Cancel(); if (_process is { HasExited: false }) _process.Kill(true); _process?.Dispose(); broker.Invalidate(_connectionId, unclear: true); }
 }

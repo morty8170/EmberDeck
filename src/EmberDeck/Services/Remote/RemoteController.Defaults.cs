@@ -99,7 +99,7 @@ public sealed partial class RemoteController
     /// Whether the one-time raise is done. While it is still pending it is tried once more first – right here when no
     /// turn runs (the raise writes remote.json, as the turns do, so never beside one), else in a turn of its own and this
     /// answers false (a moment later it is done). Never waits, so it is safe on the UI thread. A device's change
-    /// (<see cref="SetDevice"/>), a pairing (<see cref="StartPairing"/>, <see cref="OpenOnPhone"/>, the PC's confirmation
+    /// (<see cref="SetDevice"/>), a pairing (<see cref="StartPairing"/>, <see cref="OpenApp"/>, the PC's confirmation
     /// in MainWindow) and the defaults are refused while it answers false: the raise on a later start would lift them
     /// again. Any thread.
     /// </summary>
@@ -129,7 +129,7 @@ public sealed partial class RemoteController
         if (!TryRaisePending()) throw new InvalidOperationException(RaisePendingMessage);
     }
 
-    /// <summary>The device centre's card about the raise: the count while it is not closed and the raise is marked.</summary>
+    /// <summary>The card about the raise in "Handy &amp; Tablet": the count while it is not closed and the raise is marked.</summary>
     private static int? RaisedNotice(RemoteConfig config) =>
         config.GrantsVersion >= RemoteConfig.CurrentGrantsVersion && config.GrantsNotice is int notice and > 0 ? notice : null;
 

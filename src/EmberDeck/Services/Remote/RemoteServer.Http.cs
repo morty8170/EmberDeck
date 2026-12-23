@@ -78,21 +78,20 @@ public sealed partial class RemoteServer
 
     /* ---------------- shared with the WebSocket ---------------- */
 
-    /// <summary>The size and kind a device reports in its hello frame.</summary>
+    /// <summary>The size, screen and kind a device reports in its hello frame.</summary>
     private static (Viewport? Viewport, string Form) ReadHello(JsonObject hello)
     {
-        static int? Side(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var side) && side is > 0 and <= 10_000 ? side : null;
-        var dpr = hello["dpr"] is JsonValue r && r.TryGetValue<double>(out var ratio) && double.IsFinite(ratio) && ratio is > 0 and <= 10 ? ratio : 1;
-        Viewport? viewport = Side(hello["w"]) is { } w && Side(hello["h"]) is { } h ? new Viewport(w, h, dpr) : null;
+        Viewport? viewport = Viewport.Side(hello["w"]) is { } w && Viewport.Side(hello["h"]) is { } h
+            ? new Viewport(w, h, Viewport.Ratio(hello["dpr"])) { Platform = Text(hello["platform"]), Screen = DeviceScreen.Read(hello["screen"], w, h) } : null;
         var form = Text(hello["form"]) is "phone" or "tablet" or "desktop" ? Text(hello["form"])! : "phone";
         return (viewport, form);
     }
 
-    /// <summary>The version code of the EmberDeck app this EmberDeck ships, asked at each sign-in: only with an APK whose
-    /// checksum matches (AndroidApp.Shipped) and "App automatisch aktualisieren" on (RemoteController.AppShippedForDevices),
-    /// else null. The ready frame names it (<c>appShipped</c>), so the app on a phone over Wi-Fi can say that plugging in the
-    /// cable brings its update. Information only, never used for a decision.</summary>
-    public Func<int?>? AppShipped { get; init; }
+    /// <summary>The EmberDeck app this EmberDeck ships, asked at each sign-in: only with an APK whose checksum matches
+    /// (AndroidApp.Shipped, RemoteController.AppForDevices), else null. The ready frame names its version code
+    /// (<c>appShipped</c>) and whether plugging the phone in updates it by itself (<c>appAutoUpdate</c>), so the app on a phone
+    /// over Wi-Fi or on the road can ask for the cable. Information only, never used for a decision.</summary>
+    public Func<RemoteShippedApp?>? AppShipped { get; init; }
 
     /// <summary>The longest line kept of what a device's hello says about the app.</summary>
     internal const int ClientLimit = 40;
@@ -127,9 +126,9 @@ public sealed partial class RemoteServer
         return device.LastClient == client ? device : device with { LastClient = client };
     }
 
-    /// <summary>The version code for the ready frame (<see cref="AppShipped"/>), asked before a lock is taken (it reads the
+    /// <summary>The shipped app for the ready frame (<see cref="AppShipped"/>), asked before a lock is taken (it reads the
     /// controller's settings); null when it cannot be asked.</summary>
-    private int? AppShippedNow()
+    private RemoteShippedApp? AppShippedNow()
     {
         try { return AppShipped?.Invoke(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info(Area, "app shipped: " + ex.GetType().Name); return null; }
@@ -137,13 +136,17 @@ public sealed partial class RemoteServer
 
     /// <summary>The ready frame of protocol v1 for a signed-in session. Besides tier and data areas it names the device's
     /// own grants and its stored name, so the device can say where on the PC a refused widget or command is enabled
-    /// ("Geräte &amp; Layouts → &lt;name&gt; → Rechte", R43) and shows its rights read-only in its sheet; and, when this
-    /// EmberDeck ships the app, its version code (<c>appShipped</c>, <see cref="AppShipped"/>, read by the caller before it
-    /// takes the session lock: <see cref="AppShippedNow"/>).</summary>
-    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, int? appShipped, string? mac)
+    /// ("Handy &amp; Tablet → &lt;name&gt; → Einstellungen → Rechte", R43) and shows its rights read-only in its sheet; and,
+    /// when this EmberDeck ships the app, its version code and the automatic update (<c>appShipped</c>, <c>appAutoUpdate</c>,
+    /// <see cref="AppShipped"/>, read by the caller before it takes the session lock: <see cref="AppShippedNow"/>).</summary>
+    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session, RemoteShippedApp? appShipped, string? mac)
     {
         var ready = ReadyFields(device, session);
-        if (appShipped is { } shipped) ready["appShipped"] = shipped;
+        if (appShipped is { } shipped)
+        {
+            ready["appShipped"] = shipped.VersionCode;
+            ready["appAutoUpdate"] = shipped.AutoUpdate;
+        }
         // The sign-in's answer with the device's key (RemoteAuth.ReadyMac): the device trusts the frame only with it.
         ready["mac"] = mac;
         return ready;
@@ -502,8 +505,8 @@ public sealed partial class RemoteServer
             else await RefuseAsync(response, StatusCodes.Status429TooManyRequests, RemoteCloseCodes.TooManyAttempts).ConfigureAwait(false);
             return;
         }
-        var name = device.Name;
-        Post(() => SessionOpened?.Invoke(name), "opened");
+        var id = device.Id;
+        Post(() => SessionOpened?.Invoke(id), "opened");
         var ready = ReadyFrame(device, admitted.Session, AppShippedNow(), pending.Auth.ReadyMac);
         ready["session"] = admitted.Token;
         // The remote access's address comes first on the stream, signed with the session key (after the ready of this answer).

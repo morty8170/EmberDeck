@@ -60,6 +60,21 @@ public sealed class HomeAssistantEventTests : IDisposable
     }
 
     [Fact]
+    public void ReconcileSaysPerRuleWhatIsPendingAndWhichEntitiesAreMissing()
+    {
+        var rules = HomeAssistantService.ParseRules(JsonNode.Parse("""
+            [{"tag":"container_full","entities":["binary_sensor.a","binary_sensor.b"],"activeState":"on","title":"Behälter voll","message":"Bitte leeren: {names}.","labels":{"binary_sensor.a":"Büro"}}]
+            """));
+        string[] Lines(Dictionary<string, string> states) => HomeAssistantService.Reconcile(Center(), rules, states);
+        // The settings show these lines; hostTexts.test.ts checks the English of the same five.
+        Assert.Equal(["Behälter voll: steht an · Büro on, off"], Lines(new() { ["binary_sensor.a"] = "on", ["binary_sensor.b"] = "off" }));
+        Assert.Equal(["Behälter voll: nichts offen · Büro off, off"], Lines(new() { ["binary_sensor.a"] = "off", ["binary_sensor.b"] = "off" }));
+        Assert.Equal(["Behälter voll: steht an · Büro on · nicht gefunden: binary_sensor.b"], Lines(new() { ["binary_sensor.a"] = "on" }));
+        Assert.Equal(["Behälter voll: nichts offen · Büro off · nicht gefunden: binary_sensor.b"], Lines(new() { ["binary_sensor.a"] = "off" }));
+        Assert.Equal(["Behälter voll: nichts offen · nicht gefunden: Büro, binary_sensor.b"], Lines([]));
+    }
+
+    [Fact]
     public void ReconcileKeepsNoticesWhileEntitiesAreUnavailableOrMissing()
     {
         var center = Center();

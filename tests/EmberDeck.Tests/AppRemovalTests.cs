@@ -133,7 +133,7 @@ public sealed class AppRemovalTests
     [Fact]
     public void Removing_everything_waits_for_the_devices_and_adb_before_the_window_goes()
     {
-        // Finding A2-6: Shutdown right after Close would cut off the stop that sends bye and removes adb's rules and server.
+        // Shutdown right after Close would cut off the stop that sends bye and removes adb's rules and server.
         var commands = Repository.Read("src/EmberDeck/MainWindow.Commands.cs");
         Assert.Contains("_ = Dispatcher.BeginInvoke(async () => { await RemoteStoppedAsync(); Close(); Application.Current.Shutdown(); });", commands, StringComparison.Ordinal);
         Assert.DoesNotContain("BeginInvoke(() => { Close(); Application.Current.Shutdown(); })", commands, StringComparison.Ordinal);

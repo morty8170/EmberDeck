@@ -9,6 +9,43 @@ namespace EmberDeck.Tests;
 [Collection("AppPaths")]
 public sealed class PollGuardTests
 {
+    [Fact]
+    public void DriveSizesAreShownBeforeTheSlowDetails()
+    {
+        JsonNode? preview = null;
+        // The callback ends the read, so no slow Windows query runs in this test.
+        Assert.Throws<OperationCanceledException>(() => new StorageService().Read([], shown => { preview = JsonOptions.Node(shown); throw new OperationCanceledException(); }));
+        Assert.True(preview!["loading"]!.GetValue<bool>());
+        Assert.NotEmpty(preview["drives"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task ADriveReadFromAnEarlierShowingIsNotTheFirstResultOfTheNextOne()
+    {
+        var reads = new List<TaskCompletionSource<int>>();
+        Task<int> Start() { reads.Add(new()); return reads[^1].Task; }
+        var read = new DemandRead<int>();
+        read.Open(Start);
+        var first = read.Current(Start);
+        Assert.Single(reads); // the update shares the read the opening started
+        read.Taken(first); // took too long: still running, nothing taken
+        Assert.Same(first, read.Current(Start));
+        // The view closes, then the read finishes: nobody has taken it.
+        reads[0].SetResult(1);
+        read.Open(Start);
+        Assert.Equal(2, reads.Count);
+        Assert.False(read.Is(first));
+        reads[1].SetResult(2);
+        var second = read.Current(Start);
+        Assert.Equal(2, await second);
+        read.Taken(second);
+        Assert.NotSame(second, read.Current(Start));
+        Assert.Equal(3, reads.Count);
+        // Opened again while a read still runs: shared, never two at once.
+        read.Open(Start);
+        Assert.Equal(3, reads.Count);
+    }
+
     private static JsonObject[] Lines(string area) => File.Exists(AppPaths.FilePath("emberdeck.log"))
         ? File.ReadAllLines(AppPaths.FilePath("emberdeck.log")).Where(l => l.Contains($"\"area\":\"{area}\"", StringComparison.Ordinal)).Select(l => JsonNode.Parse(l)!.AsObject()).ToArray()
         : [];

@@ -30,6 +30,7 @@ public partial class MainWindow
         var pollClock = Log.Verbose ? Stopwatch.GetTimestamp() : 0;
         try
         {
+            Try("agent-notices", _agentNotices.Tick);
             // Every slow part has a time limit: one that hangs keeps its last value instead of stopping the whole update
             // (until 0.23 a hanging part froze everything and "Windows-Daten sind veraltet" appeared).
             // Sensors follow every update only while something shows them, otherwise every 15 s for the warnings.
@@ -109,7 +110,7 @@ public partial class MainWindow
             // Top programs while a hardware detail view is open, and the speed test's state (MainWindow.Hardware.cs).
             await CollectHardwareDetailsAsync(state, Part);
             // Discord's voice state comes by events; it is read again only while something needs it (every 30 s).
-            if (!_discordProbe && HostSchedule.DiscordDue(_discordReadAt, DateTimeOffset.UtcNow, DiscordWanted())) ProbeDiscordAsync().Forget("discord-probe");
+            if (!_discordProbe && (HostSchedule.DiscordDue(_discordReadAt, DateTimeOffset.UtcNow, DiscordWanted()) || DiscordStarted())) ProbeDiscordAsync().Forget("discord-probe");
             var activity = await BoundedAsync("activity", _activityRead is { IsCompleted: false } ? _activityRead : _activityRead = Task.Run<object?>(ActivityService.Read), null);
             state["activity"] = activity == null ? _publisher.Snapshot["activity"]?.DeepClone() : JsonOptions.Node(activity);
             if (Stale("activity")) state["activityStale"] = true;
@@ -150,7 +151,8 @@ public partial class MainWindow
     private Task<SensorReading[]>? _sensorRead;
     private DateTimeOffset _sensorsTried, _sensorsAt;
     private Task<(RunningGame? Game, FrameReading? Fps)>? _gameRead;
-    private Task<object?>? _activityRead, _networkRead, _storageRead;
+    private Task<object?>? _activityRead, _networkRead;
+    private readonly DemandRead<object?> _storageRead = new();
     private Task<JsonNode?>? _audioRead;
     private MonitorInfo[] _lastMonitors = [];
     private int _mediaFailures;
@@ -160,8 +162,23 @@ public partial class MainWindow
     private bool Stale(string part) => _guard.Stale(part);
     private static T? Try<T>(string part, Func<T> read, T? fallback) => PollGuard.Try(part, read, fallback);
     private static void Try(string part, Action action) => PollGuard.Try(part, action);
+    // Start the first read at the demand edge, even if a regular poll is busy elsewhere.
+    // The full result stays with the bounded poll. A late preview must never replace it.
+    private Task<object?> StartStorageRead(SensorReading[] sensors)
+    {
+        Task<object?>? task = null;
+        void ShowCapacity(object preview) => Dispatcher.BeginInvoke(() =>
+        {
+            if (!_closed && _demand.Active("storage") && _storageRead.Is(task) && _storageLast == null)
+                Patch(new JsonObject { ["storage"] = JsonOptions.Node(preview) });
+        });
+        var preview = _storageLast == null;
+        return task = Task.Run<object?>(() => _storage.Read(sensors, preview ? ShowCapacity : null));
+    }
+
     /// <summary>Sleep timer, and the data only collected while something shows it (demand.set): drives every 3 s, power
-    /// plans every 10 s, wireless batteries every 60 s (in the background, devices answer slowly). Warnings for full
+    /// plans every 10 s, wireless batteries every 60 s (in the background; receivers that
+    /// have to be asked much less often, ReceiverSchedule). Warnings for full
     /// drives and low batteries run on their own slow schedule.</summary>
     private object? _storageLast, _powerLast;
     private async Task CollectOnDemandAsync(JsonObject state, SensorReading[] sensors)
@@ -174,14 +191,33 @@ public partial class MainWindow
             // Same time limit and single run as the sensors: a hanging WMI provider keeps the last drives, marked.
             if (_storageLast == null || now - _storageAt > TimeSpan.FromSeconds(3))
             {
-                var storage = await BoundedAsync("storage", _storageRead is { IsCompleted: false } ? _storageRead : _storageRead = Task.Run<object?>(() => _storage.Read(sensors)), null);
-                if (storage != null) _storageLast = storage;
+                var read = _storageRead.Current(() => StartStorageRead(sensors));
+                var storage = await BoundedAsync("storage", read, null);
+                if (storage != null)
+                {
+                    // A preview pushed during this poll wins over the poll's snapshot (StatePublisher).
+                    // Push the finished first reading as well, so it wins immediately.
+                    if (_storageLast == null && !_closed && _demand.Active("storage"))
+                        Patch(new JsonObject { ["storage"] = JsonOptions.Node(storage) });
+                    _storageLast = storage;
+                }
+                _storageRead.Taken(read);
                 _storageAt = now;
             }
             if (_storageLast != null)
             {
                 var node = JsonOptions.Node(_storageLast);
                 if (Stale("storage")) node["error"] = "Die Laufwerksdaten antworten gerade nicht.";
+                state["storage"] = node;
+            }
+            else if (_publisher.Snapshot["storage"] is JsonObject preview && preview["loading"]?.GetValue<bool>() == true)
+            {
+                var node = preview.DeepClone();
+                if (Stale("storage"))
+                {
+                    node["loading"] = false;
+                    node["error"] = "Die Laufwerksdaten antworten gerade nicht.";
+                }
                 state["storage"] = node;
             }
             else if (Stale("storage")) state["storage"] = JsonOptions.Node(new { drives = Array.Empty<object>(), at = now.ToUnixTimeMilliseconds(), error = "Die Laufwerksdaten antworten gerade nicht." });
@@ -193,11 +229,12 @@ public partial class MainWindow
             state["powerPlan"] = JsonOptions.Node(_powerLast);
         }
         else _powerLast = null;
+        if (state["activity"]?["idleSeconds"] is JsonValue idle && idle.TryGetValue<long>(out var idleSeconds)) _batteries.Input(idleSeconds);
         var batteriesShown = _demand.Active("batteries");
         if ((batteriesShown && _batteries.Due(TimeSpan.FromSeconds(60))) || (_batteries.NotifyWanted(_profile) && _batteries.Due(TimeSpan.FromMinutes(5))))
             _ = Task.Run(async () =>
             {
-                try { await _batteries.RefreshAsync(); }
+                try { await _batteries.RefreshAsync(batteriesShown); }
                 catch (Exception ex) { Log.Error("batteries", ex); }
                 _ = Dispatcher.BeginInvoke(() =>
                 {
@@ -222,7 +259,7 @@ public partial class MainWindow
     {
         var topic = Arg.Str(args, "topic", "");
         var enabled = Arg.Flag(args, "enabled");
-        // The panel's lease, or the device center's preview frame's (forwarded by the panel, "holder":"preview").
+        // The panel's lease, or that of a device's live preview (its frame, forwarded by the panel, "holder":"preview").
         SetDemand(Holders.FromInterface(Arg.OptStr(args, "holder")), topic, enabled);
         return true;
     }
@@ -233,7 +270,13 @@ public partial class MainWindow
         var first = enabled && !_demand.Active(topic);
         _demand.Set(holder, topic, enabled);
         // Drive sensors follow the 2-second update only while drive values are shown (the lease ends by itself).
-        if (topic == "storage") _hardware.StorageShown = () => _demand.Active("storage");
+        if (topic == "storage")
+        {
+            _hardware.StorageShown = () => _demand.Active("storage");
+            if (first && _storageLast == null) _storageRead.Open(() => StartStorageRead(_lastSensors));
+        }
+        // Somebody looks at the batteries: a receiver that was silent is asked again soon.
+        if (first && topic == "batteries") _batteries.Wake();
         // The first request does not wait for the next 2-second poll. Opening the KI-Center or showing an agent widget
         // checks the agents at once (unless that just happened, e.g. on start).
         if (first) _ = Dispatcher.BeginInvoke(() => PollAsync().Forget("poll"));

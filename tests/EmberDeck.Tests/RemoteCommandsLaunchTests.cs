@@ -106,18 +106,18 @@ public sealed class RemoteCommandsLaunchTests
     }
 
     /// <summary>A host table with every real command name, each recording its call; the hooks record what a device
-    /// started without the PC's question and the notices on the PC.</summary>
+    /// started without the PC's question and what the table reported (the device's id and fixed words).</summary>
     private sealed class Host
     {
         public readonly List<(string Name, JsonObject Args)> Calls = [];
         public readonly Dictionary<string, Func<JsonNode, object?>> Answers = [];
         /// <summary>What ran through RemoteHostHooks.RunSaved (the device's start of an entry the PC would ask about).</summary>
         public readonly List<string> Saved = [];
-        public readonly List<string> Notices = [];
+        public readonly List<string> Reports = [];
         public bool Locked;
         public bool WithRunSaved = true;
-        public bool WithDiscordNotice = true;
-        /// <summary>The quiet start fails (a program that is gone): the notice must be out already.</summary>
+        public bool WithDiscordHook = true;
+        /// <summary>The quiet start fails (a program that is gone): it must be reported already.</summary>
         public bool RunFails;
         public JsonNode? Profile = JsonNode.Parse(ProfileJson);
         public JsonObject State = new();
@@ -144,9 +144,9 @@ public sealed class RemoteCommandsLaunchTests
             Watch = (_, _) => { },
             SessionLocked = () => Locked,
             Session = () => SessionPresence.Unlocked,
-            Launched = (caller, method, label) => Notices.Add($"{caller.Device.Name}|{method}|{label}"),
-            PcAction = (caller, action) => Notices.Add($"{caller.Device.Name}|pc|{action}"),
-            DiscordAction = WithDiscordNotice ? (caller, action) => Notices.Add($"{caller.Device.Name}|discord|{action}") : null,
+            Launched = (caller, method, what) => Reports.Add($"{caller.Device.Id}|{method}|{what}"),
+            PcAction = (caller, action) => Reports.Add($"{caller.Device.Id}|pc|{action}"),
+            DiscordAction = WithDiscordHook ? (caller, action) => Reports.Add($"{caller.Device.Id}|discord|{action}") : null,
             RunSaved = WithRunSaved ? action =>
             {
                 Saved.Add(action.ToJsonString(Json));
@@ -207,13 +207,13 @@ public sealed class RemoteCommandsLaunchTests
     public async Task KeyComboTileStartsFromDevice()
     {
         // A key combination tile: the PC sends exactly the saved keys, without its own question (nobody at the PC would
-        // see it), and says on the PC which device started it.
+        // see it), and reports which device started what kind of tile, never its label.
         var host = new Host();
         var answer = await host.Table().RunAsync(Launcher, "shortcut.start", A("""{"id":"sc-keys"}"""));
         Assert.Equal("true", Answer(answer));
         Assert.Equal(["""{"id":"sc-keys","label":"Stumm in Teams","type":"hotkey","target":"CTRL+SHIFT+M"}"""], host.Saved);
         Assert.Empty(host.Calls);
-        Assert.Equal(["Demo-Pixel|shortcut.start|Stumm in Teams"], host.Notices);
+        Assert.Equal(["d1|shortcut.start|hotkey"], host.Reports);
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class RemoteCommandsLaunchTests
              """{"id":"sc-args","label":"Mit Argumenten","type":"app","target":"C:\\Tools\\editor.exe","arguments":"--new","workingDirectory":"C:\\Other"}""",
              """{"id":"sc-chain","label":"Feierabend","type":"url","target":"https://example.com/","steps":[{"type":"hotkey","target":"WIN+D"},{"type":"url","target":"https://example.com/music"}]}"""],
             host.Saved);
-        Assert.Equal(["Editor", "Backup", "Mit Argumenten", "Feierabend", "Ton"], host.Notices.Select(n => n.Split('|')[2]));
+        Assert.Equal(["app", "script", "app", "chain", "system"], host.Reports.Select(n => n.Split('|')[2]));
     }
 
     [Fact]
@@ -253,14 +253,14 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Matches("^[A-Za-z0-9_-]{22,}$", TokenOf(question));
         Assert.Empty(host.Saved);
         Assert.Empty(host.Calls);
-        Assert.Empty(host.Notices);
+        Assert.Empty(host.Reports);
         // "confirmed" must be a real true; anything else is an invalid request.
         Assert.Equal("""{"ask":{"label":"Aufräumen","kind":"script"}}""", Plain(await table.RunAsync(Launcher, "shortcut.start", A("""{"id":"sc-script-asks","confirmed":false}"""))));
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Launcher, "shortcut.start", A("""{"id":"sc-script-asks","confirmed":"yes"}""")));
         Assert.Empty(host.Saved);
         Assert.Equal("true", Answer(await table.RunAsync(Launcher, "shortcut.start", A(Confirm("""{"id":"sc-script-asks"}""", TokenOf(question))))));
         Assert.Equal(["""{"id":"sc-script-asks","label":"Aufräumen","type":"script","target":"C:\\Tools\\clean.cmd","confirm":true}"""], host.Saved);
-        Assert.Equal(["Demo-Pixel|shortcut.start|Aufräumen"], host.Notices);
+        Assert.Equal(["d1|shortcut.start|script"], host.Reports);
     }
 
     [Fact]
@@ -336,7 +336,7 @@ public sealed class RemoteCommandsLaunchTests
         tile["target"] = "C:\\Tools\\other.cmd";
         await Refuse(Launcher, Confirm("""{"id":"sc-script-asks"}""", token));
         Assert.Single(host.Saved);
-        Assert.Single(host.Notices);
+        Assert.Single(host.Reports);
     }
 
     [Fact]
@@ -344,14 +344,14 @@ public sealed class RemoteCommandsLaunchTests
     {
         // The answers' last line rewrites or removes addresses of EmberDeck's own hosts and file addresses: a question with
         // such a row or label would show the device something other than the PC's rows – "Nur am PC möglich." instead,
-        // before any token, notice or start.
+        // before any token, report or start.
         var host = new Host();
         var table = host.Table();
         foreach (var id in new[] { "sc-local", "sc-picture", "sc-file-label" })
             Assert.Equal(PcOnly, (await Refused(table, Launcher, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
         Assert.Empty(host.Saved);
         Assert.Empty(host.Calls);
-        Assert.Empty(host.Notices);
+        Assert.Empty(host.Reports);
         // The check itself is the answers' own rule.
         Assert.True(RemoteProjection.KeptInAnswers("https://example.com/x"));
         Assert.True(RemoteProjection.KeptInAnswers("C:\\Tools\\x.exe"));
@@ -381,12 +381,12 @@ public sealed class RemoteCommandsLaunchTests
     }
 
     [Fact]
-    public async Task The_notice_goes_out_before_anything_runs()
+    public async Task A_saved_tile_is_reported_before_anything_runs()
     {
-        // A start that fails (a program that is gone, a chain that stops half way) was still announced on the PC.
+        // A start that fails (a program that is gone, a chain that stops half way) still left its trail.
         var host = new Host { RunFails = true };
         await Assert.ThrowsAsync<FileNotFoundException>(() => host.Table().RunAsync(Launcher, "shortcut.start", A("""{"id":"sc-script"}""")));
-        Assert.Equal(["Demo-Pixel|shortcut.start|Backup"], host.Notices);
+        Assert.Equal(["d1|shortcut.start|script"], host.Reports);
     }
 
     [Fact]
@@ -434,7 +434,7 @@ public sealed class RemoteCommandsLaunchTests
         }
         Assert.Empty(host.Saved);
         Assert.Empty(host.Calls);
-        Assert.Empty(host.Notices);
+        Assert.Empty(host.Reports);
     }
 
     [Fact]
@@ -451,7 +451,7 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Equal(LockedText, (await Refused(table, Launcher, "shortcut.start", """{"id":"sc-keys"}""")).Message);
         Assert.Equal(LockedText, (await Refused(table, Launcher, "shortcut.start", """{"id":"sc-script-asks"}""")).Message);
         Assert.Empty(host.Saved);
-        Assert.Empty(host.Notices);
+        Assert.Empty(host.Reports);
         // No saved profile yet.
         host.Locked = false;
         host.Profile = null;
@@ -486,7 +486,7 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Empty(host.Calls);
         Assert.Equal("true", Answer(await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-page")))));
         Assert.Equal("""{"id":"builder-url","label":"Seite","type":"url","target":"https://example.com/page"}""", Assert.Single(host.Calls).Args.ToJsonString(Json));
-        Assert.Equal(["Demo-Pixel|custom.run|Seite"], host.Notices);
+        Assert.Equal(["d1|custom.run|url"], host.Reports);
         // Not while Windows is locked.
         host.Locked = true;
         Assert.Equal(LockedText, (await Refused(table, Launcher, "custom.run", Block("w-custom", "b-page"))).Message);
@@ -553,8 +553,8 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Equal(["light.desk", "scene.movie"], host.Calls.Where(c => c.Name == "ha.toggle").Select(c => c.Args["entity"]!.GetValue<string>()));
         // An entity id outside the core's pattern is no Home Assistant entity at all.
         Assert.Equal(PcOnly, (await Refused(table, Launcher, "custom.run", Block("w-custom", "b-bad"))).Message);
-        // Every switch a device made shows its notice on the PC (review RB M1); refusals show none.
-        Assert.Equal(["Demo-Pixel|custom.run|Licht", "Demo-Pixel|custom.run|Kino"], host.Notices);
+        // Every switch a device made is reported; refusals are not.
+        Assert.Equal(["d1|custom.run|home assistant", "d1|custom.run|home assistant"], host.Reports);
     }
 
     [Fact]
@@ -600,7 +600,7 @@ public sealed class RemoteCommandsLaunchTests
         await table.RunAsync(granted, "custom.run", A(Block("w-custom2", "b-dark")));
         Assert.Equal("""{"ask":{"label":"Sperren","kind":"power","action":"lock"}}""", Plain(await table.RunAsync(granted, "custom.run", A(Block("w-custom2", "b-lockpc")))));
         Assert.Equal(["shutdown", "displayoff"], host.Calls.Where(c => c.Name == "power.action").Select(c => c.Args["action"]!.GetValue<string>()));
-        Assert.Equal(["Demo-Pixel|pc|shutdown", "Demo-Pixel|pc|displayoff"], host.Notices);
+        Assert.Equal(["d1|pc|shutdown", "d1|pc|displayoff"], host.Reports);
     }
 
     [Fact]
@@ -626,32 +626,31 @@ public sealed class RemoteCommandsLaunchTests
         var noMedia = new Caller(RemoteTier.Launch, RemoteScopes.All & ~RemoteScopes.Media);
         foreach (var block in new[] { "b-audio", "b-mic", "b-next", "b-sleep" })
             Assert.Equal(NotGranted, (await Refused(table, noMedia, "custom.run", Block("w-custom2", block))).Message);
-        // The audio profile, the microphone and the sleep timer act outside EmberDeck: each shows its notice on the PC
-        // (review RB M1; the microphone by what it did, never silently). The music keys stay quiet like the music widget's.
-        Assert.Equal(["Demo-Pixel|custom.run|Abend", "Demo-Pixel|custom.run|" + Loc.T("Mikrofon stumm", "Microphone muted"),
-            "Demo-Pixel|custom.run|Schlaf", "Demo-Pixel|custom.run|Schlaf"], host.Notices);
+        // The audio profile, the microphone and the sleep timer act outside EmberDeck: each is reported (the
+        // microphone by what it did). The music keys leave no report, like the music widget's.
+        Assert.Equal(["d1|custom.run|audio profile", "d1|custom.run|microphone off", "d1|custom.run|sleep timer", "d1|custom.run|sleep timer"], host.Reports);
     }
 
     [Fact]
-    public async Task A_block_that_acts_outside_emberdeck_notifies_the_pc_before_it_runs()
+    public async Task A_block_that_acts_outside_emberdeck_is_reported_before_it_runs()
     {
-        // Review RB M1: a device must never switch the PC's microphone on, its audio profile, a home switch or the sleep
-        // timer without the notice on the PC (lane L8 rule), and the notice is out before the host acts.
+        // A device never switches the PC's microphone, its audio profile, a home switch or the sleep timer without a report,
+        // and the report is out before the host acts.
         var host = new Host();
         host.State = JsonNode.Parse("""{"audio":{"devices":[{"id":"mic-1","flow":"Capture","active":true,"mute":true}]},"sleepTimer":{"active":false}}""")!.AsObject();
         var seen = new List<string>();
         foreach (var name in new[] { "ha.toggle", "audio.profile", "audio.set", "sleep.start" })
-            host.Answers[name] = _ => { seen.Add($"{name}|{host.Notices.Count}"); return true; };
+            host.Answers[name] = _ => { seen.Add($"{name}|{host.Reports.Count}"); return true; };
         var table = host.Table();
         foreach (var (widget, block) in new[] { ("w-custom", "b-light"), ("w-custom2", "b-audio"), ("w-custom2", "b-mic"), ("w-custom2", "b-sleep") })
             await table.RunAsync(Launcher, "custom.run", A(Block(widget, block)));
         Assert.Equal(["ha.toggle|1", "audio.profile|2", "audio.set|3", "sleep.start|4"], seen);
-        // All microphones muted: the press opens them, and the notice says so.
-        Assert.Equal("Demo-Pixel|custom.run|" + Loc.T("Mikrofon an", "Microphone on"), host.Notices[2]);
-        // No microphone: nothing is switched and no notice claims it was.
+        // All microphones muted: the press opens them, and the report says so.
+        Assert.Equal("d1|custom.run|microphone on", host.Reports[2]);
+        // No microphone: nothing is switched and no report claims it was.
         host.State = JsonNode.Parse("""{"audio":{"devices":[]}}""")!.AsObject();
         await Assert.ThrowsAsync<InvalidOperationException>(() => table.RunAsync(Launcher, "custom.run", A(Block("w-custom2", "b-mic"))));
-        Assert.Equal(4, host.Notices.Count);
+        Assert.Equal(4, host.Reports.Count);
     }
 
     [Fact]
@@ -662,7 +661,7 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Equal(NotGranted, (await Refused(table, Launcher, "custom.run", Block("w-custom2", "b-dmute"))).Message);
         await table.RunAsync(new Caller(RemoteTier.Launch, discordControl: true), "custom.run", A(Block("w-custom2", "b-dmute")));
         Assert.Equal("""{"action":"mute"}""", Assert.Single(host.Calls).Args.ToJsonString(Json));
-        Assert.Equal(["Demo-Pixel|discord|mute"], host.Notices);
+        Assert.Equal(["d1|discord|mute"], host.Reports);
         Assert.Equal(PcOnly, (await Refused(table, Launcher, "custom.run", Block("w-custom2", "b-view"))).Message);
     }
 
@@ -727,14 +726,14 @@ public sealed class RemoteCommandsLaunchTests
             foreach (var action in new[] { "mute", "deafen", "leave" })
                 Assert.Equal(NotGranted, (await Refused(table, caller, "discord.action", $$"""{"action":"{{action}}"}""")).Message);
         Assert.Empty(host.Calls);
-        Assert.Empty(host.Notices);
-        // With it: exactly the action, built anew; the notice on the PC comes first; the device gets "true", never
+        Assert.Empty(host.Reports);
+        // With it: exactly the action, built anew; it is reported first; the device gets "true", never
         // Discord's own answer.
         host.Answers["discord.action"] = _ => new { user = new { id = "secret-user" } };
         foreach (var action in new[] { "mute", "deafen", "leave" })
             Assert.Equal("true", Answer(await table.RunAsync(Discord, "discord.action", A($$"""{"action":"{{action}}","id":"999","value":5}"""))));
         Assert.Equal(["""{"action":"mute"}""", """{"action":"deafen"}""", """{"action":"leave"}"""], host.Calls.Select(c => c.Args.ToJsonString(Json)));
-        Assert.Equal(["Demo-Pixel|discord|mute", "Demo-Pixel|discord|deafen", "Demo-Pixel|discord|leave"], host.Notices);
+        Assert.Equal(["d1|discord|mute", "d1|discord|deafen", "d1|discord|leave"], host.Reports);
         // Never while Windows is locked.
         host.Locked = true;
         Assert.Equal(LockedText, (await Refused(table, Discord, "discord.action", """{"action":"mute"}""")).Message);
@@ -742,10 +741,10 @@ public sealed class RemoteCommandsLaunchTests
     }
 
     [Fact]
-    public async Task Without_the_notice_on_the_pc_Discord_stays_there()
+    public async Task Without_the_report_hook_Discord_stays_on_the_pc()
     {
-        // Fail-closed: a table without RemoteHostHooks.DiscordAction never switches Discord (nobody would learn of it).
-        var host = new Host { WithDiscordNotice = false };
+        // Fail-closed: a table without RemoteHostHooks.DiscordAction never switches Discord (it would leave no trail).
+        var host = new Host { WithDiscordHook = false };
         var table = host.Table();
         foreach (var action in new[] { "mute", "deafen", "leave" })
             Assert.Equal(PcOnly, (await Refused(table, Discord, "discord.action", $$"""{"action":"{{action}}"}""")).Message);
@@ -754,10 +753,10 @@ public sealed class RemoteCommandsLaunchTests
     }
 
     [Fact]
-    public void The_hosts_discord_command_is_reached_only_after_the_right_and_the_notice()
+    public void The_hosts_discord_command_is_reached_only_after_the_right_and_the_report()
     {
         // One place in the core and all parts (RemoteCommands*.cs) calls the host's "discord.action", and only after the
-        // device's right, the data area, the notice hook and the session lock are checked, and after the notice went out.
+        // device's right, the data area, the report hook and the session lock are checked, and after the action was reported.
         var files = Directory.GetFiles(Path.Combine(Repository.Root, "src", "EmberDeck", "Services", "Remote"), "RemoteCommands*.cs");
         Assert.True(files.Length >= 4, "core and parts not found");
         var calls = files.SelectMany(file => Regex.Matches(File.ReadAllText(file), @"Host\(\s*""discord\.action""").Select(_ => Path.GetFileName(file))).ToList();
@@ -767,7 +766,7 @@ public sealed class RemoteCommandsLaunchTests
         body = body[..body.IndexOf("\n    }", StringComparison.Ordinal)];
         var call = body.IndexOf("Host(\"discord.action\"", StringComparison.Ordinal);
         foreach (var check in new[] { "!c.Caller.Device.DiscordControl) throw RemoteRefused.NotGranted();", "Needs(c, RemoteScopes.DiscordVoice);",
-                     "if (_hooks.DiscordAction is not { } notice) throw RemoteRefused.PcOnly();", "if (_hooks.SessionLocked()) throw RemoteRefused.Locked();", "notice(c.Caller, action);" })
+                     "if (_hooks.DiscordAction is not { } report) throw RemoteRefused.PcOnly();", "if (_hooks.SessionLocked()) throw RemoteRefused.Locked();", "report(c.Caller, action);" })
             Assert.InRange(body.IndexOf(check, StringComparison.Ordinal), 0, call);
     }
 
@@ -783,7 +782,7 @@ public sealed class RemoteCommandsLaunchTests
             Assert.Equal(PcOnly, (await Refused(table, Discord, "discord.action", $$"""{"action":"{{action}}","id":"111","value":1}""")).Message);
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A("{}")));
         Assert.Empty(host.Calls);
-        Assert.Empty(host.Notices);
+        Assert.Empty(host.Reports);
     }
 
     [Fact]
@@ -797,11 +796,11 @@ public sealed class RemoteCommandsLaunchTests
         Assert.All(favorites, f => Assert.StartsWith("h", f!["id"]!.GetValue<string>()));
         Assert.DoesNotContain("111", Answer(favorites));
         Assert.DoesNotContain("900", Answer(favorites));
-        Assert.Empty(host.Notices);
-        // Joining sends the real channel id, after the notice.
+        Assert.Empty(host.Reports);
+        // Joining sends the real channel id, after the report.
         await table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{favorites[1]!["id"]}}"}"""));
         Assert.Equal("""{"action":"join","id":"222"}""", Assert.Single(host.Calls).Args.ToJsonString(Json));
-        Assert.Equal(["Demo-Pixel|discord|join"], host.Notices);
+        Assert.Equal(["d1|discord|join"], host.Reports);
         // A real id, a handle of another kind or session, a channel that is no favourite: invalid, nothing runs.
         var other = new Caller(RemoteTier.Control, discordControl: true);
         var stray = other.Handles.Handle(RemoteHandles.DiscordChannel, "333");
@@ -820,7 +819,7 @@ public sealed class RemoteCommandsLaunchTests
     {
         // Lane L9d: tapping another person on the phone mutes that person in the PC's Discord for the PC only (Discord's
         // local mute, SET_USER_VOICE_SETTINGS) – by the handle the device got for that person, only for someone in the
-        // PC's call right now, never the PC's own user (that is "mute"), with true or false; the notice goes out first.
+        // PC's call right now, never the PC's own user (that is "mute"), with true or false; it is reported first.
         var host = new Host();
         host.State["discord"] = JsonNode.Parse(InCall);
         var table = host.Table();
@@ -828,7 +827,7 @@ public sealed class RemoteCommandsLaunchTests
         Assert.Equal("true", Answer(await table.RunAsync(Discord, "discord.action", A($$"""{"action":"userMute","id":"{{bea}}","mute":true,"value":5}"""))));
         await table.RunAsync(Discord, "discord.action", A($$"""{"action":"userMute","id":"{{bea}}","mute":false}"""));
         Assert.Equal(["""{"action":"userMute","id":"502","mute":true}""", """{"action":"userMute","id":"502","mute":false}"""], host.Calls.Select(c => c.Args.ToJsonString(Json)));
-        Assert.Equal(["Demo-Pixel|discord|userMute", "Demo-Pixel|discord|userMute"], host.Notices);
+        Assert.Equal(["d1|discord|userMute", "d1|discord|userMute"], host.Reports);
         // A real id, a handle of another kind or of another session, someone not in the call, the PC's own user; a mute
         // that is no true/false: invalid, nothing runs.
         var other = new Caller(RemoteTier.Control, discordControl: true);
@@ -873,7 +872,7 @@ public sealed class RemoteCommandsLaunchTests
         now += TimeSpan.FromSeconds(50);
         await table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{lounge}}"}"""));
         Assert.Equal(["""{"action":"leave"}""", """{"action":"join","id":"777"}"""], host.Calls.Select(c => c.Args.ToJsonString(Json)));
-        Assert.Equal(["Demo-Pixel|discord|leave", "Demo-Pixel|discord|join"], host.Notices);
+        Assert.Equal(["d1|discord|leave", "d1|discord|join"], host.Reports);
         // Once only, and only within the minute.
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Discord, "discord.action", A($$"""{"action":"join","id":"{{lounge}}"}""")));
         host.State["discord"] = JsonNode.Parse(InCall);
@@ -901,7 +900,7 @@ public sealed class RemoteCommandsLaunchTests
     public async Task The_way_back_opens_only_the_call_just_left_and_survives_the_lock()
     {
         // Fix round 1 of lane L9d. Within the minute the same session may join exactly the channel it left: another
-        // channel that is no favourite stays refused (and spends the way back); a refusal by the lock or a missing notice
+        // channel that is no favourite stays refused (and spends the way back); a refusal by the lock or a missing hook
         // does not spend it; the way back never pulls the PC out of a call its user joined since; old entries go.
         var host = new Host();
         host.State["discord"] = JsonNode.Parse(InCall);
@@ -949,21 +948,6 @@ public sealed class RemoteCommandsLaunchTests
         var third = new Caller(RemoteTier.Control, discordControl: true, session: "s3");
         await table.RunAsync(third, "discord.action", A("""{"action":"leave"}"""));
         Assert.Equal(1, table.LeftCallsHeld);
-    }
-
-    [Fact]
-    public void A_device_s_Discord_notice_names_what_happened()
-    {
-        // In the host's language (culture-independent: the test runs in either).
-        Assert.Equal(Loc.T("Discord-Mikrofon umgeschaltet", "Discord microphone switched"), EmberDeck.MainWindow.DiscordActionName("mute"));
-        Assert.Equal(Loc.T("Discord-Ton umgeschaltet", "Discord sound switched"), EmberDeck.MainWindow.DiscordActionName("deafen"));
-        Assert.Equal(Loc.T("Discord-Sprachkanal beigetreten", "Joined a Discord voice channel"), EmberDeck.MainWindow.DiscordActionName("join"));
-        Assert.Equal(Loc.T("Discord-Gespräch verlassen", "Left the Discord call"), EmberDeck.MainWindow.DiscordActionName("leave"));
-        Assert.Equal(Loc.T("Discord-Teilnehmer für den PC stumm oder hörbar geschaltet", "Muted or unmuted a Discord participant for the PC"), EmberDeck.MainWindow.DiscordActionName("userMute"));
-        // The host wires both hooks of this lane.
-        var source = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
-        Assert.Contains("DiscordAction = NoticeDiscordAction,", source);
-        Assert.Contains("RunSaved = RunSavedFromDeviceAsync,", source);
     }
 
     [Fact]

@@ -63,22 +63,35 @@ public sealed partial class SpotifyService : IDisposable
     /// background, so "Verbunden" shows whose account it is again.</summary>
     public object Status()
     {
-        var connected = CredentialStore.HasOwn("spotify-refresh");
+        // The Windows credential can belong to a different data folder. Settings and media must agree.
+        var clientId = ClientId;
+        var connected = Linked(clientId);
         if (connected && _user == null && !_profileAsked) { _profileAsked = true; _ = Task.Run(ProfileQuietlyAsync); }
         return new
         {
-            clientId = ClientId, connected, user = _user, premium = _premium, redirectUri = RedirectUri, signingIn = _signIn != null,
+            clientId, connected, user = connected ? _user : null, premium = connected ? _premium : null, redirectUri = RedirectUri, signingIn = _signIn != null,
             // The cause of the last failure (camelCase SpotifyProblemKind), "waiting" = the browser has been open for
             // WaitingAfter without an answer, "checking"/"checked" = the check of the settings ("Spotify-Einstellungen prüfen").
             problem = _problem is { } problem ? SpotifyProblem.Name(problem) : null, waiting = _waiting, checking = _checking, @checked = _checked,
         };
     }
     private SpotifyProblemKind? _problem; // display only; a stale read for a moment does no harm
+    // Where _problem comes from: the settings check (its result stays until the next one), or the Web API endpoint that
+    // refused the account.
+    private volatile bool _problemFromCheck;
+    private volatile string? _refusedAt;
+    /// <summary>Spotify answered with data: a failed "Neu verbinden" (timed out, declined, port in use) or an earlier
+    /// refusal of the same endpoint is over; the saved connection works.</summary>
+    private void Working(string endpoint)
+    {
+        if (_problem == null || _problemFromCheck || _signIn != null || _refusedAt is { } refused && refused != endpoint) return;
+        _problem = null; _refusedAt = null;
+    }
     private volatile bool _waiting, _checking, _checked;
     /// <summary>How long the browser may stay open without an answer before the settings name the usual causes.</summary>
     internal static readonly TimeSpan WaitingAfter = TimeSpan.FromSeconds(45);
     /// <summary>Remembers the cause and gives the exception that tells the person.</summary>
-    private InvalidDataException Fail(SpotifyProblemKind kind, string? message = null) { _problem = kind; return new InvalidDataException(message ?? SpotifyProblem.Message(kind)); }
+    private InvalidDataException Fail(SpotifyProblemKind kind, string? message = null) { _problemFromCheck = false; _refusedAt = null; _problem = kind; return new InvalidDataException(message ?? SpotifyProblem.Message(kind)); }
     private async Task ProfileQuietlyAsync()
     {
         try { await ProfileAsync(); }
@@ -110,7 +123,7 @@ public sealed partial class SpotifyService : IDisposable
     {
         var clientId = ClientId ?? throw new InvalidDataException(Loc.T("Zuerst die Client-ID der eigenen Spotify-App eintragen.", "First enter the client ID of your own Spotify app."));
         if (_checking) return Status();
-        _checking = true; _checked = false; _problem = null;
+        _checking = true; _checked = false; _problem = null; _problemFromCheck = true;
         _ = Task.Run(async () =>
         {
             try
@@ -234,8 +247,9 @@ public sealed partial class SpotifyService : IDisposable
             {
                 ["grant_type"] = "authorization_code", ["code"] = code!, ["redirect_uri"] = RedirectUri, ["client_id"] = clientId, ["code_verifier"] = verifier,
             }));
-            ForgetAccount(); _premium = null;
-            await StoreTokensAsync(response);
+            // Until Spotify has confirmed the new sign-in, the connection so far stays as it is.
+            await StoreTokensAsync(response, signIn: true);
+            ForgetAccount(); _premium = null; _user = null;
             await ProfileAsync();
             return Status();
         }
@@ -267,7 +281,8 @@ public sealed partial class SpotifyService : IDisposable
         await stream.WriteAsync(head, token); await stream.WriteAsync(body, token);
     }
 
-    private async Task StoreTokensAsync(HttpResponseMessage response)
+    /// <param name="signIn">The answer to a new sign-in; "invalid_grant" then means its one-time code, not the saved sign-in.</param>
+    private async Task StoreTokensAsync(HttpResponseMessage response, bool signIn = false)
     {
         var bytes = await SafeHttp.ReadLimitedAsync(response.Content, 100_000);
         var data = TryParse(bytes);
@@ -276,7 +291,7 @@ public sealed partial class SpotifyService : IDisposable
             // Spotify names two causes the person can fix in the app's settings: say which one.
             var kind = SpotifyProblem.Classify((int)response.StatusCode, Encoding.UTF8.GetString(bytes), "token");
             if (kind is SpotifyProblemKind.RedirectUri or SpotifyProblemKind.ClientUnknown) throw Fail(kind);
-            if (data?["error"]?.GetValue<string>() == "invalid_grant") { CredentialStore.Delete("spotify-refresh"); throw new InvalidDataException("Die Spotify-Anmeldung ist abgelaufen. Bitte neu verbinden."); }
+            if (!signIn && data?["error"]?.GetValue<string>() == "invalid_grant") { CredentialStore.Delete("spotify-refresh"); throw new InvalidDataException("Die Spotify-Anmeldung ist abgelaufen. Bitte neu verbinden."); }
             if (response.StatusCode == HttpStatusCode.TooManyRequests) throw new InvalidDataException("Spotify bittet um eine kurze Pause.");
             if (Unreachable(response.StatusCode)) throw new InvalidDataException("Spotify ist gerade nicht erreichbar.");
             throw new InvalidDataException("Spotify hat keinen Zugang ausgestellt. Client-ID und Weiterleitungsadresse der App prüfen.");
@@ -321,6 +336,7 @@ public sealed partial class SpotifyService : IDisposable
             if (_paused.TryGetValue(endpoint, out var pausedUntil) && pausedUntil > DateTimeOffset.UtcNow)
                 throw new InvalidDataException(PauseMessage(pausedUntil, DateTimeOffset.UtcNow));
         using var response = await SendAuthorizedAsync(method, path, body);
+        if (response.IsSuccessStatusCode) Working(endpoint);
         if (response.StatusCode == HttpStatusCode.NoContent || response.StatusCode == HttpStatusCode.Accepted) return null;
         var bytes = await SafeHttp.ReadLimitedAsync(response.Content, 3_000_000);
         if (response.IsSuccessStatusCode) return bytes.Length == 0 ? null : JsonNode.Parse(bytes);
@@ -332,7 +348,7 @@ public sealed partial class SpotifyService : IDisposable
         if (response.StatusCode == HttpStatusCode.Forbidden && SpotifyProblem.Classify(403, Encoding.UTF8.GetString(bytes), path == "me" ? "profile" : "player") is var forbidden and (SpotifyProblemKind.NotAllowedUser or SpotifyProblemKind.OwnerNoPremium))
         {
             // Spotify's own words: this account is not listed in the app, or the app's owner has no Premium.
-            _problem = forbidden;
+            _problemFromCheck = false; _refusedAt = endpoint; _problem = forbidden;
             throw SpotifyRefused.Create(response.StatusCode, SpotifyProblem.Message(forbidden));
         }
         if (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Spotify hat die Steuerung abgelehnt (Premium nötig oder Gerät eingeschränkt).");
@@ -392,7 +408,7 @@ public sealed partial class SpotifyService : IDisposable
     private void Outdated(string part) => _lists.Outdated(part);
 
     /// <summary>Whether an account is connected: a client ID and a saved sign-in (no request to Spotify).</summary>
-    private bool Linked => ClientId != null && CredentialStore.HasOwn("spotify-refresh");
+    private static bool Linked(string? clientId) => SpotifyProblem.ValidClientId(clientId) && CredentialStore.HasOwn("spotify-refresh");
 
     /// <summary>The empty answer for a part while no Spotify account is connected: a normal state with
     /// <c>connected = false</c>, not an error (a dashboard without Spotify is no fault, so nothing lands in the log).
@@ -410,7 +426,7 @@ public sealed partial class SpotifyService : IDisposable
     /// <summary>One part of the library for the Spotify panel.</summary>
     public async Task<object> ReadAsync(string part, string? query)
     {
-        if (!Linked && NotConnected(part) is { } empty) return empty;
+        if (!Linked(ClientId) && NotConnected(part) is { } empty) return empty;
         switch (part)
         {
             case "player":

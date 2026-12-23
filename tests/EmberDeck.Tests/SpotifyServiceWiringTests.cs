@@ -36,6 +36,23 @@ public sealed class SpotifyServiceWiringTests : IDisposable
     }
     private static HttpResponseMessage LoginRedirect() => new(HttpStatusCode.SeeOther) { Headers = { Location = new Uri("/de/login?continue=x", UriKind.Relative) } };
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("invalid")]
+    public async Task StoredSignInWithoutUsableLocalClientIsDisconnectedEverywhere(string? clientId)
+    {
+        if (clientId != null) SaveClientId(clientId);
+        var http = new FakeHttp(_ => Task.FromResult(LoginRedirect()));
+        using var scope = new FakeScope(http);
+        scope.Secrets["spotify-refresh"] = "from-another-profile";
+        using var spotify = new SpotifyService(Config, Browser([]));
+        Assert.False(StatusOf(spotify)["connected"]!.GetValue<bool>());
+        foreach (var part in new[] { "player", "queue", "playlists" })
+            Assert.False(JsonSerializer.SerializeToNode(await spotify.ReadAsync(part, null))!["connected"]!.GetValue<bool>());
+        Assert.Empty(http.Requests);
+        Assert.Equal("from-another-profile", scope.Secrets["spotify-refresh"]);
+    }
+
     [Fact]
     public async Task ClientIdFormatThrowsBeforeAnyBrowserOpens()
     {
@@ -64,6 +81,55 @@ public sealed class SpotifyServiceWiringTests : IDisposable
         Assert.Equal(SpotifyProblem.Message(SpotifyProblemKind.ClientUnknown), error.Message);
         Assert.Single(opened);
         Assert.Equal("clientUnknown", (string?)StatusOf(spotify)["problem"]);
+    }
+
+    /// <summary>A connected account whose player answers; <paramref name="signIn"/> answers the code of a new sign-in.</summary>
+    private static FakeHttp Connected(Func<HttpResponseMessage> signIn) => new(r => Task.FromResult(
+        r.RequestUri!.Host == "api.spotify.com" ? r.RequestUri.AbsolutePath == "/v1/me/player" ? new HttpResponseMessage(HttpStatusCode.NoContent) : FakeHttp.Json("""{"display_name":"Demo","items":[]}""")
+        : r.Method == HttpMethod.Post ? r.Content!.ReadAsStringAsync().Result.Contains("grant_type=refresh_token") ? FakeHttp.Json("""{"access_token":"a","expires_in":3600}""") : signIn()
+        : LoginRedirect()));
+
+    [Theory]
+    [InlineData("error=access_denied", "denied")] // declined in the browser
+    [InlineData("code=used", null)] // a code Spotify does not accept any more
+    [InlineData(null, "portBusy")] // the port is taken: no browser opens
+    public async Task AFailedReconnectKeepsTheExistingConnectionAndItsProblemEndsWithTheNextRead(string? answer, string? problem)
+    {
+        SaveClientId(GoodId);
+        using var scope = new FakeScope(Connected(() => FakeHttp.Json("""{"error":"invalid_grant","error_description":"Invalid authorization code"}""", HttpStatusCode.BadRequest)));
+        scope.Secrets["spotify-refresh"] = "saved";
+        using var spotify = new SpotifyService(Config, Browser([], answer));
+        var blocker = new System.Net.Sockets.TcpListener(IPAddress.Loopback, SpotifyService.CallbackPort);
+        if (answer == null) blocker.Start(1);
+        try { await Assert.ThrowsAnyAsync<Exception>(() => spotify.SignInAsync()); }
+        finally { blocker.Stop(); }
+        Assert.Equal("saved", scope.Secrets["spotify-refresh"]);
+        var status = StatusOf(spotify);
+        Assert.True((bool)status["connected"]!);
+        Assert.Equal(problem, (string?)status["problem"]);
+        Assert.False((bool)JsonSerializer.SerializeToNode(await spotify.ReadAsync("player", null))!["active"]!);
+        status = StatusOf(spotify);
+        Assert.True((bool)status["connected"]!);
+        Assert.Null((string?)status["problem"]);
+    }
+
+    [Fact]
+    public async Task ARefusalOfTheAccountStaysWhileOnlyOtherEndpointsAnswer()
+    {
+        SaveClientId(GoodId);
+        var allowed = false;
+        using var scope = new FakeScope(new FakeHttp(r => Task.FromResult(
+            r.Method == HttpMethod.Post ? FakeHttp.Json("""{"access_token":"a","expires_in":3600}""")
+            : r.RequestUri!.AbsolutePath == "/v1/me/player" && !allowed ? FakeHttp.Json("""{"error":{"status":403,"message":"User not registered in the Developer Dashboard"}}""", HttpStatusCode.Forbidden)
+            : r.RequestUri.AbsolutePath == "/v1/me/player" ? new HttpResponseMessage(HttpStatusCode.NoContent) : FakeHttp.Json("""{"items":[]}"""))));
+        scope.Secrets["spotify-refresh"] = "saved";
+        using var spotify = new SpotifyService(Config, Browser([]));
+        await Assert.ThrowsAnyAsync<Exception>(() => spotify.ReadAsync("player", null));
+        await spotify.ReadAsync("devices", null);
+        Assert.Equal("notAllowedUser", (string?)StatusOf(spotify)["problem"]);
+        allowed = true;
+        await spotify.ReadAsync("player", null);
+        Assert.Null((string?)StatusOf(spotify)["problem"]);
     }
 
     [Fact]

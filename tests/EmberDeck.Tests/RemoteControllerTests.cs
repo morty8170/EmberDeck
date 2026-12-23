@@ -61,7 +61,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         new RemoteConfig(usage, enabled, RemoteConfig.DefaultPort, null, true, usbEnabled).Save(ConfigPath);
         _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock, Bridge, download, _waits.Wait,
             FakeProbes.Checks()) // the diagnosis probes nothing of the test PC
-        { Clients = _clients };
+        { Clients = _clients, ShippedApp = _shipped };
         return _controller;
     }
 
@@ -74,6 +74,8 @@ public sealed partial class RemoteControllerTests : IDisposable
     private ManualResetEventSlim? _holdStart;
     /// <summary>What the server keeps of each device's last hello (shared with the controller).</summary>
     private readonly RemoteClients _clients = new();
+    /// <summary>The app this EmberDeck ships, for the controllers made from now on (null: none).</summary>
+    private AndroidAppPackage? _shipped;
 
     /// <summary>The app the next adb side made looks after (null: none).</summary>
     private AndroidApp? _nextApp;
@@ -98,6 +100,8 @@ public sealed partial class RemoteControllerTests : IDisposable
             await Task.Delay(10);
         }
     }
+
+    private static JsonNode Args(string json) => JsonNode.Parse(json)!;
 
     private RemoteDevice Pair(string id, RemoteTier tier = RemoteTier.View, string? layout = null)
     {
@@ -388,7 +392,6 @@ public sealed partial class RemoteControllerTests : IDisposable
     [Fact]
     public void Port_must_be_integer_in_range()
     {
-        static JsonNode Args(string json) => JsonNode.Parse(json)!;
         Assert.Equal(47900, RemoteController.ParsePort(Args("""{"port":47900}""")));
         Assert.Equal(1024, RemoteController.ParsePort(Args("""{"port":1024}""")));
         Assert.Equal(65535, RemoteController.ParsePort(Args("""{"port":65535}""")));
@@ -431,25 +434,111 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.Equal("http://[fd12:3456::1]:47823/#pair=abc", RemoteController.PairUrl(new RemoteBinding(ula, 47823, false), "abc"));
     }
 
+    private static PairRequest Request(CancellationToken cancelled = default) => new("Testgerät", "123456", RemotePairVia.Qr, "phone", cancelled);
+
     [Fact]
-    public async Task A_new_connection_is_reported_with_the_device_name()
+    public async Task The_status_says_at_once_that_the_PC_asks_and_that_it_was_declined()
     {
         var controller = Controller();
-        var names = new List<string>();
-        controller.Connected += names.Add;
         await controller.Start();
-        _server.Open("Testgerät");
-        Assert.Equal(["Testgerät"], names);
+        controller.StartPairing();
+        Assert.Null(controller.Status().PairingState);
+        var seen = new List<string?>();
+        controller.Changed += () => { lock (seen) seen.Add(controller.Status().PairingState); };
 
-        // The same device again within ten minutes (it woke up, the WLAN flickered): no second notification; another
-        // device gets its own; after ten minutes the first one is announced again.
+        var answer = new TaskCompletionSource<PairDecision?>();
+        var asked = controller.AskPairing(Request(), () => answer.Task);
+        Assert.Equal(RemotePairStates.Asking, controller.Status().PairingState);
+        answer.SetResult(null);
+        Assert.Null(await asked);
+        lock (seen) Assert.Equal([RemotePairStates.Asking, RemotePairStates.Declined], seen);
+        Assert.Contains("\"pairingState\":\"declined\"", System.Text.Json.JsonSerializer.Serialize(controller.Status(), JsonOptions.Default), StringComparison.Ordinal);
+
+        // A new window forgets it, and so does ending the pairing.
+        controller.StartPairing();
+        Assert.Null(controller.Status().PairingState);
+        Assert.Null(await controller.AskPairing(Request(), () => Task.FromResult<PairDecision?>(null)));
+        Assert.Equal(RemotePairStates.Declined, controller.Status().PairingState);
+        controller.CancelPairing();
+        Assert.Null(controller.Status().PairingState);
+    }
+
+    [Fact]
+    public async Task A_question_nobody_answered_is_not_called_declined()
+    {
+        var controller = Controller();
+        await controller.Start();
+        controller.StartPairing();
+        // The device left, or the time to answer ran out: the server cancels the question and its window closes.
+        using var gone = new CancellationTokenSource();
+        var left = await controller.AskPairing(Request(gone.Token), () => { gone.Cancel(); return Task.FromResult<PairDecision?>(null); });
+        Assert.Null(left);
+        Assert.Equal(RemotePairStates.Ended, controller.Status().PairingState);
+
+        // The question itself failed: the server still gets the error, the status does not keep asking.
+        controller.StartPairing();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.AskPairing(Request(), () => throw new InvalidOperationException("no window")));
+        Assert.Equal(RemotePairStates.Ended, controller.Status().PairingState);
+    }
+
+    [Fact]
+    public async Task A_late_answer_says_nothing_about_a_newer_window()
+    {
+        var controller = Controller();
+        await controller.Start();
+        controller.StartPairing();
+        var first = new TaskCompletionSource<PairDecision?>();
+        var second = new TaskCompletionSource<PairDecision?>();
+        var old = controller.AskPairing(Request(), () => first.Task);
+        controller.StartPairing();
+        Assert.Null(controller.Status().PairingState);
+        var newer = controller.AskPairing(Request(), () => second.Task);
+        first.SetResult(null);
+        await old;
+        Assert.Equal(RemotePairStates.Asking, controller.Status().PairingState);
+        second.SetResult(null);
+        await newer;
+        Assert.Equal(RemotePairStates.Declined, controller.Status().PairingState);
+    }
+
+    [Fact]
+    public async Task An_allowed_device_counts_as_asked_about_until_it_is_stored()
+    {
+        var controller = Controller();
+        await controller.Start();
+        var allowed = new PairDecision(RemoteDefaults.Conservative, null);
+        controller.StartPairing();
+        // The answer goes back to the server unchanged; the server stores the device after it.
+        Assert.Same(allowed, await controller.AskPairing(Request(), () => Task.FromResult<PairDecision?>(allowed)));
+        Assert.Equal(RemotePairStates.Asking, controller.Status().PairingState);
+        Pair("dev-NEWDEVICEAAAAAAAAAAAA");
+        await Eventually(() => controller.Status().PairingState == null, "stored");
+
+        // The server could not store it: the pairing dialog hears that too.
+        controller.StartPairing();
+        Assert.Same(allowed, await controller.AskPairing(Request(), () => Task.FromResult<PairDecision?>(allowed)));
+        await Eventually(() => controller.Status().PairingState == RemotePairStates.Ended, "not stored", RemoteController.StoreWait + StopWithin);
+    }
+
+    [Fact]
+    public async Task A_new_connection_is_reported_once_with_the_device_id()
+    {
+        var controller = Controller();
+        var ids = new List<string>();
+        controller.Connected += ids.Add;
+        await controller.Start();
+        _server.Open("dev-AAAAAAAAAAAAAAAAAAAA");
+        Assert.Equal(["dev-AAAAAAAAAAAAAAAAAAAA"], ids);
+
+        // The same device again within ten minutes (it woke up, the WLAN flickered): no second report; another device
+        // (also one of the same name) gets its own; after ten minutes the first one is reported again.
         _clock = T0.AddMinutes(9);
-        _server.Open("Testgerät");
-        _server.Open("Küche");
-        Assert.Equal(["Testgerät", "Küche"], names);
+        _server.Open("dev-AAAAAAAAAAAAAAAAAAAA");
+        _server.Open("dev-BBBBBBBBBBBBBBBBBBBB");
+        Assert.Equal(["dev-AAAAAAAAAAAAAAAAAAAA", "dev-BBBBBBBBBBBBBBBBBBBB"], ids);
         _clock = T0.AddMinutes(11);
-        _server.Open("Testgerät");
-        Assert.Equal(["Testgerät", "Küche", "Testgerät"], names);
+        _server.Open("dev-AAAAAAAAAAAAAAAAAAAA");
+        Assert.Equal(["dev-AAAAAAAAAAAAAAAAAAAA", "dev-BBBBBBBBBBBBBBBBBBBB", "dev-AAAAAAAAAAAAAAAAAAAA"], ids);
     }
 
     [Fact]
@@ -468,6 +557,39 @@ public sealed partial class RemoteControllerTests : IDisposable
     }
 
     /* ---------------- USB mode (Task 21a) ---------------- */
+
+    [Theory]
+    [InlineData(RemoteUsage.Devices)]
+    [InlineData(RemoteUsage.Both)]
+    public async Task First_device_setup_has_usb_ready_without_silently_downloading_tools(RemoteUsage usage)
+    {
+        _adbMissing = true;
+        var downloads = 0;
+        var controller = _controller = new RemoteController(_server, _hub, _devices, _network, _firewall, Exe, true, ConfigPath,
+            () => _clock, Bridge, (_, _) =>
+            {
+                Interlocked.Increment(ref downloads);
+                throw new InvalidOperationException("Unexpected download");
+            }, _waits.Wait, FakeProbes.Checks());
+        await controller.Start();
+        Assert.True(controller.Status().Usb!.Enabled);
+        Assert.Empty(_server.LoopbackStarts);
+        Assert.Empty(_bridges);
+
+        await controller.ApplyUsage(usage);
+        Assert.True(controller.Status().Usb!.Listening);
+        Assert.True(LastBridge.Running);
+        Assert.Equal("missing", controller.Status().Usb!.Adb);
+        Assert.Equal(0, downloads);
+
+        await controller.SetUsb(false);
+        await controller.ApplyUsage(RemoteUsage.Panel);
+        await controller.ApplyUsage(usage);
+        Assert.False(controller.Status().Usb!.Enabled);
+        Assert.False(controller.Status().Usb!.Listening);
+        Assert.False(RemoteConfig.Load(ConfigPath).UsbEnabled);
+        Assert.Equal(0, downloads);
+    }
 
     [Fact]
     public async Task Usb_mode_listens_on_loopback_beside_the_lan_and_starts_adb()
@@ -677,10 +799,11 @@ public sealed partial class RemoteControllerTests : IDisposable
         controller.StartDownload();
         Assert.Equal(1, loads);
         release.SetResult();
-        await Eventually(() => RemoteConfig.Load(ConfigPath).Adb == Downloaded, "pinned");
-        Assert.Equal("done", controller.Status().Usb!.Download!.State);
-        // The adb side was rebuilt with the download.
+        // The adb side was rebuilt with the download. The files are read only after that: a reader in the middle of the save
+        // keeps Windows from replacing them.
         await Eventually(() => LastBridge.Choice == Downloaded && LastBridge.Running, "bridge with the download");
+        Assert.Equal(Downloaded, RemoteConfig.Load(ConfigPath).Adb);
+        Assert.Equal("done", controller.Status().Usb!.Download!.State);
     }
 
     [Fact]
@@ -746,11 +869,12 @@ public sealed partial class RemoteControllerTests : IDisposable
         var bridge = LastBridge;
         bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell", Reversed: true), new UsbDevice("TEST0002", "unauthorized"),
             new UsbDevice("TEST0003", "device", "Ohne Regel")], true);
+        bridge.App = bridge.OpeningApp();
         // Only a device that is ready and has EmberDeck's own rule (finding A1-4).
-        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.OpenOnPhone("TEST0002"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.OpenOnPhone("TEST0003"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Open(controller, "TEST0002"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Open(controller, "TEST0003"));
         Assert.Empty(bridge.Opened);
-        var status = await controller.OpenOnPhone("TEST0001");
+        var status = await Open(controller);
         var (serial, url) = Assert.Single(bridge.Opened);
         Assert.Equal("TEST0001", serial);
         // Over the cable: the phone's own 127.0.0.1 (never the name localhost, ruling R44), the one-time cable secret (not the QR secret of the window).
@@ -760,11 +884,11 @@ public sealed partial class RemoteControllerTests : IDisposable
         // Android took the intent; whether the page loaded says the server (waiting now).
         Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Opening), status.Usb!.Opened);
         Assert.True(_server.Pairing.IsOpen(T0));
-        // The phone did not open it: the status says so (the assistant then shows address and code).
+        // The phone did not open it: the status says so.
         bridge.Opens = false;
-        Assert.Equal(new RemoteUsbOpened("TEST0001", false, RemoteUsbOpenStates.Failed), (await controller.OpenOnPhone("TEST0001")).Usb!.Opened);
+        Assert.Equal(new RemoteUsbOpened("TEST0001", false, RemoteUsbOpenStates.Failed), (await Open(controller)).Usb!.Opened);
         // The first opening's wait ended with the second one: its window changes nothing any more.
-        _waits.EndAll();
+        await EndWaits();
         await Task.Delay(20);
         Assert.Equal(RemoteUsbOpenStates.Failed, controller.Status().Usb!.Opened!.State);
         Assert.Equal(0, bridge.Verifies);
@@ -776,7 +900,26 @@ public sealed partial class RemoteControllerTests : IDisposable
         await controller.Start();
         var bridge = LastBridge;
         bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell", Reversed: true)], true);
+        bridge.App ??= bridge.OpeningApp();
         return (controller, bridge);
+    }
+
+    /// <summary>"Öffnen und koppeln", then the status.</summary>
+    private static async Task<RemoteStatus> Open(RemoteController controller, string serial = "TEST0001")
+    {
+        await controller.OpenApp(serial);
+        return controller.Status();
+    }
+
+    /// <summary>Lets the wait before the second start of the app end, then <paramref name="more"/> waits after it.</summary>
+    private async Task EndWaits(int more = 0)
+    {
+        for (var i = 0; i <= more; i++)
+        {
+            var asked = _waits.Asked.Count;
+            _waits.EndAll();
+            if (i < more) await Eventually(() => _waits.Asked.Count > asked, "the next wait");
+        }
     }
 
     /// <summary>What the phone's page does with the address adb opened: pairs over the cable with its one-time secret
@@ -802,15 +945,17 @@ public sealed partial class RemoteControllerTests : IDisposable
     [Fact]
     public async Task An_intent_without_a_request_is_no_response_for_now_and_a_late_page_or_pairing_still_counts()
     {
-        // "am start" ended with 0 (the old false success), but the browser did not ask the loopback listener in time – for
-        // example while Android asks which app opens the link (finding M1).
+        // "am start" ended with 0 (the old false success), but the app did not ask the loopback listener in time – for
+        // example behind the phone's lock screen (finding M1).
         var (controller, bridge) = await ReadyToOpen();
         var changes = 0;
         controller.Changed += () => Interlocked.Increment(ref changes);
-        var status = await controller.OpenOnPhone("TEST0001");
+        var status = await Open(controller);
         Assert.Equal(RemoteUsbOpenStates.Opening, status.Usb!.Opened!.State);
-        // Waits exactly the window, on the fake clock; nothing changes before it ends.
-        Assert.Equal([RemoteController.OpenWindow], _waits.Asked);
+        // After the second start: waits exactly the window, on the fake clock; nothing changes before it ends.
+        await EndWaits();
+        await Eventually(() => _waits.Asked.Count == 2, "the window");
+        Assert.Equal([RemoteController.AppOpenAgainAfter, RemoteController.OpenWindow], _waits.Asked);
         Assert.Equal(TimeSpan.FromSeconds(12), RemoteController.OpenWindow);
         Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
         Assert.Equal(0, bridge.Verifies);
@@ -821,8 +966,8 @@ public sealed partial class RemoteControllerTests : IDisposable
         // The adb rule is read back and set again, and the interface hears of it.
         await Eventually(() => Volatile.Read(ref bridge.Verifies) == 1 && Volatile.Read(ref changes) > before, "the rule read back and the change raised");
         // Still watched until the cable secret runs out (120 s from the opening; the fake clock stands still).
-        await Eventually(() => _waits.Asked.Count == 2, "watched on");
-        Assert.Equal(RemotePairing.QrLifetime, _waits.Asked[1]);
+        await Eventually(() => _waits.Asked.Count == 3, "watched on");
+        Assert.Equal(RemotePairing.QrLifetime, _waits.Asked[2]);
         // The page arrives late: loaded; its pairing over the cable: confirmed.
         _server.Serve(loopback: true);
         Assert.Equal(RemoteUsbOpenStates.Loaded, controller.Status().Usb!.Opened!.State);
@@ -835,9 +980,9 @@ public sealed partial class RemoteControllerTests : IDisposable
     public async Task After_the_cable_secret_ran_out_nothing_changes_the_state_any_more()
     {
         var (controller, _) = await ReadyToOpen();
-        await controller.OpenOnPhone("TEST0001");
-        _waits.EndAll();
-        await Eventually(() => _waits.Asked.Count == 2, "watched until the secret runs out");
+        await Open(controller);
+        await EndWaits(1);
+        await Eventually(() => _waits.Asked.Count == 3, "watched until the secret runs out");
         _waits.EndAll();
         await Task.Delay(20);
         // No opening is watched any more: a page or a refusal says nothing about it.
@@ -850,7 +995,7 @@ public sealed partial class RemoteControllerTests : IDisposable
     public async Task A_refused_page_says_the_servers_code_until_a_page_follows()
     {
         var (controller, bridge) = await ReadyToOpen();
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         // Refusals elsewhere say nothing about the opening: the LAN listener, a build file, the WebSocket.
         _server.Refuse(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, loopback: false);
         _server.Refuse(RemoteRefusalCodes.Origin, RemoteRouteClasses.Asset, loopback: true);
@@ -858,12 +1003,13 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
         _server.Refuse(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, loopback: true);
         Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Refused, RemoteRefusalCodes.FetchSite), controller.Status().Usb!.Opened);
-        // The window that ends later changes nothing: no "noResponse" over a refusal, no second check of the rule.
-        _waits.EndAll();
+        // The window that ends later changes nothing: no second start, no "noResponse" over a refusal, no check of the rule.
+        await EndWaits(1);
         await Task.Delay(20);
+        Assert.Single(bridge.Opened);
         Assert.Equal(RemoteUsbOpenStates.Refused, controller.Status().Usb!.Opened!.State);
         Assert.Equal(0, bridge.Verifies);
-        // Typed in by hand, the page loads after all; a refusal after that is not the opening's any more.
+        // Opened by hand on the phone, the page loads after all; a refusal after that is not the opening's any more.
         _server.Serve(loopback: true);
         _server.Refuse(RemoteRefusalCodes.Rate, RemoteRouteClasses.Doc, loopback: true);
         Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Loaded), controller.Status().Usb!.Opened);
@@ -875,7 +1021,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         // Finding M2: a second phone on the cable reloading its page, or a browser on the PC at 127.0.0.1, also gets the
         // page from the loopback listener – that proves nothing about the phone this opening went to.
         var (controller, bridge) = await ReadyToOpen();
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         _server.Serve(loopback: false);
         Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
         _server.Serve(loopback: true);
@@ -887,7 +1033,7 @@ public sealed partial class RemoteControllerTests : IDisposable
 
         // A new opening (that pairing used the window up): its own secret confirms it, even before "am start" returns.
         bridge.DuringOpen = () => Assert.Equal(PairResult.Ok, PhonePairs(bridge));
-        var status = await controller.OpenOnPhone("TEST0001");
+        var status = await Open(controller);
         Assert.Equal(RemoteUsbOpenStates.Confirmed, status.Usb!.Opened!.State);
         bridge.DuringOpen = null;
         _waits.EndAll();
@@ -895,7 +1041,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.Equal(RemoteUsbOpenStates.Confirmed, controller.Status().Usb!.Opened!.State);
         Assert.Equal(0, bridge.Verifies);
         // An older opening's secret never confirms a newer one.
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         Assert.Equal(PairResult.Wrong, PhonePairs(bridge, bridge.Opened[^2].Url));
         Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
     }
@@ -905,49 +1051,50 @@ public sealed partial class RemoteControllerTests : IDisposable
     {
         var (controller, bridge) = await ReadyToOpen();
         RemoteUsbOpened Opened() => controller.Status().Usb!.Opened!;
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         // A second click while the page may still be loading on the phone: the same address again, that page stays valid.
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         Assert.Equal(2, bridge.Opened.Count);
         Assert.Equal(bridge.Opened[0].Url, bridge.Opened[1].Url);
         Assert.Equal(RemoteUsbOpenStates.Opening, Opened().State);
         // The first page pairs with it: this opening is confirmed. The window is used up: the next opening gets a new secret.
         Assert.Equal(PairResult.Ok, PhonePairs(bridge, bridge.Opened[0].Url));
         Assert.Equal(RemoteUsbOpenStates.Confirmed, Opened().State);
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         Assert.NotEqual(bridge.Opened[1].Url, bridge.Opened[2].Url);
 
-        // Security review N1: after "noResponse" the link may have gone to another app on the phone. "Erneut am Handy
-        // öffnen" makes a new window, and a secret caught on the way no longer pairs.
-        _waits.EndAll();
+        // Security review N1: after "noResponse" opening again makes a new window, and a secret that went out before no
+        // longer pairs. (Nothing answered: the same start went out once more in between.)
+        await EndWaits(1);
         await Eventually(() => Opened().State == RemoteUsbOpenStates.NoResponse, "no response");
-        await controller.OpenOnPhone("TEST0001");
+        Assert.Equal(bridge.Opened[2].Url, bridge.Opened[3].Url);
+        bridge.Opened.RemoveAt(3);
+        await Open(controller);
         Assert.NotEqual(bridge.Opened[2].Url, bridge.Opened[3].Url);
         Assert.Equal(PairResult.Wrong, PhonePairs(bridge, bridge.Opened[2].Url));
         // Refused or loaded (some browser holds the page already): a new window as well.
         _server.Refuse(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, loopback: true);
         Assert.Equal(RemoteUsbOpenStates.Refused, Opened().State);
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         Assert.NotEqual(bridge.Opened[3].Url, bridge.Opened[4].Url);
         _server.Serve(loopback: true);
         Assert.Equal(RemoteUsbOpenStates.Loaded, Opened().State);
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         Assert.NotEqual(bridge.Opened[4].Url, bridge.Opened[5].Url);
         // Failed (Android did not take it; that click still reused the opening one): the next one is a new window.
         bridge.Opens = false;
-        Assert.Equal(RemoteUsbOpenStates.Failed, (await controller.OpenOnPhone("TEST0001")).Usb!.Opened!.State);
+        Assert.Equal(RemoteUsbOpenStates.Failed, (await Open(controller)).Usb!.Opened!.State);
         Assert.Equal(bridge.Opened[5].Url, bridge.Opened[6].Url);
         bridge.Opens = true;
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         Assert.NotEqual(bridge.Opened[6].Url, bridge.Opened[7].Url);
         // Still opening, but the secret runs out soon: a new window too.
         _clock = T0 + RemotePairing.QrLifetime - RemoteController.ReuseLeft;
-        await controller.OpenOnPhone("TEST0001");
+        await Open(controller);
         Assert.NotEqual(bridge.Opened[7].Url, bridge.Opened[8].Url);
     }
 
-    /// <summary>Code review N1: two openings at once (the assistant by itself and "Erneut am Handy öffnen", here for two
-    /// devices) never leave the status, the watch and the open window apart: the opening the status names is confirmed by
+    /// <summary>Code review N1: two openings at once (here for two devices) never leave the status, the watch and the open window apart: the opening the status names is confirmed by
     /// its own page.</summary>
     [Fact]
     public async Task Openings_at_the_same_time_keep_the_status_and_the_window_together()
@@ -959,7 +1106,7 @@ public sealed partial class RemoteControllerTests : IDisposable
             int before;
             lock (bridge.Opened) before = bridge.Opened.Count;
             using var go = new ManualResetEventSlim(false);
-            var both = new[] { "TEST0001", "TEST0002" }.Select(serial => Task.Run(async () => { go.Wait(StopWithin); return await controller.OpenOnPhone(serial); })).ToArray();
+            var both = new[] { "TEST0001", "TEST0002" }.Select(serial => Task.Run(async () => { go.Wait(StopWithin); return await Open(controller, serial); })).ToArray();
             go.Set();
             await Task.WhenAll(both);
             var opened = controller.Status().Usb!.Opened!;
@@ -974,10 +1121,10 @@ public sealed partial class RemoteControllerTests : IDisposable
     [Fact]
     public async Task An_exception_from_adb_ends_the_opening_as_failed()
     {
-        // Finding N1: never left on "opening" (the assistant hides "Erneut am Handy öffnen" then).
+        // Finding N1: never left on "opening".
         var (controller, bridge) = await ReadyToOpen();
         bridge.Throws = new IOException("adb went away");
-        var status = await controller.OpenOnPhone("TEST0001");
+        var status = await Open(controller);
         Assert.Equal(new RemoteUsbOpened("TEST0001", false, RemoteUsbOpenStates.Failed), status.Usb!.Opened);
         Assert.Empty(_waits.Asked);
         // A page that arrives later says nothing about it.
@@ -1012,8 +1159,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         var result = await controller.OpenApp("TEST0001");
         Assert.True(result["ok"]!.GetValue<bool>());
         Assert.False(result.ContainsKey("code"));
-        // The app opened by its component, never the browser's VIEW intent.
-        Assert.Empty(bridge.Opened);
+        // The app opened by its component, never a VIEW intent another app could take.
         var call = Assert.Single(calls);
         var url = call.Split(' ')[Array.IndexOf(call.Split(' '), "url") + 1];
         Assert.Matches(AdbBridge.PairUrlPattern(), url);
@@ -1064,7 +1210,7 @@ public sealed partial class RemoteControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task An_app_opening_that_was_answered_or_a_browser_opening_is_never_sent_again()
+    public async Task An_app_opening_that_was_answered_is_never_sent_again()
     {
         var (controller, bridge) = await ReadyToOpen();
         var (app, calls) = FakeApp();
@@ -1076,30 +1222,6 @@ public sealed partial class RemoteControllerTests : IDisposable
         await Eventually(() => _waits.Asked.Count == 2, "watched on");
         Assert.Single(calls);
         Assert.Equal(RemoteUsbOpenStates.Loaded, controller.Status().Usb!.Opened!.State);
-        // The browser's opening keeps its single start and its window (unchanged).
-        await controller.OpenOnPhone("TEST0001");
-        Assert.Equal(RemoteController.OpenWindow, _waits.Asked[^1]);
-        Assert.Single(bridge.Opened);
-    }
-
-    [Fact]
-    public async Task An_app_opening_never_reuses_a_browser_window_and_without_the_lan_the_app_knows_only_the_cable()
-    {
-        // The browser opening is still "opening": the app gets a window of its own (its pairing must say "app").
-        var (controller, bridge) = await ReadyToOpen();
-        var (app, calls) = FakeApp();
-        bridge.App = app;
-        await controller.OpenOnPhone("TEST0001");
-        var browserUrl = bridge.Opened[^1].Url;
-        await controller.OpenApp("TEST0001");
-        var appCall = Assert.Single(calls);
-        Assert.DoesNotContain(browserUrl, appCall);
-        // Opened again for the app while it is still "opening": the same address goes out again.
-        await controller.OpenApp("TEST0001");
-        Assert.Equal(appCall, calls[^1]);
-        // The browser's opening after it gets a window of its own again.
-        await controller.OpenOnPhone("TEST0001");
-        Assert.DoesNotContain(bridge.Opened[^1].Url, appCall);
     }
 
     [Fact]
@@ -1124,6 +1246,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         var (controller, bridge) = await ReadyToOpen();
         bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell", Reversed: true), new UsbDevice("TEST0002", "unauthorized")], true);
         // No app on this adb side (a build that cannot look after it): nothing to do.
+        bridge.App = null;
         await Assert.ThrowsAsync<InvalidOperationException>(() => controller.InstallApp("TEST0001"));
 
         var (app, calls) = FakeApp();
@@ -1199,20 +1322,6 @@ public sealed partial class RemoteControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Devices_hear_of_the_shipped_app_only_while_it_updates_itself()
-    {
-        // The phone on Wi-Fi says "plug in the cable for the update" only when plugging in really updates it.
-        var controller = Controller();
-        var apk = new AndroidAppPackage(Path.Combine(_folder, "EmberDeck.apk"), 3);
-        Assert.Equal(3, controller.AppShippedForDevices(apk));
-        Assert.Null(controller.AppShippedForDevices(null));
-        await controller.SetAppAutoUpdate(false);
-        Assert.Null(controller.AppShippedForDevices(apk));
-        await controller.SetAppAutoUpdate(true);
-        Assert.Equal(3, controller.AppShippedForDevices(apk));
-    }
-
-    [Fact]
     public void The_open_states_are_the_contracts_words()
     {
         Assert.Equal(["opening", "confirmed", "loaded", "refused", "noResponse", "failed"], RemoteUsbOpenStates.All);
@@ -1233,6 +1342,107 @@ public sealed partial class RemoteControllerTests : IDisposable
     }
 
     /* ---------------- devices ---------------- */
+
+    [Theory]
+    [InlineData("ios", 393, 852)]
+    [InlineData("android", 412, 915)]
+    public void The_preview_gets_the_active_devices_rotation_without_changing_its_pairing(string platform, int width, int height)
+    {
+        var controller = Controller();
+        var saved = new Viewport(width, height, 3) { Platform = platform };
+        var id = Pair("dev-AAAAAAAAAAAAAAAAAAAA").Id;
+        _devices.Touch(id, T0, saved);
+        var phone = Connect(_devices.Find(id)!, new Link());
+        var other = Pair("dev-BBBBBBBBBBBBBBBBBBBB");
+        RemoteDeviceInfo Info() => controller.Status().Devices.Single(d => d.Id == id);
+        Assert.Equal(saved, Info().Viewport);
+        phone.HandleControl(new JsonObject { ["t"] = "vis", ["visible"] = true, ["w"] = height, ["h"] = width });
+        Assert.Equal(saved with { W = height, H = width }, Info().Viewport);
+        Assert.Null(controller.Status().Devices.Single(d => d.Id == other.Id).Viewport);
+        Assert.Equal(saved, _devices.Find(id)!.LastViewport);
+        _hub.Remove(phone);
+        Assert.Equal(saved, Info().Viewport);
+    }
+
+    [Fact]
+    public void A_screen_the_device_shows_during_a_session_is_kept_with_its_pairing()
+    {
+        var controller = Controller();
+        var id = Pair("dev-AAAAAAAAAAAAAAAAAAAA").Id;
+        var saved = new Viewport(393, 852, 3) { Platform = "ios", Screen = new DeviceScreen(393, 852, false) { Portrait = new(393, 852, 59, 0, 34, 0) } };
+        _devices.Touch(id, T0, saved);
+        var phone = Connect(_devices.Find(id)!, new Link());
+        phone.HandleControl(JsonNode.Parse("""{"t":"vis","visible":true,"w":852,"h":393,"screen":{"w":393,"h":852,"top":0,"right":59,"bottom":21,"left":59,"bars":false}}""")!.AsObject());
+        var both = saved.Screen with { Landscape = new(852, 393, 0, 59, 21, 59) };
+        Assert.Equal(both, controller.Status().Devices.Single(d => d.Id == id).Viewport!.Screen);
+        // The size of the pairing stays the one of the sign-in, the screen knows both ways; also without the session.
+        Assert.Equal(saved with { Screen = both }, _devices.Find(id)!.LastViewport);
+        _hub.Remove(phone);
+        Assert.Equal(saved with { Screen = both }, controller.Status().Devices.Single(d => d.Id == id).Viewport);
+        // A device removed meanwhile, and a controller that is gone: nothing happens.
+        var late = Connect(_devices.Find(id)!, new Link());
+        controller.Dispose();
+        late.HandleControl(JsonNode.Parse("""{"t":"vis","visible":true,"w":852,"h":393,"screen":{"w":393,"h":852,"top":0,"right":62,"bottom":21,"left":62,"bars":false}}""")!.AsObject());
+        Assert.Equal(saved with { Screen = both }, _devices.Find(id)!.LastViewport);
+    }
+
+    [Fact]
+    public void Preferred_orientation_is_per_pairing_and_does_not_lock_a_shared_layout()
+    {
+        var controller = Controller();
+        _profile = JsonNode.Parse("""{"settings":{},"deviceLayouts":[{"id":"shared","orientation":"auto"}]}""")!;
+        var phone = Connect(Pair("dev-AAAAAAAAAAAAAAAAAAAA", layout: "shared"), new Link());
+        var other = Connect(Pair("dev-BBBBBBBBBBBBBBBBBBBB", layout: "shared"), new Link());
+        controller.SetDevice(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","preferredOrientation":"portrait"}""")));
+        controller.SetDevice(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","interfaceDesign":"glass"}""")));
+        Assert.Equal("portrait", controller.Status().Devices.Single(d => d.Id == phone.Device.Id).PreferredOrientation);
+        Assert.Null(controller.Status().Devices.Single(d => d.Id == other.Device.Id).PreferredOrientation);
+        Assert.Equal("auto", phone.ProjectProfile(_profile)["deviceLayouts"]![0]!["orientation"]!.GetValue<string>());
+        Assert.False(phone.IsClosed);
+        controller.SetDevice(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","preferredOrientation":null}""")));
+        Assert.Null(_devices.Find(phone.Device.Id)!.PreferredOrientation);
+        Assert.Throws<InvalidDataException>(() => RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","preferredOrientation":"up"}""")));
+        Assert.Throws<InvalidDataException>(() => RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","preferredOrientation":3}""")));
+    }
+
+    [Fact]
+    public async Task Design_changes_only_the_chosen_pairing_and_reaches_a_live_session_without_reconnecting()
+    {
+        var controller = Controller();
+        _profile = JsonNode.Parse("""{"settings":{"interfaceDesign":"classic"},"deviceLayouts":[{"id":"shared"}]}""")!;
+        var link = new Link();
+        var phone = Connect(Pair("dev-AAAAAAAAAAAAAAAAAAAA", layout: "shared"), link);
+        var other = Connect(Pair("dev-BBBBBBBBBBBBBBBBBBBB", layout: "shared"), new Link());
+        string? Design(int index) => link.Events("profile")[index]["data"]!["profile"]!["settings"]!["interfaceDesign"]?.GetValue<string>();
+
+        controller.SetDevice(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","interfaceDesign":"glass"}""")));
+        await Eventually(() => link.Events("profile").Count == 1, "device design");
+        Assert.Equal("glass", Design(0));
+        Assert.Equal("glass", controller.Status().Devices.Single(d => d.Id == phone.Device.Id).InterfaceDesign);
+        Assert.Equal("classic", other.ProjectProfile(_profile)["settings"]!["interfaceDesign"]!.GetValue<string>());
+        Assert.Equal("classic", _profile["settings"]!["interfaceDesign"]!.GetValue<string>());
+        Assert.False(phone.IsClosed);
+
+        controller.SetDevice(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","layoutId":null}""")));
+        await Eventually(() => link.Events("profile").Count == 2, "layout only");
+        Assert.Equal("glass", Design(1));
+        Assert.Null(phone.LayoutId);
+        controller.SetDevice(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","interfaceDesign":null}""")));
+        await Eventually(() => link.Events("profile").Count == 3, "follow PC");
+        Assert.Equal("classic", Design(2));
+        Assert.Null(_devices.Find(phone.Device.Id)!.InterfaceDesign);
+        _profile["settings"]!["interfaceDesign"] = "glass";
+        _hub.PublishProfile(_profile);
+        await Eventually(() => link.Events("profile").Count == 4, "new PC design");
+        Assert.Equal("glass", Design(3));
+    }
+
+    [Fact]
+    public void Device_design_rejects_unknown_names_and_wrong_types()
+    {
+        Assert.Throws<InvalidDataException>(() => RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","interfaceDesign":"other"}""")));
+        Assert.Throws<InvalidDataException>(() => RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","interfaceDesign":false}""")));
+    }
 
     [Fact]
     public void Device_set_updates_live_session_rights()
@@ -1368,7 +1578,6 @@ public sealed partial class RemoteControllerTests : IDisposable
     [Fact]
     public void Device_changes_are_read_strictly()
     {
-        static JsonNode Args(string json) => JsonNode.Parse(json)!;
         var change = RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","tier":"control","scopes":["system","media"],"haScripts":true,"layoutId":null}"""));
         Assert.Equal(new RemoteDeviceChange("dev-AAAAAAAAAAAAAAAAAAAA", null, RemoteTier.Control, RemoteScopes.System | RemoteScopes.Media, true, true, null), change);
         Assert.False(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA"}""")).LayoutGiven);
@@ -1544,7 +1753,7 @@ public sealed partial class RemoteControllerTests : IDisposable
         Assert.Equal(["light.hall", "switch.desk", "calendar.home"], Ids(link.Events("delta")[0]["data"]!["haControls"]!));
 
         // Another layout that hides the widget: nothing but the calendars.
-        _hub.Reassign("dev-AAAAAAAAAAAAAAAAAAAA", "b");
+        _hub.Reassign("dev-AAAAAAAAAAAAAAAAAAAA", "b", null);
         Assert.Empty(session.HaEntities!);
         _hub.PublishState(State("c"));
         await Eventually(() => link.Events("delta").Count == 2, "delta after the new layout");
@@ -1876,7 +2085,7 @@ public sealed partial class RemoteControllerTests : IDisposable
             lock (order) order.Add("lan-stop");
         }
 
-        public void Open(string name) => SessionOpened?.Invoke(name);
+        public void Open(string deviceId) => SessionOpened?.Invoke(deviceId);
 
         public event Action<RemoteRefusal>? Refused;
         public event Action<RemoteDocumentServed>? DocumentServed;
@@ -1938,20 +2147,22 @@ public sealed partial class RemoteControllerTests : IDisposable
             return Task.CompletedTask;
         }
         public void Raise() => Changed?.Invoke();
-        /// <summary>What adb was asked to open, per serial; <see cref="Opens"/> decides whether the phone opened it.</summary>
+        /// <summary>What the app was opened with, per serial; <see cref="Opens"/> decides whether the phone opened it.</summary>
         public readonly List<(string Serial, string Url)> Opened = [];
         public bool Opens = true;
-        /// <summary>Runs while "am start" runs (the browser may ask for the page before it returns).</summary>
+        /// <summary>Runs while "am start" runs (the app may ask for the page before it returns).</summary>
         public Action? DuringOpen;
         /// <summary>When set, "am start" throws it (adb gone mid-call).</summary>
         public Exception? Throws;
-        public Task<bool> OpenAsync(string serial, string url)
+        /// <summary>The EmberDeck app of this side for the openings: a real AndroidApp over the records above.</summary>
+        public AndroidApp OpeningApp() => new(null, _ => true, _ => true, (args, _) =>
         {
-            lock (Opened) Opened.Add((serial, url));
+            var url = args.ToList().IndexOf("url");
+            if (url > 0) lock (Opened) Opened.Add((args[1], args[url + 1]));
             DuringOpen?.Invoke();
             if (Throws != null) throw Throws;
-            return Task.FromResult(Opens);
-        }
+            return Task.FromResult<AdbRun?>(new AdbRun(0, Opens ? "Starting: Intent" : "Error: Activity class does not exist.", ""));
+        }, () => T0);
         public int Verifies;
         public void VerifySoon() => Interlocked.Increment(ref Verifies);
         /// <summary>The EmberDeck app this side looks after (a real AndroidApp over a recording fake call).</summary>

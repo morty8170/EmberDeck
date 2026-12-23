@@ -127,6 +127,7 @@ public sealed partial class AndroidApp
     // Ended by Reset (the USB mode stops): a running installation is cut and not counted as failed.
     private CancellationTokenSource _stop = new();
     private volatile bool _autoUpdate = true;
+    private volatile Func<string, bool>? _onScreen;
     // The APK failed its check when an installation opened it (changed or gone after EmberDeck started): every device says
     // "unavailable" (E-APP-MISSING) and nothing is updated by itself until the USB mode starts again or the person's own
     // installation finds the file right again (review I1: no loop).
@@ -164,6 +165,11 @@ public sealed partial class AndroidApp
     /// <summary>"App automatisch aktualisieren" (remote.json appAutoUpdate): an app older than the shipped one on a device
     /// on the cable is updated by itself, once per device and version when it fails.</summary>
     public bool AutoUpdate { get => _autoUpdate; set => _autoUpdate = value; }
+
+    /// <summary>Whether the app shows EmberDeck on the device with this serial right now (set by RemoteController, which
+    /// knows the sessions). Android ends an app it updates and does not start it again: one that was on the screen is
+    /// started again once its update is installed (<see cref="RestartArgs"/>).</summary>
+    internal Func<string, bool>? OnScreen { get => _onScreen; set => _onScreen = value; }
 
     /// <summary>Something <see cref="StateOf"/> says changed outside a round (an installation started or ended); any
     /// thread.</summary>
@@ -435,6 +441,46 @@ public sealed partial class AndroidApp
     {
         if (serial is null || !AdbBridge.ValidSerial(serial) || !AdbBridge.OnCable(serial)) throw new ArgumentException("Not a device on the cable.", nameof(serial));
         if (url is null || !AdbBridge.PairUrlPattern().IsMatch(url)) throw new ArgumentException("Not EmberDeck's pairing address.", nameof(url));
+        return LaunchArgs(serial, url, lan, vpn);
+    }
+
+    /// <summary>The arguments that give an app that is paired already the PC's present Wi-Fi address (and the address for on
+    /// the road): as <see cref="OpenArgs"/>, but with EmberDeck's plain cable address "http://127.0.0.1:&lt;port&gt;/", so
+    /// there is no pairing code and no trust with it. The app keeps its key and takes the cable only after its own proof, as
+    /// on any other start (android MainActivity.handleIntent). <paramref name="lan"/> is needed: an opening without one tells
+    /// the app that there is no Wi-Fi way.</summary>
+    /// <exception cref="ArgumentException">Anything that is not EmberDeck's own form.</exception>
+    public static IReadOnlyList<string> AddressArgs(string serial, int port, string lan, string? vpn = null)
+    {
+        if (serial is null || !AdbBridge.ValidSerial(serial) || !AdbBridge.OnCable(serial)) throw new ArgumentException("Not a device on the cable.", nameof(serial));
+        if (!RemoteConfig.ValidPort(port)) throw new ArgumentException("Invalid port.", nameof(port));
+        if (lan is null) throw new ArgumentException("No Wi-Fi address.", nameof(lan));
+        return LaunchArgs(serial, "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture) + "/", lan, vpn);
+    }
+
+    /// <summary>The arguments that start the app as its icon does, without any value of EmberDeck's: it connects with what it
+    /// has stored.</summary>
+    /// <exception cref="ArgumentException">Not a device on the cable.</exception>
+    public static IReadOnlyList<string> RestartArgs(string serial)
+    {
+        if (serial is null || !AdbBridge.ValidSerial(serial) || !AdbBridge.OnCable(serial)) throw new ArgumentException("Not a device on the cable.", nameof(serial));
+        return ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", Package + "/.MainActivity"];
+    }
+
+    /// <summary>Whether the version name <paramref name="installed"/> is lower than <paramref name="shipped"/> by its up to
+    /// four numbers ("1.0.9" is lower than "1.1.0"; a missing number is 0, a part after "-" or "+" does not count). False when
+    /// one of them is no <see cref="ValidVersionName"/>.</summary>
+    public static bool Older(string? installed, string? shipped)
+    {
+        if (!ValidVersionName(installed) || !ValidVersionName(shipped)) return false;
+        static long[] Numbers(string name) =>
+            [.. name.Split('-', '+')[0].Split('.').Select(n => long.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : 0).Concat([0, 0, 0, 0]).Take(4)];
+        return Numbers(installed!).AsSpan().SequenceCompareTo(Numbers(shipped!)) < 0;
+    }
+
+    /// <summary>"am start" of the app's entrance with EmberDeck's addresses (<paramref name="url"/> checked by the caller).</summary>
+    private static List<string> LaunchArgs(string serial, string url, string? lan, string? vpn)
+    {
         if (lan != null && !ValidLan(lan)) throw new ArgumentException("Not a private Wi-Fi address of EmberDeck.", nameof(lan));
         if (vpn != null && !ValidVpn(vpn)) throw new ArgumentException("Not a VPN address of EmberDeck.", nameof(vpn));
         List<string> args = ["-s", serial, "shell", "am", "start", "-n", Component, "-a", OpenAction, "--es", "url", url];
@@ -526,6 +572,8 @@ public sealed partial class AndroidApp
     {
         if (!Ready(serial)) return Task.FromResult(Failed);
         if (Apk is null) return Task.FromResult(Unavailable);
+        // Asked before the installation starts: Android ends the running app with it.
+        var shown = _onScreen?.Invoke(serial) == true;
         TaskCompletionSource<string> done;
         CancellationToken token;
         lock (_gate)
@@ -536,11 +584,11 @@ public sealed partial class AndroidApp
             token = _stop.Token;
         }
         Raise();
-        RunInstallAsync(serial, token, done).Forget("remote-app-install");
+        RunInstallAsync(serial, token, done, shown).Forget("remote-app-install");
         return done.Task;
     }
 
-    private async Task RunInstallAsync(string serial, CancellationToken token, TaskCompletionSource<string> done)
+    private async Task RunInstallAsync(string serial, CancellationToken token, TaskCompletionSource<string> done, bool shown)
     {
         Interlocked.Increment(ref Attempts);
         var code = Failed;
@@ -577,6 +625,7 @@ public sealed partial class AndroidApp
             Raise();
             done.TrySetResult(code);
         }
+        if (shown && code == Ok && Ready(serial)) await LaunchAsync("start again", RestartArgs(serial)).ConfigureAwait(false);
     }
 
     private async Task<string> InstallOnceAsync(string serial, CancellationToken token)
@@ -602,10 +651,26 @@ public sealed partial class AndroidApp
         IReadOnlyList<string> args;
         try { args = OpenArgs(serial, url, lan, vpn); }
         catch (ArgumentException) { Log.Info(Area, "open: refused"); return false; }
+        return await LaunchAsync("open", args).ConfigureAwait(false);
+    }
+
+    /// <summary>Gives the paired app on a device ready on the cable, whose adb reverse rule stands, the PC's present Wi-Fi
+    /// address (<see cref="AddressArgs"/>). True only means Android took the intent.</summary>
+    public async Task<bool> GiveAddressAsync(string serial, int port, string lan, string? vpn = null)
+    {
+        if (!Ready(serial) || !_forwarded(serial)) return false;
+        IReadOnlyList<string> args;
+        try { args = AddressArgs(serial, port, lan, vpn); }
+        catch (ArgumentException) { Log.Info(Area, "address: refused"); return false; }
+        return await LaunchAsync("address", args).ConfigureAwait(false);
+    }
+
+    private async Task<bool> LaunchAsync(string what, IReadOnlyList<string> args)
+    {
         var run = await CallAsync(args, CancellationToken.None).ConfigureAwait(false);
-        var opened = run is { ExitCode: 0 } && !run.Output.Contains("Error", StringComparison.Ordinal) && !run.Error.Contains("Error", StringComparison.Ordinal);
-        Log.Info(Area, "open: " + (opened ? "intent ok" : "failed"));
-        return opened;
+        var started = run is { ExitCode: 0 } && !run.Output.Contains("Error", StringComparison.Ordinal) && !run.Error.Contains("Error", StringComparison.Ordinal);
+        Log.Info(Area, what + ": " + (started ? "intent ok" : "failed"));
+        return started;
     }
 
     /// <summary>Removes the app from a device ready on the cable ("uninstall"; its pairing on the phone goes with it). True

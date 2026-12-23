@@ -6,43 +6,117 @@ namespace EmberDeck.Services;
 /// <summary>
 /// Battery of Logitech devices through their HID++ 2.0 protocol: LIGHTSPEED, Unifying and Bolt receivers (paired devices
 /// 1–6) and devices on a cable or Bluetooth (index 0xFF). EmberDeck only asks the battery and name features (0x1004
-/// unified battery, 0x1000 battery status, 0x1001 battery voltage, 0x0005 name and type) on the vendor collection that
-/// Logitech's own software uses as well; it never writes settings. Requests carry their own software id, so answers to
+/// unified battery, 0x1000 battery status, 0x1001 battery voltage, 0x1F20 headset ADC, 0x0005 name and type) on the vendor collection that
+/// Logitech's own software uses as well. The questions are output reports, but none of them changes a setting. Requests carry their own software id, so answers to
 /// other programs are ignored. A device that sleeps does not answer and keeps its last known value, marked as not connected.
+/// Asked seldom (<see cref="ReceiverSchedule"/>), and not at all while Windows has a value for a directly connected device.
 /// </summary>
-public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
+internal sealed class LogitechHidppProvider(IHidAccess? hid = null, Func<DateTimeOffset>? now = null) : ICommandBatteryProvider
 {
+    private readonly IHidAccess _hid = hid ?? HidDevices.Access;
+    private readonly ReceiverSchedule _schedule = new(now ?? (() => DateTimeOffset.UtcNow));
+    // Per receiver (HID path) the devices of its slots, and a pace of its own for a slot that fell silent while others answer.
+    private readonly Dictionary<string, SortedDictionary<byte, BatteryDevice>> _found = [];
+    private readonly ReceiverSchedule _slots = new(now ?? (() => DateTimeOffset.UtcNow));
+    private static string Slot(string path, byte index) => path + "#" + index;
     public string Name => "Logitech HID++";
     internal const ushort Vendor = 0x046D;
-    private const byte LongReport = 0x11, SoftwareId = 0x0B;
     private readonly Dictionary<string, BatteryDevice> _last = [];
     private readonly Dictionary<string, (byte Battery, ushort Feature, byte Name, string Title, string Type)> _features = [];
 
-    public async Task<IReadOnlyList<BatteryDevice>> ReadAsync(List<UnsupportedDevice> unsupported, CancellationToken token)
+    internal static bool HidppLong(HidCollection c) =>
+        c.Vendor == Vendor && c.Output == 20 && ((c.UsagePage == 0xFF00 && c.Usage == 0x0002) || (c.UsagePage == 0xFF43 && c.Usage == 0x0202));
+    /// <summary>Logitech's receivers have the product ids C5xx. Several devices can be behind one, so a value Windows has
+    /// for the receiver would not say which of them it belongs to.</summary>
+    private static bool Receiver(HidCollection c) => (c.Product & 0xFF00) == 0xC500;
+
+    public Task<IReadOnlyList<BatteryDevice>> ReadAsync(List<UnsupportedDevice> unsupported, CancellationToken token) => ReadAsync(new(true, [], Force: true), unsupported, token);
+    public async Task<IReadOnlyList<BatteryDevice>> ReadAsync(BatteryQuery query, List<UnsupportedDevice> unsupported, CancellationToken token)
     {
         var result = new List<BatteryDevice>();
-        foreach (var path in HidDevices.Paths())
+        var collections = _hid.List(Vendor).Where(HidppLong).ToList();
+        _schedule.Present(collections.Select(c => c.Path).ToHashSet());
+        _slots.Present(collections.SelectMany(c => new byte[] { 0xFF, 1, 2, 3, 4, 5, 6 }.Select(i => Slot(c.Path, i))).ToHashSet());
+        if (query.Woken) { _schedule.Wake(); _slots.Wake(); }
+        var adopted = new HashSet<string>();
+        foreach (var collection in collections)
         {
             token.ThrowIfCancellationRequested();
-            using var device = HidDevices.Open(path, Vendor);
-            if (device == null || device.VendorId != Vendor || !device.IsHidppLong) continue;
-            var answered = false;
-            var indices = new List<byte> { 0xFF };
-            // Receivers address their paired devices as 1–6; a device on a cable or Bluetooth answers as 0xFF.
-            if (await device.RootFeatureAsync(0xFF, 0x0000, token) == null) indices = [1, 2, 3, 4, 5, 6];
-            foreach (var index in indices)
+            if (!Receiver(collection) && query.Windows(collection.Container) is { } windows)
             {
-                var key = $"{device.ProductId:x4}:{index}";
-                var reading = await ReadDeviceAsync(device, index, key, FeatureKey(path, key), token);
-                if (reading != null) { answered = true; result.Add(reading); _last[key] = reading; }
-                else if (_last.TryGetValue(key, out var old)) result.Add(old with { Connected = false });
-                if (indices.Count > 1 && reading == null && index > 1 && !_last.Keys.Any(k => k.StartsWith($"{device.ProductId:x4}:", StringComparison.Ordinal))) break;
+                _found.Remove(collection.Path);
+                // One device can have several such collections.
+                if (BatteryQuery.Adopt(windows, $"hidpp:{collection.Product:x4}:255") is { } own && adopted.Add(windows.Id)) result.Add(own);
+                continue;
             }
-            if (!answered && !result.Any(r => r.Id.StartsWith($"hidpp:{device.ProductId:x4}", StringComparison.Ordinal)))
-                unsupported.Add(new(device.Product ?? $"Logitech {device.ProductId:X4}", "Antwortet nicht über HID++ (schläft, ausgeschaltet oder eigenes Protokoll)."));
+            if (!query.Ask) continue;
+            if (_schedule.Due(collection.Path, query))
+            {
+                var found = new SortedDictionary<byte, BatteryDevice>();
+                await AskAsync(collection, null, found, token);
+                if (found.Values.Any(d => d.Connected)) _schedule.Answered(collection.Path); else _schedule.Silent(collection.Path);
+                _found[collection.Path] = found;
+                Note(collection.Path, found, found.Keys);
+            }
+            // The mouse answers, the keyboard on the same receiver sleeps: only the keyboard is asked again sooner.
+            else if (_found.TryGetValue(collection.Path, out var found) && found.Values.Any(d => d.Connected)
+                && found.Where(s => !s.Value.Connected && _slots.Due(Slot(collection.Path, s.Key), query)).Select(s => s.Key).ToList() is { Count: > 0 } silent)
+            {
+                await AskAsync(collection, silent, found, token);
+                Note(collection.Path, found, silent);
+            }
+            if (_found.TryGetValue(collection.Path, out var known) && known.Count > 0) result.AddRange(known.Values);
+            else unsupported.Add(new(collection.Name ?? $"Logitech {collection.Product:X4}", "Antwortet nicht über HID++ (schläft, ausgeschaltet oder eigenes Protokoll)."));
         }
-        foreach (var name in HidDevices.OtherWirelessProducts()) unsupported.Add(new(name, "Herstellereigenes Protokoll, Akkustand nicht lesbar."));
         return result;
+    }
+
+    private void Note(string path, SortedDictionary<byte, BatteryDevice> found, IEnumerable<byte> asked)
+    {
+        foreach (var index in asked.ToList())
+            if (found[index].Connected) _slots.Answered(Slot(path, index)); else _slots.Silent(Slot(path, index));
+    }
+
+    /// <summary>Asks these slots of a receiver (null: looks through all of them) and puts what they say into <paramref name="found"/>.</summary>
+    private async Task AskAsync(HidCollection collection, IReadOnlyList<byte>? slots, SortedDictionary<byte, BatteryDevice> found, CancellationToken token)
+    {
+        try
+        {
+            using var channel = _hid.Open(collection);
+            var device = channel == null ? null : new HidDevice(channel, collection);
+            if (slots == null) await ReadSlotsAsync(ReadAsync, token);
+            else foreach (var index in slots) await ReadAsync(index);
+
+            async Task<BatteryDevice?> ReadAsync(byte index)
+            {
+                var key = $"{collection.Product:x4}:{index}";
+                var featureKey = FeatureKey(collection.Path, key);
+                BatteryDevice? reading = null;
+                try { if (device != null) reading = await ReadDeviceAsync(device, index, key, featureKey, token); }
+                // Unplugged while asked, held by another program, refused by Windows: this device only.
+                catch (Exception ex) when (ex is not OutOfMemoryException && !token.IsCancellationRequested) { Log.Warn("battery-hidpp", ex); device = null; }
+                if (reading != null) _last[featureKey] = reading;
+                else if (_last.TryGetValue(featureKey, out var old)) reading = old with { Connected = false };
+                if (reading != null) found[index] = reading;
+                return reading;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && !token.IsCancellationRequested) { Log.Warn("battery-hidpp", ex); }
+    }
+
+    /// <summary>Some receivers answer the root request themselves but have no battery. Only a battery response
+    /// identifies a direct device. Do not stop at empty slots: an unpaired or sleeping device can precede a live one.</summary>
+    internal static async Task<List<BatteryDevice>> ReadSlotsAsync(Func<byte, Task<BatteryDevice?>> read, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (await read(0xFF) is { } direct) return [direct];
+        var paired = new List<BatteryDevice>();
+        for (byte slot = 1; slot <= 6; slot++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (await read(slot) is { } device) paired.Add(device);
+        }
+        return paired;
     }
 
     /// <summary>Feature indices belong to the device in that receiver slot on that receiver (HID path): a device swapped
@@ -54,7 +128,7 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
         if (!_features.TryGetValue(featureKey, out var known))
         {
             byte battery = 0; ushort feature = 0;
-            foreach (var id in new ushort[] { 0x1004, 0x1000, 0x1001 })
+            foreach (var id in new ushort[] { 0x1004, 0x1000, 0x1001, 0x1F20 })
             {
                 var found = await device.RootFeatureAsync(index, id, token);
                 if (found == null) return null; // nothing paired here / asleep
@@ -63,7 +137,9 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
             if (feature == 0) return null;
             var nameIndex = await device.RootFeatureAsync(index, 0x0005, token) ?? 0;
             var (title, type) = nameIndex != 0 ? await NameAsync(device, index, nameIndex, token) : (null, "other");
-            known = (battery, feature, nameIndex, title ?? device.Product ?? "Logitech", type);
+            title ??= device.Product ?? "Logitech";
+            if (type == "other") type = PeripheralBatteryService.TypeFromText(title);
+            known = (battery, feature, nameIndex, title, type);
             _features[featureKey] = known;
         }
         var level = await BatteryAsync(device, index, known.Battery, known.Feature, token);
@@ -108,11 +184,13 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
                     // 0 discharging, 1 recharging, 2 almost full, 3 charged, 4 slow recharge.
                     return (status[0], status[2] is 1 or 2 or 4 ? true : status[2] is 0 or 3 ? false : null, false);
                 }
-            default:
+            case 0x1001:
+            case 0x1F20:
                 {
                     var status = await device.CallAsync(index, feature, 0, [], token);
-                    return status == null ? null : VoltageBattery(status);
+                    return status == null ? null : id == 0x1F20 ? AdcBattery(status) : VoltageBattery(status);
                 }
+            default: return null;
         }
     }
 
@@ -127,6 +205,14 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
         return level < 0 ? null : (level, charging, true);
     }
 
+    /// <summary>HID++ 0x1F20 GetADCMeasurement (e.g. Logitech gaming headsets): big-endian mV, then
+    /// 1 discharging, 3 charging, 7 full. Only a voltage estimate is available. The flags differ from 0x1001.</summary>
+    internal static (int Level, bool? Charging, bool Approximate)? AdcBattery(byte[] status)
+    {
+        if (status.Length < 3 || status[2] is not (1 or 3 or 7) || VoltageBattery(status) is not { } reading) return null;
+        return (status[2] == 7 ? 100 : reading.Level, status[2] == 3, true);
+    }
+
     /// <summary>0x1001 GetBatteryInfo: [0..1] voltage in mV, [2] flags (bit 7 = external power). The level is estimated
     /// from a lithium-ion discharge curve and marked as approximate.</summary>
     internal static (int Level, bool? Charging, bool Approximate)? VoltageBattery(byte[] status)
@@ -138,27 +224,23 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
         for (var i = 0; i < curve.Length; i++) if (millivolts < curve[i]) level = 100 - (i + 1) * 5;
         return (Math.Clamp(level, 0, 100), (status[2] & 0x80) != 0, true);
     }
-
-    public void Dispose() { }
 }
 
-/// <summary>One opened HID collection (shared read/write, overlapped) with HID++ request/answer helpers.</summary>
-public sealed class HidDevice : IDisposable
+/// <summary>Wireless gear of other makers whose battery EmberDeck cannot read: only listed by name, never asked.</summary>
+internal sealed class OtherWirelessProvider : IBatteryProvider
 {
-    private readonly SafeFileHandle _handle;
-    private readonly FileStream _stream;
-    public ushort VendorId { get; }
-    public ushort ProductId { get; }
-    public string? Product { get; }
-    public bool IsHidppLong { get; }
-    private readonly int _inputLength, _outputLength;
-
-    internal HidDevice(SafeFileHandle handle, ushort vendor, ushort product, string? name, ushort usagePage, ushort usage, int input, int output)
+    public string Name => "HID";
+    public Task<IReadOnlyList<BatteryDevice>> ReadAsync(List<UnsupportedDevice> unsupported, CancellationToken token)
     {
-        _handle = handle; VendorId = vendor; ProductId = product; Product = name; _inputLength = input; _outputLength = output;
-        IsHidppLong = output == 20 && ((usagePage == 0xFF00 && usage == 0x0002) || (usagePage == 0xFF43 && usage == 0x0202));
-        _stream = new FileStream(handle, FileAccess.ReadWrite, 1, isAsync: true);
+        foreach (var name in HidDevices.OtherWirelessProducts()) unsupported.Add(new(name, "Herstellereigenes Protokoll, Akkustand nicht lesbar."));
+        return Task.FromResult<IReadOnlyList<BatteryDevice>>([]);
     }
+}
+
+/// <summary>HID++ requests and answers on one opened collection.</summary>
+internal sealed class HidDevice(IHidChannel channel, HidCollection collection)
+{
+    public string? Product => collection.Name;
 
     /// <summary>Root feature 0x0000 GetFeature: the index of <paramref name="feature"/> on that device (0 = the device
     /// does not have it), or null when nothing answers there.</summary>
@@ -172,32 +254,35 @@ public sealed class HidDevice : IDisposable
     /// feature index, function and EmberDeck's software id). Errors and silence give null.</summary>
     public async Task<byte[]?> CallAsync(byte index, byte feature, int function, byte[] parameters, CancellationToken token)
     {
-        var request = new byte[_outputLength];
+        token.ThrowIfCancellationRequested(); // switched off meanwhile: nothing more is sent
+        var request = new byte[collection.Output];
         request[0] = 0x11; request[1] = index; request[2] = feature; request[3] = (byte)((function << 4) | 0x0B);
         Array.Copy(parameters, 0, request, 4, Math.Min(parameters.Length, 16));
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
         wait.CancelAfter(TimeSpan.FromMilliseconds(250));
         try
         {
-            await _stream.WriteAsync(request, wait.Token);
-            var buffer = new byte[Math.Max(_inputLength, 20)];
+            await channel.WriteAsync(request, wait.Token);
+            var buffer = new byte[Math.Max(collection.Input, 20)];
             while (true)
             {
-                var read = await _stream.ReadAsync(buffer.AsMemory(0, _inputLength), wait.Token);
-                if (read < 7 || buffer[1] != index) continue;
+                var read = await channel.ReadAsync(buffer, wait.Token);
+                if (read == 0) return null;
+                if (read < 7 || !Hidpp.MatchesIndex(index, buffer[1])) continue;
                 if (Hidpp.IsError(buffer, feature, request[3])) return null;
-                if (buffer[0] == 0x11 && buffer[2] == feature && buffer[3] == request[3]) return buffer[4..20];
+                if (read >= 20 && buffer[0] == 0x11 && buffer[2] == feature && buffer[3] == request[3]) return buffer[4..20];
             }
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
         catch (IOException) { return null; }
     }
-
-    public void Dispose() { _stream.Dispose(); _handle.Dispose(); }
 }
 
 internal static class Hidpp
 {
+    // Direct Bluetooth devices can reply as index 0x00 to a query addressed to 0xFF. Receiver slots remain exact.
+    internal static bool MatchesIndex(byte request, byte reply) => request == reply || (request == 0xFF && reply == 0);
+
     /// <summary>HID++ 1.0 error [0x10, idx, 0x8F, sub-id, address, code] or 2.0 error [0x11, idx, 0xFF, feature, fn|sw, code]
     /// for our request.</summary>
     internal static bool IsError(byte[] report, byte feature, byte functionAndSoftware) =>
@@ -241,41 +326,68 @@ internal static class HidDevices
         return list;
     }
 
-    /// <summary>Opens a HID collection for reading and writing. With <paramref name="vendor"/>, the vendor is checked first
-    /// on a handle without access rights, so devices of other vendors are never opened for I/O.</summary>
-    public static HidDevice? Open(string path, ushort? vendor = null)
+    /// <summary>The real devices of this PC (<see cref="IHidAccess"/>).</summary>
+    internal static readonly IHidAccess Access = new WindowsHid();
+    private sealed class WindowsHid : IHidAccess
     {
-        if (vendor != null)
+        public IReadOnlyList<HidCollection> List(params ushort[] vendors) =>
+            Paths().Select(path => Probe(path, vendors)).OfType<HidCollection>().Select(c => c with { Container = Container(c.Path) }).ToList();
+
+        public IHidChannel? Open(HidCollection wanted)
         {
-            using var probe = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); // no access: attributes only
-            var found = new Attributes { Size = Marshal.SizeOf<Attributes>() };
-            if (probe.IsInvalid || !HidD_GetAttributes(probe, ref found) || found.VendorID != vendor) return null;
+            var handle = CreateFile(wanted.Path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); // read/write, share read/write, open existing, overlapped
+            // Looked at again on the opened handle: another device can sit at this path by now.
+            if (handle.IsInvalid || Read(handle, wanted.Path, [wanted.Vendor]) is not { } found || found with { Name = wanted.Name, Container = wanted.Container } != wanted) { handle.Dispose(); return null; }
+            try { return new Channel(handle, wanted.Input); }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { handle.Dispose(); return null; }
         }
-        var handle = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); // read/write, share read/write, open existing, overlapped
-        if (handle.IsInvalid) { handle.Dispose(); return null; }
-        try
-        {
-            var attributes = new Attributes { Size = Marshal.SizeOf<Attributes>() };
-            if (!HidD_GetAttributes(handle, ref attributes) || !HidD_GetPreparsedData(handle, out var data)) { handle.Dispose(); return null; }
-            Caps caps;
-            try { if (HidP_GetCaps(data, out caps) != 0x00110000) { handle.Dispose(); return null; } }
-            finally { HidD_FreePreparsedData(data); }
-            if (caps.OutputReportByteLength == 0 || caps.InputReportByteLength == 0) { handle.Dispose(); return null; }
-            return new HidDevice(handle, attributes.VendorID, attributes.ProductID, ProductString(handle), caps.UsagePage, caps.Usage, caps.InputReportByteLength, caps.OutputReportByteLength);
-        }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { handle.Dispose(); return null; }
+    }
+    private sealed class Channel(SafeFileHandle handle, int input) : IHidChannel
+    {
+        private readonly FileStream _stream = new(handle, FileAccess.ReadWrite, 1, isAsync: true);
+        public Task WriteAsync(byte[] report, CancellationToken token) => _stream.WriteAsync(report, token).AsTask();
+        public Task<int> ReadAsync(byte[] buffer, CancellationToken token) => _stream.ReadAsync(buffer.AsMemory(0, Math.Min(input, buffer.Length)), token).AsTask();
+        public void Dispose() { _stream.Dispose(); handle.Dispose(); }
     }
 
-    /// <summary>Vendor, product, feature report length and name of a HID collection, read on a handle without access rights
-    /// (no I/O is possible on it). Null when the collection cannot be read.</summary>
-    public static (ushort Vendor, ushort Product, int FeatureLength, string? Name)? Probe(string path)
+    /// <summary>A HID collection of one of these vendors, read on a handle without access rights (no I/O is possible on it).
+    /// Null for other vendors and when the collection cannot be read.</summary>
+    public static HidCollection? Probe(string path, params ushort[] vendors)
     {
         using var handle = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-        if (handle.IsInvalid) return null;
+        return handle.IsInvalid ? null : Read(handle, path, vendors);
+    }
+
+    private static HidCollection? Read(SafeFileHandle handle, string path, ushort[] vendors)
+    {
         var attributes = new Attributes { Size = Marshal.SizeOf<Attributes>() };
-        if (!HidD_GetAttributes(handle, ref attributes) || !HidD_GetPreparsedData(handle, out var data)) return null;
-        try { return HidP_GetCaps(data, out var caps) == 0x00110000 ? (attributes.VendorID, attributes.ProductID, caps.FeatureReportByteLength, ProductString(handle)) : null; }
+        if (!HidD_GetAttributes(handle, ref attributes) || !vendors.Contains(attributes.VendorID) || !HidD_GetPreparsedData(handle, out var data)) return null;
+        try
+        {
+            return HidP_GetCaps(data, out var caps) == 0x00110000 ? new(path, attributes.VendorID, attributes.ProductID, caps.UsagePage, caps.Usage,
+                caps.InputReportByteLength, caps.OutputReportByteLength, caps.FeatureReportByteLength, ProductString(handle)) : null;
+        }
         finally { HidD_FreePreparsedData(data); }
+    }
+
+    internal static readonly Guid PcContainer = new("00000000-0000-0000-ffff-ffffffffffff");
+    /// <summary>Windows' id of the physical device behind a HID path (device container), the same one its own battery values
+    /// are listed under; null when Windows does not say.</summary>
+    internal static string? Container(string path)
+    {
+        var instanceKey = new PropertyKey { Category = new("78c34fc8-104a-4aca-9ea4-524d52996e57"), Id = 256 }; // DEVPKEY_Device_InstanceId
+        var containerKey = new PropertyKey { Category = new("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), Id = 2 }; // DEVPKEY_Device_ContainerId
+        var text = new byte[1024];
+        var size = (uint)text.Length;
+        if (CM_Get_Device_Interface_PropertyW(path, ref instanceKey, out _, text, ref size, 0) != 0) return null;
+        var instance = System.Text.Encoding.Unicode.GetString(text, 0, (int)size).TrimEnd('\0');
+        if (CM_Locate_DevNodeW(out var node, instance, 0) != 0) return null;
+        var id = new byte[16];
+        size = 16;
+        if (CM_Get_DevNode_PropertyW(node, ref containerKey, out _, id, ref size, 0) != 0 || size != 16) return null;
+        var container = new Guid(id);
+        // The empty id and the PC's own container stand for no single device.
+        return container == Guid.Empty || container == PcContainer ? null : container.ToString("D");
     }
 
     /// <summary>Names of wireless-looking devices of other gaming vendors, read without opening them for I/O. Razer
@@ -290,6 +402,7 @@ internal static class HidDevices
             var attributes = new Attributes { Size = Marshal.SizeOf<Attributes>() };
             if (!HidD_GetAttributes(handle, ref attributes) || !OtherVendors.TryGetValue(attributes.VendorID, out var vendor)) continue;
             if (attributes.VendorID == RazerBatteryProvider.Vendor && RazerBatteryProvider.Models.ContainsKey(attributes.ProductID)) continue;
+            if (ReceiverBatteryProvider.KeyboardReceiver(attributes.VendorID, attributes.ProductID)) continue;
             var product = ProductString(handle);
             if (product == null || !System.Text.RegularExpressions.Regex.IsMatch(product, "wireless|receiver|dongle|2\\.4|hyperspeed|slipstream|lightspeed", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
             names.Add(product.StartsWith(vendor, StringComparison.OrdinalIgnoreCase) || vendor == "Wireless" ? product : vendor + " " + product);
@@ -325,5 +438,9 @@ internal static class HidDevices
     [DllImport("setupapi.dll", SetLastError = true)] private static extern bool SetupDiEnumDeviceInterfaces(IntPtr set, IntPtr info, ref Guid guid, uint index, ref DeviceInterfaceData data);
     [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr set, ref DeviceInterfaceData data, IntPtr detail, int size, out int required, IntPtr info);
     [DllImport("setupapi.dll")] private static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
+    [StructLayout(LayoutKind.Sequential)] private struct PropertyKey { public Guid Category; public uint Id; }
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern uint CM_Get_Device_Interface_PropertyW(string path, ref PropertyKey key, out uint type, [Out] byte[] buffer, ref uint size, uint flags);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern uint CM_Locate_DevNodeW(out uint node, string instance, uint flags);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern uint CM_Get_DevNode_PropertyW(uint node, ref PropertyKey key, out uint type, [Out] byte[] buffer, ref uint size, uint flags);
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
 }

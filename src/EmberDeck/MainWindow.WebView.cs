@@ -25,7 +25,7 @@ public partial class MainWindow
         var options = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = WebViewArguments.Join(PanelFullscreen, null) };
         if (debugArg != null && int.TryParse(debugArg.Split('=')[1], out var port) && port is >= 1024 and <= 65535) options.AdditionalBrowserArguments = WebViewArguments.Join(PanelFullscreen, "--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + port);
         var environment = await CoreWebView2Environment.CreateAsync(null, AppPaths.FilePath("webview"), options);
-        await Browser.EnsureCoreWebView2Async(environment);
+        await WebViewArguments.StartAsync(() => Browser.EnsureCoreWebView2Async(environment));
         var core = Browser.CoreWebView2;
         core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.AreDevToolsEnabled = debugArg != null;
         core.Settings.IsStatusBarEnabled = false; core.Settings.IsZoomControlEnabled = false;

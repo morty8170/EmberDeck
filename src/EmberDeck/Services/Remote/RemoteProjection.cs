@@ -37,7 +37,7 @@ public static partial class RemoteProjection
     /// field allowlist. The views: all of them without an assigned layout or while its automatic views are on (the
     /// default); with automatic views off only the start dashboard for an automatic layout and none for an own layout
     /// (it has its own pages).</summary>
-    public static JsonObject Profile(JsonNode profile, RemoteScopes scopes, RemoteHandles handles, string imageBase, string? layoutId)
+    public static JsonObject Profile(JsonNode profile, RemoteScopes scopes, RemoteHandles handles, string imageBase, string? layoutId, string? interfaceDesign = null)
     {
         var ctx = Context(scopes, handles, imageBase, null);
         var source = profile as JsonObject ?? throw new ArgumentException("The profile is not an object.", nameof(profile));
@@ -49,7 +49,9 @@ public static partial class RemoteProjection
         var output = new JsonObject { ["version"] = Scalar(source["version"]) ?? 1, ["layouts"] = Layouts(source["layouts"], views, ctx) };
         if (assigned != null) output["deviceLayouts"] = new JsonArray(DeviceLayout(assigned, ctx));
         output["shortcuts"] = Each(source["shortcuts"], s => Shortcut(s, ctx)) ?? [];
-        output["settings"] = Settings(source["settings"], ctx);
+        var settings = Settings(source["settings"], ctx);
+        if (RemoteDevice.DesignOrNull(interfaceDesign) is { } design) settings["interfaceDesign"] = design;
+        output["settings"] = settings;
         Scrub(output, ctx);
         return output;
     }
@@ -148,9 +150,10 @@ public static partial class RemoteProjection
         var storage = new JsonObject();
         // The drive letter goes (it tells the drives apart); the label a person gave the drive does not (ruling R46): an
         // empty label, so the device shows the drive's model or kind in its own language instead (SystemWidgets.tsx).
-        Put(storage, o, "drives", d => Each(d, drive => Pick(drive, "letter", "format", "total", "free", "media", "model", "bus", "health", "temperature", "life", "read", "write", "ready") is { } kept
+        Put(storage, o, "drives", d => Each(d, drive => Pick(drive, "letter", "format", "total", "free", "media", "model", "bus", "health", "temperature", "temperatureIssue", "life", "read", "write", "ready") is { } kept
             ? With(kept, "label", "") : null));
         Put(storage, o, "at", Scalar);
+        Put(storage, o, "loading", Scalar);
         Put(storage, o, "error", Text);
         return storage;
     }
@@ -283,6 +286,7 @@ public static partial class RemoteProjection
             var channel = new JsonObject();
             Put(channel, voice, "id", id => Str(id) is { } text ? ctx.Handle(RemoteHandles.DiscordChannel, text) : null);
             Put(channel, voice, "name", n => Str(n));
+            Put(channel, voice, "since", since => Time(since));
             Put(channel, voice, "voice_states", list => Each(list, member =>
             {
                 if (member is not JsonObject m) return null;
@@ -425,6 +429,7 @@ public static partial class RemoteProjection
             switch (rule)
             {
                 case RemoteSetting.Keep:
+                    if (key == "interfaceDesign" && value is null) break;
                     if (value is null) settings[key] = null;
                     else if (KeptSetting(key, value) is { } kept) settings[key] = kept;
                     break;
@@ -442,6 +447,7 @@ public static partial class RemoteProjection
     /// lists of names as strings, every other one only as a plain value; anything else is left out.</summary>
     private static JsonNode? KeptSetting(string key, JsonNode value) => key switch
     {
+        "interfaceDesign" => RemoteDevice.DesignOrNull(Str(value)),
         "colors" => Colors(value),
         "decor" => Decor(value),
         "evening" => Pick(value, "enabled", "from", "to", "brightness"),

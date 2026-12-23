@@ -22,7 +22,7 @@ public interface IRemoteServer
     RemoteBinding? LoopbackBinding { get; }
     /// <summary>The pairing window of this server.</summary>
     RemotePairing Pairing { get; }
-    /// <summary>A device signed in (its stored name, for the notice on the PC; never logged).</summary>
+    /// <summary>A device signed in (its id).</summary>
     event Action<string>? SessionOpened;
     /// <summary>A request was refused (<see cref="RemoteServer.Refused"/>: fixed code, route class, listener; the request's
     /// thread).</summary>
@@ -67,7 +67,7 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
             {
                 if (_server is { } other) return other;
                 var server = create();
-                server.SessionOpened += name => SessionOpened?.Invoke(name);
+                server.SessionOpened += id => SessionOpened?.Invoke(id);
                 server.Refused += refusal => Refused?.Invoke(refusal);
                 server.DocumentServed += served => DocumentServed?.Invoke(served);
                 _server = server;

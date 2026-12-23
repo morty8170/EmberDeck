@@ -34,7 +34,23 @@ public sealed partial class GitHubService : IDisposable
 
     private static string? Token() => CredentialStore.Read("github-token");
 
-    public object RateStatus() => new { authenticated = Token() != null, login = _login, limit = _limit, remaining = _remaining, reset = _reset };
+    /// <summary>The stored token GitHub answered with 401 (expired, revoked), until it accepts it again or a new one is
+    /// saved: it is still stored, but nobody is signed in with it.</summary>
+    private volatile string? _refused;
+    private void Judge(string? token, HttpResponseMessage response)
+    {
+        if (token == null) return;
+        if (response.StatusCode == HttpStatusCode.Unauthorized) { _refused = token; _login = null; }
+        // Only a successful answer (also "not modified") proves it works again; a limit (403, 429) says nothing about it.
+        else if ((int)response.StatusCode < 400) _refused = null;
+    }
+
+    public object RateStatus()
+    {
+        var token = Token();
+        var rejected = token != null && token == _refused;
+        return new { authenticated = token != null && !rejected, rejected, login = _login, limit = _limit, remaining = _remaining, reset = _reset };
+    }
 
     /// <summary>Stores or removes the token after checking it with GitHub (GET /user).</summary>
     public async Task<object> SetTokenAsync(string? token)
@@ -50,6 +66,7 @@ public sealed partial class GitHubService : IDisposable
         if (!response.IsSuccessStatusCode) throw new InvalidDataException($"GitHub antwortet mit Fehler {(int)response.StatusCode}.");
         _login = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 200_000))?["login"]?.GetValue<string>();
         CredentialStore.Write("github-token", token);
+        _refused = null;
         Rate(response);
         Forget();
         return RateStatus();
@@ -289,7 +306,9 @@ public sealed partial class GitHubService : IDisposable
         request.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
         using var response = await _http.SendAsync(request);
         Rate(response);
+        Judge(token, response);
         var data = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 500_000));
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new InvalidDataException("GitHub lehnt das Token ab (abgelaufen oder falsch).");
         if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) throw new InvalidDataException("Das Token darf in diesem Repository keine Issues anlegen.");
         if (response.StatusCode == HttpStatusCode.UnprocessableEntity) throw new InvalidDataException("GitHub hat die Angaben abgelehnt (z. B. unbekannte Labels).");
         if (!response.IsSuccessStatusCode) throw new InvalidDataException($"GitHub antwortet mit Fehler {(int)response.StatusCode}.");
@@ -372,10 +391,12 @@ public sealed partial class GitHubService : IDisposable
             return known.Body != null ? (known.Body.DeepClone(), known.Link) : throw new InvalidDataException("GitHub-Limit für diese Stunde erreicht.");
         using var request = new HttpRequestMessage(HttpMethod.Get, Api + path);
         request.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
-        if (Token() is { } token) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var token = Token();
+        if (token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (known.ETag != null && known.Body != null) request.Headers.TryAddWithoutValidation("If-None-Match", known.ETag);
         using var response = await _http.SendAsync(request);
         Rate(response);
+        Judge(token, response);
         if (response.StatusCode == HttpStatusCode.NotModified && known.Body != null)
         {
             lock (_cache) _cache[path] = (known.ETag, known.Body, DateTimeOffset.UtcNow, known.Link);

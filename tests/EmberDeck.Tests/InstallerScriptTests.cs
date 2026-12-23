@@ -202,13 +202,14 @@ public sealed class InstallerScriptTests
         Assert.Contains("ArchitecturesAllowed=x64os", Script);
         Assert.Contains("MinVersion=10.0.19041", Script);
         Assert.True(Engine.WindowsSupported(10, 22631, is64Bit: true, arm64: false, out var description, out var reason));
-        Assert.Equal("Windows 11 · 64 Bit", description);
+        // In the setup's language, which the layout test switches meanwhile.
+        Assert.Contains(description, new[] { "Windows 11 · 64 Bit", "Windows 11 · 64-bit" });
         Assert.Equal("", reason);
         Assert.False(Engine.WindowsSupported(10, 22631, is64Bit: true, arm64: true, out description, out reason));
         Assert.Equal("Windows 11 · ARM64", description);
         Assert.Contains("ARM", reason);
         Assert.False(Engine.WindowsSupported(10, 19045, is64Bit: false, arm64: false, out description, out reason));
-        Assert.Equal("Windows 10 · 32 Bit", description);
+        Assert.Contains(description, new[] { "Windows 10 · 32 Bit", "Windows 10 · 32-bit" });
         Assert.DoesNotContain("ARM", reason);
         Assert.False(Engine.WindowsSupported(10, 18363, is64Bit: true, arm64: false, out _, out reason));
         Assert.Contains("2004", reason);
@@ -283,7 +284,7 @@ public sealed class InstallerScriptTests
         // left behind, an interrupted download included).
         var tools = uninstall.IndexOf(@"DelTree(ExpandConstant('{localappdata}\EmberDeck\tools'), True, True, True);", StringComparison.Ordinal);
         Assert.True(tools > uninstall.IndexOf("CloseApp()", StringComparison.Ordinal) && tools < uninstall.IndexOf("if not UserDone then begin", StringComparison.Ordinal));
-        // Finding A2-4: also the damaged copy RemoteDeviceStore sets aside and an unfinished write hold pairing secrets.
+        // Also the damaged copy RemoteDeviceStore sets aside and an unfinished write hold pairing secrets.
         foreach (var file in new[] { "remote-devices.bin.broken", "remote-devices.bin.tmp" })
         {
             var at = uninstall.IndexOf(@"DeleteFile(ExpandConstant('{localappdata}\EmberDeck\" + file + "'));", StringComparison.Ordinal);
@@ -294,7 +295,7 @@ public sealed class InstallerScriptTests
     [Fact]
     public void A_per_user_uninstall_asks_windows_once_for_the_rule_the_app_added_and_says_so_honestly()
     {
-        // Finding A2-2: "Nur für mich" runs the uninstaller without admin rights. The rule the app added ("Freigeben") is
+        // "Nur für mich" runs the uninstaller without admin rights. The rule the app added ("Freigeben") is
         // looked for read-only (exactly this program), then removed with one elevated netsh; a declined prompt is said.
         var uninstall = Body("CurUninstallStepChanged");
         Assert.Matches(@"end\s+else if not UninstallSilent then begin\s+if not RemoveUserRemoteRule\(\) then MsgBox\(CustomMessage\('RemoteRuleKept'\), mbInformation, MB_OK\);", uninstall);
@@ -339,7 +340,7 @@ public sealed class InstallerScriptTests
     [Fact]
     public void An_update_never_brings_back_a_firewall_rule_from_the_tasks_of_an_earlier_run()
     {
-        // Finding A2-8: Inno restores the previous run's tasks for an update; "remote" counts only when chosen for this run
+        // Inno restores the previous run's tasks for an update; "remote" counts only when chosen for this run
         // (/REMOTE=1, /TASKS="remote" on this command line) or in a new installation.
         var wanted = Body("RemoteRuleWanted");
         Assert.Contains("(WizardIsTaskSelected('remote') and ((WizardForm.PrevAppDir = '') or (Pos('remote', Lowercase(ExpandConstant('{param:TASKS|}'))) > 0)))", wanted);

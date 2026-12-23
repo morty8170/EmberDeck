@@ -104,6 +104,17 @@ public sealed class FirewallRuleTests
     }
 
     [Fact]
+    public void Each_dev_executable_and_port_needs_its_own_rule()
+    {
+        var rule = new FirewallRule(_ => throw new InvalidOperationException("Read only"), () =>
+            [Ours(), Ours(name: FirewallRule.TestCopyRuleName, app: CopyExe, ports: "47900")]);
+        Assert.True(rule.Check(47823, Exe));
+        Assert.True(rule.Check(47900, CopyExe));
+        Assert.False(rule.Check(47823, CopyExe));
+        Assert.False(rule.Check(47900, @"D:\EmberDeck-dev-v2\EmberDeck.exe"));
+    }
+
+    [Fact]
     public void A_rule_of_our_name_that_lets_any_address_in_is_not_ours()
     {
         // remoteip=localsubnet is part of the rule (R11): one of the same name with remoteip=any (or a list beside the

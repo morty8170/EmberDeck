@@ -83,10 +83,11 @@ public sealed class SpeedTestService : IDisposable
     /// <summary>Starts a test. On a metered connection without <paramref name="confirmMetered"/> nothing starts and the
     /// answer says so ({ metered: true }); a second test while one runs is refused. <paramref name="source"/>: "pc" or
     /// "device" (shown in the state).</summary>
-    public object Start(bool confirmMetered, string source)
+    public object Start(bool confirmMetered, string source, bool libreSpeed = false)
     {
         var (metered, kind) = _connection.Current();
         if (metered && !confirmMetered) return new { started = false, metered = true };
+        ISpeedTestProvider provider = libreSpeed ? new LibreSpeedProvider() : _provider;
         CancellationTokenSource cancel;
         lock (_gate)
         {
@@ -95,9 +96,9 @@ public sealed class SpeedTestService : IDisposable
             _state = new JsonObject
             {
                 ["running"] = true, ["phase"] = "latency", ["progress"] = 0, ["at"] = _now().ToUnixTimeMilliseconds(),
-                ["source"] = source == "device" ? "device" : "pc", ["provider"] = _provider.Name, ["connection"] = kind, ["metered"] = metered,
+                ["source"] = source == "device" ? "device" : "pc", ["provider"] = provider.Name, ["connection"] = kind, ["metered"] = metered,
             };
-            _task = Task.Run(() => RunAsync(kind, cancel));
+            _task = Task.Run(() => RunAsync(provider, kind, cancel));
         }
         Signal();
         return new { started = true, metered };
@@ -110,15 +111,15 @@ public sealed class SpeedTestService : IDisposable
         return true;
     }
 
-    private async Task RunAsync(string? kind, CancellationTokenSource cancel)
+    private async Task RunAsync(ISpeedTestProvider provider, string? kind, CancellationTokenSource cancel)
     {
         var (transfer, probe) = _clients();
         try
         {
-            var runner = new SpeedTestRunner(_provider, transfer, probe, _options);
+            var runner = new SpeedTestRunner(provider, transfer, probe, _options);
             var progress = new Progress(this);
             var result = await runner.RunAsync(progress, cancel.Token);
-            var entry = new SpeedTestEntry(_now().ToUnixTimeMilliseconds(), result.Download, result.Upload, result.Ping, result.Jitter, result.LoadedPing, kind, _provider.Name);
+            var entry = new SpeedTestEntry(_now().ToUnixTimeMilliseconds(), result.Download, result.Upload, result.Ping, result.Jitter, result.LoadedPing, kind, provider.Name);
             try { Save(entry); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("speedtest-history", ex); }
             Finish(state =>

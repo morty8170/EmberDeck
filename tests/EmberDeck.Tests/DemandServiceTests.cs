@@ -54,7 +54,7 @@ public sealed class DemandServiceTests
     [InlineData(null, Holders.Panel)]
     public void Interface_requests_hold_for_the_panel_or_its_preview_only(string? requested, string expected)
     {
-        // The panel forwards the leases of the device center's preview frame with "holder":"preview"; without a holder
+        // The panel forwards the leases of a device's live preview with "holder":"preview"; without a holder
         // the request is the panel's own.
         Assert.Equal(expected, Holders.FromInterface(requested));
     }

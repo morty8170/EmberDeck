@@ -13,9 +13,16 @@ public sealed class NotificationCenter
     private readonly HashSet<string> _deletedSet;
     private readonly string _deletedPath;
     private const int DeletedLimit = 1000;
+    // Entries that went by themselves (Expire), and when: the same event reported again must not bring them straight back.
+    // Only in memory and for a while; the list above stays for what the user deleted.
+    private readonly Dictionary<string, DateTimeOffset> _expired = [];
+    internal static readonly TimeSpan ExpiredFor = TimeSpan.FromMinutes(30);
+    private readonly Func<DateTimeOffset> _now;
     public event Action? Changed;
-    public NotificationCenter(string? directory = null)
+    /// <param name="now">The clock (tests).</param>
+    public NotificationCenter(string? directory = null, Func<DateTimeOffset>? now = null)
     {
+        _now = now ?? (() => DateTimeOffset.UtcNow);
         _path = directory == null ? AppPaths.FilePath("notifications.json") : Path.Combine(directory, "notifications.json");
         _deletedPath = Path.Combine(Path.GetDirectoryName(_path)!, "notifications-deleted.json");
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -25,18 +32,37 @@ public sealed class NotificationCenter
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _deleted = []; }
         _deletedSet = [.. _deleted];
     }
-    public void Add(string id, string source, string title, string message, string priority = "normal")
+    /// <param name="instead">Entries this one takes the place of, in the same step (one write, one update).</param>
+    public void Add(string id, string source, string title, string message, string priority = "normal", Func<DeckNotification, bool>? instead = null)
     {
         lock (_gate)
         {
-            if (_deletedSet.Contains(id) || _items.Any(x => x.Id == id)) return;
-            _items.Insert(0, new(id, source, title, message, priority, DateTimeOffset.UtcNow));
+            if (_deletedSet.Contains(id) || (_expired.TryGetValue(id, out var at) && Recent(at)) || _items.Any(x => x.Id == id)) return;
+            if (instead != null) Drop(instead);
+            _items.Insert(0, new(id, source, title, message, priority, _now()));
             if (_items.Count > 200) _items.RemoveRange(200, _items.Count - 200);
             SaveQuietly();
         }
         Changed?.Invoke();
     }
     public DeckNotification[] Read() { lock (_gate) return _items.ToArray(); }
+
+    /// <summary>Takes away entries whose occasion has passed (AgentNotices): one write and one update for all of them,
+    /// neither without a match. They do not count as deleted by the user.</summary>
+    public void Expire(Func<DeckNotification, bool> over)
+    {
+        lock (_gate) { if (!Drop(over)) return; SaveQuietly(); }
+        Changed?.Invoke();
+    }
+    private bool Drop(Func<DeckNotification, bool> match)
+    {
+        var gone = _items.Where(match).ToArray();
+        if (gone.Length == 0) return false;
+        foreach (var id in _expired.Where(entry => !Recent(entry.Value)).Select(entry => entry.Key).ToArray()) _expired.Remove(id);
+        foreach (var item in gone) { _items.Remove(item); _expired[item.Id] = _now(); }
+        return true;
+    }
+    private bool Recent(DateTimeOffset at) => (_now() - at).Duration() < ExpiredFor;
 
     /// <summary>Source and priority of a notification the interface adds itself (notification.add): a finished timer
     /// ("Timer") and a price alert of the Markets widget ("Kurse") keep their source with normal priority; anything
@@ -130,7 +156,16 @@ public sealed class NotificationCenter
         }
         Changed?.Invoke();
     }
-    public void MarkRead() { lock (_gate) { for (var i = 0; i < _items.Count; i++) _items[i] = _items[i] with { Read = true }; Save(); } Changed?.Invoke(); }
+    public void MarkRead()
+    {
+        lock (_gate)
+        {
+            if (_items.All(item => item.Read)) return;
+            for (var i = 0; i < _items.Count; i++) _items[i] = _items[i] with { Read = true };
+            Save();
+        }
+        Changed?.Invoke();
+    }
     private void Forget(IEnumerable<string> ids)
     {
         foreach (var id in ids) if (_deletedSet.Add(id)) _deleted.Add(id);

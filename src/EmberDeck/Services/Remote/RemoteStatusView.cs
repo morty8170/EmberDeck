@@ -12,12 +12,33 @@ public sealed record RemoteDeviceInfo(
     public bool DiscordControl { get; init; }
     /// <summary>"KI-Freigaben" (<see cref="RemoteDevice.AgentApprovals"/>).</summary>
     public bool AgentApprovals { get; init; }
+    public string? InterfaceDesign { get; init; }
+    public string? PreferredOrientation { get; init; }
     /// <summary>What the device last said it runs as (<see cref="RemoteDevice.LastClient"/>; display only).</summary>
     public string? LastClient { get; init; }
+    /// <summary>The EmberDeck app on this device is older than the one this EmberDeck ships: the cable brings the update
+    /// (never the Wi-Fi). Known from its last hello, also while it is away.</summary>
+    public bool AppOutdated { get; init; }
+    /// <summary>The EmberDeck app on this device does not have the PC's present Wi-Fi address: plugging the phone in once
+    /// gives it (<see cref="RemoteDevice.AppLan"/>).</summary>
+    public bool AppAddressOld { get; init; }
 }
 
 /// <summary>A running pairing offer: the address to open, the code, and when each expires.</summary>
 public sealed record RemotePairingInfo(string Url, string Code, DateTimeOffset Expires, DateTimeOffset ManualExpires);
+
+/// <summary>What became of the device that used the pairing window (commands.ts: RemoteStatus.pairingState). For the PC's own
+/// interface only: the device learns nothing but the server's answer to it (pairWait, then paired or a close).</summary>
+public static class RemotePairStates
+{
+    /// <summary>Its proof was right: the PC asks the person in the host's own window (RemotePairPrompt).</summary>
+    public const string Asking = "asking";
+    /// <summary>The person did not allow it.</summary>
+    public const string Declined = "declined";
+    /// <summary>The question ended without an answer (the device left, the time ran out, the server stopped), or the device
+    /// was allowed and could not be stored.</summary>
+    public const string Ended = "ended";
+}
 
 /// <summary>The optional remote access over a private VPN ("Fernzugriff"; commands.ts: RemoteVpnStatus): the switch
 /// ("Zugriff über VPN erlauben", <paramref name="Enabled"/>), whether the VPN listener runs (<paramref name="Listening"/>)
@@ -50,7 +71,7 @@ public sealed record RemoteUsbInfo(bool Enabled, bool Listening, string? Reason,
 public sealed record RemoteAdbDownload(string State, long Done, long Total, string? Error);
 
 /// <summary>EmberDeck asked the phone with this serial to open the pairing page: Android took the intent
-/// (<paramref name="Ok"/>; false: no browser, intent refused) and what came of it (<paramref name="State"/>, one of
+/// (<paramref name="Ok"/>; false: no app, intent refused) and what came of it (<paramref name="State"/>, one of
 /// <see cref="RemoteUsbOpenStates"/>; <paramref name="Code"/>: the server's refusal code from
 /// <see cref="RemoteRefusalCodes"/> for "refused", else null). Holds no address and no secret.</summary>
 public sealed record RemoteUsbOpened(string Serial, bool Ok, string State, string? Code = null);
@@ -58,13 +79,13 @@ public sealed record RemoteUsbOpened(string Serial, bool Ok, string State, strin
 /// <summary>What became of the pairing page opened over the cable (commands.ts: RemoteUsbStatus.opened.state).</summary>
 public static class RemoteUsbOpenStates
 {
-    /// <summary>adb is asked, or Android took the intent and the server waits for the browser's request.</summary>
+    /// <summary>adb is asked, or Android took the intent and the server waits for the app's request.</summary>
     public const string Opening = "opening";
     /// <summary>The page this opening sent to the phone paired over the cable with exactly its one-time cable secret
-    /// (RemotePairing.CableProven): that phone's browser reached EmberDeck; the PC now asks with the comparison code.</summary>
+    /// (RemotePairing.CableProven): that phone's app reached EmberDeck; the PC now asks with the comparison code.</summary>
     public const string Confirmed = "confirmed";
     /// <summary>A page went out with 200 on the loopback listener during the opening, but nothing says yet whose it is (a
-    /// second phone on the cable reloading, a browser on the PC itself on 127.0.0.1): "Seite geladen", not proof.</summary>
+    /// second phone on the cable reloading, a page on the PC itself on 127.0.0.1): "Seite geladen", not proof.</summary>
     public const string Loaded = "loaded";
     /// <summary>The server refused the page on the loopback listener (the code says why).</summary>
     public const string Refused = "refused";
@@ -72,13 +93,13 @@ public static class RemoteUsbOpenStates
     /// that blocks it, another app took the link, the adb rule is gone). Only an interim state: a page or pairing that
     /// arrives later, while the cable secret is valid, still turns it into "loaded" or "confirmed".</summary>
     public const string NoResponse = "noResponse";
-    /// <summary>Android did not take the intent (no browser, adb failed).</summary>
+    /// <summary>Android did not take the intent (no app, adb failed).</summary>
     public const string Failed = "failed";
 
     public static readonly IReadOnlyList<string> All = [Opening, Confirmed, Loaded, Refused, NoResponse, Failed];
 }
 
-/// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).
+/// <summary>What the settings and the window of "Handy &amp; Tablet" show (commands.ts: RemoteStatus).
 /// <paramref name="InterfaceId"/> is the adapter chosen in remote.json (null = automatically);
 /// <paramref name="AddressChangedAt"/> is when the server came back on another address than before (the paired devices
 /// still look for the old one), null again after the next pairing; <paramref name="Usb"/> the USB mode;
@@ -92,8 +113,12 @@ public sealed record RemoteStatus(
     /// <summary>"App automatisch aktualisieren" (<see cref="RemoteConfig.AppAutoUpdate"/>).</summary>
     public bool AppAutoUpdate { get; init; } = true;
 
-    /// <summary>How many paired devices the one-time raise of the rights gave more (F2), while the device centre's card
-    /// about it is not closed ("remote.defaults" <c>noticeSeen</c>); null: no card (<see cref="RemoteConfig.GrantsNotice"/>).</summary>
+    /// <summary>What became of the device that used the last pairing window (<see cref="RemotePairStates"/>); null while none
+    /// did, once it is stored, and as soon as another window is opened or this one is ended.</summary>
+    public string? PairingState { get; init; }
+
+    /// <summary>How many paired devices the one-time raise of the rights gave more (F2), while the card about it in "Handy
+    /// &amp; Tablet" is not closed ("remote.defaults" <c>noticeSeen</c>); null: no card (<see cref="RemoteConfig.GrantsNotice"/>).</summary>
     public int? GrantsRaised { get; init; }
 
     /// <summary>The remote access over a private VPN (<see cref="RemoteVpnInfo"/>); null where no controller builds it.</summary>
@@ -147,7 +172,9 @@ public static class RemoteStatusView
         device.Id, device.Name, device.Form, TierText(device.Tier), ScopeTexts(device.Scopes), device.HaScripts, device.PcActions, device.LayoutId,
         device.LastViewport, connected, secure, device.PairedAt, device.LastSeen)
     {
-        PcControl = device.PcControl, DiscordControl = device.DiscordControl, AgentApprovals = device.AgentApprovals, LastClient = device.LastClient,
+        PcControl = device.PcControl, DiscordControl = device.DiscordControl, AgentApprovals = device.AgentApprovals,
+        InterfaceDesign = device.InterfaceDesign, LastClient = device.LastClient,
+        PreferredOrientation = device.PreferredOrientation,
     };
 
     /// <summary>The status while no server runs: not listening, reason "notAvailable".</summary>

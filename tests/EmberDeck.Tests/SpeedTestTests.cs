@@ -66,7 +66,7 @@ public sealed class SpeedTestTests : IDisposable
         Assert.Equal("Cloudflare", provider.Name);
         Assert.Equal("https://speed.cloudflare.com/__down?bytes=0", provider.Latency().ToString());
         Assert.Equal("https://speed.cloudflare.com/__down?bytes=25000000", provider.Download(25_000_000).ToString());
-        Assert.Equal("https://speed.cloudflare.com/__up", provider.Upload().ToString());
+        Assert.Equal("https://speed.cloudflare.com/__up?bytes=250000", provider.Upload(250_000).ToString());
         Assert.Equal(TimeSpan.FromMilliseconds(12.5), CloudflareSpeedProvider.ParseServerTiming("cfRequestDuration;dur=12.5"));
         Assert.Equal(TimeSpan.FromMilliseconds(3), CloudflareSpeedProvider.ParseServerTiming("cache;desc=x, cfRequestDuration; dur=3"));
         // The newer form: the edge's and the worker's time, never the connection's own figures (cfL4).
@@ -80,8 +80,9 @@ public sealed class SpeedTestTests : IDisposable
     private static readonly SpeedTestOptions Quick = new()
     {
         LatencySamples = 6, DownloadStreams = 3, UploadStreams = 2, DownloadMin = 3_000_000, DownloadMax = 6_000_000, UploadMin = 1_500_000, UploadMax = 3_000_000,
-        TargetWindow = TimeSpan.FromSeconds(1), FirstRequest = 100_000, MaxRequest = 1_000_000, PhaseLimit = TimeSpan.FromSeconds(3), MinPhase = TimeSpan.FromSeconds(0.5), StableFor = TimeSpan.FromSeconds(0.5), Tick = TimeSpan.FromMilliseconds(40),
-        LatencyTimeout = TimeSpan.FromMilliseconds(300), Stall = TimeSpan.FromMilliseconds(600), LoadedProbe = TimeSpan.FromMilliseconds(60),
+        TargetWindow = TimeSpan.FromSeconds(1), FirstRequest = 100_000, FirstUpload = 100_000, MaxRequest = 1_000_000, PhaseLimit = TimeSpan.FromSeconds(3), MinPhase = TimeSpan.FromSeconds(0.5), StableFor = TimeSpan.FromSeconds(0.5), Tick = TimeSpan.FromMilliseconds(40),
+        // Generous for a busy build machine; a test that waits for a limit sets its own.
+        LatencyTimeout = TimeSpan.FromSeconds(3), Stall = TimeSpan.FromSeconds(3), LoadedProbe = TimeSpan.FromMilliseconds(60),
     };
 
     /// <summary>Answers like Cloudflare's endpoints; each part can be changed by a test.</summary>
@@ -94,8 +95,10 @@ public sealed class SpeedTestTests : IDisposable
         {
             Interlocked.Increment(ref Requests);
             var uri = request.RequestUri!.ToString();
-            if (uri.EndsWith("__up", StringComparison.Ordinal))
+            if (request.RequestUri.AbsolutePath == "/__up")
             {
+                if (request.Method != HttpMethod.Post || request.RequestUri.Query != "?bytes=" + request.Content!.Headers.ContentLength)
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest);
                 if (Upload != null) return await Upload(request, token);
                 await using var body = await request.Content!.ReadAsStreamAsync(token);
                 var buffer = new byte[65536];
@@ -112,8 +115,14 @@ public sealed class SpeedTestTests : IDisposable
                 return answer;
             }
             if (Download != null) return await Download(request, token);
+            Downloads.Enqueue(bytes);
+            // Like the real endpoint: above 10 MB only the sizes of Cloudflare's own test page.
+            if (bytes > 10_000_000 && bytes != 25_000_000) { Interlocked.Increment(ref Refused); return new HttpResponseMessage(HttpStatusCode.Forbidden); }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PacedStream(bytes, 200_000_000)) };
         }
+        /// <summary>The sizes of the downloads asked for, and how many of them were refused for their size.</summary>
+        public readonly System.Collections.Concurrent.ConcurrentQueue<long> Downloads = new();
+        public int Refused;
     }
 
     /// <summary>A body of <c>length</c> bytes delivered at about <c>rate</c> bytes per second (or stopping after
@@ -229,6 +238,62 @@ public sealed class SpeedTestTests : IDisposable
     }
 
     [Fact]
+    public void Cloudflare_is_only_asked_for_downloads_it_serves()
+    {
+        ISpeedTestProvider cloudflare = new CloudflareSpeedProvider(), libreSpeed = new LibreSpeedProvider();
+        foreach (var (wanted, asked) in new (long, long)[] { (32_000, 32_000), (4_000_000, 4_000_000), (10_000_000, 10_000_000), (10_000_001, 10_000_000),
+            (16_000_000, 10_000_000), (24_999_999, 10_000_000), (25_000_000, 25_000_000), (90_000_000, 25_000_000) })
+            Assert.Equal(asked, cloudflare.DownloadSize(wanted));
+        Assert.Equal(16 * 1_048_576, libreSpeed.DownloadSize(16 * 1_048_576));
+    }
+
+    [Fact]
+    public async Task A_fast_line_grows_to_the_large_downloads_without_a_refusal()
+    {
+        // The real sizes: 250 kB, 1, 4, then 16 MB, which Cloudflare refuses. Before, that ended the test on every fast line.
+        var server = new FakeServer();
+        var options = new SpeedTestOptions
+        {
+            LatencySamples = 6, DownloadMin = 150_000_000, DownloadMax = 150_000_000, UploadMin = 1_000_000, UploadMax = 1_000_000,
+            PhaseLimit = TimeSpan.FromSeconds(8), MinPhase = TimeSpan.FromSeconds(20), Tick = TimeSpan.FromMilliseconds(40), LoadedProbe = TimeSpan.FromMilliseconds(100),
+        };
+        var result = await Runner(server, options).RunAsync(null, CancellationToken.None);
+        Assert.True(result.Download > 0);
+        Assert.Equal(0, server.Refused);
+        Assert.Contains(10_000_000, server.Downloads);
+        Assert.Contains(25_000_000, server.Downloads);
+    }
+
+    [Fact]
+    public async Task A_refused_size_is_given_up_once_per_stream_and_the_measurement_goes_on()
+    {
+        var refused = 0;
+        var server = new FakeServer { Download = (request, _) =>
+        {
+            if (Asked(request) <= 400_000) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PacedStream(Asked(request), 20_000_000)) });
+            Interlocked.Increment(ref refused);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+        } };
+        var result = await Runner(server).RunAsync(null, CancellationToken.None);
+        Assert.True(result.Download > 0);
+        Assert.InRange(result.DownloadBytes, 1_000_000, Quick.DownloadMax);
+        Assert.InRange(refused, 1, Quick.DownloadStreams);
+    }
+
+    [Fact]
+    public async Task A_server_that_stops_answering_sizes_it_served_still_ends_the_test()
+    {
+        // 403 from the fifth download on, whatever its size: a refusal of the test, not of a size.
+        var downloads = 0;
+        var server = new FakeServer { Download = (request, _) => Task.FromResult(Interlocked.Increment(ref downloads) > 4
+            ? new HttpResponseMessage(HttpStatusCode.Forbidden)
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PacedStream(Asked(request), 20_000_000)) }) };
+        var error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(server).RunAsync(null, CancellationToken.None));
+        Assert.Equal(SpeedTestRunner.Blocked, error.Message);
+        Assert.InRange(downloads, 5, 4 + 2 * Quick.DownloadStreams);
+    }
+
+    [Fact]
     public async Task A_slow_line_keeps_the_lower_bound()
     {
         // About 250 kB/s per stream, three streams: well under 1 MB in the half-second window, so the cap stays at 1 MB
@@ -247,12 +312,13 @@ public sealed class SpeedTestTests : IDisposable
     public async Task A_refused_or_compressed_download_is_an_error_not_a_number()
     {
         var refused = new FakeServer { Download = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)) };
-        Assert.Equal(SpeedTestRunner.Refused, (await Assert.ThrowsAsync<SpeedTestException>(() => Runner(refused).RunAsync(null, CancellationToken.None))).Message);
+        Assert.Equal(SpeedTestRunner.Blocked, (await Assert.ThrowsAsync<SpeedTestException>(() => Runner(refused).RunAsync(null, CancellationToken.None))).Message);
         var compressed = new FakeServer
         {
             Download = (_, _) =>
             {
                 var answer = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[1000]) };
+                answer.Content.Headers.ContentEncoding.Add("identity");
                 answer.Content.Headers.ContentEncoding.Add("gzip");
                 return Task.FromResult(answer);
             },
@@ -261,10 +327,149 @@ public sealed class SpeedTestTests : IDisposable
     }
 
     [Fact]
+    public async Task A_forbidden_probe_stops_at_once_and_a_long_rate_limit_is_not_retried()
+    {
+        var denied = new FakeServer { Latency = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)) };
+        var error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(denied).RunAsync(null, CancellationToken.None));
+        Assert.Equal(SpeedTestRunner.Blocked, error.Message);
+        Assert.Equal(1, denied.Requests);
+        var busy = new FakeServer { Latency = (_, _) => Task.FromResult(RateLimit(60)) };
+        error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(busy).RunAsync(null, CancellationToken.None));
+        Assert.Equal(SpeedTestRunner.RateLimited, error.Message);
+        Assert.Equal(1, busy.Requests);
+    }
+
+    private static HttpResponseMessage RateLimit(int seconds) => new(HttpStatusCode.TooManyRequests)
+    {
+        Headers = { RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(seconds)) }
+    };
+
+    [Fact]
+    public async Task A_short_rate_limit_allows_one_retry_without_replaying_a_transfer()
+    {
+        var busy = new FakeServer { Latency = (_, _) => Task.FromResult(RateLimit(0)) };
+        var error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(busy).RunAsync(null, CancellationToken.None));
+        Assert.Equal(SpeedTestRunner.RateLimited, error.Message);
+        Assert.Equal(2, busy.Requests);
+        var first = true;
+        var recovering = new FakeServer { Latency = (_, _) =>
+        {
+            var response = first ? RateLimit(0) : new HttpResponseMessage(HttpStatusCode.OK);
+            first = false;
+            return Task.FromResult(response);
+        } };
+        Assert.True((await Runner(recovering).RunAsync(null, CancellationToken.None)).UploadBytes > 0);
+    }
+
+    [Fact]
+    public async Task A_rate_limited_upload_is_not_replayed_or_counted_as_a_success()
+    {
+        var uploads = 0;
+        var server = new FakeServer { Upload = (_, _) =>
+        {
+            Interlocked.Increment(ref uploads);
+            return Task.FromResult(RateLimit(0));
+        } };
+        var error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(server, Quick with { UploadStreams = 1 }).RunAsync(null, CancellationToken.None));
+        Assert.Equal(SpeedTestRunner.RateLimited, error.Message);
+        Assert.Equal(1, uploads);
+    }
+
+    private static readonly SpeedTestOptions OnePost = Quick with
+    {
+        UploadStreams = 1, UploadMin = Quick.FirstRequest, UploadMax = Quick.FirstRequest,
+    };
+
+    [Fact]
+    public async Task A_delayed_upload_acknowledgement_is_awaited_without_sending_extra_bytes()
+    {
+        long accepted = 0;
+        var server = new FakeServer { Upload = async (request, token) =>
+        {
+            await request.Content!.CopyToAsync(Stream.Null, token);
+            await Task.Delay(OnePost.Tick * 3, token);
+            Interlocked.Add(ref accepted, request.Content.Headers.ContentLength!.Value);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        } };
+        var result = await Runner(server, OnePost).RunAsync(null, CancellationToken.None);
+        Assert.Equal(OnePost.UploadMax, accepted);
+        Assert.Equal(accepted, result.UploadBytes);
+    }
+
+    [Fact]
+    public async Task A_delayed_refusal_of_the_last_upload_cannot_enter_history()
+    {
+        var uploads = 0;
+        var server = new FakeServer { Upload = async (request, token) =>
+        {
+            await request.Content!.CopyToAsync(Stream.Null, token);
+            if (Interlocked.Increment(ref uploads) == 1) return new HttpResponseMessage(HttpStatusCode.OK);
+            await Task.Delay(OnePost.Tick * 3, token);
+            return new HttpResponseMessage(HttpStatusCode.Forbidden);
+        } };
+        var path = Path.Combine(_folder, "speedtest-history.json");
+        using var service = new SpeedTestService(new CloudflareSpeedProvider(), new Connection(false, "lan"),
+            () => (new HttpClient(server), new HttpClient(server)), path,
+            options: OnePost with { UploadMin = 2 * OnePost.FirstRequest, UploadMax = 2 * OnePost.FirstRequest });
+        service.Start(false, "pc");
+        await service.Current!;
+        Assert.Equal(2, uploads);
+        Assert.Equal(SpeedTestRunner.Blocked, service.Snapshot()!["error"]!.GetValue<string>());
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task A_full_body_alone_is_not_success_after_timeout()
+    {
+        var server = new FakeServer { Upload = async (request, token) =>
+        {
+            await request.Content!.CopyToAsync(Stream.Null, token);
+            await Task.Delay(Timeout.Infinite, token);
+            return new HttpResponseMessage();
+        } };
+        var options = OnePost with { LatencyTimeout = TimeSpan.FromMilliseconds(200) };
+        var error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(server, options).RunAsync(null, CancellationToken.None));
+        Assert.Equal(SpeedTestRunner.TimedOut, error.Message);
+    }
+
+    [Fact]
+    public async Task Cancellation_while_waiting_for_the_upload_reply_still_wins()
+    {
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = new FakeServer { Upload = async (request, token) =>
+        {
+            await request.Content!.CopyToAsync(Stream.Null, token);
+            sent.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return new HttpResponseMessage();
+        } };
+        using var cancel = new CancellationTokenSource();
+        var run = Runner(server, OnePost).RunAsync(null, cancel.Token);
+        await sent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+
+    [Fact]
+    public async Task A_parallel_refusal_is_not_hidden_by_an_earlier_transport_error()
+    {
+        var requests = 0;
+        var server = new FakeServer { Upload = async (_, token) =>
+        {
+            if (Interlocked.Increment(ref requests) == 1) throw new HttpRequestException("connection reset");
+            await Task.Delay(Quick.Tick * 2, token);
+            return new HttpResponseMessage(HttpStatusCode.Forbidden);
+        } };
+        var error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(server).RunAsync(null, CancellationToken.None));
+        Assert.Equal(SpeedTestRunner.Blocked, error.Message);
+        Assert.Equal(2, requests);
+    }
+
+    [Fact]
     public async Task A_line_that_stops_during_the_measurement_is_reported_as_stalled()
     {
         var server = new FakeServer { Download = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new PacedStream(1_000_000, 1e9, stallAfter: 64_000)) }) };
-        var error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(server, Quick with { MinPhase = TimeSpan.FromSeconds(10) }).RunAsync(null, CancellationToken.None));
+        var error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(server, Quick with { MinPhase = TimeSpan.FromSeconds(10), Stall = TimeSpan.FromMilliseconds(600) }).RunAsync(null, CancellationToken.None));
         Assert.Equal(SpeedTestRunner.Stalled, error.Message);
     }
 
@@ -272,7 +477,7 @@ public sealed class SpeedTestTests : IDisposable
     public async Task A_server_that_does_not_answer_times_out_and_an_unreachable_one_says_so()
     {
         var silent = new FakeServer { Latency = async (_, token) => { await Task.Delay(Timeout.Infinite, token); return new HttpResponseMessage(); } };
-        Assert.Equal(SpeedTestRunner.TimedOut, (await Assert.ThrowsAsync<SpeedTestException>(() => Runner(silent).RunAsync(null, CancellationToken.None))).Message);
+        Assert.Equal(SpeedTestRunner.TimedOut, (await Assert.ThrowsAsync<SpeedTestException>(() => Runner(silent, Quick with { LatencyTimeout = TimeSpan.FromMilliseconds(100) }).RunAsync(null, CancellationToken.None))).Message);
         var offline = new FakeServer { Latency = (_, _) => throw new HttpRequestException("no route") };
         Assert.Equal(SpeedTestRunner.Unreachable, (await Assert.ThrowsAsync<SpeedTestException>(() => Runner(offline).RunAsync(null, CancellationToken.None))).Message);
     }
@@ -303,6 +508,99 @@ public sealed class SpeedTestTests : IDisposable
     private SpeedTestService Service(FakeServer server, bool metered = false, string? kind = "wlan") =>
         new(new CloudflareSpeedProvider(), new Connection(metered, kind), () => (new HttpClient(server), new HttpClient(server)), Path.Combine(_folder, "speedtest-history.json"),
             options: Quick);
+
+    [Fact]
+    public async Task Forbidden_never_contacts_another_provider_until_it_is_chosen_and_metered_is_confirmed()
+    {
+        var servers = new ProviderServers();
+        using var service = new SpeedTestService(new CloudflareSpeedProvider(), new Connection(true, "mobile"),
+            () => (new HttpClient(servers, false), new HttpClient(servers, false)), Path.Combine(_folder, "speedtest-history.json"), options: Quick);
+        service.Start(true, "pc");
+        await service.Current!;
+        Assert.Equal(SpeedTestRunner.Blocked, service.Snapshot()!["error"]!.GetValue<string>());
+        Assert.Equal(1, servers.Cloudflare);
+        Assert.Equal(0, servers.LibreSpeed);
+        Assert.False(File.Exists(Path.Combine(_folder, "speedtest-history.json")));
+        var asked = JsonSerializer.SerializeToNode(service.Start(false, "device", libreSpeed: true), JsonOptions.Default)!;
+        Assert.True(asked["metered"]!.GetValue<bool>());
+        Assert.False(asked["started"]!.GetValue<bool>());
+        Assert.Equal(0, servers.LibreSpeed);
+
+        service.Start(true, "device", libreSpeed: true);
+        await service.Current!;
+        var state = service.Snapshot()!;
+        Assert.Equal("done", state["phase"]!.GetValue<string>());
+        Assert.Equal("LibreSpeed", state["provider"]!.GetValue<string>());
+        Assert.Equal(1, servers.Cloudflare);
+        Assert.True(servers.LibreSpeed > 0);
+        Assert.InRange(servers.Requested, 1_048_576, Quick.DownloadMax);
+        Assert.InRange(servers.Uploaded, 1, Quick.UploadMax);
+        var history = Assert.Single(SpeedTestService.Read(Path.Combine(_folder, "speedtest-history.json")));
+        Assert.Equal("LibreSpeed", history.Provider);
+        Assert.True(history.Download > 0 && history.Upload > 0);
+    }
+
+    private sealed class ProviderServers : HttpMessageHandler
+    {
+        public int Cloudflare, LibreSpeed;
+        public long Requested, Uploaded;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var uri = request.RequestUri!;
+            if (uri.Host == "speed.cloudflare.com")
+            {
+                Interlocked.Increment(ref Cloudflare);
+                return new(HttpStatusCode.Forbidden);
+            }
+            if (uri.GetLeftPart(UriPartial.Authority) != "https://fra.speedtest.clouvider.net") return new(HttpStatusCode.NotFound);
+            Interlocked.Increment(ref LibreSpeed);
+            if (uri.PathAndQuery == "/backend/empty.php")
+            {
+                if (request.Method == HttpMethod.Post)
+                {
+                    await request.Content!.CopyToAsync(Stream.Null, token);
+                    Interlocked.Add(ref Uploaded, request.Content.Headers.ContentLength!.Value);
+                }
+                return new(HttpStatusCode.OK);
+            }
+            if (request.Method != HttpMethod.Get || !uri.PathAndQuery.StartsWith("/backend/garbage.php?ckSize=", StringComparison.Ordinal))
+                return new(HttpStatusCode.NotFound);
+            var size = Asked(request) * 1_048_576;
+            if (size <= 0) return new(HttpStatusCode.BadRequest);
+            Interlocked.Add(ref Requested, size);
+            var body = new StreamContent(new PacedStream(size, 200_000_000));
+            body.Headers.ContentEncoding.Add("Identity"); // No transformation. HTTP coding names are case-insensitive.
+            return new(HttpStatusCode.OK) { Content = body };
+        }
+    }
+
+    [Fact]
+    public async Task Denied_upload_offers_another_provider_without_replaying_data_or_saving_partial_results()
+    {
+        var uploads = 0;
+        var server = new FakeServer { Upload = (_, _) =>
+        {
+            Interlocked.Increment(ref uploads);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+        } };
+        using var service = Service(server);
+        service.Start(false, "pc");
+        await service.Current!;
+        Assert.Equal(SpeedTestRunner.Blocked, service.Snapshot()!["error"]!.GetValue<string>());
+        Assert.InRange(uploads, 1, Quick.UploadStreams);
+        Assert.False(File.Exists(Path.Combine(_folder, "speedtest-history.json")));
+    }
+
+    [Fact]
+    public async Task A_web_page_or_empty_download_cannot_be_recorded_as_a_success()
+    {
+        foreach (var body in new HttpContent[] { new StringContent("<html>sign in</html>", null, "text/html"), new ByteArrayContent([]) })
+        {
+            var server = new FakeServer { Download = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = body }) };
+            var error = await Assert.ThrowsAsync<SpeedTestException>(() => Runner(server, Quick with { DownloadStreams = 1 }).RunAsync(null, CancellationToken.None));
+            Assert.Equal(SpeedTestRunner.Refused, error.Message);
+        }
+    }
 
     [Fact]
     public async Task A_finished_test_is_kept_with_time_rates_ping_and_the_kind_of_connection_only()

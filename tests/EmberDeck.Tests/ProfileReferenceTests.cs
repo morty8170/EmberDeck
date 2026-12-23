@@ -78,13 +78,14 @@ public sealed class ProfileReferenceTests : IDisposable
         var inUnreadable = Media("20261203-kept.png", old);
         var unused = Media("20261204-unused.jpg", old);
         var fresh = Media("20261205-fresh.jpg", DateTime.UtcNow.AddHours(-2));
+        var beforeChristmas = Media("20261206-before.jpg", old);
         Directory.CreateDirectory(Path.Combine(_root, "profiles"));
         File.WriteAllText(Path.Combine(_root, "profiles", "abc123.json"), """{"settings":{"background":{"url":"https://media.emberdeck.local/20261201-other.mp4"}}}""");
         Directory.CreateDirectory(Path.Combine(_root, "backups"));
         File.WriteAllText(Path.Combine(_root, "backups", "profile-2026-12-01.json"), """{"url":"https://media.emberdeck.local/20261202-backup.jpg"}""");
         File.WriteAllText(Path.Combine(_root, "profile.unreadable-20261201-101010.json"), "{ broken https://media.emberdeck.local/20261203-kept.png");
 
-        var saved = new ProfileReferences(_root).Collect("""{"version":1,"layouts":{}}""");
+        var saved = new ProfileReferences(_root).Collect("""{"version":1,"layouts":{},"settings":{"style":"xmas","beforeSeason":{"look":{"backgroundMedia":{"type":"image","url":"https://media.emberdeck.local/20261206-before.jpg"}}}}}""");
         Assert.NotNull(saved);
         BackgroundService.PruneFolder(Path.Combine(_root, "backgrounds"), saved, DateTime.UtcNow);
 
@@ -92,6 +93,7 @@ public sealed class ProfileReferenceTests : IDisposable
         Assert.True(File.Exists(inBackup));
         Assert.True(File.Exists(inUnreadable));
         Assert.True(File.Exists(fresh)); // younger than the 24 h grace period (undo history of a session)
+        Assert.True(File.Exists(beforeChristmas)); // the look that comes back after the Christmas theme (season.ts)
         Assert.False(File.Exists(unused));
     }
 

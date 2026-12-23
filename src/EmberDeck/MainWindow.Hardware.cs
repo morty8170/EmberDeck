@@ -1,4 +1,3 @@
-using System.Net.Http;
 using EmberDeck.Agents;
 using EmberDeck.Services;
 
@@ -20,19 +19,13 @@ public partial class MainWindow
     /// second while a test runs.</summary>
     private void InitHardwareDetails()
     {
-        var speedTest = _speedTest = new SpeedTestService(new CloudflareSpeedProvider(), new WindowsConnectionInfo(), SpeedTestClients, AppPaths.FilePath("speedtest-history.json"));
+        var speedTest = _speedTest = new SpeedTestService(new CloudflareSpeedProvider(), new WindowsConnectionInfo(), () => SpeedTestRunner.Clients(), AppPaths.FilePath("speedtest-history.json"));
         var push = new Coalescer(TimeSpan.FromMilliseconds(250), () => Dispatcher.BeginInvoke(() =>
         {
             if (!_closed && speedTest.Snapshot() is { } state) Patch(new JsonObject { ["speedtest"] = state });
         }));
         speedTest.Changed += push.Signal;
     }
-
-    /// <summary>Two clients of their own per test (public addresses only, no redirects, no cookies, no compression): one
-    /// for the transfers, one for the latency samples, so a sample never waits behind a download.</summary>
-    private static (HttpClient Transfer, HttpClient Probe) SpeedTestClients() =>
-        (SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(60), redirects: false, cookies: false, decompress: false),
-         SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(15), redirects: false, cookies: false, decompress: false));
 
     /// <summary>A new sensor reading of the regular update joins the history (the only thing the detail views add to it).</summary>
     private void RecordHistory(SensorReading[] read) =>
@@ -70,7 +63,7 @@ public partial class MainWindow
 
     /// <summary>"speedtest.start": on the PC itself, or from a phone or tablet (its command table passes "device").</summary>
     private object StartSpeedTest(JsonNode args) =>
-        _speedTest!.Start(Arg.Flag(args, "confirmMetered"), Arg.OptStr(args, "source") == "device" ? "device" : "pc");
+        _speedTest!.Start(Arg.Flag(args, "confirmMetered"), Arg.OptStr(args, "source") == "device" ? "device" : "pc", Arg.Flag(args, "libreSpeed"));
 
     /// <summary>Closing: a running test stops, the counters close.</summary>
     private void DisposeHardwareDetails()

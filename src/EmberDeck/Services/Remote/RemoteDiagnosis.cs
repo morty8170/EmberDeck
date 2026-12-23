@@ -426,7 +426,7 @@ public static class RemoteAppSteps
             "Android did not install the app and gave no closer reason. Check the cable and install again."),
         new(AndroidAppCodes.Unreachable, [Retry, Browser], false,
             "Die App erreicht den PC nicht, weder über das Kabel noch über das WLAN. Kabel prüfen, Handy und PC ins selbe WLAN, dann erneut prüfen.",
-            "The app does not reach the PC, neither over the cable nor over Wi-Fi. Check the cable, put phone and PC in the same Wi-Fi, then check again."),
+            "The app does not reach the PC, neither over the cable nor over Wi-Fi. Check the cable, put phone and PC on the same Wi-Fi, then check again."),
         new(AndroidAppCodes.CableProof, [Retry, Browser], false,
             "Am Kabel hat etwas geantwortet, das sich nicht als dieser PC ausweisen konnte – etwa weil das Gerät am PC entfernt wurde oder eine andere App den Port belegt. Die App unter „Per USB (Android)“ mit „Öffnen und koppeln“ neu koppeln; hilft das nicht, andere Apps mit eigenem Server am Handy schließen.",
             "Something answered on the cable that could not prove to be this PC – for example because the device was removed on the PC, or another app holds the port. Pair the app again with “Open and pair” under “Over USB (Android)”; if that does not help, close other apps with a server of their own on the phone."),

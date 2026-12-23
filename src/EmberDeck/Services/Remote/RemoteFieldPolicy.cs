@@ -164,6 +164,7 @@ public static partial class RemoteFieldPolicy
     {
         // Look and behaviour of the dashboard.
         ["language"] = RemoteSetting.Keep,
+        ["interfaceDesign"] = RemoteSetting.Keep,
         ["background"] = RemoteSetting.Keep,
         ["backgroundBrightness"] = RemoteSetting.Keep,
         ["backgroundTint"] = RemoteSetting.Keep,
@@ -225,6 +226,7 @@ public static partial class RemoteFieldPolicy
         ["discordTextFavorites"] = RemoteSetting.Drop,
         ["discordFavorites"] = RemoteSetting.Drop,
         ["claudeLimitsAuto"] = RemoteSetting.Drop,
+        ["batteryReceivers"] = RemoteSetting.Drop,
         ["claudeTurnNotices"] = RemoteSetting.Drop,
         ["hotkeys"] = RemoteSetting.Drop,
         ["pingTarget"] = RemoteSetting.Drop,
@@ -233,6 +235,9 @@ public static partial class RemoteFieldPolicy
         // The panel's Standby (0.34): its template and background, with the photo folder's name; a device shows its views
         // as cards and keeps its own standby in its layout.
         ["standby"] = RemoteSetting.Drop,
+        // The look from before the Christmas theme (season.ts), with the name of an own picture: the PC brings it back itself, and
+        // the device gets the profile it then shows.
+        ["beforeSeason"] = RemoteSetting.Drop,
         ["widgetTemplates"] = RemoteSetting.Drop,
         ["audioProfiles"] = RemoteSetting.Drop,
         ["updateMode"] = RemoteSetting.Drop,
@@ -391,13 +396,13 @@ public static partial class RemoteFieldPolicy
         "backgroundBlur", "radius", "gap", "transparency", "fontFamily", "clockFont", "cardStyle", "style", "decor",
     }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>Fields of the assigned device layout (DeviceLayout in types.ts) a device gets. "seenPanelWidgets" is
-    /// editing state of the PC. "controlMode" is the layout's „Bedienung“, "island" its „Audio-Insel“ (plain values, no
-    /// secret).</summary>
+    /// <summary>Fields of the assigned device layout (DeviceLayout in types.ts) a device gets. "seenPanelWidgets" and
+    /// "widened" are editing state of the PC. "controlMode" is the layout's „Bedienung“, "island" its „Audio-Insel“ (plain
+    /// values, no secret).</summary>
     public static readonly FrozenSet<string> DeviceLayoutKeys = new[]
     {
         "id", "name", "form", "mode", "hidden", "pages", "fontScale", "orientation", "columns", "autoViews", "startPage", "standby",
-        "controlMode", "island",
+        "controlMode", "island", "gamingHardware",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Profile layouts (modes in types.ts) a device gets, each with the widget allowlist applied.</summary>

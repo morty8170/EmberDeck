@@ -51,7 +51,6 @@ public static class RemoteLoopbackTest
         public void Check() { }
         public void Start() { }
         public Task StopAsync() => Task.CompletedTask;
-        public Task<bool> OpenAsync(string serial, string url) => Task.FromResult(false);
         public void VerifySoon() { }
         public event Action? Changed { add { } remove { } }
     }

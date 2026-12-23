@@ -8,7 +8,9 @@ namespace EmberDeck.Services;
 /// network, where a .local name is looked up by multicast DNS in the home network. Until 0.26 only picture loads were
 /// intercepted, so a fetch, a frame or a request with a port for such a name left EmberDeck. Now every request for these
 /// names is intercepted: a picture load (img, CSS image) over https goes on to the store and its referrer check, anything
-/// else gets 403. No name of EmberDeck's picture hosts is ever looked up in the network.
+/// else gets 403. No name of EmberDeck's picture hosts is ever looked up in the network. The browser is told the same for
+/// all of EmberDeck's names (<see cref="WebViewArguments.LocalNames"/>, which also saves the wait for that lookup); the
+/// filters stay as a second net, should a later Chromium no longer know that switch.
 /// </summary>
 public static class PictureHost
 {

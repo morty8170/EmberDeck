@@ -164,7 +164,7 @@ public sealed class AdbDownloaderTests : IDisposable
     {
         var archive = Zip(("platform-tools/adb.exe", "adb"), ("platform-tools/AdbWinApi.dll", "api"), ("platform-tools/AdbWinUsbApi.dll", "usb"), (entry, "escape"));
         Assert.Equal("archive", await Refused(Downloader(Server(archive))));
-        // Finding A3-6: no file anywhere in the test's own folders (the staging folder sits three levels inside), and none
+        // No file anywhere in the test's own folders (the staging folder sits three levels inside), and none
         // where an absolute name points.
         Assert.Empty(Directory.Exists(_root) ? Directory.GetFiles(_root, "*", SearchOption.AllDirectories) : []);
         foreach (var target in new[] { Path.GetFullPath("/platform-tools/adb.exe"), Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "Windows", "adb.exe") })
@@ -244,7 +244,7 @@ public sealed class AdbDownloaderTests : IDisposable
         Assert.Equal("offline", await Refused(Downloader(manifestDrop)));
     }
 
-    /// <summary>Finding A3-7: a zip bomb. A taken file that unpacks to one byte more than the limit (a small archive of
+    /// <summary>A zip bomb. A taken file that unpacks to one byte more than the limit (a small archive of
     /// zeros) is stopped while it unpacks (the bytes are counted, a stated size is not trusted), and nothing stays.</summary>
     [Fact]
     public async Task A_file_that_unpacks_beyond_the_limit_refuses_the_archive()

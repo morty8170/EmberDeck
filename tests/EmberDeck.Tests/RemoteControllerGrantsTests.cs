@@ -91,7 +91,7 @@ public sealed partial class RemoteControllerTests
         var saved = RemoteConfig.Load(ConfigPath);
         Assert.Equal((RemoteDefaults.Everything, RemoteConfig.CurrentGrantsVersion), (saved.DeviceDefaults, saved.GrantsVersion));
         Assert.Equal(RemoteDefaults.Everything, controller.Config.DeviceDefaults);
-        // The card in the device centre counts the devices that got more; the notice on the PC comes once the window runs.
+        // The card in "Handy & Tablet" counts the devices that got more; the notice on the PC comes once the window runs.
         Assert.Equal(2, controller.Status().GrantsRaised);
         Assert.Empty(notices);
         await controller.Start();

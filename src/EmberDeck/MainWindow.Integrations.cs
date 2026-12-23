@@ -49,7 +49,7 @@ public partial class MainWindow
     private readonly HaInterest _haInterest = new();
     /// <summary>The entities widgets show (home switches, built widgets with a Home Assistant value): only they and the
     /// calendars go out with every change instead of every controllable entity of the installation. The pickers ask for
-    /// the full list with "ha.controls". The panel and the device center's preview frame (forwarded by the panel,
+    /// the full list with "ha.controls". The panel and a device's live preview (its frame, forwarded by the panel,
     /// "holder":"preview") each have their own set; the union goes out.</summary>
     private object WatchEntities(JsonNode args)
     {
@@ -70,12 +70,23 @@ public partial class MainWindow
         _claude.AutoLimits = _profile?["settings"]?["claudeLimitsAuto"]?.GetValue<bool>() == true;
         _claude.NotifyEveryTurn = _profile?["settings"]?["claudeTurnNotices"]?.GetValue<bool>() == true;
     }
+    /// <summary>"Akkustand von Funkempfängern abfragen" (on by default).</summary>
+    private void ApplyBatterySettings() => _batteries.ApplyProfile(_profile);
     private async Task<object> ConnectCodexAsync() { await _codex.ProbeAsync(); return _codex.Snapshot(); }
     private async Task<object> InterruptAsync(JsonNode args) { await _codex.InterruptAsync(Arg.Str(args, "sessionId")); return true; }
     private async Task<object> ArchiveCodexAsync(JsonNode args) { await _codex.ArchiveAsync(Arg.Str(args, "sessionId")); return true; }
-    private async Task<object> RefreshAgentsAsync() { _codex.Installed(renew: true); await _codex.ProbeAsync(); await _claude.RefreshAsync(force: true); await _claude.ProbeLimitsAsync(force: true); return true; }
+    // An absent or broken Codex CLI must not prevent a manual refresh of Claude's limits.
+    private async Task<object> RefreshAgentsAsync()
+    {
+        if (Agents.AgentStart.Off) throw Agents.AgentStart.Refusal();
+        if (_codex.Installed(renew: true))
+            try { await _codex.ProbeAsync(); } catch (Exception ex) { Log.Error("codex-connect", ex); }
+        await _claude.RefreshAsync(force: true);
+        await _claude.ProbeLimitsAsync(force: true);
+        return true;
+    }
     private async Task<object> AnswerAsync(JsonNode args) { await _requests.AnswerAsync(Arg.Str(args, "key"), Arg.Str(args, "sessionId"), Arg.Str(args, "connectionId"), args); return true; }
-    private object DismissStale() { _requests.DismissStale(); return true; }
+    private object DismissStale() { _agentNotices.DismissUnclear(); return true; }
     private async Task<object> ConfigureHaAsync(JsonNode args)
     {
         var config = args.DeepClone(); var token = config["token"]?.GetValue<string>(); config.AsObject().Remove("token");

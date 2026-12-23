@@ -12,6 +12,47 @@ public sealed class PolishTests : IDisposable
     public void Dispose() { try { Directory.Delete(_directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
     [Fact]
+    public void SteamUsesTheLocalizedHighResolutionCapsuleBeforeOlderFlatPosters()
+    {
+        var cache = Path.Combine(_directory, "appcache", "librarycache");
+        var folder = Directory.CreateDirectory(Path.Combine(cache, "570", "abc123")).FullName;
+        var capsule = Path.Combine(folder, "library_capsule_2x_german.PNG");
+        File.WriteAllBytes(Path.Combine(cache, "570_library_600x900.jpg"), [1]);
+        File.WriteAllBytes(Path.Combine(folder, "icon.png"), [2]);
+        File.WriteAllBytes(capsule, [3]);
+        Assert.Equal(capsule, GameService.LocalSteamArt(_directory, "570", "library_capsule_2x", "library_600x900"));
+        Assert.Null(GameService.LocalSteamArt(_directory, "570", "library_hero"));
+    }
+
+    [Fact]
+    public async Task TheBlurredSteamHeroIsNeverChosenAndADamagedPictureGivesWayToTheNext()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_directory, "appcache", "librarycache", "570")).FullName;
+        string Put(string name, byte[] bytes, int ageDays)
+        {
+            var file = Path.Combine(folder, name);
+            File.WriteAllBytes(file, bytes);
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-ageDays));
+            return file;
+        }
+        var blur = Put("library_hero_blur.jpg", [1], 0);
+        Put("library_hero_2x.jpg", [1], 0);
+        Assert.Null(GameService.LocalSteamArt(_directory, "570", "library_hero"));
+        var german = Put("library_hero_german.jpg", [2], 1);
+        var exact = Put("library_hero.jpg", [3], 30);
+        Assert.Equal([exact, german], GameService.LocalSteamArtFiles(_directory, "570", "library_hero"));
+        Assert.True(File.Exists(blur));
+
+        // The exact file is damaged: the localized one is read instead of downloading.
+        Assert.Null(await GameService.LocalSteamPictureAsync(_directory, "570", 720, "library_hero"));
+        var source = System.Windows.Media.Imaging.BitmapSource.Create(64, 32, 96, 96, System.Windows.Media.PixelFormats.Rgb24, null, new byte[64 * 32 * 3], 64 * 3);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(source));
+        using (var file = File.Create(german)) encoder.Save(file);
+        Assert.NotNull(await GameService.LocalSteamPictureAsync(_directory, "570", 720, "library_hero"));
+    }
+
+    [Fact]
     public void OldDiscordPicturesAreDeletedButTheIndexStays()
     {
         var now = DateTime.UtcNow;

@@ -64,7 +64,7 @@ public sealed class BridgeDispatcherTests
     [InlineData("https://emberdeck.local/remote.html#preview")]
     public async Task Admit_ignores_preview_source(string source)
     {
-        // The preview frame in the device center is a page of the dashboard's own origin, so the origin check alone
+        // The live preview's frame in "Handy & Tablet" is a page of the dashboard's own origin, so the origin check alone
         // would let it through. It gets its data from the panel window and never talks to the host itself: ignored
         // without an answer, also when oversized.
         Assert.True(UiSecurity.IsTrustedSource(source));

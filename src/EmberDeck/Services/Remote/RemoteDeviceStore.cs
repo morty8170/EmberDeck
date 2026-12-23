@@ -132,7 +132,8 @@ public sealed class RemoteDeviceStore
         }
     }
 
-    /// <summary>A device signed in: last seen now and the size it reported (for "size like the device"). What it last
+    /// <summary>A device signed in: last seen now and the size it reported (for "size like the device"; an
+    /// unusable one and a missing platform keep what was known, <see cref="Viewport.Known"/>). What it last
     /// said it runs as (<see cref="RemoteDevice.LastClient"/>) stays as it is.</summary>
     public void Touch(string id, DateTimeOffset now, Viewport? viewport = null) => Touch(id, now, viewport, keepClient: true, client: null);
 
@@ -152,12 +153,56 @@ public sealed class RemoteDeviceStore
             next[index] = next[index] with
             {
                 LastSeen = now,
-                LastViewport = ValidViewport(viewport) ?? next[index].LastViewport,
+                LastViewport = Viewport.Known(viewport, next[index].LastViewport),
                 LastClient = keepClient ? next[index].LastClient : CleanClient(client),
             };
             Commit(next);
         }
     }
+
+    /// <summary>The EmberDeck app on this device got this Wi-Fi address of the PC over the cable
+    /// (<see cref="RemoteDevice.AppLan"/>; "" for none). Only this field changes, so a change of the device's rights made
+    /// meanwhile is never written back over. False when the device is not paired (any more).</summary>
+    public bool SetAppLan(string id, string lan)
+    {
+        lock (_gate)
+        {
+            EnsureReadable();
+            var index = _devices.FindIndex(d => d.Id == id);
+            if (index < 0) return false;
+            var clean = CleanAppLan(lan);
+            if (_devices[index].AppLan == clean) return true;
+            var next = _devices.ToList();
+            next[index] = next[index] with { AppLan = clean };
+            Commit(next);
+            return true;
+        }
+    }
+
+    /// <summary>A connected device showed its screen another way than known (turned, opened, <see cref="Viewport.Screen"/>):
+    /// kept, so the preview knows both ways from then on. Only this field changes, and nothing is written when it is known
+    /// already. False when the device is not paired (any more).</summary>
+    public bool SetScreen(string id, Viewport? reported)
+    {
+        lock (_gate)
+        {
+            EnsureReadable();
+            var index = _devices.FindIndex(d => d.Id == id);
+            if (index < 0) return false;
+            var before = _devices[index].LastViewport;
+            if (Viewport.Usable(reported) is not { Screen: not null } now) return true;
+            var known = (before ?? now) with { Screen = DeviceScreen.Known(now.Screen, before?.Screen) };
+            if (known == before) return true;
+            var next = _devices.ToList();
+            next[index] = next[index] with { LastViewport = known };
+            Commit(next);
+            return true;
+        }
+    }
+
+    /// <summary>"" or a private Wi-Fi address in EmberDeck's own form (<see cref="AndroidApp.ValidLan"/>); anything else
+    /// is not known (null).</summary>
+    private static string? CleanAppLan(string? lan) => lan is "" || (lan != null && AndroidApp.ValidLan(lan)) ? lan : null;
 
     /// <summary>Changes every paired device at once (one write: all or none), e.g. the one-time raise of the rights (F2).
     /// <paramref name="change"/> may not change a device's id; each result is cleaned like <see cref="Update"/>. Returns how
@@ -289,8 +334,11 @@ public sealed class RemoteDeviceStore
             DiscordControl = GrantsApply(device.Tier) && device.DiscordControl,
             AgentApprovals = GrantsApply(device.Tier) && device.AgentApprovals,
             LayoutId = ValidLayoutId(device.LayoutId),
-            LastViewport = ValidViewport(device.LastViewport),
+            InterfaceDesign = RemoteDevice.DesignOrNull(device.InterfaceDesign),
+            PreferredOrientation = RemoteDevice.OrientationOrNull(device.PreferredOrientation),
+            LastViewport = Viewport.Usable(device.LastViewport),
             LastClient = CleanClient(device.LastClient),
+            AppLan = CleanAppLan(device.AppLan),
             Key = (byte[])device.Key.Clone(),
         };
     }
@@ -318,9 +366,6 @@ public sealed class RemoteDeviceStore
     private static string? ValidLayoutId(string? id) =>
         id is { Length: > 0 and <= 64 } && id.All(c => c is > ' ' and <= '~') ? id : null;
 
-    private static Viewport? ValidViewport(Viewport? viewport) =>
-        viewport is { W: > 0 and <= 10_000, H: > 0 and <= 10_000 } && double.IsFinite(viewport.Dpr) && viewport.Dpr is > 0 and <= 10 ? viewport : null;
-
     private static string TierText(RemoteTier tier) => tier switch { RemoteTier.Control => "control", RemoteTier.Launch => "launch", _ => "view" };
     private static RemoteTier? ParseTier(string? text) => text switch { "view" => RemoteTier.View, "control" => RemoteTier.Control, "launch" => RemoteTier.Launch, _ => null };
 
@@ -347,8 +392,11 @@ public sealed class RemoteDeviceStore
                 ["discordControl"] = d.DiscordControl,
                 ["agentApprovals"] = d.AgentApprovals,
                 ["layoutId"] = d.LayoutId,
-                ["lastViewport"] = d.LastViewport is { } v ? new JsonObject { ["w"] = v.W, ["h"] = v.H, ["dpr"] = v.Dpr } : null,
+                ["interfaceDesign"] = d.InterfaceDesign,
+                ["preferredOrientation"] = d.PreferredOrientation,
+                ["lastViewport"] = d.LastViewport is { } v ? new JsonObject { ["w"] = v.W, ["h"] = v.H, ["dpr"] = v.Dpr, ["platform"] = v.Platform, ["screen"] = v.Screen?.ToJson() } : null,
                 ["lastClient"] = d.LastClient,
+                ["appLan"] = d.AppLan,
                 ["key"] = RemoteCrypto.B64Url(d.Key),
                 ["pairedAt"] = d.PairedAt,
                 ["lastSeen"] = d.LastSeen,
@@ -424,7 +472,11 @@ public sealed class RemoteDeviceStore
         Viewport? viewport = null;
         if (item["lastViewport"] is JsonObject v && v["w"] is JsonValue w && w.TryGetValue<int>(out var width) && v["h"] is JsonValue h
             && h.TryGetValue<int>(out var height) && v["dpr"] is JsonValue r && r.TryGetValue<double>(out var dpr))
-            viewport = ValidViewport(new Viewport(width, height, dpr));
+            viewport = Viewport.Usable(new Viewport(width, height, dpr)
+            {
+                Platform = v["platform"] is JsonValue p && p.TryGetValue<string>(out var platform) ? platform : null,
+                Screen = DeviceScreen.Parse(v["screen"]),
+            });
         // Only a real true, and only from "Bedienen" on (GrantsApply). A file written before "PC-Aktionen" existed has no
         // such field: off, as for a new device (R42).
         bool Granted(string field) => GrantsApply(tier) && item[field] is JsonValue grant && grant.TryGetValue<bool>(out var allowed) && allowed;
@@ -432,7 +484,10 @@ public sealed class RemoteDeviceStore
             ValidLayoutId(Text("layoutId")), viewport, key, pairedAt, lastSeen)
         {
             PcActions = Granted("pcActions"), PcControl = Granted("pcControl"), DiscordControl = Granted("discordControl"), AgentApprovals = Granted("agentApprovals"),
+            InterfaceDesign = RemoteDevice.DesignOrNull(Text("interfaceDesign")),
+            PreferredOrientation = RemoteDevice.OrientationOrNull(Text("preferredOrientation")),
             LastClient = CleanClient(Text("lastClient")),
+            AppLan = CleanAppLan(Text("appLan")),
         };
     }
 }

@@ -65,7 +65,7 @@ public sealed class UiSecurityTests
     [InlineData(null, false)]
     public void Preview_frame_exact_path_only(string? uri, bool expected)
     {
-        // The device center's live preview: exactly the phone page of the dashboard's own origin, a fragment
+        // The live preview of "Handy & Tablet": exactly the phone page of the dashboard's own origin, a fragment
         // ("#preview") allowed, no query, no other path, no other case.
         Assert.Equal(expected, UiSecurity.IsPreviewFrame(uri));
         // The frame rule allows the web wallpapers and this one page; nothing else of the dashboard's origin.

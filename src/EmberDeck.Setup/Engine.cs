@@ -237,7 +237,7 @@ public static class Engine
     /// clear reason here instead of the engine's general error after the confirmation.</summary>
     internal static bool WindowsSupported(int major, int build, bool is64Bit, bool arm64, out string description, out string reason)
     {
-        description = (build >= 22000 ? "Windows 11" : "Windows 10") + (arm64 ? " · ARM64" : is64Bit ? " · 64 Bit" : " · 32 Bit");
+        description = (build >= 22000 ? "Windows 11" : "Windows 10") + (arm64 ? " · ARM64" : is64Bit ? L.T(" · 64 Bit", " · 64-bit") : L.T(" · 32 Bit", " · 32-bit"));
         var supported = is64Bit && !arm64 && major >= 10 && build >= 19041;
         reason = supported ? ""
             : arm64 ? L.T("EmberDeck braucht Windows für x64-Prozessoren; ARM-Geräte werden nicht unterstützt.", "EmberDeck needs Windows for x64 processors; ARM devices are not supported.")
@@ -541,7 +541,7 @@ public static class Engine
 
     public static string CancelledText(bool update) => update
         ? L.T("Das Update wurde abgebrochen, bevor Dateien ersetzt wurden. Die installierte Version bleibt unverändert.", "The update was cancelled before any file was replaced. The installed version stays as it was.")
-        : L.T("Es wurde nichts installiert; bereits kopierte Dateien wurden wieder entfernt. Du kannst die Installation jederzeit erneut starten.", "Nothing was installed; files that had already been copied were removed again. You can start the installation again at any time.");
+        : L.T("Es wurde nichts installiert; bereits kopierte Dateien wurden wieder entfernt. Du kannst die Installation jederzeit erneut starten.", "Nothing was installed; files that were already copied have been removed. You can start the installation again at any time.");
 
     /// <summary>Same entry EmberDeck writes itself: starts with Windows, only when the panel is connected.</summary>
     public static void SetAutostart(string directory)

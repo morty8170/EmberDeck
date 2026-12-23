@@ -65,6 +65,56 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
     }
 
     [Fact]
+    public async Task TheScriptCopiesOfAnOlderVersionAreRenewedAndCurrentOnesLeftAlone()
+    {
+        var bridge = Path.Combine(_directory, "bridge"); string[] names = ["Claude-Observe.ps1", "Claude-Approve.ps1"];
+        await RunScript("Configure-Claude.ps1", ["-BridgeDirectory", bridge, "-PipeName", "test-pipe", "-ApprovalPipeName", "test-approve", "-SettingsPath", Path.Combine(_directory, "settings.json")]);
+        var written = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        foreach (var name in names) File.SetLastWriteTimeUtc(Path.Combine(bridge, name), written);
+        ClaudeAdapter.RenewBridge(Path.GetDirectoryName(Script(names[0]))!, bridge);
+        Assert.All(names, name => Assert.Equal(written, File.GetLastWriteTimeUtc(Path.Combine(bridge, name)))); // the same: not written
+        File.AppendAllText(Path.Combine(bridge, names[0]), "# older");
+        File.Delete(Path.Combine(bridge, names[1]));
+        ClaudeAdapter.RenewBridge(Path.GetDirectoryName(Script(names[0]))!, bridge);
+        Assert.All(names, name => Assert.Equal(File.ReadAllBytes(Script(name)), File.ReadAllBytes(Path.Combine(bridge, name))));
+        Assert.Equal(2, Directory.GetFiles(bridge).Length);
+    }
+
+    [Fact]
+    public async Task TheScriptsTellWhichAgentAsksAndOnlyTheKindOfWhatRunsInTheBackground()
+    {
+        var (adapter, broker, observe, approve) = Create(enabled: true);
+        var id = Guid.NewGuid().ToString();
+        JsonObject Stop(string tasks) => new() { ["session_id"] = id, ["cwd"] = _directory, ["hook_event_name"] = "Stop", ["background_tasks"] = JsonNode.Parse(tasks) };
+        const string Agent = """[{"id":"t1","type":"subagent","status":"running","description":"secret plan"}]""", Shell = """[{"id":"t2","type":"shell","status":"running","description":"secret plan","command":"secret command"}]""";
+        using (adapter)
+        {
+            var asks = JsonNode.Parse(Permission(id))!; asks["agent_id"] = "agent-1";
+            var hook = StartScript(approve, asks.ToJsonString());
+            Assert.Equal("agent-1", (await WaitForRequest(broker)).Payload["agent_id"]!.GetValue<string>());
+            // The main agent's answer ends: first while the agent works on, then without one.
+            await RunScript("Claude-Observe.ps1", ["-PipeName", observe], Stop(Agent).ToJsonString());
+            await WaitUntil(() => adapter.Snapshot()["sessions"]![0]!["step"]?.GetValue<string>() == "Stop");
+            await Task.Delay(300);
+            Assert.False(Assert.Single(broker.Read()).Stale);
+            await RunScript("Claude-Observe.ps1", ["-PipeName", observe], Stop("[]").ToJsonString());
+            Assert.Equal("", (await Finish(hook)).Trim());
+            await WaitUntil(() => broker.Read().Length == 0);
+        }
+        // Descriptions and command lines never leave Claude. (The script waits only 100 ms for the pipe: it is there before.)
+        var name = "EmberDeck.Tests.FakeObserve." + Guid.NewGuid().ToString("N");
+        await using var pipe = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        using var reader = new StreamReader(pipe, new UTF8Encoding(false));
+        async Task<string?> Receive() { await pipe.WaitForConnectionAsync(); return await reader.ReadLineAsync(); }
+        var received = Receive();
+        var stop = Stop(Shell); stop["agent_id"] = "agent-1";
+        await RunScript("Claude-Observe.ps1", ["-PipeName", name], stop.ToJsonString());
+        var sent = JsonNode.Parse((await received.WaitAsync(TimeSpan.FromSeconds(10)))!)!["payload"]!;
+        Assert.Equal("agent-1", sent["agent_id"]!.GetValue<string>());
+        Assert.Equal("""[{"type":"shell"}]""", sent["background_tasks"]!.ToJsonString());
+    }
+
+    [Fact]
     public async Task WithoutEmberDeckOrSwitchedOffTheScriptGivesNoDecision()
     {
         var id = Guid.NewGuid().ToString();
@@ -117,12 +167,12 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
     {
         var (adapter, broker, observe, approve) = Create(enabled: true);
         var id = Guid.NewGuid().ToString();
-        // 1. Nobody decides in time: no answer at all, and the card goes stale.
+        // 1. Nobody decides in time: no answer at all, and the card goes at once (no dead buttons).
         adapter.ExternalWindow = TimeSpan.FromSeconds(1);
         var hook = StartScript(approve, Permission(id));
         var request = await WaitForRequest(broker);
         Assert.Equal("", (await Finish(hook)).Trim());
-        await WaitUntil(() => broker.Read().Single(r => r.Key == request.Key).Stale);
+        await WaitUntil(() => broker.Read().Length == 0);
         await Assert.ThrowsAnyAsync<Exception>(() => broker.AnswerAsync(request.Key, id, request.ConnectionId, JsonOptions.Node(new { choice = "accept" })));
 
         // 2. The session goes on in the terminal (an observed Stop): the card is withdrawn without a decision.
@@ -131,9 +181,10 @@ public sealed class ClaudeExternalApprovalTests : IDisposable
         request = await WaitForRequest(broker);
         await RunScript("Claude-Observe.ps1", ["-PipeName", observe], JsonOptions.Node(new { session_id = id, cwd = _directory, hook_event_name = "Stop" }).ToJsonString());
         Assert.Equal("", (await Finish(hook)).Trim());
-        await WaitUntil(() => broker.Read().Single(r => r.Key == request.Key).Stale);
+        await WaitUntil(() => broker.Read().Length == 0);
 
-        // 3. EmberDeck ends while the request is open: never "deny", Claude asks itself.
+        // 3. EmberDeck ends while the request is open: never "deny", Claude asks itself. What became of it is unclear, so it
+        // stays listed for a while after the restart.
         hook = StartScript(approve, Permission(id));
         request = await WaitForRequest(broker);
         adapter.Dispose();

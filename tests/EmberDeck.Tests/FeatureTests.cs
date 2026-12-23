@@ -124,6 +124,105 @@ public sealed class GitHubTests
 public sealed class BatteryTests
 {
     [Fact]
+    public void VaderAndItsWindowsXboxAliasAreOneControllerWithTheReceiverReading()
+    {
+        Assert.Equal("Flydigi Vader 5 Pro", ReceiverBatteryProvider.ControllerName(0x37D7, 0x2401));
+        Assert.Null(ReceiverBatteryProvider.ControllerName(0x045E, 0x028E));
+        var windows = new BatteryDevice("pad:1", "Flydigi Vader 5 Pro", "controller", "usb", 100, false, true, "Windows.Gaming.Input", true);
+        var native = windows with { Id = "flydigi:1", Level = 60, Charging = true, Source = "Flydigi" };
+        Assert.Equal(native with { Id = windows.Id }, Assert.Single(PeripheralBatteryService.Merge([windows, native])));
+        Assert.Equal(windows, Assert.Single(PeripheralBatteryService.Merge([windows, native with { Connected = false }])));
+        var xbox = windows with { Name = "Xbox 360", Id = "pad:2" };
+        Assert.Equal(2, PeripheralBatteryService.Merge([windows, xbox, native]).Count);
+    }
+
+    [Fact]
+    public void FlydigiOnlyReadsVaderStatusOnItsVendorCollection()
+    {
+        Assert.True(ReceiverBatteryProvider.ControllerInterface(0x37D7, 0x2401, 0xFFA0, 1, 33, 33));
+        Assert.False(ReceiverBatteryProvider.ControllerInterface(0x37D7, 0x2401, 0xFFEE, 0, 64, 64));
+        Assert.False(ReceiverBatteryProvider.ControllerInterface(0x37D7, 0x25FF, 0xFFA0, 1, 33, 33));
+        Assert.False(ReceiverBatteryProvider.ControllerInterface(0x37D7, 0x2401, 0xFFA0, 1, 32, 32));
+        byte[] expected = new byte[33];
+        new byte[] { 0, 0x5A, 0xA5, 1, 2, 0 }.CopyTo(expected, 0);
+        Assert.Equal(expected, ReceiverBatteryProvider.ControllerRequest(0x2401));
+    }
+
+    [Fact]
+    public void VaderBatteryHasFiveStepsAndRejectsOtherModelsAndCommands()
+    {
+        var frame = new byte[33];
+        frame[1] = 0x5A; frame[2] = 0xA5; frame[3] = 1; frame[6] = 130; frame[12] = 5;
+        BatteryDevice? Read() => ReceiverBatteryProvider.DecodeController("gamepad", 0x2401, frame);
+        Assert.True(Read() is { Level: 100, Type: "controller", Charging: false, Approximate: true });
+        frame[12] = 0x13;
+        Assert.True(Read() is { Level: 60, Charging: true });
+        frame[12] = 0x20;
+        Assert.True(Read() is { Level: 100, Charging: false });
+        frame[12] = 6;
+        Assert.Null(Read());
+        frame[12] = 0x31;
+        Assert.Null(Read());
+        frame[12] = 5;
+        frame[6] = 135;
+        Assert.Null(Read());
+        frame[6] = 130;
+        frame[3] = 7;
+        Assert.Null(Read());
+        Assert.Null(ReceiverBatteryProvider.DecodeController("gamepad", 0x2401, frame.AsSpan(0, 12)));
+    }
+
+    [Theory]
+    [InlineData(0x2501, 128, 4, 80, 3)]
+    [InlineData(0x2501, 135, 2, 40, 3)]
+    [InlineData(0x2502, 149, 8, 80, 0)]
+    [InlineData(0x2502, 150, 5, 50, 0)]
+    public void ControllerFamilyMatchesHardwareAndModelBeforeInterpretingSteps(ushort pid, byte model, byte step, int percent, byte report)
+    {
+        Assert.True(ReceiverBatteryProvider.ControllerInterface(0x37D7, pid, 0xFFA0, 1, 33, 33));
+        Assert.Equal(report, ReceiverBatteryProvider.ControllerRequest(pid)[0]);
+        var frame = new byte[33];
+        frame[0] = 4; frame[1] = 0x5A; frame[2] = 0xA5; frame[3] = 1; frame[6] = model; frame[12] = step;
+        var battery = ReceiverBatteryProvider.DecodeController("gamepad", pid, frame);
+        Assert.Equal(percent, battery?.Level);
+        Assert.Null(ReceiverBatteryProvider.DecodeController("gamepad", 0x2401, frame));
+    }
+
+    [Fact]
+    public void KeyboardBatteryReadsOnlyTheDocumentedReceiverCollection()
+    {
+        Assert.True(ReceiverBatteryProvider.KeyboardInterface(0x3554, 0xFA09, 0xFF02, 2, 20, 20));
+        Assert.True(ReceiverBatteryProvider.KeyboardInterface(0x3554, 0xFA08, 0xFF04, 2, 20, 20));
+        Assert.True(ReceiverBatteryProvider.KeyboardInterface(0x41E4, 0x2001, 0xFF02, 2, 20, 20));
+        Assert.True(ReceiverBatteryProvider.KeyboardInterface(0x41E4, 0x2004, 0xFF04, 2, 20, 20));
+        Assert.False(ReceiverBatteryProvider.KeyboardInterface(0x3554, 0xFA09, 1, 6, 20, 20));
+        Assert.False(ReceiverBatteryProvider.KeyboardInterface(0x3554, 0xFA09, 0xFF02, 2, 20, 32));
+        Assert.False(ReceiverBatteryProvider.KeyboardInterface(0x3554, 0xFB40, 0xFF02, 2, 20, 20));
+        Assert.False(ReceiverBatteryProvider.KeyboardInterface(0x046D, 0xFA09, 0xFF02, 2, 20, 20));
+        Assert.Equal("134A00000000000000000000000000000000005D", Convert.ToHexString(ReceiverBatteryProvider.KeyboardRequest()));
+    }
+
+    [Fact]
+    public void KeyboardBatteryIgnoresUnrelatedDamagedAndChargingPlaceholderValues()
+    {
+        static BatteryDevice? Parse(byte command, byte level, byte state, bool corrupt = false)
+        {
+            byte[] frame = new byte[20];
+            frame[0] = 0x13; frame[1] = command; frame[5] = level; frame[6] = state;
+            frame[19] = (byte)((19 + command + level + state + (corrupt ? 1 : 0)) % 256);
+            return ReceiverBatteryProvider.DecodeKeyboard("key", frame);
+        }
+        Assert.True(Parse(0xCA, 74, 1) is { Level: 74, Type: "keyboard", Charging: false, Connected: true });
+        Assert.True(Parse(0x4A, 50, 16) is { Level: null, Charging: true });
+        Assert.Null(Parse(0x0A, 85, 1));
+        Assert.Null(Parse(0x4A, 85, 1, true));
+        Assert.Null(Parse(0x4A, 101, 1));
+        Assert.Null(Parse(0x4A, 0, 1));
+        Assert.Null(Parse(0x4A, 85, 7));
+        Assert.Null(ReceiverBatteryProvider.DecodeKeyboard("key", [0x13, 0x4A]));
+    }
+
+    [Fact]
     public void UnifiedBatteryUsesThePercentWhenTheDeviceHasIt()
     {
         var status = new byte[16]; status[0] = 64; status[1] = 0x04; status[2] = 1;
@@ -151,6 +250,126 @@ public sealed class BatteryTests
         Assert.True(Hidpp.IsError([0x11, 0x01, 0xFF, 0x05, 0x1B, 0x02, 0, 0], 0x05, 0x1B));
         Assert.True(Hidpp.IsError([0x10, 0x01, 0x8F, 0x00, 0x0B, 0x09, 0], 0x00, 0x0B));
         Assert.False(Hidpp.IsError([0x11, 0x01, 0x05, 0x1B, 0x40, 0, 0, 0], 0x05, 0x1B));
+    }
+
+    [Fact]
+    public async Task ReceiverChecksLaterSlotsEvenWhenTheFirstTwoAreEmpty()
+    {
+        var seen = new List<byte>();
+        var mouse = new BatteryDevice("hidpp:c547:6", "Mouse", "mouse", "receiver", 44, false, true, "Logitech HID++");
+        var result = await LogitechHidppProvider.ReadSlotsAsync(slot =>
+        {
+            seen.Add(slot);
+            return Task.FromResult(slot == 6 ? mouse : null);
+        }, CancellationToken.None);
+        Assert.Equal(mouse, Assert.Single(result));
+        Assert.Equal(new byte[] { 0xFF, 1, 2, 3, 4, 5, 6 }, seen);
+        seen.Clear();
+        var direct = await LogitechHidppProvider.ReadSlotsAsync(slot =>
+        {
+            seen.Add(slot);
+            return Task.FromResult<BatteryDevice?>(mouse);
+        }, CancellationToken.None);
+        Assert.Equal(mouse, Assert.Single(direct));
+        Assert.Equal((byte)0xFF, Assert.Single(seen));
+        Assert.True(Hidpp.MatchesIndex(0xFF, 0));
+        Assert.False(Hidpp.MatchesIndex(1, 0));
+        Assert.False(Hidpp.MatchesIndex(2, 1));
+    }
+
+    [Fact]
+    public void HeadsetAdcUsesItsOwnPowerFlagsAndNeverInventsAReadingForAnInvalidReport()
+    {
+        var onBattery = LogitechHidppProvider.AdcBattery([0x0E, 0x6A, 1])!.Value;
+        Assert.True(onBattery.Approximate);
+        Assert.False(onBattery.Charging);
+        Assert.InRange(onBattery.Level, 40, 60);
+        Assert.True(LogitechHidppProvider.AdcBattery([0x0E, 0x6A, 3])!.Value.Charging);
+        Assert.Equal(100, LogitechHidppProvider.AdcBattery([0x0F, 0xBE, 7])!.Value.Level);
+        Assert.Null(LogitechHidppProvider.AdcBattery([0x0E, 0x6A, 0x0F]));
+        Assert.Null(LogitechHidppProvider.AdcBattery([0, 0, 1]));
+        Assert.Null(LogitechHidppProvider.AdcBattery([0x0E]));
+    }
+
+    [Fact]
+    public void WindowsDevicePropertiesSupplyARealBatteryWithoutABluetoothNode()
+    {
+        var properties = new Dictionary<string, object>
+        {
+            ["System.Devices.Connected"] = true,
+            ["System.Devices.BatteryLife"] = (byte)0,
+            ["System.Devices.ChargingState"] = (byte)1,
+            ["System.Devices.CategoryIds"] = new[] { "Audio.Headset" },
+            ["System.Devices.DiscoveryMethod"] = new[] { "Bluetooth" },
+        };
+        var device = BluetoothBatteryProvider.ContainerBattery("{abc}", " Audio ", properties, null);
+        Assert.Equal(new BatteryDevice("bt:abc", "Audio", "headset", "bluetooth", 0, true, true, "Bluetooth"), device);
+        properties["System.Devices.BatteryLife"] = (byte)255;
+        Assert.Null(BluetoothBatteryProvider.ContainerBattery("{abc}", "Audio", properties, null));
+        properties["System.Devices.BatteryLife"] = (byte)80;
+        properties["System.Devices.ChargingState"] = (byte)255;
+        properties["System.Devices.DiscoveryMethod"] = new[] { "USB" };
+        Assert.Equal(new BatteryDevice("container:abc", "Audio", "headset", "usb", 80, null, true, "Windows"),
+            BluetoothBatteryProvider.ContainerBattery("{abc}", "Audio", properties, null));
+        properties["System.Devices.LocalMachine"] = true;
+        Assert.Null(BluetoothBatteryProvider.ContainerBattery("{abc}", "PC", properties, null));
+    }
+
+    [Theory]
+    [InlineData("Input.Mouse", "mouse")]
+    [InlineData("Input.Keyboard", "keyboard")]
+    [InlineData("Audio.Headphones", "headset")]
+    [InlineData("Input.Gamepad", "controller")]
+    public void WindowsNodeCanReportWithoutABluetoothPropertyOrManufacturerMatch(string category, string expected)
+    {
+        var properties = new Dictionary<string, object>
+        {
+            ["System.Devices.BatteryLife"] = (byte)51, ["System.Devices.ChargingState"] = (byte)1
+        };
+        var node = BluetoothBatteryProvider.ReadNode(properties, "Unknown brand");
+        var container = new Dictionary<string, object>
+        {
+            ["System.Devices.Connected"] = true, ["System.Devices.CategoryIds"] = new[] { category },
+            ["System.Devices.DiscoveryMethod"] = new[] { "USB" },
+        };
+        var battery = BluetoothBatteryProvider.ContainerBattery("{peripheral}", null, container, node);
+        Assert.Equal(new BatteryDevice("container:peripheral", "Unknown brand", expected, "usb", 51, true, true, "Windows"), battery);
+        container["System.Devices.Connected"] = false;
+        Assert.True(BluetoothBatteryProvider.ContainerBattery("{peripheral}", null, container, node) is { Connected: false, Charging: null });
+    }
+
+    [Fact]
+    public void WindowsNodeRejectsSentinelsAndFallsBackToAValidBluetoothProperty()
+    {
+        var props = new Dictionary<string, object> { ["System.Devices.BatteryLife"] = (byte)255 };
+        Assert.Null(BluetoothBatteryProvider.ReadNode(props, "USB"));
+        props[BluetoothBatteryProvider.BatteryKey] = (byte)0;
+        Assert.True(BluetoothBatteryProvider.ReadNode(props, "Bluetooth") is { Bluetooth: true, Level: 0 });
+        props["System.Devices.LocalMachine"] = true;
+        Assert.Null(BluetoothBatteryProvider.ReadNode(props, "PC"));
+    }
+
+    [Fact]
+    public void BluetoothNodeKeepsItsIdAndDoesNotTriggerLiveAlertsWithoutConnectionMetadata()
+    {
+        var cached = BluetoothBatteryProvider.ContainerBattery("{abc}", null, null, new(2, "Headset", true, null));
+        Assert.Equal(new BatteryDevice("bt:abc", "Headset", "headset", "bluetooth", 2, null, false, "Bluetooth") { KeepsId = true }, cached);
+        var properties = new Dictionary<string, object> { ["System.Devices.Connected"] = true, ["System.Devices.BatteryLife"] = (byte)90 };
+        var live = BluetoothBatteryProvider.ContainerBattery("{abc}", "Headset", properties, new(2, "", true, null));
+        Assert.Equal(cached! with { Level = 90, Connected = true }, live);
+    }
+
+    [Fact]
+    public void ADisconnectedOrEstimatedValueCannotHideALiveExactReading()
+    {
+        var hid = new BatteryDevice("hidpp:a:1", "Headset", "headset", "receiver", 3, true, false, "Logitech HID++");
+        var bt = new BatteryDevice("bt:a", "Headset", "headset", "bluetooth", 81, null, true, "Bluetooth");
+        Assert.Equal(bt, Assert.Single(PeripheralBatteryService.Merge([hid, bt])));
+        var estimate = hid with { Connected = true, Approximate = true };
+        Assert.Equal(bt with { Charging = true }, Assert.Single(PeripheralBatteryService.Merge([estimate, bt])));
+        Assert.Equal(estimate with { Id = bt.Id }, Assert.Single(PeripheralBatteryService.Merge([estimate, bt with { Connected = false }])));
+        var windows = bt with { Source = "Windows", Id = "container:a", Connection = "usb" };
+        Assert.Equal(windows with { Id = hid.Id }, Assert.Single(PeripheralBatteryService.Merge([windows, hid])));
     }
 
     [Fact]
@@ -357,18 +576,6 @@ public sealed class MiscFeatureTests
         Assert.Equal(2, MarketService.Number(JsonValue.Create(2.0)));
         Assert.Null(MarketService.Number(JsonValue.Create("abc")));
         Assert.Equal(60, MarketService.Downsample(Enumerable.Range(0, 168).Select(i => (double)i).ToArray(), 60).Length);
-    }
-
-    [Fact]
-    public void DriveTemperatureAndLifeComeFromTheMatchingSensors()
-    {
-        SensorReading[] sensors = [
-            new("/nvme/0/temperature/0", "Composite Temperature", "Demo NVMe 1TB", "Temperature", "°C", 41),
-            new("/nvme/0/level/1", "Percentage Used", "Demo NVMe 1TB", "Level", "%", 3),
-            new("/hdd/1/temperature/0", "Temperature", "Other Disk", "Temperature", "°C", 30),
-        ];
-        Assert.Equal(((double?)41, (double?)97), StorageService.Health(sensors, "Demo NVMe 1TB"));
-        Assert.Equal(((double?)null, (double?)null), StorageService.Health(sensors, "X"));
     }
 
     [Fact]

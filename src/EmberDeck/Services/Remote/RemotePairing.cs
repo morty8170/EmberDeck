@@ -22,7 +22,7 @@ public sealed record PairingOffer(string QrSecretB64, string ManualCode, DateTim
     /// its own opening's pairing over the cable from any other (<see cref="RemotePairing.CableProven"/>,
     /// <see cref="RemotePairing.CableValid"/>).</summary>
     public long Window { get; init; }
-    /// <summary>How the cable secret is used: "cable" (the page in the phone's browser) or "app" (the EmberDeck app, lane
+    /// <summary>How the cable secret is used: "cable" (no app named) or "app" (the EmberDeck app, lane
     /// L2); null for a window without one. A pairing with the cable secret says it (<see cref="PendingPair.Via"/>).</summary>
     public string? CableVia { get; init; }
 }
@@ -124,7 +124,7 @@ public sealed class RemotePairing
     /// <summary>Opens a new window (the previous one, if any, ends). Refused while pairing is locked. With
     /// <paramref name="cable"/> the window also holds a one-time cable secret (<see cref="PairingOffer.CableSecretB64"/>);
     /// <paramref name="cableName"/> is the name adb gave the device (shown and stored for a pairing with that secret);
-    /// <paramref name="cableVia"/> says who uses the secret: "cable" (the browser) or "app" (the EmberDeck app), and the
+    /// <paramref name="cableVia"/> says who uses the secret: "cable" (no app named) or "app" (the EmberDeck app), and the
     /// pairing is named so.</summary>
     /// <exception cref="InvalidOperationException">Too many wrong proofs (German message for the interface).</exception>
     /// <exception cref="ArgumentException">A way over the cable other than "cable" or "app".</exception>

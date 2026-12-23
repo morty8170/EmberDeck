@@ -254,6 +254,70 @@ public sealed class AndroidAppTests : IDisposable
     }
 
     [Fact]
+    public void AddressArgsCarryNoPairingCode()
+    {
+        var home = Lan(Ip(192, 168, 1, 10));
+        Assert.Equal(["-s", "TEST0001", "shell", "am", "start", "-n", AndroidApp.Component, "-a", AndroidApp.OpenAction, "--es", "url", "http://127.0.0.1:47823/", "--es", "lan", home],
+            AndroidApp.AddressArgs("TEST0001", Port, home));
+        // The app itself takes exactly that address without a code (android Connection.CABLE).
+        Assert.Contains("(#pair=[A-Za-z0-9_-]{1,128})?\")", Repository.Read("android/src/io/github/morty8170/emberdeck/Connection.java"), StringComparison.Ordinal);
+        // A Wi-Fi address is needed (without one the app would drop the way it has), and only a private one goes out.
+        Assert.ThrowsAny<ArgumentException>(() => AndroidApp.AddressArgs("TEST0001", Port, null!));
+        Assert.ThrowsAny<ArgumentException>(() => AndroidApp.AddressArgs("TEST0001", Port, "http://192.0.2.10:47823/"));
+        Assert.ThrowsAny<ArgumentException>(() => AndroidApp.AddressArgs("TEST0001", 80, home));
+        Assert.ThrowsAny<ArgumentException>(() => AndroidApp.AddressArgs(Ip(192, 168, 1, 5) + ":5555", Port, home));
+        AdbLocator.CheckArguments(AndroidApp.AddressArgs("TEST0001", Port, home));
+    }
+
+    [Theory]
+    [InlineData("1.0.0", "1.1.0", true)]
+    [InlineData("1.0.9", "1.0.10", true)]
+    [InlineData("1.0", "1.0.1", true)]
+    [InlineData("1.1.0", "1.1.0", false)]
+    [InlineData("1.1", "1.1.0", false)]
+    [InlineData("1.2.0", "1.1.9", false)]
+    [InlineData("1.1.0-beta.1", "1.1.0", false)]
+    [InlineData(null, "1.1.0", false)]
+    [InlineData("1.0.0", null, false)]
+    [InlineData("old", "1.1.0", false)]
+    public void An_older_version_name_is_lower_by_its_numbers(string? installed, string? shipped, bool older) =>
+        Assert.Equal(older, AndroidApp.Older(installed, shipped));
+
+    [Fact]
+    public async Task An_app_on_the_screen_comes_back_after_its_update_by_itself()
+    {
+        // Plugged in with an older app that shows EmberDeck: the round updates it, and because Android ends the running app
+        // with the update, EmberDeck starts it again as its icon does (no address, no code).
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Installed["TEST0001"] = 2;
+        var bridge = Bridge(adb, Apk(versionCode: 3));
+        var asked = new List<string>();
+        bridge.App!.OnScreen = serial => { asked.Add(serial); return true; };
+        await Round(bridge);
+        Assert.Equal(["TEST0001"], asked);
+        Assert.Equal(AndroidAppStates.Current, Assert.Single(bridge.Status.Devices).App!.State);
+        var start = string.Join(' ', AndroidApp.RestartArgs("TEST0001"));
+        Assert.Equal("-s TEST0001 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n io.github.morty8170.emberdeck/.MainActivity", start);
+        for (var i = 0; i < 100 && adb.Count(c => c == start) == 0; i++) await Task.Delay(10);
+        Assert.Equal(1, adb.Count(c => c == start));
+        Assert.True(adb.Taken().FindIndex(IsInstall) < adb.Taken().IndexOf(start));
+        Assert.DoesNotContain(adb.Taken(), c => c.Contains("--es", StringComparison.Ordinal));
+
+        // Not on the screen, or an update that failed: nothing is brought to the front.
+        foreach (var (shown, answer) in new[] { (false, new AdbRun(0, "Success\n", "")), (true, new AdbRun(1, "", "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]\n")) })
+        {
+            var quiet = new FakeAdb { Devices = List(("TEST0001", "device")), InstallAnswer = answer };
+            quiet.Installed["TEST0001"] = 2;
+            var other = Bridge(quiet, Apk(versionCode: 3));
+            other.App!.OnScreen = _ => shown;
+            await Round(other);
+            await Task.Delay(30);
+            Assert.Equal(1, quiet.Count(IsInstall));
+            Assert.DoesNotContain(quiet.Taken(), c => c.Contains(" am start ", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public void ShippedRejectsWrongHash()
     {
         var good = Apk(versionCode: 3, content: "the shipped apk");

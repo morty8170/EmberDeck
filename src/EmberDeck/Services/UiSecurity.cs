@@ -17,10 +17,10 @@ public static class UiSecurity
     public static bool IsAllowedNavigation(string? uri) => uri != null && uri.StartsWith(DashboardOrigin, StringComparison.Ordinal);
 
     /// <summary>Frames: only Wallpaper Engine web wallpapers (sandboxed iframe, Workshop items or own projects) and the
-    /// device center's preview page, nothing from outside.</summary>
+    /// preview page of "Handy &amp; Tablet", nothing from outside.</summary>
     public static bool IsAllowedFrame(string? uri) => uri != null && (BackgroundService.IsWallpaperFrame(uri) || IsPreviewFrame(uri));
 
-    /// <summary>The phone and tablet page as the device center shows it in a frame (live preview). Its data comes from the
+    /// <summary>The phone and tablet page as "Handy &amp; Tablet" shows it in a frame (live preview). Its data comes from the
     /// panel window, never from the host (BridgeDispatcher.Admit ignores it).</summary>
     public const string PreviewPage = "https://emberdeck.local/remote.html";
 

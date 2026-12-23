@@ -243,8 +243,8 @@ public class AdbLocatorTests
     [InlineData(true, "-sTEST0001", "reverse", "--list")] // the serial attached ("-sa" would be the serial "a")
     [InlineData(true, "-t", "3", "-H", "localhost", "-P", "5037", "devices")]
     [InlineData(true, "kill-server")]
-    // After the sub-command, -a is the sub-command's: the VIEW intent of "Seite am Handy öffnen" (finding A1-1).
-    [InlineData(true, "-s", "TEST0001", "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
+    // After the sub-command, -a is the sub-command's: "am start" of the EmberDeck app (finding A1-1).
+    [InlineData(true, "-s", "TEST0001", "shell", "am", "start", "-n", AndroidApp.Component, "-a", AndroidApp.OpenAction, "--es", "url", "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
     public void Only_adbs_own_options_before_the_sub_command_are_checked(bool allowed, params string[] args)
     {
         if (allowed) AdbLocator.CheckArguments(args);
@@ -254,7 +254,7 @@ public class AdbLocatorTests
     [Fact]
     public void An_adb_without_its_pin_never_starts_whatever_its_source()
     {
-        // Finding A1-2: also an adb found in the SDK, an install place or PATH is only started with the hashes pinned for
+        // Also an adb found in the SDK, an install place or PATH is only started with the hashes pinned for
         // it (AdbBridge pins them before the first start).
         var env = WithAdb();
         var locator = new AdbLocator(env);

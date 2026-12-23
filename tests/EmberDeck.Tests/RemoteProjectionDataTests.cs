@@ -403,25 +403,44 @@ public sealed class RemoteProjectionDataTests
         // A push between two updates goes the same way.
         var patch = RemoteProjection.Patch(A("""{"codex":{"status":"Verbunden","sessions":[],"limits":{"rateLimits":{"primary":{"usedPercent":50,"windowDurationMins":300,"resetsAt":1}}}}}"""), RemoteScopes.Agents, new RemoteHandles(), Base);
         Assert.Equal(50, patch["codex"]!["limits"]!["rateLimits"]!["primary"]!["usedPercent"]!.GetValue<double>());
+        // A window whose reset has passed keeps its place without a value; one the plan does not have is not there.
+        var reset = RemoteProjection.Patch(A("""{"claude":{"status":"Bereit","sessions":[],"limits":{"rateLimits":{"primary":{"usedPercent":null,"windowDurationMins":10080,"resetsAt":1},"secondary":null}}}}"""), RemoteScopes.Agents, new RemoteHandles(), Base)["claude"]!["limits"]!["rateLimits"]!;
+        Assert.Null(reset["primary"]!["usedPercent"]);
+        Assert.Equal(10080, reset["primary"]!["windowDurationMins"]!.GetValue<double>());
+        Assert.Null(reset["secondary"]);
+    }
+
+    /* ---------------- the call in Discord (data area "Discord-Sprachkanal") ---------------- */
+
+    [Fact]
+    public void TheCallGoesToADeviceWithItsBeginningAndWithoutItsServer()
+    {
+        var state = A("""{"discord":{"ready":true,"voice":{"id":"222","name":"Lounge","guild_id":"333","since":"2026-12-22T19:47:26+00:00","voice_states":[]}}}""");
+        var voice = RemoteProjection.Snapshot(state, RemoteScopes.DiscordVoice, new RemoteHandles(), Base)["discord"]!["voice"]!.AsObject();
+        Assert.Equal(["id", "name", "since", "voice_states"], voice.Select(p => p.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(new DateTimeOffset(2026, 12, 22, 19, 47, 26, TimeSpan.Zero), DateTimeOffset.Parse(voice["since"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture));
+        // Anything that is no time stays on the PC.
+        state["discord"]!["voice"]!["since"] = "gestern";
+        Assert.Null(RemoteProjection.Snapshot(state, RemoteScopes.DiscordVoice, new RemoteHandles(), Base)["discord"]!["voice"]!["since"]);
     }
 
     /* ---------------- AI approvals (right "KI-Freigaben") ---------------- */
 
-    /// <summary>A real request broker in a folder of its own, the host's approvals over it, and what the PC noticed.</summary>
+    /// <summary>A real request broker in a folder of its own, the host's approvals over it, and what they reported.</summary>
     private sealed class Approvals : IDisposable
     {
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "EmberDeck.RemoteApprovals." + Guid.NewGuid().ToString("N"));
         public readonly RequestBroker Broker;
         public readonly RemoteApprovals Service;
-        /// <summary>The Windows notices on the PC: device|agent|choice, with "|unsicher" when the delivery was uncertain.</summary>
-        public readonly List<string> Notices = [];
+        /// <summary>Test observer of the approval callback: device id|agent|choice, with "|unsicher" when the delivery was uncertain.</summary>
+        public readonly List<string> Reports = [];
         /// <summary>What each agent got as the answer.</summary>
         public readonly List<string> Replies = [];
 
         public Approvals()
         {
             Broker = new RequestBroker(_folder);
-            Service = new RemoteApprovals(Broker, (device, agent, choice, delivered) => Notices.Add($"{device}|{agent}|{choice}" + (delivered ? "" : "|unsicher")));
+            Service = new RemoteApprovals(Broker, (device, agent, choice, delivered) => Reports.Add($"{device}|{agent}|{choice}" + (delivered ? "" : "|unsicher")));
         }
 
         public string Add(string agent, string payload, string[] choices, string method = "PermissionRequest", string connection = "conn-1", bool failing = false) =>
@@ -493,17 +512,17 @@ public sealed class RemoteProjectionDataTests
         var answer = await table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{card["id"]!.GetValue<string>()}}","choice":"accept","device":"PC","key":"{{key}}","sessionId":"x"}"""));
         Assert.True(answer!.GetValue<bool>());
         var decide = Assert.Single(host.Calls, c => c.Name == "agents.decide").Args;
-        Assert.Equal($$"""{"request":"{{key}}","choice":"accept","device":"Demo-Pixel"}""", decide.ToJsonString());
-        // The agent got exactly "accept"; the PC shows a Windows notice that names the device; the request is answered.
+        Assert.Equal($$"""{"request":"{{key}}","choice":"accept","device":"d1"}""", decide.ToJsonString());
+        // The agent got exactly "accept"; the callback receives the device's id, never its name; the request is answered.
         Assert.Equal(["""{"choice":"accept"}"""], approvals.Replies);
-        Assert.Equal(["Demo-Pixel|Claude Code|accept"], approvals.Notices);
+        Assert.Equal(["d1|Claude Code|accept"], approvals.Reports);
         Assert.Empty(approvals.Broker.Read());
 
         // Declining notifies the PC as well.
         approvals.Add("Claude Code", BashRequest, ["accept", "decline"]);
         var next = (await table.RunAsync(device, "agents.requests", A("""{"widget":"w-claude"}""")))!.AsArray().Single()!["id"]!.GetValue<string>();
         await table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{next}}","choice":"decline"}"""));
-        Assert.Equal(["Demo-Pixel|Claude Code|accept", "Demo-Pixel|Claude Code|decline"], approvals.Notices);
+        Assert.Equal(["d1|Claude Code|accept", "d1|Claude Code|decline"], approvals.Reports);
         Assert.Equal("""{"choice":"decline"}""", approvals.Replies[^1]);
     }
 
@@ -530,7 +549,7 @@ public sealed class RemoteProjectionDataTests
         foreach (var choice in new[] { "acceptForSession", "answer", "cancel", "" })
             await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{id}}","choice":"{{choice}}"}""")));
         Assert.Empty(approvals.Replies);
-        Assert.Empty(approvals.Notices);
+        Assert.Empty(approvals.Reports);
     }
 
     [Fact]
@@ -548,14 +567,14 @@ public sealed class RemoteProjectionDataTests
         // A message the device shows as it is (EmberDeck's own text), never a technical one.
         Assert.Equal(late.Message, CommandErrors.Describe(late, "agents.decide"));
         Assert.Equal(["""{"choice":"decline"}"""], approvals.Replies);
-        Assert.Empty(approvals.Notices);
+        Assert.Empty(approvals.Reports);
         // The host's own command checks again by itself (the device's check and its answer are two steps).
         var second = approvals.Add("Claude Code", BashRequest, ["accept", "decline"]);
         var racing = approvals.Broker.Read().Single(r => r.Key == second);
         await approvals.Broker.AnswerAsync(second, "session-1", "conn-1", A("""{"choice":"accept"}"""));
-        var raced = await Assert.ThrowsAsync<InvalidOperationException>(() => approvals.Service.DecideAsync(racing.Key, "decline", "Demo-Pixel"));
+        var raced = await Assert.ThrowsAsync<InvalidOperationException>(() => approvals.Service.DecideAsync(racing.Key, "decline", "d1"));
         Assert.Equal(RemoteApprovals.Gone().Message, raced.Message);
-        Assert.Empty(approvals.Notices);
+        Assert.Empty(approvals.Reports);
     }
 
     [Fact]
@@ -573,7 +592,7 @@ public sealed class RemoteProjectionDataTests
         // Declining makes nothing happen on the PC: it stops the agent's step, so it works while Windows is locked.
         await table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{id}}","choice":"decline"}"""));
         Assert.Equal(["""{"choice":"decline"}"""], approvals.Replies);
-        Assert.Equal(["Demo-Pixel|Claude Code|decline"], approvals.Notices);
+        Assert.Equal(["d1|Claude Code|decline"], approvals.Reports);
     }
 
     [Fact]
@@ -753,7 +772,7 @@ public sealed class RemoteProjectionDataTests
             Assert.Equal("Nur am PC möglich.", (await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{card!["id"]!.GetValue<string>()}}","choice":"accept"}""")))).Message);
         // The host's own command refuses it as well, whoever calls it.
         foreach (var key in new[] { cut, edit })
-            await Assert.ThrowsAsync<RemoteRefused>(() => approvals.Service.DecideAsync(key, "accept", "Demo-Pixel"));
+            await Assert.ThrowsAsync<RemoteRefused>(() => approvals.Service.DecideAsync(key, "accept", "d1"));
         Assert.Empty(approvals.Replies);
         // Declining works.
         await table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{open[1]!["id"]!.GetValue<string>()}}","choice":"decline"}"""));
@@ -765,10 +784,10 @@ public sealed class RemoteProjectionDataTests
     {
         using var approvals = new Approvals();
         var key = approvals.Add("Claude Code", BashRequest, ["accept", "decline"], failing: true);
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => approvals.Service.DecideAsync(key, "decline", "Demo-Pixel"));
-        // The broker's own text reaches the device; the PC hears that the device answered but the delivery is uncertain.
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => approvals.Service.DecideAsync(key, "decline", "d1"));
+        // The broker's own text reaches the device; the report says that the device answered but the delivery is uncertain.
         Assert.Equal("Antwortübertragung fehlgeschlagen. Agent-Sitzung prüfen; keine automatische Zustimmung erfolgt.", error.Message);
-        Assert.Equal(["Demo-Pixel|Claude Code|decline|unsicher"], approvals.Notices);
+        Assert.Equal(["d1|Claude Code|decline|unsicher"], approvals.Reports);
     }
 
     [Fact]

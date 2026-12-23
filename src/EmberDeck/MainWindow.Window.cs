@@ -274,7 +274,23 @@ public partial class MainWindow
     }
     private async Task<object> ToggleOledNowAsync(JsonNode args) { if (_oled.Active) _oled.Stop(); else await _oled.StartAsync(Arg.Str(args, "id"), new WindowInteropHelper(this).Handle, Arg.UInt(args, "key", 0x4F), Arg.Flag(args, "exitOnInput")); return _oled.Active; }
     private object Minimize() { HideDeck(); return true; }
-    /// <summary>Hotkey and notification-area icon: hide EmberDeck or bring it back without stealing focus from a game.</summary>
+    /// <summary>The tray flyout takes focus itself, so IsActive cannot tell if the deck is behind another app.
+    /// A deliberate tray click raises a covered desktop window. A full-screen panel keeps the game's focus.</summary>
+    private void ToggleFromTray()
+    {
+        if (_closed) return;
+        var hidden = DeckHidden;
+        var panel = PanelFullscreen && !_panelMissing;
+        var covered = !hidden && !panel && WindowCover.Covered(new WindowInteropHelper(this).Handle);
+        if (TrayService.ShouldReveal(hidden, covered))
+        {
+            ShowDeck(!panel);
+            if (!panel) WindowCover.ActivateDialog(new WindowInteropHelper(this).Handle);
+        }
+        else HideDeck();
+    }
+
+    /// <summary>Hotkey: hide EmberDeck or bring it back without stealing focus from a game.</summary>
     private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }
     /// <summary>Setting "Auch in der Taskleiste anzeigen" (default off): EmberDeck lives in the notification area.</summary>
     private bool TaskbarButton => _profile?["settings"]?["taskbarButton"]?.GetValue<bool>() == true;
@@ -456,6 +472,7 @@ public partial class MainWindow
     private async Task ResumeAsync()
     {
         if (_closed) return;
+        _batteries.Wake();
         RestoreDisplay(); if (AgentsWanted()) ConnectAgentsAsync().Forget("agents-connect"); _updates.Resumed();
         _cursorGuard.Reinstall();
         try { if (_fps.Revive()) Log.Error("resume-fps", new InvalidOperationException("FPS-Messung nach dem Standby neu gestartet.")); }

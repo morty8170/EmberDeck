@@ -44,12 +44,12 @@ public sealed class RemotePairPromptTests
                     L("Programme und Shortcuts starten", "Start programs and shortcuts"), L("PC-Aktionen", "PC actions"), L("PC-Steuerung", "PC controls"),
                     L("Discord bedienen", "Control Discord"), L("KI-Freigaben", "AI approvals"), L("Alle Datenbereiche", "All data areas")],
                     all.Rights.Select(AutomationProperties.GetName));
-                Assert.Equal(L("Auch Kalender, Notizen, Fotos, Mitteilungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows"),
+                Assert.Equal(L("Auch Kalender, Notizen, Fotos, Meldungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows"),
                     AutomationProperties.GetHelpText(all.Right("data")));
                 Assert.All(all.Rights, box => Assert.False(string.IsNullOrEmpty(AutomationProperties.GetHelpText(box)), (string)box.Tag));
                 // "KI-Freigaben" carries its short note about Wi-Fi, on the card and in its help text.
                 var wifi = L("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.",
-                    "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only in your own home network, safest over the USB cable with the EmberDeck app.");
+                    "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only on your own home network, safest over the USB cable with the EmberDeck app.");
                 Assert.Contains(Logical(all.Right("approvals")).OfType<TextBlock>(), t => t.Text == wifi && t.FontSize >= 12);
                 Assert.EndsWith(wifi, AutomationProperties.GetHelpText(all.Right("approvals")), StringComparison.Ordinal);
                 Assert.DoesNotContain(Logical(all.Right("pcControl")).OfType<TextBlock>(), t => t.Text == wifi);
@@ -185,10 +185,10 @@ public sealed class RemotePairPromptTests
                 Assert.All(dialog.Rights, box => Assert.True(box.IsTabStop && box.MinHeight >= 44 && box.IsChecked == false, (string)box.Tag));
                 // The note about Wi-Fi, and the safer way.
                 Assert.Contains(Logical(window).OfType<TextBlock>(), t => t.Text == L("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.",
-                    "Unencrypted over Wi-Fi – only in your own home network. Safest over the USB cable with the EmberDeck app."));
+                    "Unencrypted over Wi-Fi – only on your own home network. Safest over the USB cable with the EmberDeck app."));
 
-                // Layouts: one card per choice, the new automatic layout chosen.
-                Assert.Equal([L("Neues automatisches Layout", "New automatic layout"), L("Layout „Küche“", "Layout “Küche”")], dialog.Layouts.Select(AutomationProperties.GetName));
+                // Layouts: one card per choice, the one like the PC chosen.
+                Assert.Equal([L("Wie am PC", "Same as the PC"), L("Layout „Küche“", "Layout “Küche”")], dialog.Layouts.Select(AutomationProperties.GetName));
                 Assert.Equal(0, dialog.LayoutIndex);
 
                 // One Tab stop for the layouts, the chosen card; choosing moves it.
@@ -213,10 +213,11 @@ public sealed class RemotePairPromptTests
             }
             finally { window.Close(); }
 
-            var alone = RemotePairPrompt.Build("Testgerät", "123456", "qr", "tablet", RemoteDefaults.Everything, null, owner: null, NativeDialog.Ember);
+            // With phones and tablets only the PC shows no dashboard: nothing is "like the PC" there.
+            var alone = RemotePairPrompt.Build("Testgerät", "123456", "qr", "tablet", RemoteDefaults.Everything, null, owner: null, NativeDialog.Ember, pcShows: false);
             try
             {
-                Assert.Single(alone.Layouts);
+                Assert.Equal(L("Standardseiten", "Default pages"), AutomationProperties.GetName(Assert.Single(alone.Layouts)));
                 Assert.True(alone.Layouts[0].IsChecked);
                 Assert.DoesNotContain(Logical(alone.Window).OfType<TextBlock>(), t => t.Text.Contains(L("geteilt", "shared"), StringComparison.Ordinal));
             }

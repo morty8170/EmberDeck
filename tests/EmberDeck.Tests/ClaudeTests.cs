@@ -13,6 +13,59 @@ public sealed class ClaudeTests : IDisposable
     private JsonNode Payload(string kind = "SessionStart", string id = "test-session") => JsonOptions.Node(new { session_id = id, cwd = _directory, hook_event_name = kind });
     public ClaudeTests() => Directory.CreateDirectory(_directory);
 
+    [Theory]
+    [InlineData(true, false, true, true, false)]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(false, true, true, true, false)]
+    [InlineData(false, false, false, false, false)]
+    [InlineData(false, false, true, false, true)]
+    [InlineData(false, false, false, true, true)]
+    public void LimitProbeRequiresOptInOrManualRefreshOutsideTests(bool test, bool off, bool auto, bool force, bool expected)
+        => Assert.Equal(expected, ClaudeAdapter.ProbeAllowed(test, off, auto, force));
+
+    [Theory]
+    [InlineData(new[] { "--data-dir=C:\\x" }, false)]
+    [InlineData(new[] { "--data-dir=C:\\x", "--inspect-ui=9222" }, true)]
+    [InlineData(new[] { "--inspect-ui" }, true)]
+    [InlineData(new string[0], false)]
+    public void OnlyACopyAProgramDrivesCountsAsAutomatic(string[] args, bool expected)
+        => Assert.Equal(expected, AgentStart.InspectRequested(args));
+
+    [Fact]
+    public void AWindowThePlanDoesNotHaveIsNotShownAndAnExpiredOneKeepsItsPlaceWithoutItsValue()
+    {
+        var telemetry = new ClaudeTelemetry(Notifications);
+        var resetsAt = DateTimeOffset.UtcNow.AddDays(3).ToUnixTimeSeconds();
+        // A plan without the 5-hour limit: Claude names the week alone, also after an earlier report with both.
+        Assert.True(telemetry.ApplyRateLimitEvent(JsonOptions.Node(new { unifiedWindows = new { five_hour = new { utilization = .35, resetsAt }, seven_day = new { utilization = .61, resetsAt } } })));
+        Assert.True(telemetry.ApplyRateLimitEvent(JsonOptions.Node(new { rateLimitType = "seven_day", unifiedWindows = new { seven_day = new { utilization = .71, resetsAt } } })));
+        var limits = telemetry.CurrentLimits()!["rateLimits"]!;
+        Assert.Null(limits["primary"]);
+        Assert.Equal(71, limits["secondary"]!["usedPercent"]!.GetValue<double>());
+        // Its reset passes: known, but without the old value.
+        telemetry.Limits!["rateLimits"]!["secondary"]!["resetsAt"] = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds();
+        var passed = telemetry.CurrentLimits()!["rateLimits"]!["secondary"]!;
+        Assert.Null(passed["usedPercent"]);
+        Assert.Equal(10080, passed["windowDurationMins"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void StreamLimitsAcceptSeparateAndCombinedEventsWithoutInventingUsage()
+    {
+        var telemetry = new ClaudeTelemetry(Notifications);
+        var resetsAt = DateTimeOffset.UtcNow.AddHours(2).ToUnixTimeSeconds();
+        Assert.False(telemetry.ApplyRateLimitEvent(JsonOptions.Node(new { rateLimitType = "five_hour", resetsAt })));
+        Assert.False(telemetry.ApplyRateLimitEvent(JsonOptions.Node(new { rateLimitType = "seven_day_opus", utilization = .19, resetsAt })));
+        Assert.True(telemetry.ApplyRateLimitEvent(JsonOptions.Node(new { rateLimitType = "five_hour", utilization = .19, resetsAt })));
+        Assert.True(telemetry.ApplyRateLimitEvent(JsonOptions.Node(new { rateLimitType = "seven_day", utilization = .52, resetsAt })));
+        var limits = telemetry.CurrentLimits()!["rateLimits"]!;
+        Assert.Equal(19, limits["primary"]!["usedPercent"]!.GetValue<double>());
+        Assert.Equal(52, limits["secondary"]!["usedPercent"]!.GetValue<double>());
+        Assert.True(telemetry.ApplyRateLimitEvent(JsonOptions.Node(new { unifiedWindows = new {
+            five_hour = new { utilization = .35, resetsAt }, seven_day = new { utilization = .61, resetsAt } } })));
+        Assert.Equal(35, telemetry.CurrentLimits()!["rateLimits"]!["primary"]!["usedPercent"]!.GetValue<double>());
+    }
+
     [Fact]
     public void StatuslineMapsIndependentLimitsWithoutConfusingContextOrCost()
     {
@@ -48,7 +101,14 @@ public sealed class ClaudeTests : IDisposable
         input["rate_limits"] = JsonOptions.Node(new { seven_day = new { used_percentage = 100, resets_at = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds() } });
         telemetry.Apply(input, true, true);
         Assert.Equal(10080, telemetry.CurrentLimits()!["rateLimits"]!["secondary"]!["windowDurationMins"]!.GetValue<int>());
+        // A session that has asked Claude nothing yet names no limits: what is known about the account stays, with its time.
+        var known = telemetry.LimitsAt;
         input.AsObject().Remove("rate_limits");
+        telemetry.Apply(input, true, true);
+        Assert.Equal(100, telemetry.CurrentLimits()!["rateLimits"]!["secondary"]!["usedPercent"]!.GetValue<double>());
+        Assert.Equal(known, telemetry.LimitsAt);
+        // Named without the week: it is gone.
+        input["rate_limits"] = JsonNode.Parse("{}");
         telemetry.Apply(input, true, true);
         Assert.Null(telemetry.CurrentLimits()!["rateLimits"]!["secondary"]);
     }
@@ -69,10 +129,14 @@ public sealed class ClaudeTests : IDisposable
         var stop = Payload("Stop"); stop["last_assistant_message"] = "Done";
         telemetry.Apply(stop, false, true); telemetry.Apply(stop, false, true);
         notification["notification_type"] = "idle_prompt"; telemetry.Apply(notification, false, true);
-        Assert.Equal(2, notifications.Read().Length);
+        // The question is over with the turn; its end is reported once.
+        Assert.Equal("Claude-Antwort beendet", Assert.Single(notifications.Read()).Title);
         Assert.Equal("Done", telemetry.Sessions["test-session"]["output"]!.GetValue<string>());
-        telemetry.Apply(Payload("UserPromptSubmit"), false, true); telemetry.Apply(stop, false, true);
-        Assert.Equal(3, notifications.Read().Length);
+        // The next round takes the place of the last one.
+        telemetry.Apply(Payload("UserPromptSubmit"), false, true);
+        Assert.Empty(notifications.Read());
+        telemetry.Apply(stop, false, true);
+        Assert.Single(notifications.Read());
         telemetry.Apply(Payload("SessionEnd"), false, true);
         Assert.Equal("ended", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
     }
@@ -98,11 +162,26 @@ public sealed class ClaudeTests : IDisposable
         // Expected rejections have their own type, so the hook handler answers them without an error line in the log
         // (they were 91 % of all log lines).
         Assert.Throws<ClaudeSessionRejectedException>(() => telemetry.Apply(Payload("PermissionRequest"), false, false));
-        var wrongProject = Payload("Stop"); wrongProject["cwd"] = Path.GetTempPath();
-        Assert.Throws<ClaudeSessionRejectedException>(() => telemetry.Apply(wrongProject, false, true));
+        var elsewhere = Payload("Stop");
+        // Only a local folder, never a network or device path.
+        foreach (var wrong in new[] { @"\\server\share", "//server/share", @"\\?\C:\Windows", @"\\.\C:\" })
+        {
+            elsewhere["cwd"] = wrong;
+            Assert.Throws<ClaudeSessionRejectedException>(() => telemetry.Apply(elsewhere, false, true));
+        }
+        elsewhere["cwd"] = "relative";
+        Assert.Throws<InvalidDataException>(() => telemetry.Apply(elsewhere, false, true));
+        // A session nobody knows still needs an existing project.
+        var stranger = Payload("Stop", "unknown"); stranger["cwd"] = Path.Combine(_directory, "missing");
+        Assert.Throws<ClaudeSessionRejectedException>(() => telemetry.Apply(stranger, false, true));
         Assert.Throws<ClaudeSessionRejectedException>(() => telemetry.Apply(Payload("Stop", "unknown"), false, false));
         Assert.Throws<InvalidDataException>(() => telemetry.Apply(JsonOptions.Node(new { session_id = "", cwd = _directory }), false, true));
         Assert.Equal("idle", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
+        // Claude reports the folder it works in, which changes with "cd": the session goes on in its own project.
+        elsewhere["cwd"] = Path.GetTempPath();
+        telemetry.Apply(elsewhere, false, true);
+        Assert.Equal("completed", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
+        Assert.Equal(_directory, telemetry.Sessions["test-session"]["cwd"]!.GetValue<string>());
     }
     [Fact]
     public void ManagedSessionIgnoresDuplicateObserverHooksAndRecordsFailures()

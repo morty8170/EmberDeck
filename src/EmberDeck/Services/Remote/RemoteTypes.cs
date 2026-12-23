@@ -3,7 +3,8 @@ using System.Net;
 namespace EmberDeck.Services.Remote;
 
 // Shared shapes of the phone and tablet display ("Fernanzeige"). Kept in one file so the parallel parts of the feature
-// (security, pairing, projection, commands, sessions, server) agree on them. No behaviour here.
+// (security, pairing, projection, commands, sessions, server) agree on them. No behaviour here but
+// the limits of a reported screen size.
 
 /// <summary>Where EmberDeck is shown: the panel next to the PC, phones and tablets, or both. Stored in remote.json, never in
 /// the profile (a profile switch or import must not change it).</summary>
@@ -47,8 +48,48 @@ public enum RemoteScopes
     All = System | Media | Weather | Games | HomeAssistant | Agents | Calendar | Notes | Photos | Notifications | DiscordVoice | Friends | Windows,
 }
 
-/// <summary>The CSS viewport a device reported (for "size like the device" in the preview).</summary>
-public sealed record Viewport(int W, int H, double Dpr);
+/// <summary>The CSS viewport a device reported (for "size like the device" in the preview). Every way in (the hello frame
+/// over the socket and over HTTP, a session's "vis" frames, the stored record) takes a size through <see cref="Side"/> and
+/// <see cref="Usable"/>, so one limit holds everywhere.</summary>
+public sealed record Viewport(int W, int H, double Dpr)
+{
+    /// <summary>The CSS pixels a side of a phone or tablet has: below, a keyboard covers the page or the window is not
+    /// laid out yet; above, it is no phone or tablet. The interface draws the same sizes (deviceSizes.ts fromDevice).</summary>
+    public const int MinSide = 240, MaxSide = 4096;
+    /// <summary>The largest pixel ratio that counts.</summary>
+    public const double MaxDpr = 10;
+
+    /// <summary>A reported side within the limits, else null.</summary>
+    internal static int? Side(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<int>(out var side) && side is >= MinSide and <= MaxSide ? side : null;
+
+    /// <summary>A reported pixel ratio within the limits, else 1.</summary>
+    internal static double Ratio(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<double>(out var ratio) && ratio is > 0 and <= MaxDpr ? ratio : 1;
+
+    /// <summary><paramref name="viewport"/> when its size and ratio are within the limits (its screen without what is not),
+    /// else null.</summary>
+    internal static Viewport? Usable(Viewport? viewport) =>
+        viewport is { W: >= MinSide and <= MaxSide, H: >= MinSide and <= MaxSide, Dpr: > 0 and <= MaxDpr } ? viewport with { Screen = DeviceScreen.Usable(viewport.Screen) } : null;
+
+    /// <summary>What is known after a report: the reported size when it is usable, else the one before; a report without a
+    /// platform (a browser that shows itself as a desktop) keeps the last known one, since a pairing never moves to another
+    /// device. Its screen: <see cref="DeviceScreen.Known"/>.</summary>
+    internal static Viewport? Known(Viewport? reported, Viewport? before)
+    {
+        var last = Usable(before);
+        return Usable(reported) is { } now ? now with { Platform = now.Platform ?? last?.Platform, Screen = DeviceScreen.Known(now.Screen, last?.Screen) } : last;
+    }
+
+    /// <summary>Generic preview frame only. Never used for access decisions, no model or user-agent string.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Platform { get; init => field = value is "ios" or "android" ? value : null; }
+
+    /// <summary>The device's whole screen and its page for each way it has been held (null: never said). For the preview only,
+    /// as <see cref="Platform"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DeviceScreen? Screen { get; init; }
+}
 
 /// <summary>One paired phone or tablet, as remote-devices.bin (DPAPI) keeps it. <paramref name="Form"/> is "phone" or
 /// "tablet"; <paramref name="LayoutId"/> names an entry of profile.deviceLayouts (null = none assigned yet);
@@ -67,8 +108,8 @@ public sealed record RemoteDevice(
     DateTimeOffset LastSeen)
 {
     /// <summary>"PC-Aktionen" (ruling R42): with at least <see cref="RemoteTier.Control"/>, the device may run the actions of
-    /// the PC actions widget (lock, screens off, sleep, hibernate, sign out, restart, shut down). Off for every new device
-    /// and for a stored one without the field.</summary>
+    /// the PC actions widget (lock, screens off, sleep, hibernate, sign out, restart, shut down). A new device gets what the
+    /// device defaults say (<see cref="RemoteDefaults"/>); off for a stored one without the field.</summary>
     public bool PcActions { get; init; }
 
     /// <summary>"PC-Steuerung" (E10): with at least <see cref="RemoteTier.Control"/>, brightness, "Nicht stören", power
@@ -83,9 +124,21 @@ public sealed record RemoteDevice(
     /// Code and Codex. Off for a stored device without the field.</summary>
     public bool AgentApprovals { get; init; }
 
+    /// <summary>Optional design override for this pairing, independent of the shared layout.</summary>
+    public string? InterfaceDesign { get; init; }
+    internal static string? DesignOrNull(string? value) => value is "classic" or "glass" ? value : null;
+    /// <summary>Initial view in the PC layout editor for this pairing; never a lock on the device.</summary>
+    public string? PreferredOrientation { get; init; }
+    internal static string? OrientationOrNull(string? value) => value is "portrait" or "landscape" ? value : null;
+
     /// <summary>What the device last said it runs as, from its hello (e.g. "app 1.0.0 · WebView 124"; null: a browser or
     /// not known): for display and diagnosis only, never for a security decision.</summary>
     public string? LastClient { get; init; }
+
+    /// <summary>The Wi-Fi address of this PC the EmberDeck app on this device last got over the cable
+    /// (AndroidApp.LanFor); "" when there was none to give (no LAN listener ran then); null when not known (a browser, or
+    /// paired before EmberDeck kept it). Only to tell whether plugging the phone in helps, never for a decision about rights.</summary>
+    public string? AppLan { get; init; }
 }
 
 /// <summary>How a device paired (PendingPair.Via, PairRequest.Via, the pairing dialog).</summary>
@@ -95,7 +148,7 @@ public static class RemotePairVia
     public const string Qr = "qr";
     /// <summary>The short code typed by hand.</summary>
     public const string Code = "code";
-    /// <summary>The page EmberDeck opened in the phone's browser over the USB cable.</summary>
+    /// <summary>A one-time secret for the cable that names no app (EmberDeck itself opens only <see cref="App"/>).</summary>
     public const string Cable = "cable";
     /// <summary>The EmberDeck app on an Android phone, opened by EmberDeck over the USB cable.</summary>
     public const string App = "app";
@@ -114,6 +167,10 @@ public sealed record AndroidAppState(string State, int? Installed, int Shipped, 
     /// <summary>The version name of the APK this EmberDeck ships, or null when not known.</summary>
     public string? ShippedName { get; init; }
 }
+
+/// <summary>The EmberDeck app this EmberDeck ships, as the ready frame tells every device: its version code, and whether
+/// plugging the phone in updates an older one by itself ("App automatisch aktualisieren").</summary>
+public sealed record RemoteShippedApp(int VersionCode, bool AutoUpdate);
 
 /// <summary>What <see cref="AndroidAppState.State"/> says.</summary>
 public static class AndroidAppStates

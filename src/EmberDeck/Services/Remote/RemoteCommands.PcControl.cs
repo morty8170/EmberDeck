@@ -12,9 +12,8 @@ namespace EmberDeck.Services.Remote;
 // Every change from a device names a widget of its dashboard that offers it (an OLED widget or the PC controls' OLED tile
 // …) and takes what that widget saved on the PC (monitor, emergency key, "Nicht stören" of the kitchen timer), never the
 // device's values for those; monitors and windows are named by the session's handles only. Nothing changes while Windows
-// is locked or away (nobody at the PC would see it), and the PC shows a notice that names the device ("PC-Steuerung vom
-// Gerät"): for every change, but for a continuous input (a brightness slider, "+1 Minute" of a timer) once per device,
-// kind and target within PcControlNoticeQuiet.
+// is locked or away. Each change is reported once (RemoteHostHooks.PcControl), continuous input once per device, kind
+// and target within ContinuousQuiet (a brightness slider, "+1 Minute" of a timer).
 // Moving windows between monitors (windows.move) stays on the PC, as do the panel's own timer hand-over (timer.adopt) and
 // the power plan list (a device reads the plans from its state, data area System).
 public sealed partial class RemoteCommandTable
@@ -23,8 +22,8 @@ public sealed partial class RemoteCommandTable
     /// window's handle.</summary>
     internal const string MonitorHandle = "monitor", WindowHandle = "window";
 
-    /// <summary>A continuous input (slider, repeated "+1 Minute") notifies once per device, kind and target in this time.</summary>
-    internal static readonly TimeSpan PcControlNoticeQuiet = TimeSpan.FromSeconds(30);
+    /// <summary>A continuous input (slider, repeated "+1 Minute") is reported once per device, kind and target in this time.</summary>
+    internal static readonly TimeSpan ContinuousQuiet = TimeSpan.FromSeconds(30);
 
     /// <summary>The PC controls' tiles when a widget has not chosen any (types.ts defaultControlTiles; a test compares).</summary>
     internal static readonly FrozenSet<string> DefaultControlTiles = new[] { "volume", "oled", "mic", "dnd" }.ToFrozenSet(StringComparer.Ordinal);
@@ -32,7 +31,7 @@ public sealed partial class RemoteCommandTable
     /// <summary>The emergency key of the OLED cover when the widget saved none: "O" (Controls.tsx).</summary>
     private const uint DefaultOledKey = 0x4F;
 
-    private readonly Dictionary<(string Device, string What, string Target), DateTimeOffset> _pcControlNoticeAt = [];
+    private readonly Dictionary<(string Device, string What, string Target), DateTimeOffset> _reportedAt = [];
 
     static partial void RegisterPcControl(Dictionary<string, Entry> entries)
     {
@@ -45,7 +44,7 @@ public sealed partial class RemoteCommandTable
         // Window titles leave the PC only with the data area "Fenster", and only for a window switcher on its dashboard.
         entries["windows.list"] = View(RemoteScopes.Windows, async (t, c) => WindowList(c, await t.Host("windows.list", t.WindowSwitcherShown(c))));
         // ---- changes ("Bedienen" with the right "PC-Steuerung") ----
-        // Without "value" it reads the monitor's brightness (DDC/CI), which changes nothing and tells nobody.
+        // Without "value" it reads the monitor's brightness (DDC/CI), which changes nothing and is not reported.
         entries["display.brightness"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.Brightness(c));
         entries["oled.toggle"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.ToggleOled(c));
         entries["dnd.set"] = Control(RemoteScopes.None, Grant.PcControl, (t, c) => t.SetDnd(c));
@@ -155,14 +154,14 @@ public sealed partial class RemoteCommandTable
     /* ---------------- changes ---------------- */
 
     /// <summary>A monitor's brightness (0–100) through the PC controls' brightness tile; without "value" it is read. A
-    /// slider sends many values: one notice per device and monitor within <see cref="PcControlNoticeQuiet"/>.</summary>
+    /// slider sends many values: one report per device and monitor within <see cref="ContinuousQuiet"/>.</summary>
     private async Task<JsonNode?> Brightness(Call c)
     {
         Offering(c, null, "brightness");
         var monitor = Resolve(c, MonitorHandle, "id");
         if (c.Args["value"] is null) return await Host("display.brightness", new() { ["id"] = monitor });
         var value = Arg.OptNumber(c.Args, "value") is { } given && double.IsFinite(given) && given is >= 0 and <= 100 ? (uint)Math.Round(given) : throw Arg.Invalid("value");
-        return await Changing(c, Loc.T("Helligkeit", "Brightness"), monitor, () => Host("display.brightness", new() { ["id"] = monitor, ["value"] = value }));
+        return await Changing(c, "brightness", monitor, () => Host("display.brightness", new() { ["id"] = monitor, ["value"] = value }));
     }
 
     /// <summary>OLED protection: on with the widget's saved monitor, emergency key and "end on input" (the PC controls'
@@ -183,7 +182,7 @@ public sealed partial class RemoteCommandTable
             args["key"] = Number(config["hotkey"]) is { } key && key is >= 1 and <= 255 ? (uint)key : DefaultOledKey;
             args["exitOnInput"] = Flag(config["exitOnInput"]) == true;
         }
-        return await Changing(c, on ? Loc.T("OLED-Schutz ein", "OLED protection on") : Loc.T("OLED-Schutz aus", "OLED protection off"), null,
+        return await Changing(c, on ? "oled on" : "oled off", null,
             () => Host("oled.toggle", args));
     }
 
@@ -193,7 +192,7 @@ public sealed partial class RemoteCommandTable
     {
         Offering(c, "dnd", "dnd");
         var on = Arg.Bool(c.Args, "on");
-        return await Changing(c, on ? Loc.T("Nicht stören ein", "Do not disturb on") : Loc.T("Nicht stören aus", "Do not disturb off"), null,
+        return await Changing(c, on ? "dnd on" : "dnd off", null,
             () => Host("dnd.set", new() { ["on"] = on }));
     }
 
@@ -202,7 +201,7 @@ public sealed partial class RemoteCommandTable
     {
         Offering(c, "powerplan", "powerplan");
         var plan = Resolve(c, RemoteHandles.PowerPlan, "id");
-        var answer = await Changing(c, Loc.T("Energiesparplan", "Power plan"), null, () => Host("power.setPlan", new() { ["id"] = plan }));
+        var answer = await Changing(c, "power plan", null, () => Host("power.setPlan", new() { ["id"] = plan }));
         if (answer is not JsonObject state) return null;
         var power = new JsonObject();
         if (state.ContainsKey("active")) power["active"] = Text(state["active"]) is { } active ? c.Caller.Handles.Handle(RemoteHandles.PowerPlan, active) : null;
@@ -215,52 +214,42 @@ public sealed partial class RemoteCommandTable
     /// <summary>The kitchen timer of a timer widget on the device's dashboard: start (or go on), pause, reset, a new length
     /// ("minutes", 1–1440) or more time ("minutes", up to 120). "Nicht stören" while it runs comes from the widget's saved
     /// setting on the PC and the saved profile's "Nicht stören" (the panel's own start sends its live one; a switch on the
-    /// panel within its autosave delay may not be saved yet). More time is a repeated tap: one notice per device and timer
-    /// within <see cref="PcControlNoticeQuiet"/>; every other change has its own.</summary>
+    /// panel within its autosave delay may not be saved yet). More time is a repeated tap: one report per device and timer
+    /// within <see cref="ContinuousQuiet"/>; every other change has its own.</summary>
     private async Task<JsonNode?> KitchenTimer(Call c, string method)
     {
         var widget = Offering(c, "timer", null);
         var id = Text(widget["id"])!;
         var args = new JsonObject { ["id"] = id };
-        string what;
         switch (method)
         {
             case "timer.start":
                 args["dnd"] = Flag(Config(widget)["timerDnd"]) == true;
-                what = Loc.T("Küchentimer gestartet", "Kitchen timer started");
                 break;
-            case "timer.pause": what = Loc.T("Küchentimer angehalten", "Kitchen timer paused"); break;
-            case "timer.reset": what = Loc.T("Küchentimer zurückgesetzt", "Kitchen timer reset"); break;
+            case "timer.pause" or "timer.reset" or "timer.dismiss": break;
             case "timer.set" when c.Args["seconds"] is not null:
                 // An own length (the picker): whole seconds, 1 second to a day.
                 var length = Arg.Int(c.Args, "seconds", 0);
                 if (length < 1 || length > TimerService.MaxSeconds) throw Arg.Invalid("seconds");
                 args["seconds"] = length;
-                var clock = length >= 3600 ? $"{length / 3600}:{length % 3600 / 60:00}:{length % 60:00}" : $"{length / 60}:{length % 60:00}";
-                what = Loc.T($"Küchentimer auf {clock}", $"Kitchen timer set to {clock}");
                 break;
             case "timer.set":
-                var minutes = Minutes(c.Args, 1, TimerService.MaxSeconds / 60);
-                args["minutes"] = minutes;
-                var shown = Math.Round(minutes).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                what = Loc.T($"Küchentimer auf {shown} Minuten", $"Kitchen timer set to {shown} minutes");
+                args["minutes"] = Minutes(c.Args, 1, TimerService.MaxSeconds / 60);
                 break;
-            case "timer.dismiss": what = Loc.T("Küchentimer-Alarm beendet", "Kitchen timer alarm ended"); break;
             default:
                 args["minutes"] = Minutes(c.Args, 0.5, 120);
-                what = Loc.T("Küchentimer verlängert", "Kitchen timer extended");
                 break;
         }
-        var answer = await Changing(c, what, method == "timer.extend" ? id : null, () => Host(method, args));
+        var answer = await Changing(c, method, method == "timer.extend" ? id : null, () => Host(method, args));
         return KitchenTimers(answer, new HashSet<string>(StringComparer.Ordinal) { id });
     }
 
-    /// <summary>A window of the list to the front, by this session's handle only. The notice never names the window.</summary>
+    /// <summary>A window of the list to the front, by this session's handle only. The report never names the window.</summary>
     private async Task<JsonNode?> FocusWindow(Call c)
     {
         Offering(c, "windows", null);
         var window = Resolve(c, WindowHandle, "id");
-        return await Changing(c, Loc.T("Fenster nach vorne", "Window to the front"), null, () => Host("windows.focus", new() { ["id"] = window }));
+        return await Changing(c, "window to front", null, () => Host("windows.focus", new() { ["id"] = window }));
     }
 
     /* ---------------- helpers ---------------- */
@@ -286,35 +275,34 @@ public sealed partial class RemoteCommandTable
     private static double Minutes(JsonObject args, double min, double max) =>
         Arg.OptNumber(args, "minutes") is { } minutes && double.IsFinite(minutes) && minutes >= min && minutes <= max ? minutes : throw Arg.Invalid("minutes");
 
-    /// <summary>A change on the PC from a device: never while the Windows session is locked or not at this screen (nobody
-    /// would see it); otherwise the PC gets a notice naming the device ("PC-Steuerung vom Gerät", before the change runs),
-    /// then <paramref name="change"/> runs. A continuous input (<paramref name="target"/>: the monitor of a slider, the
-    /// timer of "+1 Minute") notifies once per device, kind and target within <see cref="PcControlNoticeQuiet"/>, and only
-    /// a change that went through counts for that: a failed one lets the next one notify again. Every other change always
-    /// notifies.</summary>
+    /// <summary>A change on the PC from a device: never while the Windows session is locked; reported with
+    /// <paramref name="what"/> (fixed words), then <paramref name="change"/> runs. A continuous input
+    /// (<paramref name="target"/>: the monitor of a slider, the timer of "+1 Minute") is reported once per device, kind and target within <see cref="ContinuousQuiet"/>, and only
+    /// a change that went through counts for that: after a failed one the next one is reported again. Every other change
+    /// always is.</summary>
     private async Task<JsonNode?> Changing(Call c, string what, string? target, Func<Task<JsonNode?>> change)
     {
         if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
         (string, string, string)? key = target == null ? null : (c.Caller.Device.Id, what, target);
-        var notify = true;
+        var report = true;
         DateTimeOffset? before = null;
         if (key is { } k)
-            lock (_pcControlNoticeAt)
+            lock (_reportedAt)
             {
                 var now = DateTimeOffset.UtcNow;
-                if (_pcControlNoticeAt.TryGetValue(k, out var at)) before = at;
-                notify = before is not { } last || now - last >= PcControlNoticeQuiet;
-                // Held while the change runs (two values of one slider must not both notify), given back if it fails.
-                if (notify) _pcControlNoticeAt[k] = now;
+                if (_reportedAt.TryGetValue(k, out var at)) before = at;
+                report = before is not { } last || now - last >= ContinuousQuiet;
+                // Held while the change runs (two values of one slider are one report), given back if it fails.
+                if (report) _reportedAt[k] = now;
             }
-        if (notify) _hooks.PcControl?.Invoke(c.Caller, what);
+        if (report) _hooks.PcControl?.Invoke(c.Caller, what);
         try { return await change(); }
-        catch when (notify && key is { } failed)
+        catch when (report && key is { } failed)
         {
-            lock (_pcControlNoticeAt)
+            lock (_reportedAt)
             {
-                if (before is { } last) _pcControlNoticeAt[failed] = last;
-                else _pcControlNoticeAt.Remove(failed);
+                if (before is { } last) _reportedAt[failed] = last;
+                else _reportedAt.Remove(failed);
             }
             throw;
         }

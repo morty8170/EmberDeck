@@ -489,7 +489,8 @@ public sealed class RemotePairingTests : IDisposable
 
         var choices = RemotePairPrompt.LayoutChoices([new("layout-a", "Küche"), new("layout-b", "Flur‮")]);
         Assert.Equal([null, "layout-a", "layout-b"], choices.Select(c => c.Id));
-        Assert.Equal(L("Neues automatisches Layout", "New automatic layout"), choices[0].Label);
+        Assert.Equal(L("Wie am PC", "Same as the PC"), choices[0].Label);
+        Assert.Equal(L("Standardseiten", "Default pages"), RemotePairPrompt.LayoutChoices(null, pcShows: false)[0].Label);
         // The existing layout itself (shared with the device that has it), not a copy "like" it.
         Assert.Equal(L("Layout „Küche“", "Layout “Küche”"), choices[1].Label);
         Assert.Contains("Flur[U+202E]", choices[2].Label);

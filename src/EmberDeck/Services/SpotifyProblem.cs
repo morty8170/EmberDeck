@@ -89,17 +89,17 @@ public static class SpotifyProblem
         SpotifyProblemKind.ClientIdFormat => Loc.T("Die Client-ID hat 32 Zeichen (0–9, a–f). Bitte aus dem Spotify-Entwicklerbereich neu kopieren.",
             "The client ID has 32 characters (0-9, a-f). Please copy it again from the Spotify developer dashboard."),
         SpotifyProblemKind.RedirectUri => Loc.T($"Spotify kennt die Weiterleitungsadresse nicht. In der Spotify-App mit dieser Client-ID genau {SpotifyService.RedirectUri} eintragen, „Add“ und unten „Save“ klicken.",
-            $"Spotify does not know the redirect address. In the Spotify app with this client ID, enter exactly {SpotifyService.RedirectUri}, click \"Add\" and then \"Save\" at the bottom."),
+            $"Spotify does not know the redirect address. In the Spotify app with this client ID, enter exactly {SpotifyService.RedirectUri}, click “Add” and then “Save” at the bottom."),
         SpotifyProblemKind.ClientUnknown => Loc.T("Spotify kennt diese Client-ID nicht. Die Client-ID der App im Spotify-Entwicklerbereich prüfen.",
             "Spotify does not know this client ID. Check the app's client ID in the Spotify developer dashboard."),
         SpotifyProblemKind.NotAllowedUser => Loc.T("Dieses Spotify-Konto ist für die App nicht freigegeben. Im Spotify-Entwicklerbereich unter „User Management“ eintragen.",
-            "This Spotify account is not allowed for the app. Add it under \"User Management\" in the Spotify developer dashboard."),
+            "This Spotify account is not allowed for the app. Add it under “User Management” in the Spotify developer dashboard."),
         SpotifyProblemKind.OwnerNoPremium => Loc.T("Spotify lehnt die App ab: Ihr Besitzer braucht Spotify Premium.", "Spotify rejects the app: its owner needs Spotify Premium."),
-        SpotifyProblemKind.Denied => Loc.T("Anmeldung bei Spotify abgelehnt.", "Sign-in with Spotify was declined."),
+        SpotifyProblemKind.Denied => Loc.T("Anmeldung bei Spotify abgelehnt.", "The Spotify sign-in was declined."),
         SpotifyProblemKind.Timeout => Loc.T("Die Spotify-Anmeldung wurde nicht rechtzeitig abgeschlossen.", "The Spotify sign-in was not finished in time."),
         SpotifyProblemKind.PortBusy => Loc.T($"Port {SpotifyService.CallbackPort} ist belegt. Ein anderes Programm nutzt ihn gerade.", $"Port {SpotifyService.CallbackPort} is in use. Another program is using it."),
-        SpotifyProblemKind.RateLimited => Loc.T("Spotify bittet um eine kurze Pause.", "Spotify asks for a short pause."),
-        _ => Loc.T("Spotify hat keinen Zugang ausgestellt. Client-ID und Weiterleitungsadresse der App prüfen.", "Spotify did not issue access. Check the app's client ID and redirect address."),
+        SpotifyProblemKind.RateLimited => Loc.T("Spotify bittet um eine kurze Pause.", "Spotify asks for a short break."),
+        _ => Loc.T("Spotify hat keinen Zugang ausgestellt. Client-ID und Weiterleitungsadresse der App prüfen.", "Spotify did not grant access. Check the app's client ID and redirect address."),
     };
 
     private static bool Has(string text, string part) => text.Contains(part, StringComparison.OrdinalIgnoreCase);

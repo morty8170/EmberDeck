@@ -7,6 +7,93 @@ public sealed class HardwareTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "EmberDeck.HardwareTests." + Guid.NewGuid().ToString("N"));
     [Fact]
+    public void Windows_clocks_fill_missing_sensors_and_history_without_using_bus_or_empty_values()
+    {
+        List<SensorReading> readings = [
+            new("/intelcpu/0/clock/0", "Bus Speed", "Intel", "Clock", "MHz", 100),
+            new("/intelcpu/0/clock/1", "P-Core #1", "Intel", "Clock", "MHz", null)
+        ];
+        HardwareService.AddWindowsClocks(readings, () => new([0, 3600, 4800, uint.MaxValue], Estimated: false));
+        Assert.Equal(4200, readings.Single(s => s.Id == "windows/cpu/clock/0").Value);
+        Assert.Equal(4800, readings.Single(s => s.Id == "windows/cpu/clock/1").Value);
+        Assert.Equal(4200, HistoryMetrics.From(readings, (null, null), null).Single(s => s.Key == "cpu.clock").Value);
+        readings.Clear();
+        HardwareService.AddWindowsClocks(readings, () => new([0], Estimated: false));
+        Assert.Empty(readings);
+    }
+
+    [Fact]
+    public void An_estimated_clock_is_named_so_and_draws_no_history()
+    {
+        List<SensorReading> readings = [];
+        HardwareService.AddWindowsClocks(readings, () => new([3600, 3600], Estimated: true));
+        var clock = Assert.Single(readings);
+        Assert.Equal(("windows/cpu/clock/2", "Takt (Schätzung)", 3600d), (clock.Id, clock.Name, clock.Value));
+        Assert.Null(HistoryMetrics.From(readings, (null, null), null).Single(s => s.Key == "cpu.clock").Value);
+    }
+
+    [Fact]
+    public void Windows_performance_counter_gives_the_real_clock_of_each_core()
+    {
+        // Two cores at 3000 MHz nominal, one of them with turbo, and a slower efficiency core; the sums are left out.
+        var clocks = WindowsCpuClock.FromPerformance([("0,2", 50), ("_Total", 90), ("0,0", 150), ("0,_Total", 90), ("0,1", 100)], [3000, 3000, 2000]);
+        Assert.Equal([4500, 3000, 1000], clocks);
+        // A parked core does not pull the average down, and a wrong number of processors gives no guess.
+        Assert.Equal([3000], WindowsCpuClock.FromPerformance([("0,0", 0), ("0,1", 100)], [3000, 3000]));
+        Assert.Empty(WindowsCpuClock.FromPerformance([("0,0", 100)], [3000, 3000]));
+    }
+
+    [Fact]
+    public async Task Windows_clock_reads_nothing_first_and_then_plausible_values()
+    {
+        using var clock = new WindowsCpuClock();
+        var first = clock.Read();
+        Assert.True(first.Estimated || first.Mhz.Count == 0);
+        await Task.Delay(300);
+        // Turbo counters may be missing on a virtual machine: then the value says that it is an estimate.
+        var second = clock.Read();
+        Assert.NotEmpty(second.Mhz);
+        Assert.All(second.Mhz, mhz => Assert.InRange(mhz, 1, 20000));
+    }
+
+    [Fact]
+    public void A_counter_that_failed_for_a_moment_is_tried_again()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var asked = 0;
+        Func<IReadOnlyList<(string, double)>?> counter = () => [("0,0", 150)];
+        using var clock = new WindowsCpuClock(() => { asked++; return counter(); }, () => [(3000u, 3000u)], () => now);
+        (double Mhz, bool Estimated) Read() { var c = clock.Read(); return (Assert.Single(c.Mhz), c.Estimated); }
+        Assert.Equal((4500, false), Read());
+        counter = () => throw new InvalidOperationException("PDH");
+        Assert.Equal((3000, true), Read());
+        asked = 0;
+        Assert.Equal((3000, true), Read()); // not with every update
+        Assert.Equal(0, asked);
+        now += WindowsCpuClock.RetryAfter;
+        counter = () => null; // opened again: the first reading has no value yet, the estimate stays
+        Assert.Equal((3000, true), Read());
+        counter = () => [("0,0", 150)];
+        Assert.Equal((4500, false), Read());
+        counter = () => null; // without a failure before it, nothing is shown instead of a wrong value
+        Assert.Empty(clock.Read().Mhz);
+    }
+
+    [Fact]
+    public void Ryzen_raw_core_clocks_win_over_aggregate_and_effective_sensors()
+    {
+        List<SensorReading> readings = [
+            new("/amdcpu/0/clock/1", "Core #1", "Ryzen", "Clock", "MHz", 4600),
+            new("/amdcpu/0/clock/2", "Core #1 (Effective)", "Ryzen", "Clock", "MHz", 1300),
+            new("/amdcpu/0/clock/3", "Cores (Average)", "Ryzen", "Clock", "MHz", 5600)
+        ];
+        HardwareService.AddWindowsClocks(readings, () => throw new InvalidOperationException("Fallback not needed"));
+        Assert.Equal(4600, HistoryMetrics.From(readings, (null, null), null).Single(s => s.Key == "cpu.clock").Value);
+        readings.RemoveAt(0);
+        Assert.Equal(1300, Assert.Single(HardwareService.CoreClocks(readings)));
+    }
+
+    [Fact]
     public void IntelThermalDecodeRequiresAValidReadingAndARealTarget()
     {
         Assert.Equal(55, CpuSample.Decode(100UL << 16, (1UL << 31) | (45UL << 16)));

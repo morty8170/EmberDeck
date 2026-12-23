@@ -155,7 +155,7 @@ public sealed class SetupEngineTests
     [Fact]
     public void SetupAndUninstallerSayWhatStaysAndHowToSwitch()
     {
-        // Structural check of the WPF front end (.NET Framework, not loadable here) and the Inno messages.
+        // Structural check of the WPF front end (SetupLayoutTests measures it) and the Inno messages.
         var root = RepositoryRoot();
         var window = File.ReadAllText(Path.Combine(root, "src", "EmberDeck.Setup", "MainWindow.xaml.cs"));
         // An update passes no tasks to the engine: the desktop tick is hidden like the update tick.

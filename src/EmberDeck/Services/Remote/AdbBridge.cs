@@ -44,10 +44,6 @@ public interface IUsbBridge
     /// <summary>Ends the watch, removes EmberDeck's own rule from the devices that got it and ends the adb server when
     /// EmberDeck started it.</summary>
     Task StopAsync();
-    /// <summary>Opens <paramref name="url"/> (EmberDeck's own 127.0.0.1 pairing address) in the browser of the device on
-    /// the cable with this serial (adb's VIEW intent); false when the device is not there or did not open it. True only
-    /// means Android took the intent – whether the browser reached EmberDeck says the server (RemoteController).</summary>
-    Task<bool> OpenAsync(string serial, string url);
     /// <summary>The next round reads the rules back from the devices and sets a missing one again (the opened page never
     /// reached EmberDeck: the rule may be gone).</summary>
     void VerifySoon();
@@ -487,34 +483,12 @@ public sealed partial class AdbBridge : IUsbBridge
 
     /// <summary>The address of a pairing over the cable: exactly EmberDeck's own form, so nothing but these characters ever
     /// reaches the device's shell (adb joins "shell" arguments into one command line there). Always the literal 127.0.0.1,
-    /// never the name "localhost" (ruling R44): the loopback rule listens on the phone's 127.0.0.1 only, and a browser that
-    /// resolves "localhost" may try ::1 first, where another app on the phone could listen. "\z", not "$": "$" also matches
-    /// before a final line break.</summary>
+    /// never the name "localhost" (ruling R44): the loopback rule listens on the phone's 127.0.0.1 only, and "localhost" may
+    /// resolve to ::1 first, where another app on the phone could listen. Only the EmberDeck app is opened with it, by its
+    /// explicit component (AndroidApp.OpenArgs), never a browser. "\z", not "$": "$" also matches before a final line
+    /// break.</summary>
     [GeneratedRegex(@"^http://127\.0\.0\.1:[0-9]{4,5}/#pair=[A-Za-z0-9_-]{22}\z")]
     internal static partial Regex PairUrlPattern();
-
-    /// <summary>Opens the pairing address in the browser of a device on the cable that is ready ("device"): adb's VIEW
-    /// intent as a link tapped in a browser ("shell am start -a android.intent.action.VIEW -c
-    /// android.intent.category.BROWSABLE -d &lt;url&gt;", so only apps that take web links answer), the serial only as listed and checked, the
-    /// address only in EmberDeck's own form (<see cref="PairUrlPattern"/>). False when the device is not ready, the call
-    /// failed or the device said it could not (no browser: "Error: …"). True is no proof that the page loaded: "am start"
-    /// ends with 0 although the browser may show a refusal or never ask – RemoteController waits for the server's answer.
-    /// Never logged with serial or address.</summary>
-    public async Task<bool> OpenAsync(string serial, string url)
-    {
-        if (!PairUrlPattern().IsMatch(url) || !SerialPattern().IsMatch(serial) || !OnCable(serial)) return false;
-        await _turn.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            // Only a device whose own rule stands: the page it opens is EmberDeck's, not another program's on its 127.0.0.1.
-            if (_tool is not { } tool || !_reversed.Contains(serial) || !_status.Devices.Any(d => d.Serial == serial && d.State == "device")) return false;
-            var run = await CallAsync(tool, ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url], CancellationToken.None).ConfigureAwait(false);
-            var opened = run is { ExitCode: 0 } && !run.Output.Contains("Error", StringComparison.Ordinal) && !run.Error.Contains("Error", StringComparison.Ordinal);
-            Log.Info(Area, "open on device: " + (opened ? "intent ok" : "failed"));
-            return opened;
-        }
-        finally { _turn.Release(); }
-    }
 
     public void VerifySoon() => _verifyAsked = true;
 

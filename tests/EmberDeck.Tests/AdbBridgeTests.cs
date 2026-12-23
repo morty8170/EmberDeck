@@ -120,6 +120,11 @@ public sealed class AdbBridgeTests
     private AdbBridge Bridge(FakeAdb adb, FakeEnv? env = null, AdbChoice? choice = null) =>
         new(new AdbLocator(env ?? OnPath()), choice, Port, adb.Run, () => _now);
 
+    /// <summary>An adb side that looks after the EmberDeck app (this build ships none: only opening it matters here).</summary>
+    private AdbBridge WithApp(FakeAdb adb) => new(new AdbLocator(OnPath()), null, Port, adb.Run, () => _now, new AndroidAppSupport(null));
+    /// <summary>The state of a device whose EmberDeck ships no app.</summary>
+    private static readonly AndroidAppState NoApk = new(AndroidAppStates.Unavailable, null, 0, AndroidAppCodes.Missing);
+
     /// <summary>EmberDeck's rule: the phone side on the phone's own 127.0.0.1 (H-I1, ruling R44).</summary>
     private static string Reverse(string serial) => $"-s {serial} reverse tcp:localhost:{Port} tcp:{Port}";
     /// <summary>adb's own rule on every address of the phone (the fallback for an adbd that refuses the loopback rule).</summary>
@@ -617,15 +622,17 @@ public sealed class AdbBridgeTests
     }
 
     [Fact]
-    public async Task The_page_opens_on_the_phone_with_exactly_the_intent_and_the_own_address()
+    public async Task The_app_opens_on_the_phone_with_exactly_the_intent_and_the_own_address()
     {
         var adb = new FakeAdb { Devices = List(("TEST0001", "device"), ("TEST0002", "unauthorized")) };
-        var bridge = Bridge(adb);
+        var bridge = WithApp(adb);
+        Task<bool> Open(string serial, string url) => bridge.App!.OpenAsync(serial, url, null);
         await bridge.PollAsync();
         const string Url = "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv";
-        Assert.True(await bridge.OpenAsync("TEST0001", Url));
-        // As a link tapped in a browser (category BROWSABLE): only apps that take web links may answer.
-        Assert.Equal($"-s TEST0001 shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d {Url}", adb.Taken()[^1]);
+        Assert.True(await Open("TEST0001", Url));
+        // The explicit component: no other app on the phone and no browser can take it.
+        Assert.Equal(string.Join(' ', AndroidApp.OpenArgs("TEST0001", Url, null)), adb.Taken()[^1]);
+        Assert.DoesNotContain("android.intent.action.VIEW", adb.Taken()[^1], StringComparison.Ordinal);
 
         // Never anything else into the device's shell: another address, a shell word, an unready or unlisted device.
         var before = adb.Taken().Count;
@@ -637,7 +644,7 @@ public sealed class AdbBridgeTests
             ("TEST0001\n", Url),
             ("TEST0001", "http://127.0.0.1:47823/#pair=AbCd EfGhIjKlMnOpQrSt"),
             ("TEST0001", "http://192.0.2.20:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"),
-            // The name "localhost" never (ruling R44): the phone's browser may try ::1 first, which the rule does not hold.
+            // The name "localhost" never (ruling R44): it may resolve to ::1 first, which the rule does not hold.
             ("TEST0001", "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"),
             ("TEST0001", "http://[::1]:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"),
             ("TEST0001", "https://example.com/"),
@@ -646,12 +653,12 @@ public sealed class AdbBridgeTests
             ("-d", Url),
             ("192.0.2.20:5555", Url),
         })
-            Assert.False(await bridge.OpenAsync(serial, url), serial + " " + url);
+            Assert.False(await Open(serial, url), serial + " " + url);
         Assert.Equal(before, adb.Taken().Count);
 
-        // The phone answers that it could not (no browser): not opened.
+        // The phone answers that it could not (no app): not opened.
         adb.Fail = line => line.Contains(" am start ", StringComparison.Ordinal);
-        Assert.False(await bridge.OpenAsync("TEST0001", Url));
+        Assert.False(await Open("TEST0001", Url));
     }
 
     [Fact]
@@ -703,25 +710,25 @@ public sealed class AdbBridgeTests
     }
 
     [Fact]
-    public async Task The_page_opens_through_the_real_locator_and_its_argument_check()
+    public async Task The_app_opens_through_the_real_locator_and_its_argument_check()
     {
-        // Finding A1-1: the "-a" of the VIEW intent belongs to "am start", not to adb. With the real AdbLocator.Start (no
+        // The "-a" of the app's intent belongs to "am start", not to adb. With the real AdbLocator.Start (no
         // fake runner) the call goes through, and nothing counts as a broken adb.
         var env = new CmdEnv { Devices = "List of devices attached\nTEST0001 device usb:1-1 model:Testgeraet\n" };
         // The loopback rule goes through the adb server's protocol, here a stand-in (never the real server on 5037).
         using var server = new FakeAdbServer();
         server.Answer = request => request.StartsWith("host:", StringComparison.Ordinal) ? "OKAY" : "OKAYOKAY000547823";
-        var bridge = new AdbBridge(new AdbLocator(env), null, Port, now: () => _now, adbServer: server.Port);
+        var bridge = new AdbBridge(new AdbLocator(env), null, Port, now: () => _now, app: new AndroidAppSupport(null), adbServer: server.Port);
         await bridge.PollAsync();
         Assert.Equal(("ok", true), (bridge.Status.Adb, bridge.Status.Reverse));
         // adb.exe never got the rule (its client would refuse the loopback spec); the server got it for this device.
         Assert.Equal(["devices -l"], env.Taken());
         Assert.Equal(["host:transport:TEST0001", $"reverse:forward:tcp:localhost:{Port};tcp:{Port}"], server.Requests());
         const string Url = "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv";
-        Assert.True(await bridge.OpenAsync("TEST0001", Url));
-        Assert.Equal($"-s TEST0001 shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d {Url}", env.Taken()[^1]);
+        Assert.True(await bridge.App!.OpenAsync("TEST0001", Url, null));
+        Assert.Equal(string.Join(' ', AndroidApp.OpenArgs("TEST0001", Url, null)), env.Taken()[^1]);
         Assert.Equal("ok", bridge.Status.Adb);
-        Assert.Equal(new UsbDevice("TEST0001", "device", "Testgeraet", true), Assert.Single(bridge.Status.Devices));
+        Assert.Equal(new UsbDevice("TEST0001", "device", "Testgeraet", true, NoApk), Assert.Single(bridge.Status.Devices));
         // The next round runs right away (no "failed", no 30-second pause).
         await bridge.PollAsync();
         Assert.Equal(2, env.Taken().Count(c => c == "devices -l"));
@@ -731,11 +738,10 @@ public sealed class AdbBridgeTests
     public async Task An_argument_adb_must_never_get_is_refused_without_breaking_the_adb()
     {
         var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
-        adb.Throw = line => line.EndsWith(" am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv", StringComparison.Ordinal)
-            ? new AdbArgumentException("refused") : null;
-        var bridge = Bridge(adb);
+        adb.Throw = line => line.Contains(" am start ", StringComparison.Ordinal) ? new AdbArgumentException("refused") : null;
+        var bridge = WithApp(adb);
         await bridge.PollAsync();
-        Assert.False(await bridge.OpenAsync("TEST0001", "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"));
+        Assert.False(await bridge.App!.OpenAsync("TEST0001", "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv", null));
         // Refused, but adb is not taken for broken: still "ok", the next round asks adb again at once.
         Assert.Equal("ok", bridge.Status.Adb);
         await bridge.PollAsync();
@@ -745,7 +751,7 @@ public sealed class AdbBridgeTests
     [Fact]
     public async Task After_an_adb_error_only_the_pinned_adb_runs_again()
     {
-        // Finding A1-2: adb from PATH, pinned in the first round. adb hangs once …
+        // adb from PATH, pinned in the first round. adb hangs once …
         var env = OnPath();
         var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
         var bridge = Bridge(adb, env);
@@ -795,21 +801,21 @@ public sealed class AdbBridgeTests
     }
 
     [Fact]
-    public async Task The_page_opens_only_on_a_device_with_its_own_rule()
+    public async Task The_app_opens_only_on_a_device_with_its_own_rule()
     {
-        // Finding A1-4: ready ("device") is not enough – without EmberDeck's rule the phone's 127.0.0.1 may be another app's.
+        // Ready ("device") is not enough – without EmberDeck's rule the phone's 127.0.0.1 may be another app's.
         var adb = new FakeAdb { Devices = List(("TEST0001", "device")), Fail = line => line.EndsWith($" tcp:{Port} tcp:{Port}", StringComparison.Ordinal) || line.EndsWith($" tcp:localhost:{Port} tcp:{Port}", StringComparison.Ordinal) };
-        var bridge = Bridge(adb);
+        var bridge = WithApp(adb);
         await bridge.PollAsync();
-        Assert.Equal(D("TEST0001", "device"), Assert.Single(bridge.Status.Devices));
+        Assert.Equal(D("TEST0001", "device") with { App = NoApk }, Assert.Single(bridge.Status.Devices));
         var before = adb.Taken().Count;
-        Assert.False(await bridge.OpenAsync("TEST0001", "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"));
+        Assert.False(await bridge.App!.OpenAsync("TEST0001", "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv", null));
         Assert.Equal(before, adb.Taken().Count);
         adb.Fail = _ => false;
         _now += AdbBridge.RetryAfter;
         await bridge.PollAsync();
-        Assert.Equal(D("TEST0001", "device", reversed: true), Assert.Single(bridge.Status.Devices));
-        Assert.True(await bridge.OpenAsync("TEST0001", "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"));
+        Assert.Equal(D("TEST0001", "device", reversed: true) with { App = NoApk }, Assert.Single(bridge.Status.Devices));
+        Assert.True(await bridge.App!.OpenAsync("TEST0001", "http://127.0.0.1:47823/#pair=AbCdEfGhIjKlMnOpQrStUv", null));
     }
 
     /* ---------------- H-I1 (ruling R44): the rule on the phone's own loopback ---------------- */

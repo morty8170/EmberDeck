@@ -17,7 +17,7 @@ public partial class MainWindow
         Patch(new JsonObject { ["powerPlan"] = node.DeepClone() });
         return node;
     }
-    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); ActivityService.Watch(_profile); ApplyAgentSettings(); _remoteHub.PublishProfile(_profile); return true; }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); ActivityService.Watch(_profile); ApplyAgentSettings(); ApplyBatterySettings(); _remoteHub.PublishProfile(_profile); _deviceEntries?.Saved(_profile); return true; }
     /// <summary>At most once an hour: forgets own backgrounds and picture frame folders that no saved profile state
     /// (other profiles, backups, kept unreadable profiles) uses any more. Nothing is removed when one is unreadable.</summary>
     private void PruneUnused(string json)
@@ -97,7 +97,13 @@ public partial class MainWindow
         _notifications.Delete(Arg.OptStr(args, "id"));
         return true;
     }
-    private object MarkNotifications() { _notifications.MarkRead(); return true; }
+    /// <summary>The list "Meldungen" is open: its entries count as read. Closed again ("closed"): what was read from Claude
+    /// and Codex goes (AgentNotices).</summary>
+    private object MarkNotifications(JsonNode args)
+    {
+        if (Arg.Flag(args, "closed")) _agentNotices.ListClosed(); else _notifications.MarkRead();
+        return true;
+    }
     private object AddNotification(JsonNode args) { var (source, priority) = NotificationCenter.FromInterface(Arg.OptStr(args, "source")); _notifications.Add(Arg.Str(args, "id"), source, Arg.Str(args, "title"), Arg.Str(args, "message"), priority); return true; }
     /// <summary>A test copy with its own --data-dir must never take over the Windows autostart entry of the real one.</summary>
     private static bool AutostartAvailable => !AppPaths.Isolated;
@@ -144,7 +150,7 @@ public partial class MainWindow
     private object RestoreDiscord() { _discord.Restore(); return true; }
     private object FocusWindow(JsonNode args) { _windows.Focus(Arg.Str(args, "id")); return true; }
     private object MoveWindowTo(JsonNode args) { _windows.MoveTo(Arg.Str(args, "id"), Arg.Str(args, "monitorId")); return true; }
-    /// <summary>Lease of the panel, or of the device center's preview frame (forwarded by the panel, "holder":"preview").</summary>
+    /// <summary>Lease of the panel, or of a device's live preview (its frame, forwarded by the panel, "holder":"preview").</summary>
     private object SetSpectrum(JsonNode args) { SetSpectrum(Holders.FromInterface(Arg.OptStr(args, "holder")), Arg.Flag(args, "enabled")); return true; }
     /// <summary>A spectrum lease of <paramref name="holder"/> (also a phone or tablet, RemoteHostHooks.Spectrum).</summary>
     private void SetSpectrum(string holder, bool enabled) => _spectrum.Set(holder, enabled);

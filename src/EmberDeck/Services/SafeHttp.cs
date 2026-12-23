@@ -75,12 +75,35 @@ public static class SafeHttp
             return await ConnectAsync(addresses, endpoint.Port, token);
         };
 
-    private static async Task<Stream> ConnectAsync(IPAddress[] addresses, int port, CancellationToken token)
+    /// <summary>How long one address of a server may take before the next one is tried.</summary>
+    private static readonly TimeSpan NextAddress = TimeSpan.FromSeconds(2);
+
+    /// <summary>Connects to the first of the addresses that answers, IPv6 and IPv4 in turn. The caller has checked all of
+    /// them. One address is not enough: a PC can have an IPv6 address that leads nowhere (some VPNs and routers), and a
+    /// proxy on this PC often listens on one of the two addresses of "localhost" only.</summary>
+    internal static async Task<Stream> ConnectAsync(IPAddress[] addresses, int port, CancellationToken token)
     {
-        var target = addresses.FirstOrDefault() ?? throw new HttpRequestException(LocalRefused);
-        var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-        try { await socket.ConnectAsync(new IPEndPoint(target, port), token); return new NetworkStream(socket, ownsSocket: true); }
-        catch { socket.Dispose(); throw; }
+        if (addresses.Length == 0) throw new HttpRequestException(LocalRefused);
+        var order = addresses.GroupBy(a => a.AddressFamily).SelectMany(family => family.Select((address, place) => (address, place)))
+            .OrderBy(a => a.place).Select(a => a.address).ToArray();
+        for (var i = 0; ; i++)
+        {
+            var last = i == order.Length - 1;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            if (!last) limit.CancelAfter(NextAddress);
+            Socket? socket = null;
+            try
+            {
+                socket = new Socket(order[i].AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                await socket.ConnectAsync(new IPEndPoint(order[i], port), limit.Token);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (Exception ex)
+            {
+                socket?.Dispose();
+                if (last || token.IsCancellationRequested || ex is not (SocketException or OperationCanceledException)) throw;
+            }
+        }
     }
 
     /// <summary>Where the request that opens a connection really goes: for an HTTPS tunnel the handler sends its own

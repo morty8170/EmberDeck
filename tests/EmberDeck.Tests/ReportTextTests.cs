@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -64,6 +67,34 @@ public sealed class ReportTextTests
         Assert.Contains("== Suspected causes ==", lines);
         Assert.Contains("== End " + ReportCanaries.Id + " ==", lines);
         Assert.Equal("EmberDeck-Report-" + ReportCanaries.Id + ".txt", report.FileName);
+        Assert.StartsWith("Version: 0.27.0 (Setup) | since: 2 d ago, previously 0.25.2", lines[4], StringComparison.Ordinal);
+        Assert.Contains("Home Assistant: Connected", lines);
+        Assert.Contains("Codex: Connected", lines);
+        Assert.Contains("Discord: ready yes, message Checking Discord.", lines);
+    }
+
+    [Fact]
+    public void Every_status_text_of_the_host_has_an_English_text_for_the_report()
+    {
+        static string Describe(Exception error) => ServiceErrors.Describe(error, "Home Assistant");
+        static string Refused(HttpStatusCode status) => ServiceErrors.Status(status, "Home Assistant");
+        string[] statuses =
+        [
+            .. DiagnosticReport.DiscordMessages, HomeAssistantService.TokenInvalid, HomeAssistantService.ConfigBroken, HomeAssistantService.CertificateChanged,
+            Describe(new AuthenticationException()), Describe(new HttpRequestException("x", new SocketException((int)SocketError.HostNotFound))),
+            Describe(new SocketException((int)SocketError.ConnectionRefused)), Describe(new TimeoutException()), Describe(new JsonException()), Describe(new IOException()),
+            Describe(new InvalidCastException()), Refused(HttpStatusCode.Unauthorized), Refused(HttpStatusCode.TooManyRequests), Refused(HttpStatusCode.BadGateway), Refused(HttpStatusCode.NotFound),
+        ];
+        Assert.All(statuses, german =>
+        {
+            var english = ReportStatus.InEnglish(german);
+            Assert.NotEqual(german, english);
+            Assert.DoesNotMatch("[äöüßÄÖÜ]|[{}]", english);
+        });
+        Assert.Equal("Home Assistant has a problem right now (error 502).", ReportStatus.InEnglish(Refused(HttpStatusCode.BadGateway)));
+        Assert.Equal("Home Assistant answers with error 404.", ReportStatus.InEnglish(Refused(HttpStatusCode.NotFound)));
+        // A technical word or a text nobody listed stays as it is.
+        Assert.Equal("idle", ReportStatus.InEnglish("idle"));
     }
 
     [Fact]

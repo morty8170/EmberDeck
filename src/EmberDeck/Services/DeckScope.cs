@@ -187,12 +187,38 @@ public static class WebViewArguments
     /// later change of the setting takes effect with the next start of the embedded browser.</summary>
     public const string Rendering = "--disable-features=CalculateNativeWinOcclusion";
 
-    /// <summary>The arguments: <see cref="Rendering"/> for a panel deck, plus <paramref name="debug"/> when set; null when
-    /// there are none.</summary>
-    public static string? Join(bool panelDeck, string? debug)
+    /// <summary>EmberDeck's own names never leave the PC. What lies under emberdeck.local comes from folders and stores on
+    /// this PC, yet Chromium also looked the name up in the network for every page and frame it loads, and for a .local
+    /// name (multicast DNS) it waited about two seconds for an answer nobody gives: the interface, the phone preview and a
+    /// web wallpaper came that much later. With this rule the lookup ends at once; who answers a request stays the same
+    /// (folder mappings, <see cref="PictureHost"/>). Only EmberDeck's own names, never "MAP *": a web wallpaper that may go
+    /// online needs the others. A later Chromium that no longer knows the switch ignores it: loading is slow again, nothing
+    /// breaks.</summary>
+    public const string LocalNames = "--host-resolver-rules=\"MAP emberdeck.local ~NOTFOUND, MAP *.emberdeck.local ~NOTFOUND\"";
+
+    /// <summary>The arguments: <see cref="Rendering"/> for a panel deck, always <see cref="LocalNames"/>, plus
+    /// <paramref name="debug"/> when set.</summary>
+    public static string Join(bool panelDeck, string? debug) =>
+        string.Join(" ", new[] { panelDeck ? Rendering : null, LocalNames, string.IsNullOrWhiteSpace(debug) ? null : debug }.Where(x => x != null));
+
+    /// <summary>How long <see cref="StartAsync"/> waits for the browser process of the copy that just closed, and how often
+    /// it looks.</summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(5), Look = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Starts the embedded browser (<paramref name="start"/>). WebView2 refuses a data folder while a browser
+    /// process with other arguments still works in it: right after an update that changed them, the old copy is closed but
+    /// its browser process is still ending. Only this refusal is tried again, for about 5 seconds; every other error is
+    /// told at once.</summary>
+    internal static async Task StartAsync(Func<Task> start, Func<TimeSpan, Task>? wait = null)
     {
-        var parts = new[] { panelDeck ? Rendering : null, string.IsNullOrWhiteSpace(debug) ? null : debug }.Where(x => x != null);
-        var joined = string.Join(" ", parts);
-        return joined.Length == 0 ? null : joined;
+        for (var waited = TimeSpan.Zero; ; waited += Look)
+        {
+            try { await start(); return; }
+            catch (Exception ex) when (waited < Patience && StillTaken(ex)) { if (waited == TimeSpan.Zero) Log.Warn("webview-busy", ex); }
+            await (wait ?? Task.Delay)(Look);
+        }
     }
+
+    /// <summary>ERROR_INVALID_STATE, as Windows reports it or wrapped by the WebView2 library.</summary>
+    private static bool StillTaken(Exception error) => error.HResult == unchecked((int)0x8007139F) || error.InnerException?.HResult == unchecked((int)0x8007139F);
 }

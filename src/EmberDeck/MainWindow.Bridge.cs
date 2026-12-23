@@ -38,7 +38,6 @@ public partial class MainWindow
         { "remote.adb.choose", async _ => await RemoteAdbChoose() },
         { "remote.adb.download", _ => RemoteAdbLoad() },
         { "remote.adb.cancel", _ => RemoteAdbCancel() },
-        { "remote.usb.open", async args => await RemoteUsbOpen(args) },
         { "remote.diagnose", args => RemoteDiagnose(args) },
         // The rights of newly paired devices (MainWindow.RemoteDefaults.cs; never on a device's command table).
         { "remote.defaults", async args => await RemoteDefaultsCommand(args) },
@@ -109,9 +108,13 @@ public partial class MainWindow
         // "KI-Freigaben" from a phone or tablet: only its command table calls these (MainWindow.RemoteData.cs).
         { "agents.requests", _ => DeviceRequests() },
         { "agents.decide", async args => await DeviceDecideAsync(args) },
+        // A task, a tick or a note from a phone or tablet: only its command table calls these (MainWindow.DeviceEntries.cs).
+        { "lists.add", async args => await WriteDeviceEntryAsync(args) },
+        { "lists.tick", async args => await WriteDeviceEntryAsync(args) },
+        { "notes.add", async args => await WriteDeviceEntryAsync(args) },
         { "requests.dismissStale", _ => DismissStale() },
         { "notifications.delete", args => DeleteNotification(args) },
-        { "notifications.read", _ => MarkNotifications() },
+        { "notifications.read", args => MarkNotifications(args) },
         // The list itself, for a phone's or tablet's notifications widget (reduced there per device: RemoteCommands.Data.cs).
         { "notifications.list", _ => _notifications.Read() },
         { "notification.add", args => AddNotification(args) },
@@ -227,8 +230,8 @@ public partial class MainWindow
         { "integrations.status", _ => IntegrationStatus() },
         { "integrations.set", async args => await SetIntegrationAsync(args) },
     };
-    /// <summary>The page started (again): a reload or crash recovery also removed the device center's preview frame, so
-    /// its leases end now instead of running out. There is one preview at a time (one holder "preview").</summary>
+    /// <summary>The page started (again): a reload or crash recovery also removed the live preview's frame of "Handy &amp;
+    /// Tablet", so its leases end now instead of running out. There is one preview at a time (one holder "preview").</summary>
     private void ReleasePreviewLeases()
     {
         _demand.Release(Holders.Preview);

@@ -11,6 +11,7 @@ namespace EmberDeck.Tests;
 /// system menu), full screen on the chosen panel stays borderless. A panel user starts borderless on the panel as before
 /// (no title bar first), a panel found later takes the deck back to borderless full screen by itself, the hidden autostart
 /// stays invisible, and the close button only hides EmberDeck while phones and tablets keep the server running.</summary>
+[Collection("Desktop windows")]
 public sealed class WindowFrameTests
 {
     [Fact]
@@ -23,7 +24,7 @@ public sealed class WindowFrameTests
         Assert.True(WindowFrame.TitleBar(panelFullscreen: true, panelMissing: true));
         Assert.True(WindowFrame.TitleBar(panelFullscreen: false, panelMissing: true));
 
-        // The usages: "devices" is never full screen (the device centre), "panel" and "both" follow the setting; the setup
+        // The usages: "devices" is never full screen ("Handy & Tablet"), "panel" and "both" follow the setting; the setup
         // before a screen is chosen has full screen off.
         foreach (var usage in new[] { RemoteUsage.Panel, RemoteUsage.Both })
         {

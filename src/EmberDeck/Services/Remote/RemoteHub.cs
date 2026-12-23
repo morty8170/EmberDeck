@@ -59,6 +59,12 @@ public sealed class RemoteHub
 
     private void OnPhoneReported(RemotePhoneReport report) => PhoneReported?.Invoke(report);
 
+    /// <summary>A signed-in device showed its screen another way than known (<see cref="RemoteSession.ScreenLearned"/>; the
+    /// controller keeps it). Raised on the thread that read the frame.</summary>
+    public event Action<RemoteSession>? ScreenLearned;
+
+    private void OnScreenLearned(RemoteSession session) => ScreenLearned?.Invoke(session);
+
     /// <summary>Connected sessions (closing ones do not count).</summary>
     public int Count => Live().Length;
 
@@ -100,6 +106,7 @@ public sealed class RemoteHub
         }
         session.Changed += OnSessionChanged;
         session.PhoneReported += OnPhoneReported;
+        session.ScreenLearned += OnScreenLearned;
         // The Home Assistant entities of its dashboard, worked out on the UI thread (the saved profile lives there); a
         // publish that comes first works them out itself.
         if (_post != null) _post(() => OwnHaEntities(session, _savedProfile()));
@@ -126,6 +133,7 @@ public sealed class RemoteHub
         if (!removed) return false;
         session.Changed -= OnSessionChanged;
         session.PhoneReported -= OnPhoneReported;
+        session.ScreenLearned -= OnScreenLearned;
         ReleaseLeases(session.SessionId);
         Changed?.Invoke();
         return true;
@@ -233,15 +241,14 @@ public sealed class RemoteHub
             });
     }
 
-    /// <summary>The PC assigned another device layout (or none) to a device: its sessions switch and get the profile with
-    /// that layout at once. The number of sessions reached.</summary>
-    public int Reassign(string deviceId, string? layoutId)
+    /// <summary>The PC changed the device layout or design. Its sessions receive the new profile immediately. The number of sessions reached.</summary>
+    public int Reassign(string deviceId, string? layoutId, string? interfaceDesign)
     {
         var profile = _savedProfile();
         var reached = 0;
         foreach (var session in OfDevice(deviceId))
         {
-            session.Assign(layoutId);
+            session.Assign(layoutId, interfaceDesign);
             reached++;
             OwnHaEntities(session, profile);
             if (profile is JsonObject) Deliver(session, () => session.PushProfile(profile));

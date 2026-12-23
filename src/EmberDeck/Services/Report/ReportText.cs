@@ -154,7 +154,7 @@ internal static partial class ReportText
             var previous = Str(At(history, "previous")) is { } p && ProblemReport.VersionText().IsMatch(p) ? p : null;
             var sure = Bool(At(history, "sure")) == true;
             line += sure
-                ? $" | {w.T("seit", "since")}: {w.Ago(since)}" + (previous != null ? $", {w.T("vorher", "before")} {previous}" : "")
+                ? $" | {w.T("seit", "since")}: {w.Ago(since)}" + (previous != null ? $", {w.T("vorher", "previously")} {previous}" : "")
                 : $" | {w.T("seit mindestens", "since at least")}: {w.Ago(since)}";
         }
         return line;
@@ -164,7 +164,7 @@ internal static partial class ReportText
     {
         var label = w.T("Kurzfazit", "In short") + ": ";
         if (findings.Count == 0)
-            return label + (Str(At(facts, "unavailable", "rules")) is { } reason ? w.Missing(reason) : w.T("Keine bekannte Ursache erkannt", "No known cause detected"));
+            return label + (Str(At(facts, "unavailable", "rules")) is { } reason ? w.Missing(reason) : w.T("Keine bekannte Ursache erkannt", "No known cause found"));
         var first = findings[0];
         var count = findings.Count == 1 ? w.T("1 Verdachtsursache", "1 suspected cause") : $"{findings.Count} {w.T("Verdachtsursachen", "suspected causes")}";
         return $"{label}{count} – {RuleId(first.Rule)}: {OwnText(first.Title, 120)} ({Confidence(first.Confidence, w)})";
@@ -224,7 +224,7 @@ internal static partial class ReportText
         yield return $"{w.T("CPU-Sensordienst", "CPU sensor service")}: {w.YesNo(Bool(At(app, "cpuSensorService")))}";
         if (At(facts, "versionHistory") is JsonObject history && Time(At(history, "since")) is { } since)
             yield return $"{w.T("Version seit", "Version since")}: {w.Ago(since)}{(Bool(At(history, "sure")) == true ? "" : w.T(" (mindestens)", " (at least)"))}"
-                + (Str(At(history, "previous")) is { } p && ProblemReport.VersionText().IsMatch(p) ? $", {w.T("vorher", "before")} {p}" : "");
+                + (Str(At(history, "previous")) is { } p && ProblemReport.VersionText().IsMatch(p) ? $", {w.T("vorher", "previously")} {p}" : "");
 
         var system = At(facts, "system");
         yield return $"Windows: {Token(Str(At(system, "edition")))} {Token(Str(At(system, "displayVersion")))}, Build {(Str(At(system, "build")) is { } b && BuildText().IsMatch(b) ? b : "?")}";
@@ -249,10 +249,10 @@ internal static partial class ReportText
         yield return $"{w.T("Sicherheitsprüfung Fehler", "Security check error")}: {Token(Str(At(facts, "securityCheckError")))}";
 
         var integrations = At(facts, "integrations");
-        yield return $"Home Assistant: {Status(Str(At(integrations, "homeAssistant")))}";
-        yield return $"Codex: {Status(Str(At(integrations, "codex")))}";
-        yield return $"Claude: {w.T("installiert", "installed")} {w.YesNo(Bool(At(integrations, "claude", "installed")))}, Status {Status(Str(At(integrations, "claude", "status")))}";
-        yield return $"Discord: {w.T("bereit", "ready")} {w.YesNo(Bool(At(integrations, "discord", "ready")))}, {w.T("Meldung", "message")} {Status(Str(At(integrations, "discord", "message")))}";
+        yield return $"Home Assistant: {Status(Str(At(integrations, "homeAssistant")), w)}";
+        yield return $"Codex: {Status(Str(At(integrations, "codex")), w)}";
+        yield return $"Claude: {w.T("installiert", "installed")} {w.YesNo(Bool(At(integrations, "claude", "installed")))}, Status {Status(Str(At(integrations, "claude", "status")), w)}";
+        yield return $"Discord: {w.T("bereit", "ready")} {w.YesNo(Bool(At(integrations, "discord", "ready")))}, {w.T("Meldung", "message")} {Status(Str(At(integrations, "discord", "message")), w)}";
         yield return $"{w.T("Wetter eingerichtet", "Weather set up")}: {w.YesNo(Bool(At(integrations, "weatherConfigured")))}";
         yield return $"{w.T("Netzwerk verbunden", "Network connected")}: {w.YesNo(Bool(At(integrations, "network")))}";
 
@@ -263,12 +263,12 @@ internal static partial class ReportText
             yield return $"{w.T("Bildschirm", "Screen")} {(++index).ToString(CultureInfo.InvariantCulture)}: {MonitorText(monitor, w)}";
 
         var sensors = At(facts, "sensors");
-        yield return $"{w.T("Sensoren", "Sensors")}: {N(Num(At(sensors, "count")))}, {w.T("mit Wert", "with value")} {N(Num(At(sensors, "withValue")))}, {w.T("Fehler", "error")} {Status(Str(At(sensors, "error")))}, {w.T("CPU-Temperatur", "CPU temperature")} {Status(Str(At(sensors, "cpuTemperature")))}";
+        yield return $"{w.T("Sensoren", "Sensors")}: {N(Num(At(sensors, "count")))}, {w.T("mit Wert", "with value")} {N(Num(At(sensors, "withValue")))}, {w.T("Fehler", "error")} {Status(Str(At(sensors, "error")), w)}, {w.T("CPU-Temperatur", "CPU temperature")} {Status(Str(At(sensors, "cpuTemperature")), w)}";
         yield return $"{w.T("CPU-Sensordienst Fehler", "CPU sensor service error")}: {SensorError(Str(At(facts, "cpuSensorError")), w)}";
         var audio = At(facts, "audio");
-        yield return $"Audio: {w.T("Geräte", "devices")} {N(Num(At(audio, "devices")))}, {w.T("Sitzungen", "sessions")} {N(Num(At(audio, "sessions")))}, {w.T("Fehler", "error")} {Status(Str(At(audio, "error")))}";
+        yield return $"Audio: {w.T("Geräte", "devices")} {N(Num(At(audio, "devices")))}, {w.T("Sitzungen", "sessions")} {N(Num(At(audio, "sessions")))}, {w.T("Fehler", "error")} {Status(Str(At(audio, "error")), w)}";
         var media = At(facts, "media");
-        yield return $"{w.T("Medien", "Media")}: {w.T("verfügbar", "available")} {w.YesNo(Bool(At(media, "available")))}, {w.T("Fehler", "error")} {Status(Str(At(media, "error")))}";
+        yield return $"{w.T("Medien", "Media")}: {w.T("verfügbar", "available")} {w.YesNo(Bool(At(media, "available")))}, {w.T("Fehler", "error")} {Status(Str(At(media, "error")), w)}";
 
         var profile = At(facts, "profile");
         yield return $"{w.T("Profil", "Profile")}: {w.T("Stil", "style")} {Token(Str(At(profile, "style")))}, {w.T("Auto-Modus", "auto mode")} {w.YesNo(Bool(At(profile, "autoMode")))}, "
@@ -324,8 +324,11 @@ internal static partial class ReportText
         yield return $"{w.T("Geräte", "Devices")}: {N(Num(At(devices, "total")))} ({string.Join(", ", RemoteDiagnostics.Tiers.Select(t => $"{t} {N(Num(At(devices, t)))}"))})";
         var connected = At(remote, "connected");
         yield return $"{w.T("Verbunden", "Connected")}: {N(Num(At(connected, "total")))} ({w.T("sicher", "secure")} {N(Num(At(connected, "secure")))}, {w.T("unsicher", "insecure")} {N(Num(At(connected, "insecure")))})";
+        // In the words of the device's settings: a layout without pages of its own shows the PC's, or the default pages when
+        // the PC itself shows no dashboard.
         var layouts = At(remote, "layouts");
-        yield return $"{w.T("Geräte-Layouts", "Device layouts")}: {w.T("automatisch", "automatic")} {N(Num(At(layouts, "auto")))}, {w.T("eigen", "custom")} {N(Num(At(layouts, "custom")))}";
+        var follows = Str(At(remote, "usage")) == "devices" ? w.T("Standardseiten", "default pages") : w.T("wie am PC", "same as the PC");
+        yield return $"{w.T("Geräte-Layouts", "Device layouts")}: {follows} {N(Num(At(layouts, "auto")))}, {w.T("eigene Anordnung", "own arrangement")} {N(Num(At(layouts, "custom")))}";
 
         // The last opening of the pairing page over the cable (state, whether Android took it, the refusal code).
         var opened = At(usb, "opened");
@@ -617,7 +620,7 @@ internal static partial class ReportText
     private static string Code(double? code) => code is { } c && c >= int.MinValue && c <= int.MaxValue ? "0x" + ((int)c).ToString("X8", CultureInfo.InvariantCulture) : "-";
     private static string Token(string? text) => Token(text, "-") ?? "-";
     private static string? Token(string? text, string? missing) => text == null ? missing : TokenPattern().IsMatch(text) ? text : "?";
-    private static string Status(string? text) => text == null ? "-" : StatusPattern().IsMatch(text) ? text : "other";
+    private static string Status(string? text, Words w) => text == null ? "-" : !StatusPattern().IsMatch(text) ? "other" : w.English ? ReportStatus.InEnglish(text) : text;
 
     private static string N(double? value, int digits = 0)
     {

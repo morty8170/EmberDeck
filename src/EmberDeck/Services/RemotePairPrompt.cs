@@ -24,7 +24,7 @@ namespace EmberDeck.Services;
 /// sent (control, direction and invisible characters as [U+XXXX]), its kind, how it was paired and the comparison code
 /// that must match the device's screen. The person ticks what the device may do – every right in the order of the rights
 /// model, and "Alle Datenbereiche", preselected from the device defaults (Android app plan, Task 5.2; after the update
-/// everything) – and chooses the layout (a new automatic layout, or an existing one). Ticking a right of its own ticks
+/// everything) – and chooses the layout (a new one like the PC, or an existing one). Ticking a right of its own ticks
 /// "Bedienen" with it; unticking "Bedienen" unticks them. "Abbrechen" (Cancel) is the default button and has the focus;
 /// Enter on a box ticks it instead of answering. In EmberDeck's dark look (<see cref="NativeDialog"/>, user test 1): the
 /// comparison code large on a calm card, the rights as boxes, layouts as choice cards, "Zulassen" (Allow) on the accent;
@@ -47,12 +47,12 @@ public static class RemotePairPrompt
     /// <summary>The rights that need "Bedienen" (ticking one ticks it).</summary>
     private static readonly string[] NeedControl = ["haScripts", "launch", "pcActions", "pcControl", "discord", "approvals"];
 
-    /// <summary>The boxes in the order of the rights model (Dialog, device centre, installer and setup use the same
+    /// <summary>The boxes in the order of the rights model (dialog, device settings, installer and setup use the same
     /// words): "Bedienen", "Home-Assistant-Skripte und Szenen", "Programme und Shortcuts starten", "PC-Aktionen",
     /// "PC-Steuerung", "Discord bedienen", "KI-Freigaben", then "Alle Datenbereiche".</summary>
     public static IReadOnlyList<Right> Rights =>
     [
-        new("control", Loc.T("Bedienen", "Control"), Loc.T("Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home", "Music, volume, audio device, sleep timer, smart home")),
+        new("control", Loc.T("Bedienen", "Control"), Loc.T("Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home, Aufgaben und Notizen", "Music, volume, audio device, sleep timer, smart home, tasks and notes")),
         new("haScripts", Loc.T("Home-Assistant-Skripte und Szenen", "Home Assistant scripts and scenes"), Loc.T("Skripte und Szenen aus den Smart-Home-Kacheln", "Scripts and scenes from the smart home tiles")),
         new("launch", Loc.T("Programme und Shortcuts starten", "Start programs and shortcuts"),
             Loc.T("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam", "Every kind of shortcut, custom widgets, games, music apps, Steam")),
@@ -63,9 +63,9 @@ public static class RemotePairPrompt
         new("discord", Loc.T("Discord bedienen", "Control Discord"), Loc.T("Mikrofon, Ton, Kanal beitreten oder verlassen", "Microphone, sound, join or leave a channel")),
         new("approvals", Loc.T("KI-Freigaben", "AI approvals"), Loc.T("Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex"),
             Loc.T("Im WLAN gehen Befehle und Pfade der Anfragen unverschlüsselt übers Netz – nur im eigenen Heimnetz, am sichersten per USB-Kabel mit der EmberDeck-App.",
-                "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only in your own home network, safest over the USB cable with the EmberDeck app.")),
+                "Over Wi‑Fi the commands and paths of the requests travel unencrypted – only on your own home network, safest over the USB cable with the EmberDeck app.")),
         new("data", Loc.T("Alle Datenbereiche", "All data areas"),
-            Loc.T("Auch Kalender, Notizen, Fotos, Mitteilungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows")),
+            Loc.T("Auch Kalender, Notizen, Fotos, Meldungen, Discord, Steam-Freunde, Fenster", "Also calendar, notes, photos, notifications, Discord, Steam friends, windows")),
     ];
 
     /// <summary>The lines the dialog shows, with every value made safe to look at.</summary>
@@ -103,11 +103,13 @@ public static class RemotePairPrompt
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    /// <summary>The layout choices: first a new automatic layout (Id null), then each existing layout by name. Choosing one
-    /// shares it: the device uses that very layout, and changes to it show on every device it is assigned to.</summary>
-    public static IReadOnlyList<(string? Id, string Label)> LayoutChoices(IReadOnlyList<LayoutOption>? layouts) =>
+    /// <summary>The layout choices: first a new layout that follows the PC's pages (Id null), then each existing layout by
+    /// name. Choosing one shares it: the device uses that very layout, and changes to it show on every device it is assigned
+    /// to. The first is named as in the device's settings: "Wie am PC", or "Standardseiten" when the PC itself shows no
+    /// dashboard (<paramref name="pcShows"/> false, usage "devices").</summary>
+    public static IReadOnlyList<(string? Id, string Label)> LayoutChoices(IReadOnlyList<LayoutOption>? layouts, bool pcShows = true) =>
     [
-        (null, Loc.T("Neues automatisches Layout", "New automatic layout")),
+        (null, pcShows ? Loc.T("Wie am PC", "Same as the PC") : Loc.T("Standardseiten", "Default pages")),
         .. (layouts ?? []).Select(l => ((string?)l.Id, Loc.T($"Layout „{Safe(l.Name)}“", $"Layout “{Safe(l.Name)}”"))),
     ];
 
@@ -151,7 +153,7 @@ public static class RemotePairPrompt
     /// <summary>The answer: null unless "Zulassen" (Allow) was chosen; the rights of the ticked boxes (none ticked: "Nur
     /// ansehen"), with every data area for "Alle Datenbereiche" and otherwise the areas of <paramref name="defaults"/>
     /// (the usual ones when those were all of them), normalized; a box that is no right is ignored; a layout id only from
-    /// the offered choices (anything else = a new automatic layout).</summary>
+    /// the offered choices (anything else = a new layout, the first choice).</summary>
     public static (RemoteDefaults Grants, string? LayoutChoice)? Result(bool? allowed, IReadOnlySet<string> ticked, RemoteDefaults defaults, int layoutIndex,
         IReadOnlyList<(string? Id, string Label)> choices)
     {
@@ -171,17 +173,19 @@ public static class RemotePairPrompt
     /// <param name="form">"phone" or "tablet" (from the device's hello).</param>
     /// <param name="defaults">The device defaults (remote.json "deviceDefaults").</param>
     /// <param name="layouts">Existing device layouts of the profile to offer.</param>
+    /// <param name="pcShows">The PC shows the dashboard too (every usage but "devices"): names the first layout choice.</param>
     public static (RemoteDefaults Grants, string? LayoutChoice)? Ask(string name, string compare, string via, string form, RemoteDefaults defaults,
-        IReadOnlyList<LayoutOption>? layouts = null, CancellationToken cancelled = default) => Ask(name, compare, via, form, defaults, layouts, cancelled, static _ => { });
+        IReadOnlyList<LayoutOption>? layouts = null, CancellationToken cancelled = default, bool pcShows = true) =>
+        Ask(name, compare, via, form, defaults, layouts, cancelled, static _ => { }, pcShows);
 
     /// <summary>As above; <paramref name="prepare"/> sees the built question just before it is shown (the tests place it
     /// off screen and answer it).</summary>
     internal static (RemoteDefaults Grants, string? LayoutChoice)? Ask(string name, string compare, string via, string form, RemoteDefaults defaults,
-        IReadOnlyList<LayoutOption>? layouts, CancellationToken cancelled, Action<Dialog> prepare)
+        IReadOnlyList<LayoutOption>? layouts, CancellationToken cancelled, Action<Dialog> prepare, bool pcShows = true)
     {
         if (cancelled.IsCancellationRequested) return null;
         var owner = Application.Current?.MainWindow is { IsVisible: true } main ? main : null;
-        var dialog = Build(name, compare, via, form, defaults, layouts, owner);
+        var dialog = Build(name, compare, via, form, defaults, layouts, owner, pcShows: pcShows);
         var window = dialog.Window;
         prepare(dialog);
         // The device left or the server stopped: the question is void, the window goes (on its own thread).
@@ -213,7 +217,7 @@ public static class RemotePairPrompt
     /// note about Wi-Fi, the layouts as choice cards, then "Zulassen" and "Abbrechen" (default and cancel button, focused
     /// when the window opens). <paramref name="colors"/>: EmberDeck's, or Windows' while a contrast theme is on.</summary>
     internal static Dialog Build(string name, string compare, string via, string form, RemoteDefaults defaults, IReadOnlyList<LayoutOption>? layouts, Window? owner,
-        NativeDialog.Palette? colors = null)
+        NativeDialog.Palette? colors = null, bool pcShows = true)
     {
         ArgumentNullException.ThrowIfNull(defaults);
         colors ??= NativeDialog.Current;
@@ -265,15 +269,15 @@ public static class RemotePairPrompt
         var rightsStack = new StackPanel();
         rightsStack.Children.Add(grid);
         var wifi = NativeDialog.Words(Loc.T("Im WLAN unverschlüsselt – nur im eigenen Heimnetz. Am sichersten per USB-Kabel mit der EmberDeck-App.",
-            "Unencrypted over Wi-Fi – only in your own home network. Safest over the USB cable with the EmberDeck app."), 13, colors.Muted);
+            "Unencrypted over Wi-Fi – only on your own home network. Safest over the USB cable with the EmberDeck app."), 13, colors.Muted);
         wifi.Margin = new Thickness(0, 10, 0, 0);
         rightsStack.Children.Add(wifi);
         var rights = NativeDialog.Section(Loc.T("Was darf dieses Gerät?", "What may this device do?"), rightsStack, colors);
         rights.Margin = new Thickness(0, 20, 0, 0);
         list.Children.Add(rights);
 
-        // Layout: a new automatic layout (chosen) or an existing one, one card each.
-        var choices = LayoutChoices(layouts);
+        // Layout: a new one like the PC (chosen) or an existing one, one card each.
+        var choices = LayoutChoices(layouts, pcShows);
         var cards = choices.Select(choice => NativeDialog.ChoiceCard(choice.Label, null, "layout", colors)).ToList();
         cards[0].IsChecked = true;
         NativeDialog.RadioGroup(cards, careful: false);

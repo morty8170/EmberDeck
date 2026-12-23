@@ -3,19 +3,21 @@ using WinForms = System.Windows.Forms;
 
 namespace EmberDeck.Services;
 
-/// <summary>What the notification-area entries of "Handy &amp; Tablet" do: switch it on or off (the settings switch,
-/// Notaus), open the pairing, open the device centre.</summary>
+/// <summary>What the notification-area entries for phones and tablets do: allow connections or not (the settings switch,
+/// Notaus), open the pairing, open the window "Handy &amp; Tablet".</summary>
 internal sealed record TrayRemote(Action<bool> SetEnabled, Action Pair, Action Devices);
 
 /// <summary>
 /// EmberDeck's icon in the notification area (next to the clock, or under "show hidden icons"). EmberDeck runs in the
 /// background from there instead of taking a taskbar button (setting "Auch in der Taskleiste anzeigen", default off).
-/// Left click shows or hides the deck; the menu offers show, "Problem melden", the entries of "Handy &amp; Tablet" (only
-/// with a usage that includes phones and tablets: "Handy &amp; Tablet" ticked while on, "Gerät koppeln…", "Geräte &amp;
-/// Layouts…") and quit. The tooltip counts the connected devices.
+/// Left click shows or hides the deck; the menu offers show, "Problem melden", the entries for phones and tablets (only
+/// with a usage that includes them: "Geräte dürfen sich verbinden" ticked while on, "Gerät koppeln…", "Handy &amp;
+/// Tablet…") and quit. The tooltip counts the connected devices.
 /// </summary>
 internal sealed class TrayService : IDisposable
 {
+    internal static bool ShouldReveal(bool hidden, bool covered) => hidden || covered;
+
     private readonly WinForms.NotifyIcon _icon;
     private readonly WinForms.ToolStripMenuItem _show, _report, _remote, _pair, _devices, _quit;
     private readonly WinForms.ToolStripSeparator _remoteEnd;
@@ -24,7 +26,7 @@ internal sealed class TrayService : IDisposable
 
     /// <param name="report">"Problem melden": a quick report built by the host alone, so it also works while the
     /// interface hangs.</param>
-    /// <param name="remote">The "Handy &amp; Tablet" entries; null: none.</param>
+    /// <param name="remote">The entries for phones and tablets; null: none.</param>
     /// <param name="showIcon">False only in tests: the menu is built, no icon appears.</param>
     public TrayService(Action toggle, Action show, Action report, Action quit, TrayRemote? remote = null, bool showIcon = true)
     {
@@ -63,8 +65,8 @@ internal sealed class TrayService : IDisposable
         _icon.ShowBalloonTip(10_000);
     }
 
-    /// <summary>The "Handy &amp; Tablet" entries: shown with a usage that includes phones and tablets
-    /// (<paramref name="available"/>), ticked while switched on; the tooltip names the connected devices.</summary>
+    /// <summary>The entries for phones and tablets: shown with a usage that includes them
+    /// (<paramref name="available"/>), the first ticked while switched on; the tooltip names the connected devices.</summary>
     public void SetRemote(bool available, bool enabled, int connected)
     {
         _remote.Available = _pair.Available = _devices.Available = _remoteEnd.Available = available;
@@ -78,10 +80,11 @@ internal sealed class TrayService : IDisposable
     {
         _show.Text = Loc.T("EmberDeck anzeigen", "Show EmberDeck");
         _report.Text = Loc.T("Problem melden", "Report a problem");
-        // "&&": a single "&" would mark the next letter as the menu's access key instead of showing it.
-        _remote.Text = Loc.T("Handy && Tablet", "Phone && tablet");
+        // The switch says what its tick means; the area's name belongs to the entry that opens it.
+        _remote.Text = Loc.T("Geräte dürfen sich verbinden", "Devices may connect");
         _pair.Text = Loc.T("Gerät koppeln…", "Pair a device…");
-        _devices.Text = Loc.T("Geräte && Layouts…", "Devices && layouts…");
+        // "&&": a single "&" would mark the next letter as the menu's access key instead of showing it.
+        _devices.Text = Loc.T("Handy && Tablet…", "Phone && tablet…");
         _quit.Text = Loc.T("EmberDeck beenden", "Quit EmberDeck");
         UpdateTooltip();
     }

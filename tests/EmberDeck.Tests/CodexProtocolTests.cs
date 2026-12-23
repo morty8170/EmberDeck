@@ -50,7 +50,80 @@ public sealed class CodexProtocolTests : IDisposable
     }
 
     [Fact]
-    public async Task ApprovalIsAnsweredOverTheConnectionAndResolvedElsewhereBecomesStale()
+    public async Task WeeklyAccountBudgetIsNotOverwrittenByModelLimits()
+    {
+        var (adapter, broker, _, server, thread) = Connect();
+        using var _ = adapter;
+        await server.Send("""{"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"other"},"rateLimitsByLimitId":{"codex":{"limitId":"codex","planType":"pro","primary":{"windowDurationMins":10080,"usedPercent":38}}}}}""");
+        await server.Send("""{"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"model","primary":{"windowDurationMins":300}}}}""");
+        // A subsequent message proves the adapter has handled both updates.
+        await server.Send($$$"""{"id":7,"method":"item/commandExecution/requestApproval","params":{"threadId":"{{{thread}}}","itemId":"i1","command":"ls"}}""");
+        await Until(() => broker.Read().FirstOrDefault());
+        var limits = adapter.Snapshot()["limits"]!["rateLimits"]!;
+        Assert.Equal("pro", limits["planType"]!.GetValue<string>());
+        Assert.Equal(10080, limits["primary"]!["windowDurationMins"]!.GetValue<int>());
+        Assert.Null(limits["secondary"]);
+    }
+
+    [Theory]
+    [InlineData("""{"method":"account/rateLimits/updated","params":{"rateLimitsByLimitId":[]}}""")]
+    [InlineData("""{"method":"account/rateLimits/updated","params":{"rateLimitsByLimitId":"codex","rateLimits":7}}""")]
+    [InlineData("""{"method":"account/rateLimits/updated","params":[1,2]}""")]
+    [InlineData("""{"method":"turn/started","params":{"threadId":5}}""")]
+    [InlineData("""{"method":3}""")]
+    [InlineData("""[1,2]""")]
+    [InlineData("""not json""")]
+    public async Task AMessageInAnUnexpectedFormDoesNotEndTheConnection(string message)
+    {
+        var (adapter, broker, _, server, thread) = Connect();
+        using var _ = adapter;
+        await server.Send("""{"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","primary":{"windowDurationMins":300,"usedPercent":12}}}}""");
+        await server.Send(message);
+        await server.Send($$$"""{"id":7,"method":"item/commandExecution/requestApproval","params":{"threadId":"{{{thread}}}","itemId":"i1","command":"ls"}}""");
+        await Until(() => broker.Read().FirstOrDefault(r => !r.Stale));
+        Assert.Equal("Verbunden", adapter.Status);
+        Assert.Equal(12, adapter.Snapshot()["limits"]!["rateLimits"]!["primary"]!["usedPercent"]!.GetValue<int>()); // the last good value stays
+    }
+
+    [Fact]
+    public async Task AnUnreadableRequestIsDeclinedInsteadOfLeavingCodexWaiting()
+    {
+        var (adapter, broker, _, server, _) = Connect();
+        using var _ = adapter;
+        await server.Send("""{"id":9,"method":"item/commandExecution/requestApproval","params":{"threadId":5}}""");
+        var answer = await server.Next();
+        Assert.Equal(9, answer["id"]!.GetValue<int>());
+        Assert.Equal(-32602, answer["error"]!["code"]!.GetValue<int>());
+        Assert.Empty(broker.Read());
+        Assert.Equal("Verbunden", adapter.Status);
+    }
+
+    [Fact]
+    public void ALimitProbesProblemIsNamedAndEndsWithTheNextLimits()
+    {
+        using var adapter = new ClaudeAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), "EmberDeck.Tests.Observe." + Guid.NewGuid().ToString("N"));
+        var limits = JsonOptions.Node(new { rateLimitType = "five_hour", utilization = .2, resetsAt = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds() });
+        (bool Empty, string? Error) Problem() { var s = adapter.Snapshot(); return (s["limitsProbeEmpty"]!.GetValue<bool>(), s["limitsProbeError"]?.GetValue<string>()); }
+        Assert.Equal((false, null), Problem());
+        foreach (var (problem, expected) in new[] { ("empty", (true, (string?)null)), ("timeout", (false, "timeout")), ("failed", (false, "failed")) })
+        {
+            // Limits from before the probe do not hide its problem.
+            Assert.True(adapter.ApplyRateLimits(limits));
+            adapter.LimitsProbeForTest(DateTimeOffset.UtcNow.AddSeconds(1), problem);
+            Assert.Equal(expected, Problem());
+            adapter.LimitsProbeForTest(DateTimeOffset.UtcNow.AddSeconds(-1), problem);
+            Assert.True(adapter.ApplyRateLimits(limits)); // a task or the status line delivers them after all
+            Assert.Equal((false, null), Problem());
+        }
+        // A status line without limits is no delivery: what was known before the probe stays, and so does its problem.
+        adapter.ApplyObservedForTest(JsonOptions.Node(new { session_id = "observed", cwd = _directory, hook_event_name = "SessionStart" }));
+        adapter.LimitsProbeForTest(DateTimeOffset.UtcNow.AddSeconds(1), "empty");
+        adapter.ApplyStatusLineForTest(JsonOptions.Node(new { session_id = "observed", cwd = _directory }));
+        Assert.Equal((true, null), Problem());
+    }
+
+    [Fact]
+    public async Task ApprovalIsAnsweredOverTheConnectionAndResolvedElsewhereGoes()
     {
         var (adapter, broker, _, server, thread) = Connect();
         using var _ = adapter;
@@ -61,11 +134,11 @@ public sealed class CodexProtocolTests : IDisposable
         Assert.Equal(7, answer["id"]!.GetValue<int>());
         Assert.Equal("decline", answer["result"]!["decision"]!.GetValue<string>());
 
-        // Answered in another client: Codex reports serverRequest/resolved and the card must not stay answerable.
+        // Answered in another client: Codex reports serverRequest/resolved and the card goes at once.
         await server.Send($$$"""{"id":"r-8","method":"item/commandExecution/requestApproval","params":{"threadId":"{{{thread}}}","itemId":"i2","command":"dir"}}""");
         var second = await Until(() => broker.Read().FirstOrDefault(r => !r.Stale));
         await server.Send($$$"""{"method":"serverRequest/resolved","params":{"threadId":"{{{thread}}}","requestId":"r-8"}}""");
-        await Until(() => broker.Read().Single(r => r.Key == second.Key).Stale ? "stale" : null);
+        await Until(() => broker.Read().Length == 0 ? "gone" : null);
         await Assert.ThrowsAsync<InvalidOperationException>(() => broker.AnswerAsync(second.Key, thread, second.ConnectionId, JsonOptions.Node(new { choice = "accept" })));
     }
 
@@ -83,7 +156,22 @@ public sealed class CodexProtocolTests : IDisposable
     }
 
     [Fact]
-    public async Task LostConnectionDisconnectsRunningTasksAndInvalidatesRequests()
+    public async Task AFinishedTaskIsReportedOncePerThreadAndGoesWithTheNextOne()
+    {
+        var (adapter, _, notifications, server, thread) = Connect();
+        using var _ = adapter;
+        void Turn(string kind, string turn) => adapter.HandleEvent("turn/" + kind, JsonNode.Parse($$$"""{"threadId":"{{{thread}}}","turn":{"id":"{{{turn}}}","status":"completed"}}""")!);
+        await server.Send($$$"""{"id":3,"method":"item/permissions/requestApproval","params":{"threadId":"{{{thread}}}"}}""");
+        await server.Next();
+        Turn("completed", "t1"); Turn("completed", "t2");
+        Assert.Equal("codex:" + thread + ":t2", Assert.Single(notifications.Read(), n => n.Title == "Aufgabe beendet").Id);
+        Turn("started", "t3");
+        // The declined request is a message of its own: it stays until it is read.
+        Assert.Contains(":unsupported:", Assert.Single(notifications.Read()).Id);
+    }
+
+    [Fact]
+    public async Task LostConnectionDisconnectsRunningTasksAndLeavesRequestsAsUnclear()
     {
         var (adapter, broker, _, server, thread) = Connect();
         using var _ = adapter;
@@ -93,7 +181,8 @@ public sealed class CodexProtocolTests : IDisposable
         server.Close();
         await Until(() => adapter.Status == "Nicht verbunden" ? "closed" : null);
         Assert.Equal("disconnected", adapter.Snapshot()["sessions"]!.AsArray().Single()!["status"]!.GetValue<string>());
-        Assert.All(broker.Read(), r => Assert.True(r.Stale));
+        // Nobody can say what became of the request: listed for a while, never answerable.
+        Assert.True(Assert.Single(broker.Read()).Stale);
         Assert.False(adapter.HasActiveWork());
     }
 

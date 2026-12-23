@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Security.Cryptography;
 
 namespace EmberDeck.Services.Remote;
 
@@ -25,8 +26,9 @@ public static class RemoteReasons
     public const string NoVpnAddress = "noVpnAddress";
 }
 
-/// <summary>A change of a paired device from the settings or the device centre ("remote.device.set"): a field that is
-/// null stays as it is; <see cref="LayoutGiven"/> with <see cref="LayoutId"/> null removes the layout assignment;
+/// <summary>A change of a paired device from its settings or the pairing ("remote.device.set"): a field that is
+/// missing stays as it is. An explicit null for <see cref="LayoutId"/> removes the layout assignment and for
+/// <see cref="InterfaceDesign"/> restores the PC design.
 /// <see cref="PcActions"/> is the grant "PC-Aktionen" (R42); <see cref="PcControl"/>, <see cref="DiscordControl"/> and
 /// <see cref="AgentApprovals"/> are "PC-Steuerung", "Discord bedienen" and "KI-Freigaben" (E10).</summary>
 public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tier, RemoteScopes? Scopes, bool? HaScripts, bool LayoutGiven, string? LayoutId, bool? PcActions = null)
@@ -34,6 +36,13 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
     public bool? PcControl { get; init; }
     public bool? DiscordControl { get; init; }
     public bool? AgentApprovals { get; init; }
+
+    // Missing keeps the device choice. An explicit null restores inheritance from the PC.
+    public bool DesignGiven { get; init; }
+    public string? InterfaceDesign { get; init; }
+    // Missing keeps the preference. An explicit null follows the live viewport.
+    public bool OrientationGiven { get; init; }
+    public string? PreferredOrientation { get; init; }
 
     /// <summary>The command's arguments, checked: a wrong type or value is an invalid request.</summary>
     public static RemoteDeviceChange Read(JsonNode args)
@@ -54,8 +63,14 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
         var layoutGiven = args is JsonObject fields && fields.ContainsKey("layoutId");
         var layoutId = Arg.OptStr(args, "layoutId");
         if (layoutId != null && !(layoutId.Length is > 0 and <= 64 && layoutId.All(c => c is > ' ' and <= '~'))) throw Arg.Invalid("layoutId");
+        var design = Arg.OptStr(args, "interfaceDesign");
+        if (design != null && RemoteDevice.DesignOrNull(design) == null) throw Arg.Invalid("interfaceDesign");
+        var orientation = Arg.OptStr(args, "preferredOrientation");
+        if (orientation != null && RemoteDevice.OrientationOrNull(orientation) == null) throw Arg.Invalid("preferredOrientation");
         return new RemoteDeviceChange(id, name, tier, scopes, haScripts, layoutGiven, layoutId, pcActions)
         {
+            DesignGiven = args.AsObject().ContainsKey("interfaceDesign"), InterfaceDesign = design,
+            OrientationGiven = args.AsObject().ContainsKey("preferredOrientation"), PreferredOrientation = orientation,
             PcControl = Flag(args, "pcControl"), DiscordControl = Flag(args, "discordControl"), AgentApprovals = Flag(args, "agentApprovals"),
         };
     }
@@ -68,7 +83,7 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
 
 /// <summary>
 /// The phone and tablet display on the PC (E6, E7, E14): starts and stops the local server by the usage, the switch
-/// (Notaus) and the network, answers the settings and the device centre, and changes paired devices. The server runs only
+/// (Notaus) and the network, answers its settings and its window, and changes paired devices. The server runs only
 /// with a usage that includes devices, switched on, on a private LAN address of a real adapter (the chosen one or the
 /// first one on a private network), on a network Windows calls "Privat", and with the firewall rule in place – it never
 /// binds without it (Windows would ask by itself). A network that becomes public or an address that goes away stops it
@@ -87,8 +102,8 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
 /// </summary>
 public sealed partial class RemoteController : IDisposable
 {
-    /// <summary>The same device connecting again within this time brings no new Windows notification.</summary>
-    public static readonly TimeSpan NoticeQuiet = TimeSpan.FromMinutes(10);
+    /// <summary>The same device connecting again within this time raises no new <see cref="Connected"/>.</summary>
+    public static readonly TimeSpan ConnectedQuiet = TimeSpan.FromMinutes(10);
 
     private readonly IRemoteServer? _server;
     private readonly RemoteHub _hub;
@@ -109,8 +124,10 @@ public sealed partial class RemoteController : IDisposable
     // The address of the last successful start and when the server came back on another one (paired devices know the old).
     private System.Net.IPAddress? _lastAddress;
     private DateTimeOffset? _addressChangedAt;
-    private readonly Dictionary<string, DateTimeOffset> _noticed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _connectedAt = new(StringComparer.Ordinal);
     private PairingOffer? _offer;
+    // The window a device used last and what came of it (RemotePairStates): it counts only while no other window was opened.
+    private (PairingOffer Offer, string? State)? _used;
     // Stopped for an update or the end of EmberDeck: nothing starts the server again until Restart or a change by hand.
     private bool _halted;
     // The USB mode: makes the adb side for a port and adb folder; the current one (kept while both stay); why its
@@ -141,7 +158,7 @@ public sealed partial class RemoteController : IDisposable
     private readonly RaiseThrottle _diagnosisRaise;
     private readonly RemotePhoneLog _phone = new();
 
-    /// <summary>How long the USB assistant waits, after Android took the intent, for the phone's browser to ask the loopback
+    /// <summary>How long the USB assistant waits, after Android took the intent, for the app to ask the loopback
     /// listener for the page; then the state is "noResponse" (until a later page or pairing changes it).</summary>
     public static readonly TimeSpan OpenWindow = TimeSpan.FromSeconds(12);
 
@@ -180,7 +197,7 @@ public sealed partial class RemoteController : IDisposable
     /// <param name="usb">Makes the USB mode's adb side for the server's port and the chosen adb folder (AdbBridge);
     /// null: no USB mode.</param>
     /// <param name="download">Loads Google's platform-tools and returns their pin (AdbDownloader.DownloadAsync); null: no
-    /// download. Only ever started by the person (switching the USB mode on with adb missing, or the retry).</param>
+    /// download. Only ever started by the person (the button, or switching the USB mode on by hand with adb missing).</param>
     /// <param name="delay">Waits (tests: a fake clock); default Task.Delay.</param>
     /// <param name="checks">The diagnosis's checks; default <see cref="RemoteChecks.Standard"/>.</param>
     public RemoteController(IRemoteServer? server, RemoteHub hub, RemoteDeviceStore devices, INetworkWatch network, IFirewallRule firewall,
@@ -212,6 +229,8 @@ public sealed partial class RemoteController : IDisposable
         _network.Changed += OnNetworkChanged;
         // A signed-in phone's "diag" frames (RemoteSession → hub), the same hub the server adds its sessions to.
         _hub.PhoneReported += PhoneReported;
+        _hub.ScreenLearned += KeepScreen;
+        _hub.Changed += CheckAppAddress;
         if (_server != null)
         {
             _server.SessionOpened += OnSessionOpened;
@@ -223,7 +242,7 @@ public sealed partial class RemoteController : IDisposable
     /// <summary>Something the status shows changed (any thread).</summary>
     public event Action? Changed;
 
-    /// <summary>A device signed in: its stored name, for the notice on the PC (never logged). Any thread.</summary>
+    /// <summary>A device signed in: its id (the host's log shows its beginning, RemoteTrail). Any thread.</summary>
     public event Action<string>? Connected;
 
     /// <summary>The saved configuration as it applies now.</summary>
@@ -409,6 +428,8 @@ public sealed partial class RemoteController : IDisposable
             RemoteStartResult.NoFirewallRule => RemoteReasons.NoFirewallRule,
             _ => RemoteReasons.PublicProfile,
         }, category);
+        // The Wi-Fi way is there (again): an app on the cable gets its address.
+        if (result == RemoteStartResult.Ok) CheckAppAddress();
     }
 
     /// <summary>Stops a running LAN listener (bye with <paramref name="bye"/>: "update" or "stopped") and ends an open
@@ -433,9 +454,9 @@ public sealed partial class RemoteController : IDisposable
     /* ---------------- USB mode ---------------- */
 
     /// <summary>"remote.usb": the USB mode on or off (remote.json). It runs with a usage that includes devices and the
-    /// switch on, whatever the network and the firewall rule say. A change by hand like the switch. Switching it on is
-    /// also the person's consent to load the Android tools when none are found (R37): the download starts then, and
-    /// switching it off cancels a running one. Only the newest switch decides: "on, off" in quick succession loads
+    /// switch on, whatever the network and the firewall rule say. A change by hand like the switch. Switching it on by hand is
+    /// also the person's consent to load the Android tools when none are found (R37): the download starts then (never
+    /// because the USB mode is on by default), and switching it off cancels a running one. Only the newest switch decides: "on, off" in quick succession loads
     /// nothing, and a download never starts while the switch is off.</summary>
     public async Task SetUsb(bool enabled)
     {
@@ -467,9 +488,9 @@ public sealed partial class RemoteController : IDisposable
         return bridge.Status.Adb == "missing";
     }
 
-    /// <summary>"remote.adb.download": loads Google's platform-tools (again) – the retry after a failure and "Werkzeug
-    /// aktualisieren" when EmberDeck's own copy conflicts with a newer adb server. Never while one runs, and never while
-    /// the USB switch is off: the switch is the consent (R37), not the button that shows it.</summary>
+    /// <summary>"remote.adb.download": explicitly requests Google's platform-tools when USB is on by default,
+    /// or loads them again after a failure or a conflict with a newer adb server. Never while one runs, and never while
+    /// the USB switch is off. Starting with USB allowed by default does not request a download.</summary>
     public void StartDownload()
     {
         if (_download == null) throw new InvalidOperationException("Das Android-Werkzeug lässt sich hier nicht laden.");
@@ -548,28 +569,20 @@ public sealed partial class RemoteController : IDisposable
         public void Report(AdbDownloadProgress value) => report(value);
     }
 
-    /// <summary>"remote.usb.open": the assistant's step "Seite am Handy öffnen". Opens a pairing window with a one-time
-    /// secret for the cable (RemotePairing, valid 120 s, once, loopback only) and lets adb open
-    /// http://127.0.0.1:&lt;port&gt;/#pair=… in the browser of the device with this serial; the pairing is then confirmed on
-    /// the PC as always. "am start" ending with 0 proves nothing (the browser may show a refusal or never ask): the state
-    /// is "opening" until the loopback listener serves the page ("confirmed") or refuses it ("refused" with its code), and
-    /// "noResponse" when no request came within <see cref="OpenWindow"/> – then the adb rule is read back and set again.
-    /// Only the pairing over the cable with exactly this opening's one-time secret proves that this phone got there
-    /// ("confirmed", <see cref="RemotePairing.CableProven"/>); a page served on the loopback listener alone is "loaded" (it
-    /// may be a second phone on the cable reloading, or a browser on the PC). Until the cable secret runs out (120 s) a late
-    /// page, refusal or pairing still changes "noResponse" (or "refused") – a phone that first asks which app opens the link
-    /// is not reported as lost. "failed": Android did not take the intent, or adb failed. The assistant shows the address
-    /// and the short code for every state but "confirmed". The wait is armed before adb is called (the browser may ask
-    /// before "am start" returns). Opened again for the same device while it is still "opening" and the window's cable
-    /// secret stays valid (<see cref="ReuseLeft"/>), the same address goes out again: a new window would turn away the
-    /// page that may be loading on the phone right now. In every other state it gets a new window
-    /// (<see cref="ReusableOffer"/>).</summary>
-    public Task<RemoteStatus> OpenOnPhone(string serial) => OpenOverCable(serial, app: false);
-
-    /// <summary>The opening of <see cref="OpenOnPhone"/>, in the phone's browser or (<paramref name="app"/>, "remote.app.open")
-    /// in the EmberDeck app: the same window, wait and states; the app's window names its pairing "app" and the app also gets
-    /// the server's Wi-Fi address (RemoteController.App.cs).</summary>
-    private async Task<RemoteStatus> OpenOverCable(string serial, bool app)
+    /// <summary>The opening of "remote.app.open" (<see cref="OpenApp"/>): opens a pairing window with a one-time secret for
+    /// the cable (RemotePairing, valid 120 s, once, loopback only) and lets adb start the EmberDeck app on the device with
+    /// this serial with http://127.0.0.1:&lt;port&gt;/#pair=…; the pairing is then confirmed on the PC as always. "am start"
+    /// ending with 0 proves nothing: the state is "opening" until the loopback listener serves the page ("loaded") or refuses
+    /// it ("refused" with its code), and "noResponse" when no request came within <see cref="OpenWindow"/> – then the adb
+    /// rule is read back and set again. Only the pairing over the cable with exactly this opening's one-time secret proves
+    /// that this phone got there ("confirmed", <see cref="RemotePairing.CableProven"/>); a page served on the loopback
+    /// listener alone is "loaded" (it may be a second phone on the cable reloading, or a page on the PC). Until the cable
+    /// secret runs out (120 s) a late page, refusal or pairing still changes "noResponse" (or "refused"). "failed": Android
+    /// did not take the intent, or adb failed. The wait is armed before adb is called (the app may ask before "am start"
+    /// returns). Opened again for the same device while it is still "opening" and the window's cable secret stays valid
+    /// (<see cref="ReuseLeft"/>), the same address goes out again: a new window would turn away the page that may be loading
+    /// on the phone right now. In every other state it gets a new window (<see cref="ReusableOffer"/>).</summary>
+    private async Task<RemoteStatus> OpenOverCable(string serial)
     {
         ArgumentNullException.ThrowIfNull(serial);
         // A pairing while the one-time raise is pending could be lifted by it later (RemoteController.Defaults.cs).
@@ -597,12 +610,10 @@ public sealed partial class RemoteController : IDisposable
         OpenWatch? before;
         lock (_gate)
         {
-            // Reuse or a new window, and the state that names it, in one step: two openings at once (the assistant by
-            // itself and "Erneut am Handy öffnen") never leave the status, the watch and the open window apart. RemotePairing
-            // takes only its own lock and raises CableProven outside it: the order _gate → pairing never turns round.
+            // Reuse or a new window, and the state that names it, in one step: two openings at once never leave the
+            // status, the watch and the open window apart. RemotePairing takes only its own lock and raises CableProven outside it: the order _gate → pairing never turns round.
             var now = _now();
-            var via = app ? RemotePairVia.App : RemotePairVia.Cable;
-            offer = ReusableOffer(serial, via, pairing, now) ?? pairing.Start(now, cable: true, cableName: device.Model, cableVia: via);
+            offer = ReusableOffer(serial, pairing, now) ?? pairing.Start(now, cable: true, cableName: device.Model, cableVia: RemotePairVia.App);
             watch = new OpenWatch(serial, offer.Window, offer.Expires);
             _offer = offer;
             _cable = (serial, offer);
@@ -614,10 +625,10 @@ public sealed partial class RemoteController : IDisposable
         Raise();
         var url = PairUrl(loopback, offer.CableSecretB64!);
         bool opened;
-        try { opened = await (app ? OpenInApp(bridge, serial, url) : bridge.OpenAsync(serial, url)).ConfigureAwait(false); }
+        try { opened = await OpenInApp(bridge, serial, url).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            // Never left on "opening" without a wait (the assistant would hide "Erneut am Handy öffnen").
+            // Never left on "opening" without a wait.
             Log.Info("remote-usb", "open on device: " + ex.GetType().Name);
             opened = false;
         }
@@ -632,7 +643,7 @@ public sealed partial class RemoteController : IDisposable
                 _opened = new RemoteUsbOpened(serial, false, RemoteUsbOpenStates.Failed);
             }
         }
-        if (waits && opened) WaitForPage(watch, bridge, app ? () => OpenInApp(bridge, serial, url) : null).Forget("remote-usb-open");
+        if (waits && opened) WaitForPage(watch, bridge, () => OpenInApp(bridge, serial, url)).Forget("remote-usb-open");
         else if (waits) watch.End();
         Raise();
         return Status();
@@ -640,37 +651,31 @@ public sealed partial class RemoteController : IDisposable
 
     /// <summary>The last opening's window, to open again for the same device (inside <see cref="_gate"/>): only while that
     /// opening is still "opening" – a double click, the page still loading on the phone – and its cable secret stays
-    /// valid for <see cref="ReuseLeft"/>. After "noResponse", "refused", "failed" or "loaded" the link may have gone to
-    /// another app on the phone that registered for http links (the assistant names that case), or a browser already
-    /// holds the page: opening again then makes a new window, so a secret caught on the way is worth nothing any more
-    /// (security review N1). Only a window of the same way (browser or app: its pairing is named so). Null: a new window.</summary>
-    private PairingOffer? ReusableOffer(string serial, string via, RemotePairing pairing, DateTimeOffset now) =>
-        _cable is { } kept && kept.Serial == serial && kept.Offer.CableVia == via
+    /// valid for <see cref="ReuseLeft"/>. After "noResponse", "refused", "failed" or "loaded" opening again makes a new
+    /// window, so a secret that went out before is worth nothing any more (security review N1). Null: a new window.</summary>
+    private PairingOffer? ReusableOffer(string serial, RemotePairing pairing, DateTimeOffset now) =>
+        _cable is { } kept && kept.Serial == serial
         && _opened is { State: RemoteUsbOpenStates.Opening } opening && opening.Serial == serial
         && pairing.CableValid(kept.Offer.Window, now, ReuseLeft)
             ? kept.Offer
             : null;
 
     /// <summary>No request for the page within <see cref="OpenWindow"/>: "noResponse", and the adb rule is read back (it
-    /// may be gone). An opening in the app (<paramref name="openAgain"/>) that nothing answered within
-    /// <see cref="AppOpenAgainAfter"/> is sent once more first (same window and address), and the window counts from
-    /// there. The opening is watched on until its cable secret runs out; the pairing, a newer opening or the end of
-    /// EmberDeck ends the wait first.</summary>
-    private async Task WaitForPage(OpenWatch watch, IUsbBridge bridge, Func<Task<bool>>? openAgain = null)
+    /// may be gone). An opening that nothing answered within <see cref="AppOpenAgainAfter"/> is sent once more first
+    /// (<paramref name="openAgain"/>: same window and address), and the window counts from there. The opening is watched on
+    /// until its cable secret runs out; the pairing, a newer opening or the end of EmberDeck ends the wait first.</summary>
+    private async Task WaitForPage(OpenWatch watch, IUsbBridge bridge, Func<Task<bool>> openAgain)
     {
         var token = watch.Token;
-        if (openAgain != null)
+        try { await _delay(AppOpenAgainAfter, token).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return; }
+        bool again;
+        lock (_gate) again = _watch == watch && _opened?.State == RemoteUsbOpenStates.Opening;
+        if (again)
         {
-            try { await _delay(AppOpenAgainAfter, token).ConfigureAwait(false); }
-            catch (OperationCanceledException) { return; }
-            bool again;
-            lock (_gate) again = _watch == watch && _opened?.State == RemoteUsbOpenStates.Opening;
-            if (again)
-            {
-                Log.Info("remote-usb", "open in app: sent again");
-                try { await openAgain().ConfigureAwait(false); }
-                catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info("remote-usb", "open in app again: " + ex.GetType().Name); }
-            }
+            Log.Info("remote-usb", "open in app: sent again");
+            try { await openAgain().ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info("remote-usb", "open in app again: " + ex.GetType().Name); }
         }
         try { await _delay(OpenWindow, token).ConfigureAwait(false); }
         catch (OperationCanceledException) { return; }
@@ -704,7 +709,7 @@ public sealed partial class RemoteController : IDisposable
         watch.End();
     }
 
-    /// <summary>The loopback listener served the page (the request's thread): some browser on the cable (or on the PC)
+    /// <summary>The loopback listener served the page (the request's thread): a page on the cable (or on the PC)
     /// reached EmberDeck – "loaded", not yet proof that it is the phone this opening went to.</summary>
     private void OnDocumentServed(RemoteDocumentServed served)
     {
@@ -961,7 +966,7 @@ public sealed partial class RemoteController : IDisposable
     public RemoteStatus StartPairing()
     {
         if (_server is null || (!_server.Listening && _server.LoopbackBinding == null && _server.VpnBinding == null))
-            throw new InvalidOperationException("Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter „Handy & Tablet“.");
+            throw new InvalidOperationException("Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter Einstellungen → Handy & Tablet.");
         // A pairing while the one-time raise is pending could be lifted by it later (RemoteController.Defaults.cs).
         RequireRaised();
         var offer = _server.Pairing.Start(_now());
@@ -977,28 +982,64 @@ public sealed partial class RemoteController : IDisposable
     /// <summary>How long after an allowed pairing the status waits for the server to store the device.</summary>
     internal static readonly TimeSpan StoreWait = TimeSpan.FromSeconds(3);
 
+    /// <summary>A device's proof was right and the PC asks now (the server's confirm hook): the status says so at once, and at
+    /// once what came of it, so the pairing dialog never waits for a question that was declined. <paramref name="ask"/> is the
+    /// host's own window; its answer goes back to the server as it is.</summary>
+    public async Task<PairDecision?> AskPairing(PairRequest request, Func<Task<PairDecision?>> ask)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(ask);
+        PairingOffer? offer;
+        lock (_gate) offer = _offer;
+        Used(offer, RemotePairStates.Asking);
+        PairDecision? decision = null;
+        var state = RemotePairStates.Ended;
+        try
+        {
+            decision = await ask().ConfigureAwait(false);
+            if (!request.Cancelled.IsCancellationRequested) state = RemotePairStates.Declined;
+            return decision;
+        }
+        finally
+        {
+            if (decision != null) PairingConfirmed();
+            else Used(offer, state);
+        }
+    }
+
+    /// <summary>What became of the device that used the window of <paramref name="offer"/> (null: it is stored). Nobody waits
+    /// for it any more once another window was opened or this one was ended.</summary>
+    private void Used(PairingOffer? offer, string? state)
+    {
+        lock (_gate)
+            if (offer != null && ReferenceEquals(_offer, offer)) _used = (offer, state);
+        Raise();
+    }
+
     /// <summary>The person allowed a pairing (RemotePairPrompt): a hint about a new address is answered. The server stores
     /// the device only after this answer, so the status goes out again once the device list has it (or after
     /// <see cref="StoreWait"/>, when the server did not store it).</summary>
     public void PairingConfirmed()
     {
-        lock (_gate) _addressChangedAt = null;
+        PairingOffer? offer;
+        lock (_gate) (offer, _addressChangedAt) = (_offer, null);
         var known = DeviceIds();
         Raise();
-        RaiseWhenStoredAsync(known).Forget("remote-paired");
+        RaiseWhenStoredAsync(known, offer).Forget("remote-paired");
     }
 
-    private async Task RaiseWhenStoredAsync(HashSet<string> known)
+    private async Task RaiseWhenStoredAsync(HashSet<string> known, PairingOffer? offer)
     {
         var waited = TimeSpan.Zero;
         var step = TimeSpan.FromMilliseconds(100);
-        while (waited < StoreWait)
+        var stored = false;
+        while (!stored && waited < StoreWait)
         {
             await Task.Delay(step).ConfigureAwait(false);
             waited += step;
-            if (DeviceIds().Any(id => !known.Contains(id))) break;
+            stored = DeviceIds().Any(id => !known.Contains(id));
         }
-        Raise();
+        Used(offer, stored ? null : RemotePairStates.Ended);
     }
 
     /// <summary>The ids of the paired devices; none while the list cannot be read.</summary>
@@ -1034,7 +1075,7 @@ public sealed partial class RemoteController : IDisposable
     /// Changes a paired device ("remote.device.set"). Its live sessions never keep old rights: when its tier, data areas,
     /// any right of its own (RemoteDeviceStore.SameRights) or name change, they are closed at once (they hold no lease any
     /// more and run no further command) and the device signs in again with the stored record within about a second (its
-    /// ready frame names the new rights, so its refusals point the right way, R43); a new layout alone reaches them
+    /// ready frame names the new rights, so its refusals point the right way, R43); a new layout or design alone reaches them
     /// directly (RemoteHub.Reassign). The grants of their own (Home Assistant scripts, PC actions, PC control, Discord,
     /// AI approvals) need "Bedienen": back to "Nur ansehen" they are switched off for good, so a later "Bedienen" never
     /// brings them back without a new choice.
@@ -1058,13 +1099,16 @@ public sealed partial class RemoteController : IDisposable
             DiscordControl = grants && (change.DiscordControl ?? old.DiscordControl),
             AgentApprovals = grants && (change.AgentApprovals ?? old.AgentApprovals),
             LayoutId = change.LayoutGiven ? change.LayoutId : old.LayoutId,
+            InterfaceDesign = change.DesignGiven ? change.InterfaceDesign : old.InterfaceDesign,
+            PreferredOrientation = change.OrientationGiven ? change.PreferredOrientation : old.PreferredOrientation,
         };
         if (!_devices.Update(next)) throw NotPaired();
         var stored = _devices.Find(change.Id) ?? next;
         var signInAgain = stored.Name != old.Name || !RemoteDeviceStore.SameRights(stored, old);
         if (signInAgain)
             foreach (var session in _hub.Sessions.Where(s => s.Device.Id == change.Id).ToList()) _hub.Remove(session);
-        else if (stored.LayoutId != old.LayoutId) _hub.Reassign(change.Id, stored.LayoutId);
+        else if (stored.LayoutId != old.LayoutId || stored.InterfaceDesign != old.InterfaceDesign)
+            _hub.Reassign(change.Id, stored.LayoutId, stored.InterfaceDesign);
         Raise();
     }
 
@@ -1123,6 +1167,18 @@ public sealed partial class RemoteController : IDisposable
         Raise();
     }
 
+    /// <summary>A connected device showed its screen another way (turned, opened): kept with its pairing for the preview. The
+    /// status already carries it from the live session, so a list that cannot be written right now costs nothing but the
+    /// memory of it. Any thread.</summary>
+    private void KeepScreen(RemoteSession session)
+    {
+        try { _devices.SetScreen(session.Device.Id, session.Viewport); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            Log.Info("remote", "screen: " + ex.GetType().Name);
+        }
+    }
+
     /// <summary>The phones' reports of devices still paired: a report that was on its way while its device was removed
     /// (looked up before the removal, added after its reports were forgotten) never reaches a check or the status.</summary>
     private RemotePhoneReport[] KnownPhoneReports()
@@ -1149,7 +1205,8 @@ public sealed partial class RemoteController : IDisposable
 
     /* ---------------- status ---------------- */
 
-    /// <summary>The status for the settings and the device centre (commands.ts: RemoteStatus), with the diagnosis.</summary>
+    /// <summary>The status for the settings and the window of "Handy &amp; Tablet" (commands.ts: RemoteStatus), with the
+    /// diagnosis.</summary>
     public RemoteStatus Status() => BaseStatus() with { Diagnostics = DiagnosticsView() };
 
     /// <summary>The status without the diagnosis (what a check reads).</summary>
@@ -1165,10 +1222,12 @@ public sealed partial class RemoteController : IDisposable
         string? usbReason;
         RemoteAdbDownload? download;
         RemoteUsbOpened? opened;
+        string? pairingState;
         lock (_gate)
         {
             (config, reason, rule, category, offer, addressChangedAt) = (_config, _reason, _rule, _category, _offer, _addressChangedAt);
             (usb, usbReason, download, opened) = (_usb, _usbReason, _downloadState, _opened);
+            pairingState = _used is { } used && ReferenceEquals(used.Offer, offer) ? used.State : null;
         }
         var binding = _server is { Listening: true } server ? server.Binding : null;
         var loopback = _server?.LoopbackBinding;
@@ -1180,10 +1239,20 @@ public sealed partial class RemoteController : IDisposable
             ? new RemotePairingInfo(pairAt != null ? PairUrl(pairAt, offer.QrSecretB64) : VpnPairUrl(vpn!, offer.QrSecretB64), offer.ManualCode, offer.Expires, offer.ManualExpires)
             : null;
         var sessions = _hub.Sessions;
+        var lan = binding != null ? AndroidApp.LanFor(binding) : null;
         var devices = _devices.All.Select(d =>
         {
+            var client = ClientOf(d);
             var own = sessions.Where(s => s.Device.Id == d.Id).ToList();
-            return RemoteStatusView.Info(d, own.Count > 0, own.Any(s => s.Secure)) with { LastClient = ClientOf(d) };
+            // A rotation updates the live session, not the pairing file. Prefer the foreground session during handover.
+            var live = own.Where(s => s.Viewport != null).MaxBy(s => (s.Visible, s.ConnectedAt));
+            return RemoteStatusView.Info(d, own.Count > 0, own.Any(s => s.Secure)) with
+            {
+                LastClient = client,
+                AppOutdated = ShippedApp is { VersionName: { } shipped } && AndroidApp.Older(RemoteDiagnostics.ClientVersions(client)?.Version, shipped),
+                AppAddressOld = AddressOld(d, client, lan),
+                Viewport = live?.Viewport ?? d.LastViewport,
+            };
         }).ToArray();
         var interfaces = _network.LanAddresses().Select(a => new RemoteInterfaceInfo(a.Id, a.Name, a.Address.ToString())).ToArray();
         return new RemoteStatus(RemoteConfig.UsageText(config.Usage), config.Enabled, binding != null, binding?.Address.ToString(), config.Port,
@@ -1192,6 +1261,7 @@ public sealed partial class RemoteController : IDisposable
             RemoteUsbInfo.Of(config.UsbEnabled, loopback != null, loopback != null ? null : usbReason, usb?.Status ?? UsbStatus.Unknown, download, opened))
         {
             AppAutoUpdate = config.AppAutoUpdate,
+            PairingState = pairingState,
             GrantsRaised = RaisedNotice(config),
             Vpn = VpnStatus(config),
         };
@@ -1227,17 +1297,17 @@ public sealed partial class RemoteController : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-changed", ex); }
     }
 
-    /// <summary>A device signed in: one Windows notification, not again for the same device within
-    /// <see cref="NoticeQuiet"/> (a phone that wakes up every few minutes, a flaky WLAN).</summary>
-    private void OnSessionOpened(string name)
+    /// <summary>A device signed in: one connection event, not again for the same device within
+    /// <see cref="ConnectedQuiet"/> (a phone that wakes up every few minutes, a flaky WLAN).</summary>
+    private void OnSessionOpened(string deviceId)
     {
         var now = _now();
         lock (_gate)
         {
-            if (_noticed.TryGetValue(name, out var last) && now - last < NoticeQuiet && now >= last) return;
-            _noticed[name] = now;
+            if (_connectedAt.TryGetValue(deviceId, out var last) && now - last < ConnectedQuiet && now >= last) return;
+            _connectedAt[deviceId] = now;
         }
-        try { Connected?.Invoke(name); }
+        try { Connected?.Invoke(deviceId); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-connected", ex); }
     }
 
@@ -1256,6 +1326,8 @@ public sealed partial class RemoteController : IDisposable
     {
         _network.Changed -= OnNetworkChanged;
         _hub.PhoneReported -= PhoneReported;
+        _hub.ScreenLearned -= KeepScreen;
+        _hub.Changed -= CheckAppAddress;
         _diagnosis.Changed -= OnDiagnosisChanged;
         _diagnosis.Dispose();
         if (_server != null)

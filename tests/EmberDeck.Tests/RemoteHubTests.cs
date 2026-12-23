@@ -167,7 +167,7 @@ public sealed class RemoteHubTests : IDisposable
         var session = Connect(link, Device("dev-AAAAAAAAAAAAAAAAAAAA", layout: "a"));
         var other = Connect(otherLink, Device("dev-BBBBBBBBBBBBBBBBBBBB", layout: "a"));
 
-        Assert.Equal(1, _hub.Reassign("dev-AAAAAAAAAAAAAAAAAAAA", "b"));
+        Assert.Equal(1, _hub.Reassign("dev-AAAAAAAAAAAAAAAAAAAA", "b", null));
         Assert.Equal("b", session.LayoutId);
         Assert.Equal("a", other.LayoutId);
         await Eventually(() => link.Events("profile").Count == 1, "profile with the new layout");
@@ -176,7 +176,7 @@ public sealed class RemoteHubTests : IDisposable
         Assert.Equal("b", Assert.Single(data["profile"]!["deviceLayouts"]!.AsArray())!["id"]!.GetValue<string>());
 
         // No layout any more: the profile without device layouts, layout null.
-        _hub.Reassign("dev-AAAAAAAAAAAAAAAAAAAA", null);
+        _hub.Reassign("dev-AAAAAAAAAAAAAAAAAAAA", null, null);
         await Eventually(() => link.Events("profile").Count == 2, "profile without a layout");
         var none = link.Events("profile")[1]["data"]!;
         Assert.Null(none["layout"]);
@@ -184,7 +184,7 @@ public sealed class RemoteHubTests : IDisposable
 
         await Marker(link, otherLink);
         Assert.Empty(otherLink.Events("profile"));
-        Assert.Equal(0, _hub.Reassign("dev-unknown-AAAAAAAAAAA", "b"));
+        Assert.Equal(0, _hub.Reassign("dev-unknown-AAAAAAAAAAA", "b", null));
     }
 
     /* ---------------- state ---------------- */
@@ -577,6 +577,10 @@ public sealed class RemoteHubTests : IDisposable
         tablet.HandleControl(JsonNode.Parse("""{"t":"vis","visible":false,"w":0,"h":-5}""")!.AsObject());
         Assert.False(_hub.AnyVisible);
         Assert.Equal(new Viewport(820, 1180, 3), tablet.Viewport); // a nonsense size is ignored
+        // So is one no phone or tablet has: too large, too small (a keyboard over the page), one side only.
+        foreach (var size in new[] { "\"w\":16000,\"h\":16000", "\"w\":820,\"h\":4097", "\"w\":820,\"h\":120", "\"w\":600", "\"w\":820.5,\"h\":1180" })
+            tablet.HandleControl(JsonNode.Parse($$"""{"t":"vis","visible":false,{{size}}}""")!.AsObject());
+        Assert.Equal(new Viewport(820, 1180, 3), tablet.Viewport);
         // A frame without a clear visibility changes nothing.
         tablet.HandleControl(JsonNode.Parse("""{"t":"vis","visible":"yes"}""")!.AsObject());
         Assert.False(_hub.AnyVisible);
@@ -589,6 +593,37 @@ public sealed class RemoteHubTests : IDisposable
         Assert.False(_hub.AnyVisible);
         Assert.Equal(1, _hub.Count);
         Assert.False(phone.HandleControl(JsonNode.Parse("""{"t":"auth"}""")!.AsObject()));
+    }
+
+    [Fact]
+    public void A_vis_frame_brings_the_screen_for_each_way_the_device_is_held()
+    {
+        var phone = Connect(new Link());
+        var learned = new List<Viewport?>();
+        _hub.ScreenLearned += session => learned.Add(session.Viewport);
+        void Vis(int w, int h, string? screen) =>
+            phone.HandleControl(JsonNode.Parse($$"""{"t":"vis","visible":true,"w":{{w}},"h":{{h}}{{(screen == null ? "" : ",\"screen\":" + screen)}}}""")!.AsObject());
+        const string upright = """{"w":390,"h":844,"top":47,"right":0,"bottom":34,"left":0,"bars":false}""", turned = """{"w":390,"h":844,"top":0,"right":47,"bottom":21,"left":47,"bars":false}""";
+        var screen = new DeviceScreen(390, 844, false) { Portrait = new(390, 844, 47, 0, 34, 0) };
+
+        Vis(390, 844, upright);
+        Assert.Equal(new Viewport(390, 844, 3) { Screen = screen }, phone.Viewport);
+        Vis(390, 844, upright);
+        Vis(844, 390, turned);
+        screen = screen with { Landscape = new(844, 390, 0, 47, 21, 47) };
+        Assert.Equal(new Viewport(844, 390, 3) { Screen = screen }, phone.Viewport);
+        // Two apps side by side, and a frame with nonsense: the size follows, the screen stays.
+        Vis(410, 390, null);
+        Vis(420, 390, """{"w":390,"h":844,"top":999,"right":0,"bottom":0,"left":0,"bars":false}""");
+        Assert.Equal(new Viewport(420, 390, 3) { Screen = screen }, phone.Viewport);
+        // Told once for each thing learned, not for every frame.
+        Assert.Equal(2, learned.Count);
+        Assert.Equal(screen, learned[1]!.Screen);
+
+        // A device that keeps claiming another screen is shown, but not written down for ever.
+        for (var i = 0; i < 3 * RemoteSession.MaxScreens; i++) Vis(390, 844, $$"""{"w":390,"h":{{844 + i % 2}},"top":47,"right":0,"bottom":34,"left":0,"bars":false}""");
+        Assert.Equal(RemoteSession.MaxScreens, learned.Count);
+        Assert.Equal(845, phone.Viewport!.Screen!.H);
     }
 
     [Fact]

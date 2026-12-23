@@ -89,7 +89,7 @@ public sealed class RemoteHardwareTests
     }
 
     [Fact]
-    public async Task Starting_a_test_needs_Bedienen_and_the_device_names_only_the_metered_confirmation()
+    public async Task Starting_a_test_needs_Bedienen_and_only_forwards_the_two_boolean_options()
     {
         var host = new Host();
         host.Answers["speedtest.start"] = _ => new { started = true, metered = false, secret = "x" };
@@ -101,6 +101,8 @@ public sealed class RemoteHardwareTests
         var answer = await table.RunAsync(new Caller(RemoteTier.Control, RemoteScopes.System), "speedtest.start", A("""{"confirmMetered":true,"source":"pc","provider":"https://evil.example.com"}"""));
         Assert.Equal("""{"confirmMetered":true,"source":"device"}""", Assert.Single(host.Calls).Args.ToJsonString());
         Assert.Equal("""{"started":true,"metered":false}""", answer!.ToJsonString());
+        await table.RunAsync(new Caller(RemoteTier.Control, RemoteScopes.System), "speedtest.start", A("""{"libreSpeed":true,"provider":"https://evil.example.com"}"""));
+        Assert.Equal("""{"confirmMetered":false,"source":"device","libreSpeed":true}""", host.Calls[^1].Args.ToJsonString());
         await table.RunAsync(new Caller(RemoteTier.Control, RemoteScopes.System), "speedtest.cancel", A("{}"));
         Assert.Equal("speedtest.cancel", host.Calls[^1].Name);
     }
@@ -131,6 +133,18 @@ public sealed class RemoteHardwareTests
         Assert.Empty(host.Leases);
         await table.RunAsync(new Caller(RemoteTier.View, RemoteScopes.System | RemoteScopes.Windows), "demand.set", A("""{"topic":"processes","enabled":true}"""));
         Assert.Equal(new[] { "remote:s1 processes True" }, host.Leases);
+    }
+
+    [Fact]
+    public void Storage_capacity_preview_is_visible_with_system_access_and_carries_no_volume_label()
+    {
+        var state = JsonNode.Parse("""{"storage":{"loading":true,"drives":[{"letter":"D:","label":"Private","total":1000,"free":500,"temperature":null,"temperatureIssue":"asleep","ready":true}]}}""")!.AsObject();
+        var storage = RemoteProjection.Snapshot(state, RemoteScopes.System, new RemoteHandles(), Base)["storage"]!;
+        Assert.True(storage["loading"]!.GetValue<bool>());
+        Assert.Equal("asleep", storage["drives"]![0]!["temperatureIssue"]!.GetValue<string>());
+        Assert.Equal("", storage["drives"]![0]!["label"]!.GetValue<string>());
+        Assert.Equal(500, storage["drives"]![0]!["free"]!.GetValue<int>());
+        Assert.False(RemoteProjection.Snapshot(state, RemoteScopes.Media, new RemoteHandles(), Base).ContainsKey("storage"));
     }
 
     private static readonly JsonObject State = JsonNode.Parse("""

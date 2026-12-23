@@ -6,17 +6,17 @@ namespace EmberDeck.Setup;
 
 /// <summary>
 /// Where an install button of the setup window leads (pure; linked into the tests). A new installation installs only
-/// after the usage page's own "Installieren": the choice – and with it the firewall rule an installation for all users
+/// after the usage page's own main button: the choice – and with it the firewall rule an installation for all users
 /// adds for phones and tablets – is always seen, whichever way the person came (welcome, options, the Smart App Control
 /// note and guide, the confirmation, "Nur für mich installieren" after a declined prompt). With a phone or tablet in
-/// the choice the rights page ("Was darf ein Handy oder Tablet?") follows, with its own "Installieren". The protection
-/// pages ask their own question first ("Trotzdem installieren" → the small dialog), an update keeps the usage and the
-/// rights it has and asks neither.
+/// the choice that button says "Weiter" and the rights page ("Was darf ein Handy oder Tablet?") follows, with its own
+/// "Installieren". The protection pages ask their own question first ("Trotzdem installieren" → the small dialog), an
+/// update keeps the usage and the rights it has and asks neither.
 /// </summary>
 public static class SetupFlow
 {
-    /// <summary>The button pressed: "Installieren" on the welcome or options page, on the usage page, on the rights page,
-    /// on the protection note, in the guide, "Ja, installieren" in the confirmation, "Nur für mich installieren" on the
+    /// <summary>The main button pressed: on the welcome or options page, on the usage page, on the rights page, on the
+    /// protection note, in the guide, "Ja, installieren" in the confirmation, "Nur für mich installieren" on the
     /// error page.</summary>
     public enum Button { Welcome, Usage, Rights, Notice, Guide, Confirm, UserInstall }
 
@@ -42,10 +42,10 @@ public static class SetupFlow
 }
 
 /// <summary>
-/// "Was darf ein Handy oder Tablet?": the rows of the rights page in the order of the rights model (the same words as the
-/// app's rights dialog and its first-run step), all checked by default, and the token list the setup leaves for
-/// EmberDeck's first start (HKCU\Software\EmberDeck, "DeviceRights"; the app reads it with RemoteDefaults.FromSetupTokens).
-/// Pure; linked into the tests.
+/// "Was darf ein Handy oder Tablet?": the three answers of the rights page (the app's own simple choice, devices/
+/// RightsPart.tsx), the rows of the third one in the order of the rights model (the words of the app's rights), all on by
+/// default, and the token list the setup leaves for EmberDeck's first start (HKCU\Software\EmberDeck, "DeviceRights"; the
+/// app reads it with RemoteDefaults.FromSetupTokens). Pure; linked into the tests.
 /// </summary>
 public static class DeviceRightsChoice
 {
@@ -69,7 +69,7 @@ public static class DeviceRightsChoice
     public static readonly IReadOnlyList<Item> Items = new[]
     {
         new Item("control", "Bedienen", "Control",
-            "Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home", "Music, volume, audio device, sleep timer, smart home"),
+            "Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home, Aufgaben und Notizen", "Music, volume, audio device, sleep timer, smart home, tasks and notes"),
         new Item("haScripts", "Home-Assistant-Skripte und Szenen", "Home Assistant scripts and scenes",
             "Skripte und Szenen aus den Smart-Home-Kacheln", "Scripts and scenes from the smart home tiles"),
         new Item("launch", "Programme und Shortcuts starten", "Start programs and shortcuts",
@@ -85,7 +85,7 @@ public static class DeviceRightsChoice
         new Item("approvals", "KI-Freigaben", "AI approvals",
             "Anfragen von Claude Code und Codex annehmen oder ablehnen", "Allow or deny requests from Claude Code and Codex"),
         new Item("data", "Alle Datenbereiche", "All data areas",
-            "System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal, Steam-Freunde, Fenster",
+            "System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Meldungen, Discord-Sprachkanal, Steam-Freunde, Fenster",
             "System, media, weather, games, smart home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows"),
     };
 
@@ -117,6 +117,68 @@ public static class DeviceRightsChoice
         if (!tokens.Contains("control") && !tokens.Contains("data")) return "view";
         if (!tokens.Contains("control")) tokens.Insert(0, "view");
         return string.Join(",", tokens);
+    }
+
+    /// <summary>The answers, in the order of their tiles: "Alles erlauben", "Nur ansehen", "Selbst wählen".</summary>
+    public enum Answer { Everything, ViewOnly, Own }
+
+    /// <summary>
+    /// The sentence below the tiles: what the answer includes, so nothing hides behind one word. It names what reaches
+    /// further than the dashboard itself (starting programs, PC actions, AI approvals) and that private things are among
+    /// the data areas. Empty for "Selbst wählen": there the rows say it.
+    /// </summary>
+    public static string Includes(Answer answer, bool english) => answer switch
+    {
+        Answer.Everything => english
+            ? "This covers starting programs, PC actions such as shutting down, AI approvals and all data areas, including calendar, notes and photos."
+            : "Dazu gehören: Programme starten, PC-Aktionen wie Herunterfahren, KI-Freigaben und alle Datenbereiche, auch Kalender, Notizen und Fotos.",
+        Answer.ViewOnly => english
+            ? "All data areas are visible, including calendar, notes and photos."
+            : "Zu sehen sind alle Datenbereiche, auch Kalender, Notizen und Fotos.",
+        _ => "",
+    };
+
+    /// <summary>
+    /// The answer and the rows it stands for: what the setup hands over always comes from the rows. "Alles erlauben" is
+    /// preselected and has every row on, "Nur ansehen" only the data areas. "Selbst wählen" starts from the rows as they
+    /// are and stays the answer whatever they say then. No row is ever locked, as in the app (switchRight).
+    /// </summary>
+    public sealed class State
+    {
+        private readonly bool[] _rows = Items.Select(i => i.Default).ToArray();
+        /// <summary>The rows at the moment "Bedienen" was switched off: they come back with it.</summary>
+        private bool[]? _beforeControlOff;
+
+        public Answer Answer { get; private set; } = Answer.Everything;
+        public IReadOnlyList<bool> Rows => _rows;
+
+        public void Choose(Answer answer)
+        {
+            Answer = answer;
+            if (answer == Answer.Own) return;
+            _beforeControlOff = null;
+            for (var i = 0; i < _rows.Length; i++) _rows[i] = answer == Answer.Everything || i == DataIndex;
+        }
+
+        /// <summary>One switch. Every right but the data areas needs "Bedienen": switched off it takes them along, and one
+        /// of them switched on brings it with it.</summary>
+        public void Switch(int row, bool on)
+        {
+            if (_rows[row] == on) return;
+            if (row == ControlIndex)
+            {
+                var before = _rows.ToArray();
+                for (var i = 0; i < _rows.Length; i++)
+                    if (i != ControlIndex && i != DataIndex) _rows[i] = on && _beforeControlOff != null && _beforeControlOff[i];
+                _beforeControlOff = on ? null : before;
+            }
+            else if (on && row != DataIndex)
+            {
+                _rows[ControlIndex] = true;
+                _beforeControlOff = null;
+            }
+            _rows[row] = on;
+        }
     }
 
     /// <summary>True when the text is a list of known tokens only (letters and commas, nothing else): what the registry

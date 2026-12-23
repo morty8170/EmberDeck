@@ -53,24 +53,60 @@ public sealed partial class GameService
         return removed;
     }
 
+    /// <summary>The best match of <see cref="LocalSteamArtFiles"/>, or null.</summary>
+    internal static string? LocalSteamArt(string steamRoot, string appId, params string[] names) => LocalSteamArtFiles(steamRoot, appId, names).FirstOrDefault();
+
+    /// <summary>The file name is this artwork: exactly its name (0) or the name with a language ("library_hero_german", 1);
+    /// null for anything else, e.g. the blurred "library_hero_blur" or another size ("_2x").</summary>
+    private static int? ArtMatch(string stem, string name)
+    {
+        if (!stem.StartsWith(name, StringComparison.OrdinalIgnoreCase)) return null;
+        var rest = stem.AsSpan(name.Length);
+        if (rest.IsEmpty) return 0;
+        if (rest.Length < 2 || rest[0] != '_' || rest[1..].Equals("blur", StringComparison.OrdinalIgnoreCase)) return null;
+        foreach (var c in rest[1..]) if (!char.IsAsciiLetter(c)) return null;
+        return 1;
+    }
+
+    /// <summary>A small JPEG of the first local artwork that can be read; a damaged or locked file gives way to the next.</summary>
+    internal static async Task<byte[]?> LocalSteamPictureAsync(string steamRoot, string appId, int size, params string[] names)
+    {
+        foreach (var file in LocalSteamArtFiles(steamRoot, appId, names))
+        {
+            try { if (new FileInfo(file).Length <= 12_000_000 && Thumbnail(await File.ReadAllBytesAsync(file), size) is { } jpeg) return jpeg; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Steam may replace a file while we read it: the next one */ }
+        }
+        return null;
+    }
+
     /// <summary>Artwork Steam already keeps on this PC (appcache\\librarycache\\&lt;app&gt;, also one folder deeper as newer
-    /// Steam versions store it), found by its file name start, before anything is downloaded.</summary>
-    internal static string? LocalSteamArt(string steamRoot, string appId, params string[] names)
+    /// Steam versions store it), before anything is downloaded: in the order of <paramref name="names"/>, the exact file
+    /// name before one with a language, the newer file first.</summary>
+    internal static IReadOnlyList<string> LocalSteamArtFiles(string steamRoot, string appId, params string[] names)
     {
         var cache = Path.Combine(steamRoot, "appcache", "librarycache");
         var app = Path.Combine(cache, appId);
         try
         {
-            foreach (var name in names)
-            {
-                if (File.Exists(Path.Combine(cache, appId + "_" + name + ".jpg"))) return Path.Combine(cache, appId + "_" + name + ".jpg");
-                if (!Directory.Exists(app)) continue;
-                var found = Directory.EnumerateFiles(app, name + "*.jpg").Concat(Directory.EnumerateDirectories(app).SelectMany(d => Directory.EnumerateFiles(d, name + "*.jpg"))).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-                if (found != null) return found;
-            }
+            if (!Directory.Exists(cache)) return [];
+            // Steam keeps both app-id-prefixed files and localized artwork in a hash folder.
+            // Match only the requested artwork family. An app icon or logo is never a poster.
+            var files = Directory.EnumerateFiles(cache, appId + "_*");
+            if (Directory.Exists(app))
+                files = files.Concat(Directory.EnumerateFiles(app)).Concat(Directory.EnumerateDirectories(app).SelectMany(d => Directory.EnumerateFiles(d)));
+            return files.Where(file => Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp")
+                .Select(file => {
+                    var stem = Path.GetFileNameWithoutExtension(file);
+                    if (stem.StartsWith(appId + "_", StringComparison.Ordinal)) stem = stem[(appId.Length + 1)..];
+                    var rank = Array.FindIndex(names, name => ArtMatch(stem, name) != null);
+                    return (File: file, Rank: rank < 0 ? -1 : 2 * rank + ArtMatch(stem, names[rank])!.Value);
+                })
+                .Where(item => item.Rank >= 0)
+                .OrderBy(item => item.Rank).ThenByDescending(item => File.GetLastWriteTimeUtc(item.File))
+                .ThenBy(item => item.File, StringComparer.OrdinalIgnoreCase).Select(item => item.File).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Steam's cache is not readable: the picture is downloaded instead */ }
-        return null;
+        return [];
     }
 
     /// <summary>Reads all libraries again now (the "Neu einlesen" button), not only after <see cref="LibraryLifetime"/>.
@@ -163,7 +199,7 @@ public sealed partial class GameService
     private void ConfirmGuessed(GameEntry game, string target)
     {
         if (System.Windows.MessageBox.Show(Loc.T($"EmberDeck kennt für „{game.Title}“ keinen offiziellen Start und hat diese Datei gefunden:\n\n{target}\n\nDamit starten? Die Antwort wird gemerkt.",
-                $"EmberDeck knows no official way to start \"{game.Title}\" and found this file:\n\n{target}\n\nStart with it? The answer is remembered."),
+                $"EmberDeck knows no official way to start “{game.Title}” and found this file:\n\n{target}\n\nStart with it? The answer is remembered."),
                 Loc.T("Spiel starten", "Start game"), System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Question, System.Windows.MessageBoxResult.Cancel) != System.Windows.MessageBoxResult.OK)
             throw new OperationCanceledException("Start abgebrochen.");
         _launchConfirmations.Remember(game.Id, target);
@@ -174,7 +210,7 @@ public sealed partial class GameService
     public Func<string, string>? ArtAddress { get; set; }
     private async Task<string> Art(string file, string type) => ArtAddress?.Invoke(file) ?? $"data:{type};base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file));
 
-    /// <summary>Square cover (cached on disk, max 360 px) as address or data URI (<see cref="ArtAddress"/>), or null if
+    /// <summary>Cover (cached on disk, shorter edge at most 360 px) as address or data URI (<see cref="ArtAddress"/>), or null if
     /// nothing is available.</summary>
     public async Task<string?> CoverAsync(string id)
     {
@@ -198,8 +234,7 @@ public sealed partial class GameService
         await _coverGate.WaitAsync();
         try
         {
-            var bytes = await DownloadCoverAsync(game);
-            if (bytes != null && Thumbnail(bytes, 360) is { } jpeg)
+            if (await DownloadCoverAsync(game) is { } jpeg)
             {
                 Directory.CreateDirectory(_cache);
                 await File.WriteAllBytesAsync(file, jpeg);
@@ -232,8 +267,7 @@ public sealed partial class GameService
         try
         {
             var steamId = id.StartsWith("steam:", StringComparison.Ordinal) ? id[6..] : null;
-            if (steamId != null && SteamRoot() is { } steamRoot && LocalSteamArt(steamRoot, steamId, "library_hero") is { } local
-                && Thumbnail(await File.ReadAllBytesAsync(local), 720) is { } localJpeg)
+            if (steamId != null && SteamRoot() is { } steamRoot && await LocalSteamPictureAsync(steamRoot, steamId, 720, "library_hero") is { } localJpeg)
             {
                 Directory.CreateDirectory(_cache);
                 await File.WriteAllBytesAsync(file, localJpeg);
@@ -285,8 +319,9 @@ public sealed partial class GameService
     internal async Task<byte[]?> DownloadCoverAsync(GameEntry game)
     {
         var steamId = game.Id.StartsWith("steam:", StringComparison.Ordinal) ? game.Id[6..] : null;
-        if (steamId != null && SteamRoot() is { } steamRoot && LocalSteamArt(steamRoot, steamId, "library_600x900_2x", "library_600x900") is { } local)
-            return await File.ReadAllBytesAsync(local);
+        if (steamId != null && SteamRoot() is { } steamRoot && await LocalSteamPictureAsync(steamRoot, steamId, 360,
+            "library_600x900_2x", "library_capsule_2x", "library_600x900", "library_capsule") is { } local)
+            return local;
         // Steam games: Steam's own public pictures next. SteamGridDB only when Steam has none, and for other games, so
         // it does not learn the whole Steam library.
         if (steamId != null && await FirstAsync([
@@ -303,7 +338,7 @@ public sealed partial class GameService
                 if (MatchingGridId(await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title)), game.Title) is { } gridId) path = "grids/game/" + gridId;
             }
             if (path != null)
-                foreach (var dimensions in new[] { "512x512,1024x1024", "600x900,342x482,660x930" })
+                foreach (var dimensions in new[] { "600x900,342x482,660x930", "512x512,1024x1024" })
                 {
                     var data = (await GridAsync(key, path + "?dimensions=" + dimensions))?["data"]?.AsArray();
                     foreach (var image in data?.Take(2) ?? [])
@@ -323,7 +358,8 @@ public sealed partial class GameService
                 if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 8_000_000) continue;
                 if (response.Content.Headers.ContentType?.MediaType is not ("image/jpeg" or "image/png" or "image/webp")) continue;
                 byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, 8_000_000, limit.Token); } catch (InvalidDataException) { continue; }
-                if (bytes.Length is > 0 and < 8_000_000) return bytes;
+                // A corrupt poster or an unsupported codec should not mask the next working source for a day.
+                if (bytes.Length is > 0 and < 8_000_000 && Thumbnail(bytes, 360) is { } jpeg) return jpeg;
             }
             return null;
         }

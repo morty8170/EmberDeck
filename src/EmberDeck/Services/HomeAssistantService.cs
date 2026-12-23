@@ -116,9 +116,12 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         return true;
     }
 
-    /// <summary>Restores or clears rule-based notifications from current states (missed while offline).</summary>
+    /// <summary>What the last <see cref="Reconcile"/> found, one line per rule (shown in the settings).</summary>
     public string[] LastCheck { get; private set; } = [];
 
+    /// <summary>Restores or clears rule-based notifications from current states (missed while offline). Answers with one
+    /// line per rule: whether something is pending, the states Home Assistant reports, and last the entities it does not
+    /// know. Each form has its English in en-host.ts.</summary>
     internal static string[] Reconcile(NotificationCenter center, StateRule[] rules, IReadOnlyDictionary<string, string> states)
     {
         var summary = new List<string>();
@@ -126,9 +129,10 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         {
             var active = rule.Entities.Where(id => states.TryGetValue(id, out var state) && state is not ("unknown" or "unavailable")
                 && (rule.ActiveState != null ? state == rule.ActiveState : rule.InactiveState != null && state != rule.InactiveState)).ToArray();
-            var missing = rule.Entities.Count(id => !states.ContainsKey(id));
-            summary.Add($"{rule.Title}: {(active.Length > 0 ? "steht an" : "nichts offen")} · " + string.Join(", ", rule.Entities.Select(id => (rule.Labels.TryGetValue(id, out var l) ? l + " " : "") + (states.TryGetValue(id, out var s) ? s : "nicht gefunden")))
-                + (missing > 0 ? $" ({missing} Entität fehlt)" : ""));
+            var known = rule.Entities.Where(states.ContainsKey).Select(id => (rule.Labels.TryGetValue(id, out var label) ? label + " " : "") + states[id]).ToArray();
+            var missing = rule.Entities.Where(id => !states.ContainsKey(id)).Select(id => rule.Labels.TryGetValue(id, out var label) ? label : id).ToArray();
+            summary.Add((active.Length > 0 ? $"{rule.Title}: steht an" : $"{rule.Title}: nichts offen")
+                + (known.Length > 0 ? " · " + string.Join(", ", known) : "") + (missing.Length > 0 ? " · nicht gefunden: " + string.Join(", ", missing) : ""));
             var prefix = EventPrefix + rule.Tag + ":";
             // Unknown is not done: right after a Home Assistant restart many entities are "unavailable" or not loaded
             // yet. Only when every entity of the rule reports a known state and none is active is the notice cleared.

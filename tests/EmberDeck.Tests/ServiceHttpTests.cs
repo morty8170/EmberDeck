@@ -215,6 +215,38 @@ public sealed class ServiceHttpTests
             await Check(_ => throw new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.", new SocketException((int)SocketError.HostNotFound))));
     }
 
+    [Fact]
+    public async Task ATokenGitHubRefusesIsNoLongerSignedInUntilItIsAcceptedAgain()
+    {
+        var refused = true;
+        HttpStatusCode? other = null;
+        using var scope = new FakeScope(new FakeHttp(_ => Answer(other is { } status ? FakeHttp.Json(new { message = "x" }, status) : refused
+            ? FakeHttp.Json(new { message = "Bad credentials" }, HttpStatusCode.Unauthorized) : FakeHttp.Json(new { full_name = "octo/demo", login = "octo" }))));
+        using var github = new GitHubService();
+        (bool Authenticated, bool Rejected) State() { var s = JsonOptions.Node(github.RateStatus()); return (s["authenticated"]!.GetValue<bool>(), s["rejected"]!.GetValue<bool>()); }
+        Assert.Equal((false, false), State());
+        scope.Secrets["github-token"] = new string('a', 40);
+        Assert.Equal((true, false), State());
+        await github.CheckAsync("octo/demo");
+        Assert.Equal((false, true), State());
+        refused = false;
+        foreach (var neutral in new[] { HttpStatusCode.TooManyRequests, HttpStatusCode.NotFound, HttpStatusCode.BadGateway, HttpStatusCode.Forbidden })
+        {
+            other = neutral;
+            await github.CheckAsync("octo/demo");
+            Assert.Equal((false, true), State()); // says nothing about the token
+        }
+        other = null;
+        await github.CheckAsync("octo/demo");
+        Assert.Equal((true, false), State());
+        refused = true;
+        await github.CheckAsync("octo/other");
+        Assert.Equal((false, true), State());
+        refused = false;
+        await github.SetTokenAsync(new string('b', 40)); // a new token starts clean
+        Assert.Equal((true, false), State());
+    }
+
     /* ---------------- Weather ---------------- */
     /// <summary>An invented Open-Meteo answer with every field the widget reads.</summary>
     private static object WeatherAnswer(double temperature = 3.5) => new
@@ -355,6 +387,21 @@ public sealed class ServiceHttpTests
 
     private static HttpResponseMessage Picture() =>
         new(HttpStatusCode.OK) { Content = new ByteArrayContent(Convert.FromBase64String(Png)) { Headers = { ContentType = new("image/png") } } };
+
+    [Fact]
+    public async Task BrokenSteamArtworkFallsThroughToTheNextPicture()
+    {
+        var http = new FakeHttp(request => Answer(request.RequestUri!.AbsolutePath.EndsWith("_2x.jpg", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) { Headers = { ContentType = new("image/jpeg") } } }
+            : Picture()));
+        using var scope = new FakeScope(http);
+        using var games = new GameService();
+        var game = new GameEntry("steam:999999902", "Test Game", "Steam", @"C:\missing", "[]", "");
+        var jpeg = await games.DownloadCoverAsync(game);
+        Assert.NotNull(jpeg);
+        Assert.Equal(2, http.Count("cdn.cloudflare.steamstatic.com"));
+        Assert.Equal(0, http.Count("steamgriddb.com"));
+    }
 
     [Fact]
     public async Task SteamGamesAskSteamFirstAndSteamGridDbOnlyWhenSteamHasNoPicture()
