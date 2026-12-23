@@ -11,6 +11,7 @@ the packages themselves and from [`licenses/`](licenses) in this repository).
 | .NET runtime and Windows Desktop runtime (self-contained) | 10.0.x, see `global.json` | MIT, with the included third-party notices |
 | ASP.NET Core runtime (self-contained; Kestrel serves the optional phone and tablet display in the home network) | 10.0.x, see `global.json` | MIT, with the included third-party notices |
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT |
+| [liquid-glass-react](https://github.com/rdev/liquid-glass-react) (adapted SVG refraction filter) | 1.1.1 | [MIT](licenses/liquid-glass-react.txt) |
 | GridStack | 14.1.1 | MIT |
 | @noble/hashes (HMAC-SHA256 of the phone and tablet display) | 2.4.0 | MIT |
 | qr (QR code for pairing a phone or tablet, encoder only) | 0.7.2 | MIT or Apache License 2.0 |
@@ -39,7 +40,7 @@ and [RAMSPDToolkit](https://github.com/Blacktempel/RAMSPDToolkit). Other sources
 | Inno Setup 7.1.1 | Installer engine (build tool; its setup runtime is part of the installer) | [Inno Setup License](https://jrsoftware.org/files/is/license.txt): free use, including commercial, provided the copyright notices stay. The authors ask commercial users to buy a licence; EmberDeck is a free, non-commercial project. |
 | PawnIO 2.2.0 | Driver for the CPU temperature (Intel, AMD Ryzen). **Not shipped with EmberDeck**: on such PCs without the driver, the setup "for all users" downloads the official, signed installer from [namazso/PawnIO.Setup](https://github.com/namazso/PawnIO.Setup) (pre-selected, can be unticked) and checks its checksum and signature. | GPL-2.0, installed as a separate program |
 | Microsoft Edge WebView2 Runtime | Required by the app. Not shipped; the setup can download Microsoft's installer. | Microsoft terms |
-| Android SDK Platform-Tools (`adb`) | Optional, only for **Over USB (Android)** (**Per USB (Android)**). **Not shipped with EmberDeck**: EmberDeck uses an `adb` you installed, or, after you switch on **Allow the USB connection** (**USB-Verbindung erlauben**) with none found, downloads Google's package from `dl.google.com` into your data folder (size, checksum and Google's signature checked). The download is yours, under Google's terms. | [Android SDK License](https://developer.android.com/studio/terms) |
+| Android SDK Platform-Tools (`adb`) | Optional, only for **Over USB (Android)** (**Per USB (Android)**). **Not shipped with EmberDeck**: EmberDeck uses an `adb` you installed, or, after you ask for it (**Load the Android tool**, **Android-Werkzeug laden**, or switching **Allow the USB connection** on by hand with none found), downloads Google's package from `dl.google.com` into your data folder (size, checksum and Google's signature checked). The download is yours, under Google's terms. | [Android SDK License](https://developer.android.com/studio/terms) |
 
 ## Services and data used at run time
 
@@ -49,6 +50,7 @@ and [RAMSPDToolkit](https://github.com/Blacktempel/RAMSPDToolkit). Other sources
 | [SteamGridDB](https://www.steamgriddb.com/) | Optional game artwork with your own API key | SteamGridDB terms |
 | Steam public images | Covers of installed Steam games | Images remain the property of their owners; shown only on your own PC |
 | [Cloudflare](https://www.cloudflare.com/) speed test endpoints (`speed.cloudflare.com`) | The speed test in the network detail view, only when you start it ([privacy](docs/PRIVACY.md#connections-to-the-outside)) | Cloudflare's [website terms](https://www.cloudflare.com/website-terms/) and [privacy policy](https://www.cloudflare.com/privacypolicy/). The endpoints have no terms of their own for other programs, so the provider is interchangeable in EmberDeck. The requests follow the pattern of Cloudflare's MIT-licensed reference library [cloudflare/speedtest](https://github.com/cloudflare/speedtest); none of its code is included |
+| [LibreSpeed](https://librespeed.org/) server in Frankfurt (`fra.speedtest.clouvider.net`), run by [Clouvider](https://www.clouvider.com/) | The speed test in the network detail view, only when you choose **LibreSpeed** as the test provider and start it ([privacy](docs/PRIVACY.md#connections-to-the-outside)) | One of the public servers in LibreSpeed's own list; the operator's terms apply. EmberDeck follows the documented endpoints of the LibreSpeed server software; none of its code is included |
 | Discord, Home Assistant, Codex, Claude Code | Optional integrations with the programs you have installed and signed in to | Their own terms; EmberDeck does not redistribute any of them |
 
 EmberDeck does not ship or embed Codex, Claude Code or any SDK that uses their subscriptions; it starts the original

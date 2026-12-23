@@ -13,7 +13,7 @@ and what your rights are.
   parties and no advertising. The only thing EmberDeck can send to the project are
   [anonymous usage numbers](#anonymous-usage-numbers), and only if you agree: a random installation ID and the
   version, nothing else. Until you say yes, nothing is sent and no ID exists. The only server EmberDeck runs is an
-  optional local one in your own network for the
+  optional local one on your own network for the
   [phone and tablet display](#phone-and-tablet-optional-local-server), off by default.
 - Connections leave your PC for features you set up, for programs that are already installed and signed in (Claude
   Code, Codex, Steam covers), for the network latency check, for a speed test you start, for the anonymous usage numbers (only with your consent;
@@ -31,20 +31,20 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `profile.json`, `backups\`, `profiles\` | Layouts, appearance, shortcuts (paths, arguments), widget settings, backups | Your Windows user profile |
 | `remote.json` | Only with the optional phone and tablet display: how you use EmberDeck (second screen, phone and tablet, both), whether the server is on, its port, the network adapter you chose (its Windows id, only if you chose one), whether it starts hidden, whether the USB connection is allowed and the `adb` EmberDeck uses: the folder you chose or that of its own download (`tools\platform-tools`), with the SHA-256 checksums of `adb.exe` and its two DLLs; the default rights for new devices, whether the EmberDeck app is updated automatically, and the marker and card count of the one-time raise of the rights. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
 | `remote-grants.json` | Only with the optional phone and tablet display: the default rights for new devices and which state of the rights the data folder has seen (so the one-time raise never runs twice, also after going back to an older version). No secret. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
-| `remote-devices.bin` | Only with the optional phone and tablet display: the paired devices with name, kind (phone or tablet), key, rights and data areas, layout assignment, the screen size the device last reported, the last client line it sent (for example "app 1.0.0 · WebView 124", display only), and when it was paired and last seen | Windows DPAPI (only this account on this PC) |
-| `tools\` | Only after you switched on **Allow the USB connection** (**USB-Verbindung erlauben**) and no `adb` was found: Google's Android SDK Platform-Tools for the USB mode (`tools\platform-tools`: `adb.exe`, its two DLLs and Google's notice file), checked and pinned as described [below](#phone-and-tablet-optional-local-server). Removed when EmberDeck is uninstalled | Your Windows user profile |
+| `remote-devices.bin` | Only with the optional phone and tablet display: the paired devices with name, kind (phone or tablet), key, rights and data areas, layout assignment, the look you chose for it and the side this PC shows first, the platform (iOS or Android) and the screen the device last reported (its size, the size and the free edges of the page in portrait and in landscape, and whether a browser's bars stand around it), the last client line it sent (for example "app 1.0.0 · WebView 124", display only), the PC's Wi-Fi address last given to the Android app over the cable, and when it was paired and last seen | Windows DPAPI (only this account on this PC) |
+| `tools\` | Only after you asked for it, with **Load the Android tool** (**Android-Werkzeug laden**), with **Download** (**Jetzt laden**) in **Pair a device** (**Gerät koppeln**), or by allowing the USB connection yourself (**Allow the USB connection**, **USB-Verbindung erlauben**) while no `adb` was found: Google's Android SDK Platform-Tools for the USB mode (`tools\platform-tools`: `adb.exe`, its two DLLs and Google's notice file), checked and pinned as described [below](#phone-and-tablet-optional-local-server). Removed when EmberDeck is uninstalled | Your Windows user profile |
 | `tray-hint.txt` | Only the word "shown": the one-time Windows notification that EmberDeck keeps running in the notification area (its window closed while phones and tablets are served) was shown | Your Windows user profile |
 | `home-assistant.json` | Address, chosen entities, state rules and, if you confirmed one, the SHA-256 fingerprint of your Home Assistant's certificate with its address | Your Windows user profile |
 | `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
 | Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
 | `steam.json`, `spotify.json`, `photos.json` | SteamID you entered (if not read from Steam), Spotify client ID, folders and pictures chosen for picture frames | Your Windows user profile |
 | `github-history.json` | One point per day with stars and downloads of the repositories in your GitHub widgets | Your Windows user profile |
-| `speedtest-history.json` | Only after a speed test: the last 50 results, each with its time, download, upload, ping, jitter, ping under load, the kind of connection (cable, Wi-Fi or mobile) and the provider. No IP address, no adapter or network name, nothing Cloudflare answers about your location | Your Windows user profile |
+| `speedtest-history.json` | Only after a speed test: the last 50 results, each with its time, download, upload, ping, jitter, ping under load, the kind of connection (cable, Wi-Fi or mobile) and the provider (Cloudflare or LibreSpeed). No IP address, no adapter or network name, nothing the provider answers about your location | Your Windows user profile |
 | `notifications.json` | Notification history (title, text, source). With **Discord text channels** on, mentions and direct messages that Discord reports arrive here as notifications with Discord's title (usually the sender) and up to 300 characters of text | Your Windows user profile, plain text |
-| `pending-requests.json` | Open and outdated approvals from Codex or Claude Code: agent, session, project, kind of request, time and a short summary (commands and file paths, at most about 2,000 characters). The full request (for example the content of a file to be written) stays in memory only; after a restart a request is only shown as outdated | Your Windows user profile, plain text |
+| `pending-requests.json` | Open approvals from Codex or Claude Code, and for about 10 minutes those with an unclear outcome: agent, session, project, kind of request, time and a short summary (commands and file paths, at most about 2,000 characters). The full request (for example the content of a file to be written) stays in memory only; after a restart only requests younger than 10 minutes are still shown, as **Outcome unclear**, and older ones are removed from the file | Your Windows user profile, plain text |
 | `codex-managed.json` | The last 50 Codex tasks started from EmberDeck: title, project folder, status, plan, token counts, errors and the last output (up to 12,000 characters), so they are still listed after a restart | Your Windows user profile, plain text |
 | `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Backup of your Claude Code settings, made each time EmberDeck adds or removes its hooks; only the three newest are kept | Your Windows user profile |
-| `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute), otherwise at most a short technical detail (paths, user name, e-mail addresses and token-like strings removed); no prompts, commands or credentials. At most 20 lines per area and minute (more are only counted); log files older than 14 days are deleted. After a serious error, one line with the last steps of EmberDeck's own work (own names and states only). With **Detailed log for the next session** (Settings → Report a problem) more of EmberDeck's own steps are written, without foreign texts, until that session ends (at most 24 hours); the log then starts a new file at 10 MB instead of 2 MB | Your Windows user profile |
+| `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute), otherwise at most a short technical detail (paths, user name, e-mail addresses and token-like strings removed); no prompts, commands or credentials. When a paired phone or tablet connects, starts something, runs a PC action, changes a PC control, switches a microphone on, controls Discord or answers an AI request: one line with the first 8 characters of the random id EmberDeck gave that device and the kind of action (for example `device AbCd1234: shortcut.start script`), never the device's name, a title, a label, a path, a window or a channel. At most 20 lines per area and minute (more are only counted); log files older than 14 days are deleted. After a serious error, one line with the last steps of EmberDeck's own work (own names and states only). With **Detailed log for the next session** (Settings → Report a problem) more of EmberDeck's own steps are written, without foreign texts, until that session ends (at most 24 hours); the log then starts a new file at 10 MB instead of 2 MB | Your Windows user profile |
 | `verbose-log.json`, `running.marker` | Until when the detailed log is on; the running session's random number, start time and version (to tell a normal end from an unexpected one at the next start) | Your Windows user profile |
 | `usage-consent` | Your decision about the [anonymous usage numbers](#anonymous-usage-numbers): agreed, declined or not decided yet; for a decision also the version of the consent text, when it was made (UTC), where (installer, question, settings, or switched off in 0.32.0) and the EmberDeck version that asked. Never part of `profile.json`, exports or backups | Your Windows user profile |
 | `usage-id` | Only after you agreed to the anonymous usage numbers: the random installation ID (32 hexadecimal characters, not derived from anything). Deleted when you withdraw; agreeing again makes a new one | Your Windows user profile |
@@ -68,6 +68,13 @@ The hardware detail views keep about the last hour of a fixed set of hardware va
 memory, network rates and ping) in memory only, never on disk; they start over with every start of EmberDeck. The top
 programs (program names with their processor share, memory and graphics load) are read only while such a view is open
 and only kept for the next reading; never paths, command lines or window titles.
+
+**Battery queries.** While a **Batteries** widget is shown, or one of them warns about low batteries, EmberDeck reads the
+levels Windows knows. Where Windows has none, it may send battery queries to supported wireless receivers and devices on
+this PC (Logitech, listed Razer mice, Flydigi controllers, some wireless keyboards): at most every 5 minutes while the
+widget is shown and every 30 minutes for the warnings, a device that did not answer somewhat sooner. The queries only read the level and change no setting of the device. **Ask
+wireless receivers for battery levels** (**Akkustand von Funkempfängern abfragen**) in the widget's settings turns them
+off. Nothing about this leaves the PC.
 
 Claude Code sessions (task title, project folder, shortened output) are only kept in memory; Codex tasks started from
 EmberDeck are kept in `codex-managed.json` (see above). Discord messages, news entries, prices, Steam friends and
@@ -103,8 +110,9 @@ Only with your consent does EmberDeck write outside its folder:
 | Destination | When | What is sent |
 | --- | --- | --- |
 | `1.1.1.1` (Cloudflare, ICMP ping; changeable under Settings → Appearance → Formats → **Ping target** to `8.8.8.8`, `9.9.9.9` or an IP address of your own) and your router | Every 5 seconds, only while a ping is on screen (the **Network** widget, the ping tile of the Gaming view or a built widget with a ping value); otherwise never | An empty ping, to measure latency and packet loss |
-| `speed.cloudflare.com` (Cloudflare's speed test endpoints) | Only when you start a speed test in the network detail view (**Start speed test**, **Speedtest starten**) on the PC or from a phone or tablet that may control; never by itself or on a schedule. On a connection Windows counts as metered EmberDeck asks first | Small requests for the latency, then downloads and uploads of filler data (the limit follows the measured speed: about 50 MB down and 25 MB up on slower lines, up to about 250 MB down and 100 MB up on fast ones, so at most about 350 MB; often less, as the test stops once the speed is steady). Cloudflare sees your IP address and the measurement, and its answers name your approximate location; EmberDeck does not read or keep that, and keeps only the result ([stored](#what-is-stored-on-your-pc)). Public addresses only, no cookies, no compression |
-| Your Home Assistant instance | Home Assistant connected | Token, state and event queries, switching entities. Plain text if you use an `http://` address in your local network (the app warns about it); public `http://` addresses are refused. With `https://` and Home Assistant's own certificate, the token is sent only after you confirmed that certificate's fingerprint; **Check certificate** only reads the certificate and sends nothing |
+| `speed.cloudflare.com` (Cloudflare's speed test endpoints) | Only when you start a speed test with the test provider **Cloudflare** (the default) in the network detail view (**Start speed test**, **Speedtest starten**) on the PC or from a phone or tablet that may control; never by itself or on a schedule. On a connection Windows counts as metered EmberDeck asks first | Small requests for the latency, then downloads and uploads of filler data (the limit follows the measured speed: about 50 MB down and 25 MB up on slower lines, up to about 250 MB down and 100 MB up on fast ones, so at most about 350 MB; often less, as the test stops once the speed is steady). Cloudflare sees your IP address and the measurement, and its answers name your approximate location; EmberDeck does not read or keep that, and keeps only the result ([stored](#what-is-stored-on-your-pc)). Public addresses only, no cookies, no compression |
+| `fra.speedtest.clouvider.net` (a public LibreSpeed server in Frankfurt, run by the hosting company Clouvider) | Only when you chose **LibreSpeed** under **Test provider** (**Messdienst**) yourself and then start a test, on the PC or from a phone or tablet that may control. The choice lasts until EmberDeck is closed; EmberDeck never switches to this server by itself, also not when Cloudflare refuses a test | The same small requests and filler data as above, with the same limit (at most about 350 MB). Clouvider sees the PC's IP address, the time and the amount of data. EmberDeck asks the server for nothing else (no look-up of your address or provider, no list of servers, no telemetry) and does not send it the result. HTTPS, public addresses only, no redirects, no cookies, no compression |
+| Your Home Assistant instance | Home Assistant connected | Token, state and event queries, switching entities. Plain text if you use an `http://` address on your local network (the app warns about it); public `http://` addresses are refused. With `https://` and Home Assistant's own certificate, the token is sent only after you confirmed that certificate's fingerprint; **Check certificate** only reads the certificate and sends nothing |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Weather widget with a location | The chosen place or coordinates |
 | `discord.com` (OAuth) and the Discord desktop app (local pipe) | Discord set up | Client ID and secret to get access; commands go only to Discord on your PC. EmberDeck also asks the Discord app for your server list, only to see on your PC whether you are already on the EmberDeck community server; the profile keeps just that the invitation is done |
 | `cdn.discordapp.com` | Discord icons and avatars | Requests for public images |
@@ -122,12 +130,12 @@ Only with your consent does EmberDeck write outside its folder:
 | `api.steampowered.com`, Steam's avatar servers | A **Steam friends** widget is shown, or the game library with a Steam key | Your Web API key and SteamID, to read your friends list and owned games |
 | `accounts.spotify.com`, `api.spotify.com`, Spotify's image servers | Spotify connected and the Spotify library open | Sign-in (PKCE), your access token and the requests for the library, queue, search or device you use. During sign-in only, EmberDeck listens on `127.0.0.1:43819` on your PC |
 | Discord desktop app (local pipe) | **Discord text channels** switched on and the card open | Requests for servers, channels and messages; nothing is sent to Discord's servers by EmberDeck except getting access as above |
-| `dl.google.com` (Google's Android SDK repository) | Only when you switch on **Allow the USB connection** (**USB-Verbindung erlauben**) under **Settings → Phone & tablet → Over USB (Android)** (**Einstellungen → Handy & Tablet → Per USB (Android)**) and no `adb` is found, or, while it is on, tap **Load the Android tool** (**Android-Werkzeug laden**) or **Update the tool** (**Werkzeug aktualisieren**); never by itself, never while the switch is off | Download of Google's repository list and the Android SDK Platform-Tools for Windows (about 8 MB; size, checksum and Google's signature checked). Like every connection it shows your IP address; nothing about you or your devices is sent |
-| **Incoming:** paired phones and tablets in your own network, to TCP port `47823` on this PC | Only with the optional phone and tablet display turned on, while the network is Private | The data the device is allowed to show and the commands it is allowed to give, as described [below](#phone-and-tablet-optional-local-server); unencrypted (HTTP). Nothing goes to the internet |
+| `dl.google.com` (Google's Android SDK repository) | Only when you tap **Load the Android tool** (**Android-Werkzeug laden**) or **Update the tool** (**Werkzeug aktualisieren**) under **Settings → Phone & tablet → Over USB (Android)** (**Einstellungen → Handy & Tablet → Per USB (Android)**) or **Download** (**Jetzt laden**) in **Pair a device** (**Gerät koppeln**), or allow the USB connection in either place yourself while no `adb` is found; never by itself (that the switch is on from the start loads nothing), never while the switch is off | Download of Google's repository list and the Android SDK Platform-Tools for Windows (about 8 MB; size, checksum and Google's signature checked). Like every connection it shows your IP address; nothing about you or your devices is sent |
+| **Incoming:** paired phones and tablets on your own network, to TCP port `47823` on this PC | Only with the optional phone and tablet display turned on, while the network is Private | The data the device is allowed to show and the commands it is allowed to give, as described [below](#phone-and-tablet-optional-local-server); unencrypted (HTTP). Nothing goes to the internet |
 | **Incoming over your private VPN:** your own devices in your Tailscale network, to TCP port `47823` on this PC's address in that network | Only with the optional [remote access](remote-access.md) on (**Reachable on the road too**, **Auch unterwegs erreichbar**, off by default) and its own firewall rule created | The same as for the phone and tablet display over Wi-Fi; HTTP inside the VPN, which encrypts it. EmberDeck itself makes no connection to Tailscale |
-| **Local only:** `127.0.0.1:47823` (USB mode) and the `adb` server at `127.0.0.1:5037` | Only with **Allow the USB connection** on: a second listener on this PC's own loopback address for the phone on the cable (through `adb reverse`), whatever Windows calls the network, and the `adb` server that EmberDeck starts if none runs | Nothing leaves the PC: the phone's requests come through the USB cable. Other programs on this PC can reach both addresses; the listener still needs a paired device's key or a pairing you confirm on the PC |
+| **Local only:** `127.0.0.1:47823` (USB mode) and the `adb` server at `127.0.0.1:5037` | Only with the optional phone and tablet display turned on and **Allow the USB connection** on (it is on unless you switch it off): a second listener on this PC's own loopback address for the phone on the cable (through `adb reverse`), whatever Windows calls the network, and, if an `adb` is found on this PC, the `adb` server that EmberDeck starts if none runs | Nothing leaves the PC: the phone's requests come through the USB cable. Other programs on this PC can reach both addresses; the listener still needs a paired device's key or a pairing you confirm on the PC |
 | `go.microsoft.com` | Setup only, if WebView2 is missing and you choose to install it | Download of Microsoft's installer |
-| `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on PCs with an Intel or AMD Ryzen processor only, if the CPU temperature driver is missing (pre-selected; can be unticked under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
+| `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on PCs with an Intel or AMD Ryzen processor only, if the CPU temperature driver is missing (on by default; you can switch it off under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
 
 ## Phone and tablet (optional local server)
 
@@ -136,29 +144,29 @@ for connections from your own home network. It is described in [Phone and tablet
 
 - **Where it listens:** on one private address of a real network adapter (never a VPN or virtual adapter) and one port
   (default `47823`), only while Windows calls that network **Private**; it stops within 5 seconds otherwise. When the
-  PC gets a new address, the server moves to it and the settings say that paired devices need pairing again. A Windows
+  PC gets a new address, the server moves to it and the settings say that iPhone and iPad need pairing again and an Android phone needs the cable once. A Windows
   Firewall rule named **EmberDeck Remote Display** allows TCP port `47823` for the private profile and the local subnet
   only, for EmberDeck's program. EmberDeck creates it after you confirm (or the installer, for all users, if you chose
   a phone or tablet).
-- **No encryption:** the connection is plain HTTP in your home network, also when a phone uses the slower HTTP
+- **No encryption:** the connection is plain HTTP on your home network, also when a phone uses the slower HTTP
   connection instead of the live one (Safari). Pairing and every command are signed, but the content that the phone
   shows can be read by anyone who can read your Wi-Fi traffic.
 - **What goes to a device:** a device gets only what it is shown, as a fixed list of allowed data (an allowlist, not a
-  copy of EmberDeck's state), cut by the **data areas** you allow for that device (system, media, weather, games,
-  smart home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows).
-  Settings, credentials, tokens, file paths and the profile itself are never sent. AI agents appear as their state, the
-  number of their sessions and their 5-hour and weekly limits (never plan, credits or account); the open requests of an
-  agent (command, file or address, reason, project folder) only go to a device with the right **AI approvals**.
+  copy of EmberDeck's state), cut by the **data areas** you allow for that device (system, media, weather, games, smart
+  home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows). Settings,
+  credentials, tokens, file paths and the profile itself are never sent. AI agents appear as their state, the number of
+  their sessions and their 5-hour and weekly limits (never plan, credits or account); the open requests of an agent
+  (command, file or address, reason, project folder) only go to a device with the right **AI approvals**.
   **Notifications** sends title, text and source of EmberDeck's notifications only together with the source's own data
   area; notices from Windows and EmberDeck itself, texts with a path, an address or a token, and every picture stay on
   the PC. **Steam friends** sends who is online and what they play, with the favourites; **Windows** sends the titles of
   open windows for a window switcher on the device's dashboard and, only together with **System** and while a hardware
   detail view is open, the names of the programs with the most processor, memory and graphics load (program names tell
-  what someone does, like window titles). Monitors, windows and requests are named only by
-  stand-ins that only that session can use. Pictures such as album covers and game art are served through addresses
-  that only that session can use. **By default a new device gets every data area** (you can untick **All data areas**
-  in the installer, the setup and the pairing dialog; then it gets system, media, weather, games, smart home and AI
-  agents). Videos and web wallpapers are not sent.
+  what someone does, like window titles). Monitors, windows and requests are named only by stand-ins that only that
+  session can use. Pictures such as album covers and game art are served through addresses that only that session can
+  use. **By default a new device gets every data area** (you can turn off **All data areas** in the installer and the
+  pairing dialog; then it gets system, media, weather, games, smart home and AI agents, or the areas you set as the
+  default; in the setup and the settings each area has its own switch). Videos and web wallpapers are not sent.
 - **System data area:** model names of processor, graphics card, memory and drives, the RAM in use, drive letters and
   the kind of network connection (Wi-Fi or cable) are sent. Sensor ids keep their structure of fixed words and small
   numbers (for example `/gpu-nvidia/0/load/0`), so the hardware card can tell processor, graphics card and memory
@@ -167,23 +175,27 @@ for connections from your own home network. It is described in [Phone and tablet
   cable, Wi-Fi or mobile). Names you gave your drives, the
   name of your network connection (Wi-Fi name) and the names of battery devices (often Bluetooth names) are never sent;
   the batteries card on a device names them by their kind (mouse, keyboard, headset, controller …).
-- **What a device may do:** by default everything you leave ticked in the installer, the setup or the pairing dialog
-  (all of it unless you untick something), set and changed only on the PC (**Devices & layouts → device → Rights**, and
-  **Settings → Phone & tablet → Default rights for new devices**). The rights: **Control** (**Bedienen**: music
-  including Spotify, volume and mute, the audio device, the sleep timer, starting and cancelling the PC's speed test, and
-  lights, switches, input switches, fans, covers and media players in Home Assistant), **Home Assistant scripts and scenes**, **Start programs and shortcuts**
-  (every kind of saved shortcut tile, built widgets, games, music apps, Steam), **PC actions** (lock, displays off,
-  sleep, hibernate, sign out, restart, shut down), **PC controls** (monitor brightness, do not disturb, power plan, OLED
-  protection, kitchen timer, bringing windows to the front), **Control Discord** (microphone, sound, muting a person in
-  the call for the PC only, leaving or joining a favourite voice channel) and **AI approvals** (allowing or declining
-  requests of Claude Code and Codex). Without **Control** a device only looks (**View only**, **Nur ansehen**). Starts,
-  PC actions, PC controls (the brightness slider and the timer's **One more minute** button bundled within 30 seconds),
-  Discord actions, answers to AI requests, switching a microphone on, and built-widget blocks that switch an audio
-  profile, the microphone, the sleep timer or smart home show a Windows notification naming the device; music, volume,
-  muting, the audio device, and the sleep timer and smart home from their own widgets act without one, as on the panel.
-  Over Wi-Fi these commands travel unencrypted like everything else there. The first start of the version that brought
-  these rights gave every paired device all of them once and said so. Never from a device: settings, the profile, credentials, updates, files, pairing and rights; no
-  thermostats, locks, alarms or cameras.
+- **What a device may do:** by default everything, unless you choose less in the installer, the setup or the pairing
+  dialog; set and changed only on the PC (**Phone & tablet → device → Settings →
+  Rights**, and **Settings → Phone & tablet → Default rights for new devices**). The rights: **Control** (**Bedienen**:
+  music including Spotify, volume and mute, the audio device, the sleep timer, starting and cancelling the PC's speed
+  test, adding and ticking off tasks and adding notes where the data area notes is on, and lights, switches, input
+  switches, fans, covers and media players in Home Assistant), **Home Assistant scripts and scenes**, **Start programs
+  and shortcuts** (every kind of saved shortcut tile, built widgets, games, music apps, Steam), **PC actions** (lock,
+  displays off, sleep, hibernate, sign out, restart, shut down), **PC controls**
+  (monitor brightness, do not disturb, power plan, OLED protection, kitchen timer, bringing windows to the front),
+  **Control Discord** (microphone, sound, muting a person in the call for the PC only, leaving or joining a favourite
+  voice channel) and **AI approvals** (allowing or declining requests of Claude Code and Codex). Without **Control** a
+  device only looks (**View only**, **Nur ansehen**). The PC shows no Windows notification for what a device does, not
+  even when it switches the microphone on. Starts, PC actions, PC controls (the brightness slider and the timer's **One
+  more minute** button bundled within 30 seconds), Discord actions, answers to AI requests, new tasks, ticks and notes,
+  switching a microphone on, and built-widget blocks that switch an audio profile, the microphone, the sleep timer or
+  smart home leave a line in the local `emberdeck.log` instead, with a shortened random device id and never a name or a
+  text; music, volume, muting, the audio device, and the sleep timer and smart home from their own widgets leave none.
+  If a device should not do something, take that right away from it or remove it on the PC. Over Wi-Fi these commands
+  travel unencrypted like everything else there. The first start of the version that brought these rights gave every
+  paired device all of them once and said so. Never from a device: settings, anything else in the profile, credentials,
+  updates, files, pairing and rights; no thermostats, locks, alarms or cameras.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
   do (its rights and data areas), so it can show them in its sheet and say where on the PC something refused is
   allowed. Nothing about other devices. Over Wi-Fi the name can be read like everything
@@ -200,22 +212,23 @@ for connections from your own home network. It is described in [Phone and tablet
   EmberDeck's own page (over the cable `127.0.0.1`, over Wi-Fi a private address of your PC). It asks Android only for
   the network and its state. The WebView's Safe Browsing lookups (which would send the PC's address to Google) and its
   usage metrics are switched off. On the phone it keeps the PC's port and Wi-Fi address, the device's pairing key and a
-  few state markers (a cable gap, the time of its last restart) in its own app storage, never backed up to the cloud and never moved to another phone; up to five of its own error codes
-  with their time are kept in memory only. When it signs in, it tells the PC its own version and the main version of
-  the Android System WebView (shown in the device centre and in **Report a problem**, never used for rights). EmberDeck
+  few state markers (a cable gap, the time of its last restart) in its own app storage, never backed up to the cloud and
+  never moved to another phone; up to five of its own error codes with their time are kept in memory only. When it signs
+  in, it tells the PC its own version and the main version of the Android System WebView (EmberDeck uses them to say
+  when the app needs its update, and **Report a problem** names them; they are never used for rights). EmberDeck
   installs and updates it only over the USB cable with `adb`; the app file ships with EmberDeck and is checked against a
   checksum built into EmberDeck before every installation. Device serial numbers and models stay on the PC.
 - **Problem report:** its section **Phone & tablet** holds only fixed words and counts, for example the usage, on or
   off, the kind of binding (none, home network, loopback), state and reason, firewall rule, network category, whether
-  the address changed, the USB and `adb` state, where `adb` was found (chosen folder, EmberDeck's download, Android
-  SDK, an installation or `PATH`, never the folder itself), whether the forwarding is active, USB devices per state,
-  devices per right, connected devices (secure and insecure) and automatic and customised layouts, plus the connection
-  diagnosis: how often the server refused a request per fixed reason code, the last refusal (code, kind of request,
-  listener, how long ago), how long ago each listener served the page, the state of the last opening over USB, the
-  result of each automatic check (id, state, code and fixed detail words) and the phones' start reports (code, stage,
-  how long ago; a phone only as "device 1", "device 2"), and for the EmberDeck app its state on the cable, the app and
-  WebView versions and its codes; never addresses, hosts, ports, adapter or device names, serial numbers, models,
-  paths, pairing codes or layout names.
+  the address changed, the USB and `adb` state, where `adb` was found (chosen folder, EmberDeck's download, Android SDK,
+  an installation or `PATH`, never the folder itself), whether the forwarding is active, USB devices per state, devices
+  per right, connected devices (secure and insecure) and how many device layouts show the PC's pages or an arrangement
+  of their own, plus the connection diagnosis: how often the server refused a request per fixed reason code, the last
+  refusal (code, kind of request, listener, how long ago), how long ago each listener served the page, the state of the
+  last opening over USB, the result of each automatic check (id, state, code and fixed detail words) and the phones'
+  start reports (code, stage, how long ago; a phone only as "device 1", "device 2"), and for the EmberDeck app its state
+  on the cable, the app and WebView versions and its codes; never addresses, hosts, ports, adapter or device names,
+  serial numbers, models, paths, pairing codes or layout names.
 - **Router:** never forward the port in your router. EmberDeck never opens router ports itself (no UPnP).
 - **Remote access over a private VPN (optional, off by default):** with **Reachable on the road too** (**Auch unterwegs
   erreichbar**) under **Settings → Phone & tablet → On the road** and its firewall rule **EmberDeck Remote Access (VPN)**
@@ -229,15 +242,22 @@ for connections from your own home network. It is described in [Phone and tablet
   credential of the same device for the VPN address in that page's storage (like the pairing key at home); the one-time
   handover lives in the address for a moment and is removed at once. The problem report holds only states and yes/no
   flags for it, never the address or the name.
-- **Over USB (Android):** with **Allow the USB connection** (**USB-Verbindung erlauben**) on, EmberDeck runs `adb`
-  (Google's tool) to forward the phone's `127.0.0.1` to this PC over the cable (reachable on the phone itself only); it opens the pairing page on the phone
-  with a one-time code, or installs, updates and opens the EmberDeck app (opening it hands the app the PC's port, its
-  private Wi-Fi address and a one-time pairing code). For this EmberDeck listens a second time, on `127.0.0.1` and the same port, whatever Windows
-  calls the network (no firewall rule is needed for it), and starts the `adb` server on `127.0.0.1:5037` if none runs.
-  When the USB mode ends, the forwarding is removed, the listener stops and an `adb` server EmberDeck started is ended
-  (one of another tool keeps running). If no `adb` is found, switching it on loads Google's Platform-Tools into the
-  data folder (`tools\platform-tools`), checked and pinned by their SHA-256 checksums in `remote.json`. Device serial
-  numbers and models stay on this PC (they are shown in the settings, never logged or sent anywhere).
+- **Over USB (Android):** **Allow the USB connection** (**USB-Verbindung erlauben**) is on unless you switch it off, and
+  works only while the phone and tablet display is on (never with the second screen alone). Without another click
+  EmberDeck then looks for `adb` (Google's tool) on this PC, asks it every 3 seconds which phones are on the cable,
+  forwards the `127.0.0.1` of a phone that has allowed USB debugging for this PC to this PC over the cable (reachable on
+  the phone itself only) and updates an older EmberDeck app it finds there (**Update the app automatically**). Only
+  after your click it loads `adb` from Google or opens the EmberDeck app on the phone (opening it hands the app the PC's
+  port, its private Wi-Fi address and a one-time pairing code). It installs the app for the first time only while you
+  pair an Android device or after your click, and starts an app that was open again after its update, without an address
+  or a code. An app that is paired already gets a new Wi-Fi address of the PC by itself while it is open on the cable,
+  without a code; the address last given is kept in `remote-devices.bin`. For this EmberDeck listens a second time, on
+  `127.0.0.1` and the same port, whatever Windows calls the network (no firewall rule is needed for it), and starts the
+  `adb` server on `127.0.0.1:5037` if none runs. When the USB mode ends, the forwarding is removed, the listener stops
+  and an `adb` server EmberDeck started is ended (one of another tool keeps running). If no `adb` is found, nothing is
+  loaded until you ask for it (the button, or switching the option on yourself): then Google's Platform-Tools go into
+  the data folder (`tools\platform-tools`), checked and pinned by their SHA-256 checksums in `remote.json`. Device
+  serial numbers and models stay on this PC (they are shown in the settings, never logged or sent anywhere).
 - **Uninstalling:** the pairing data (`remote-devices.bin`, also a damaged copy set aside and an unfinished write) and
   the whole folder of the downloaded Android tools (`tools`) are always removed; layouts only if you also choose to
   delete the data. The firewall rule (and the remote access's VPN rule, if you created it) is removed as well; for an installation **Just for me** Windows asks for

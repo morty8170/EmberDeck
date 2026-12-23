@@ -154,6 +154,9 @@ you create your own (free) Discord application once:
    checks again every 30 seconds while something shows Discord, and at once when a Discord widget, the Discord view or
    these settings open.
 
+The call time counts from the moment you join, whatever EmberDeck shows. Discord does not say since when you are in a
+call: one that was already going on when EmberDeck started counts from then.
+
 **Guide and setup** on the Discord widget opens a guide page with these steps, the fields and the live status.
 
 > [!NOTE]
@@ -182,7 +185,8 @@ area **Discord voice channel** the Discord card shows the voice channel, and wit
 as a favourite on the PC (press and hold a voice channel in the PC's Discord widget). On a phone you tap the people
 themselves: yourself to mute the PC's microphone, another person to mute them for you on the PC (Discord's local mute;
 the others still hear them), and after leaving, **Rejoin** (**Wieder beitreten**) joins the same call again within 60
-seconds ([direct controls](phone-and-tablet.md#direct-controls)). Each action shows a notification on the PC.
+seconds ([direct controls](phone-and-tablet.md#direct-controls)). The PC shows no notification for it; each action leaves
+a line in the local log.
 
 ### Streams on the panel
 
@@ -201,24 +205,26 @@ take the focus from a game.
 
 ### Text channels
 
-**What you get (optional):** with **Turn on text channels** on the Discord view's **Text channels** card (or
-**Settings → Integrations → Discord text channels → Show text channels in EmberDeck**), the card shows your servers
-and their text channels, the latest messages of the chosen channel, new messages live and mentions as notifications.
+**What you get (optional):** switch on **Settings → Integrations → Discord text channels → Show text channels in
+EmberDeck**. The window **Servers & channels** of the Discord view (a tap on the Discord widget opens it too) then shows
+your servers and their text channels, the latest messages of the chosen channel and new messages live; mentions arrive as
+notifications.
 Channels can be pinned as quick access. Right after switching it on, Discord signs in again with the reading
 permission; EmberDeck asks for a list again by itself if that first request fails, and **Try again** reloads channels.
 
 - **Reading only.** Discord's local interface has no way to send messages for applications like yours, so EmberDeck
   never writes. **Reply in Discord** opens the channel in the Discord app.
 - Discord only allows reading messages (`messages.read`) for applications whose developer or **tester** you are. If
-  Discord refuses, the card says so instead of showing an empty list. Discord's rules for this scope can change.
+  Discord refuses, the window says so instead of showing an empty list. Discord's rules for this scope can change.
 - Switching the option on asks Discord once more for permission; switching it off goes back to the voice-only access.
-- Nothing is stored: messages are shown while the card is open and are not saved, logged or sent anywhere.
+- Nothing is stored: messages are shown while the window is open and are not saved, logged or sent anywhere.
 
 ## AI coding agents: Codex and Claude Code
 
 **What you get:** the **Development** view, the **AI Center** and **Usage limits** widgets and
-the **AI Center** window: current tasks, approvals for commands and file changes on the panel, and the 5-hour
-and weekly usage windows with their reset times. Useful if you work with these tools; everyone else can ignore them.
+the **AI Center** window: current tasks, approvals for commands and file changes on the panel, and the usage periods
+your plan has (for example 5 hours and a week) with their reset times. Useful if you work with these tools; everyone
+else can ignore them.
 
 **You need:** the official command-line tools, installed and signed in with your own account:
 
@@ -243,7 +249,8 @@ automatically. For tasks EmberDeck runs in the background, a lost connection, no
 EmberDeck or a request it cannot handle declines the request, so Claude Code does not fall back to rules in your own
 Claude settings. For a task started in the Claude terminal, EmberDeck gives no decision in these cases and Claude asks
 in the terminal itself. When the request is answered or cancelled elsewhere (for example in the terminal), the card
-on the panel is marked out of date, and an answer that can no longer reach Claude is reported as failed. The terminal
+on the panel goes at once, together with its notification. An answer that can no longer reach Claude is reported as
+failed; the request then stays for about 10 minutes as **Outcome unclear** (**Ausgang unklar**). The terminal
 start passes your task to Claude Code directly (at most 30,000 characters; longer tasks run without the terminal), and
 closing the terminal ends the session on the panel. EmberDeck starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows'
 default execution policy; a policy enforced by Group Policy still takes precedence.
@@ -261,7 +268,7 @@ approvals.
 Codex then runs commands inside the project folder in its own sandbox **without asking**, and only asks for approval
 when a command needs more (network access, writing outside the project). How strictly that sandbox works on your
 Windows version is up to Codex. Requests EmberDeck does not support (for example extra permissions) are declined and
-shown as a notification. When Codex reports that a request was settled elsewhere, its card is marked out of date.
+shown as a notification. When Codex reports that a request was settled elsewhere, its card goes at once.
 File approvals show the changed lines (old in red, new in green) above the full details; files without a readable
 preview are listed with a note, and from 21 files on the rest is counted ("… 5 more files, only in the details").
 
@@ -294,7 +301,9 @@ first 5 % of a window there is no forecast, and values older than 30 minutes are
 
 **Notifications of observed sessions:** a finished answer in a Claude session you run outside EmberDeck becomes a
 notification only after a turn of a minute or longer; **Report every answer of observed sessions** (AI Center,
-Claude, or **Settings → AI agents**) reports every one. Questions and errors are always reported.
+Claude, or **Settings → AI agents**) reports every one. Questions and errors are always reported. A question leaves the
+list with your next prompt or at the end of the turn or session, a limit notice when the limit resets, a finished answer
+or an error once you have read it, after 24 hours at the latest.
 
 **Approvals of external Claude sessions (optional, off by default):** with **Answer approvals of external Claude
 sessions on the panel** (AI Center, Claude, or **Settings → AI agents**; needs **Connect local Claude**) a Claude
@@ -315,10 +324,10 @@ documented hooks but has not been tried with a real Claude session yet (see [BUG
 started outside EmberDeck cannot be answered on the panel (Codex offers no way to do that).
 
 **On a phone or tablet** (optional [phone and tablet display](phone-and-tablet.md#rights-and-privacy)): the data area
-**AI agents** shows the agents' state with their 5-hour and weekly limits. With the right **AI approvals**
+**AI agents** shows the agents' state with their usage limits. With the right **AI approvals**
 (**KI-Freigaben**) the agents card also offers **Decline** and **Allow** for open requests: **Allow** only for commands,
 web pages and searches the device shows completely and only while the PC is unlocked; file changes, other tools,
-questions and "allow for this session" stay on the PC. Every answer from a device shows a notification on the PC. Over
+questions and "allow for this session" stay on the PC. The PC shows no notification for an answer from a device; it leaves a line in the local log. Over
 Wi-Fi the commands and paths of the requests travel unencrypted; the USB cable with the EmberDeck app is the safest
 way.
 
@@ -368,9 +377,10 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
   EPYC; family 17h and later) with the installation for all users: the EmberDeck service reads it through the PawnIO
   driver, on AMD from the same temperature register that Linux (`k10temp`) and LibreHardwareMonitor use. On the first
   Ryzen 1000/2000 X models and Threadripper 1000/2000 the known offset is removed, so the value is the die temperature.
-  AMD support is new and not yet tried on a real AMD processor; please report wrong values. If the driver is missing, the setup downloads the official signed version (2.2.0)
-  and checks it; this is pre-selected and can be unticked under **Optionen**. The driver stays installed when you remove
-  EmberDeck because other hardware tools use it too.
+  AMD support is new and not yet tried on a real AMD processor; please report wrong values. If the driver is missing,
+  the setup downloads the official signed version (2.2.0) and checks it; this is on by default, and you can switch it
+  off under **Options** (**Optionen**). The driver stays installed when you remove EmberDeck because other hardware
+  tools use it too.
 - On older AMD processors (before Zen) and with the installation just for me, the CPU temperature is shown as unavailable, with the
   reason in **Settings → Sensor status**.
 - A value no running processor can have (below 1 °C or above 125 °C, for example the 0 °C a sensor read without the
@@ -389,28 +399,41 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
   shown (it needs administrator rights).
 - **Not read:** mainboard sensors (CPU and case fans, voltages, mainboard temperatures). Reading them needs a kernel driver in the app itself, and
   EmberDeck runs without one (only the optional service reads the CPU package temperature). Without administrator
-  rights many CPU clock and core temperature sensors also stay empty; the sensor choice marks them with "no value".
+  rights many CPU clock and core temperature sensors also stay empty; the sensor choice marks them with "no value". The
+  processor's average clock and fastest core then come from Windows' own performance counter.
 - **FPS** come from the graphics events of Windows (DXGI, Direct3D 9 and the kernel graphics driver, the same events
   PresentMon reads), so they work the same with AMD, NVIDIA and Intel graphics. EmberDeck listens to them only while a
   game runs (all three) or a program covers its screen in the foreground (only the kernel's events, enough to notice
   an unknown full-screen game, which is therefore detected a few seconds after it starts); otherwise it counts none.
 - **Drives:** usage, type (NVMe, SSD, HDD, USB), model and health come from Windows (storage management and
-  performance counters), read and write speed from Windows' disk counters. Temperature and remaining life are
-  currently only available when EmberDeck itself was started as administrator; the service of the installation for all
-  users does not read drives. Otherwise both stay empty and the widget says so. Drives are only read while a
+  performance counters), read and write speed from Windows' disk counters. Temperature and remaining life come from
+  Windows, too, without administrator rights: NVMe drives report both, SATA drives their temperature on Windows 11. On
+  Windows 10, SATA drives need EmberDeck started as administrator. EmberDeck opens a drive without any access right and
+  reads neither its contents nor its serial number. It does not wake a sleeping drive, and asks a hard disk again only
+  after something else used it. When no drive has a temperature, the widget says why. Drives are only read while a
   **Drives** widget or a built widget with drive values is visible; without one, the drive sensors are read once a
   minute for the temperature warnings.
-- **Batteries of wireless devices:** EmberDeck shows a battery level only where the device really reports one:
-  Bluetooth devices whose level Windows also shows in its Bluetooth settings, Xbox and other controllers that report
-  it to Windows, Logitech devices on LIGHTSPEED, Unifying or Bolt receivers and by cable (HID++ protocol), and the
-  battery of the PC itself. A list of wireless Razer mice (Mamba Wireless, Viper Ultimate, Viper V2 Pro, DeathAdder V2
-  Pro and V3 Pro, Basilisk X HyperSpeed, Basilisk Ultimate, Basilisk V3 Pro, Naga Pro) is asked for its level with
-  read-only queries; a value counts only when two readings agree. This follows public descriptions of Razer's protocol
-  and has not been tried with a real Razer mouse yet. Other devices with their own protocol (for example other Razer
-  devices, Corsair or SteelSeries devices, and some Logitech headsets) are listed as *Found, but not readable* instead
-  of getting an estimated value. Older
-  Logitech devices that only report a voltage get a level from that voltage, marked with ≈. More manufacturers can be
-  added as separate readers later.
+- **Batteries of wireless devices:** EmberDeck shows a battery level only where the device really reports one. First it
+  reads what Windows knows: Bluetooth devices, Xbox and other controllers, other wireless devices whose driver tells
+  Windows a level, and the battery of the PC itself. Only where Windows has no value does it ask these devices
+  themselves:
+  - **Logitech** devices on LIGHTSPEED, Unifying or Bolt receivers and by cable (HID++ protocol). Older devices and some
+    headsets only report a voltage; their level is an estimate, marked with ≈.
+  - **Razer** mice on a fixed list (Mamba Wireless, Viper Ultimate, Viper V2 Pro, DeathAdder V2 Pro and V3 Pro, Basilisk X
+    HyperSpeed, Basilisk Ultimate, Basilisk V3 Pro, Naga Pro); a value counts only when two readings agree. Not tried with
+    a real Razer mouse yet.
+  - **Flydigi** controllers Vader 5 Pro, Apex 5 and Apex 6. They report steps of 20 or 10 percent, so the level is marked
+    with ≈.
+  - **Some wireless keyboards** of several brands that use the same kind of 2.4 GHz receiver; EmberDeck knows them by the
+    receiver's USB id and lists them as **2.4 GHz**. While charging they report no percentage.
+
+  The Razer, Flydigi and keyboard queries follow community descriptions of the protocols, not the makers' documents. They
+  only read the battery and change no setting of the device. A receiver is asked every 5 minutes while a battery card is
+  shown and every 30 minutes for the low-battery notice; a silent device is asked again a minute later, after three misses
+  in a row only after 15 minutes, or sooner once you are back at the PC. **Ask wireless receivers for battery levels**
+  (**Akkustand von Funkempfängern abfragen**) in the widget's settings turns all of these queries off; values Windows knows
+  stay. Other devices with their own protocol (for example other Razer devices, Corsair or SteelSeries devices, and some
+  Logitech headsets) are listed as *Found, but not readable*, never with an invented value.
 - **Power plans** are read and switched through Windows' power management functions (the same as **Control Panel →
   Power Options**). Plans you create there appear automatically; EmberDeck does not create, change or delete plans.
 
@@ -457,10 +480,10 @@ the widget's settings) takes an RSS or Atom address; EmberDeck checks it before 
 
 ## Market prices
 
-**What you get:** the **Markets** widget for cryptocurrencies and shares, ETFs and indices, with change, history
-(1 day, 7 days, 30 days, 1 year) and optional **Price alert above** / **Price alert below** notifications. It is for
-watching only: no trading, no account and no investment advice. **Choose markets** on the card opens the search:
-results appear while you type, each with its current price and change; **+** adds a symbol.
+**What you get:** the **Markets** widget for cryptocurrencies and shares, ETFs and indices, with change, history (1 day,
+7 days, 30 days, 1 year) and optional price alerts (**Above**, **Below**). It is for watching only: no trading, no
+account and no investment advice. **Choose markets** on the card opens the search: results appear while you type, each
+with its current price and change; **+** adds a symbol.
 
 - **Cryptocurrencies** come from [CoinGecko](https://www.coingecko.com/). Without a key, at most every 15 minutes;
   with a free demo key (**CoinGecko key (optional)**) every 5 minutes.

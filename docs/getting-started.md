@@ -50,36 +50,38 @@ ways to install:
 
 | Option | What it does | Choose it if |
 | --- | --- | --- |
-| **For all users** (default) | Installs to `C:\Program Files\EmberDeck`. Windows asks once for administrator rights. Adds the small EmberDeck service that measures FPS in games and reads the CPU temperature on Intel and AMD Ryzen processors. If the needed driver (PawnIO) is missing on such a PC, the setup downloads the official signed version and checks it (pre-selected; untick it under **Options**). | You want everything to work without further steps. |
+| **For all users** (default) | Installs to `C:\Program Files\EmberDeck`. Windows asks once for administrator rights. Adds the small EmberDeck service that measures FPS in games and reads the CPU temperature on Intel and AMD Ryzen processors. If the needed driver (PawnIO) is missing on such a PC, the setup downloads the official signed version and checks it (on by default; you can switch it off under **Options**). | You want everything to work without further steps. |
 | **Just for me** (under **Options**) | Installs to your user folder without administrator rights. No service: the CPU temperature is not available, and FPS need a one-time unlock that takes effect after you sign in to Windows again. | You cannot or do not want to use administrator rights. |
 
-Under **Options** you can also pick the folder, add a desktop shortcut or autostart, and untick **Install updates
-automatically** if EmberDeck should only report new versions (see [Updating](#updating)). When EmberDeck is already
+With **For all users** the folder must be under "Program Files"; the setup says so when **Install** is greyed out. Under
+**Options** you can also pick the folder, add a desktop shortcut or autostart, and switch **Install updates
+automatically** off if EmberDeck should only report new versions (see [Updating](#updating)). When EmberDeck is already
 installed, the setup keeps its type and folder (and the shortcuts and update mode); to switch between **For all users**
 and **Just for me**, uninstall first (your settings and dashboards stay) and install again.
 
 A new installation also asks **How do you want to use EmberDeck?** (**Wie möchtest du EmberDeck nutzen?**): **Second
-screen** (**Zweiter Bildschirm**), **Phone & tablet** (**Handy & Tablet**) or **Both** (**Beides**). It is preselected
-as **Second screen** when Windows reports more than one monitor, otherwise as **Phone & tablet**; you can change it any
-time later. With **For all users** and a phone or tablet choice, the setup also creates the Windows Firewall rule for the
-optional phone display. With a phone or tablet choice, the next page asks **What may a phone or tablet do?** (**Was darf
-ein Handy oder Tablet?**): every right is checked; untick what a device should not do. See
-[Phone and tablet display](phone-and-tablet.md#in-the-installer).
+screen** (**Zweiter Bildschirm**), **Phone & tablet** (**Handy & Tablet**) or **Both** (**Beides**), and says what
+happens after the installation. It is preselected as **Second screen** when Windows reports more than one monitor,
+otherwise as **Phone & tablet**; you can change it any time later. With **For all users** and a phone or tablet choice,
+the setup also creates the Windows Firewall rule for the optional phone display. With a phone or tablet choice, the next
+page asks **What may a phone or tablet do?** (**Was darf ein Handy oder Tablet?**): **Allow everything** (**Alles
+erlauben**, already chosen), **View only** (**Nur ansehen**) or **Let me choose** (**Selbst wählen**), which shows a
+switch for every right. See [Phone and tablet display](phone-and-tablet.md#in-the-installer).
 
 While it installs, **Cancel** (**Abbrechen**) stops the setup. A new installation can be cancelled until all files are
 copied, and the files copied so far are removed again. An update or repair can be cancelled until it starts replacing
 files, so the installed version stays complete. If something goes wrong, the setup ends on an error page with the reason,
 **Open log** and **Try again**.
 
-The last page of a new installation asks **Support EmberDeck** (**Unterstütze EmberDeck**): may EmberDeck send
-anonymous usage numbers, a random installation ID and the version, so the project can count active installations? It
-shows how many installations take part (the community numbers), five short points (such as no name, no e-mail, no
-account) and **More about privacy** (**Mehr zum Datenschutz**). Nothing is preselected: **No, thanks** (**Nein,
-danke**) and **Yes, happy to support** (**Ja, gerne unterstützen**) both finish the installation and start EmberDeck,
-if **Start and set up afterwards** (**Danach starten und einrichten**) is ticked. If you close the window instead, EmberDeck asks once at its first start. Nothing is
-sent before you agree, and you can change your answer any time under **Settings → Help & info → Usage numbers** (see
-[Privacy](PRIVACY.md#anonymous-usage-numbers)). Updates and repairs do not ask, and neither does a new installation
-whose data folder already holds an answer.
+The last page of a new installation asks **Support EmberDeck** (**Unterstütze EmberDeck**): may EmberDeck send anonymous
+usage numbers, a random installation ID and the version, so the project can count active installations? It shows how
+many installations take part (the community numbers), five short points (such as no name, no e-mail, no account) and
+**More about privacy** (**Mehr zum Datenschutz**). Nothing is preselected: **No, thanks** (**Nein, danke**) and **Yes,
+happy to support** (**Ja, gerne unterstützen**) both finish the installation and start EmberDeck, if **Start and set up
+afterwards** (**Danach starten und einrichten**) is on. If you close the window instead, EmberDeck asks once at its
+first start. Nothing is sent before you agree, and you can change your answer any time under **Settings → Help & info →
+Usage numbers** (see [Privacy](PRIVACY.md#anonymous-usage-numbers)). Updates and repairs do not ask, and neither does a
+new installation whose data folder already holds an answer.
 
 ## 3. First-run setup
 
@@ -88,14 +90,15 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
 <p align="center"><img src="media/setup-welcome.webp" width="80%" alt="EmberDeck first-run welcome screen with the language choice and the options to set up quickly, set up step by step or later"></p>
 
-1. **How do you want to use EmberDeck?** (**Wie möchtest du EmberDeck nutzen?**): **Second screen**, **Phone &
-   tablet** or **Both**. The installer asked the same and the choice is taken over; change it here. With a phone or
-   tablet the setup then asks which device (**Which device?**) and what it may do (**What may the device do?**), checks
-   the network (**Check the network**), pairs the device (**Pair device**, on Android also with the EmberDeck app over a
-   USB cable), shows a live
-   preview in a device frame (**This is how it looks**) and tips for keeping its screen on (**Keep awake**, left out by
-   **Quick setup** for **Phone & tablet** alone): see [Phone and tablet display](phone-and-tablet.md#first-start).
-   Phone and tablet is optional and off unless you choose it. The steps below are the ones for a screen next to the PC.
+1. **How do you want to use EmberDeck?** (**Wie möchtest du EmberDeck nutzen?**): **Second screen**, **Phone & tablet**
+   or **Both**. The installer asked the same and the choice is taken over; change it here. With a phone or tablet the
+   setup then asks which device (**Which device?**) and what it may do (**What may the device do?**) and shows the way
+   that fits, one step at a time: Android gets the EmberDeck app once over the USB cable and is wireless afterwards; for
+   an iPhone or iPad it checks the network (**Check the network**) and pairs with a QR code. Then you choose what the
+   device shows and see it with its real page (**This is how it looks**), and get tips for keeping its screen on (**Keep
+   awake**, left out by **Quick setup** for **Phone & tablet** alone): see [Phone and tablet
+   display](phone-and-tablet.md#first-start). Phone and tablet is optional and off unless you choose it. The steps below
+   are the ones for a screen next to the PC.
 
    <p align="center"><img src="media/setup-usage.webp" width="80%" alt="Setup step How do you want to use EmberDeck with the three cards Second screen, Phone and tablet and Both"></p>
 
@@ -110,19 +113,19 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
    <p align="center"><img src="media/setup-preset.webp" width="80%" alt="Setup step Your dashboard with a list of templates and a live preview of the gaming page"></p>
 
-5. **Design**: theme, light or dark, spacing, animations and text size (and **Orientation** when there is only one
-   screen, so no display step). Changes are visible immediately. **Animations** start at **Off** (**Aus**, reduced
-   motion is on by default); **Calm**, **Gentle** or **Lively** bring particles and motion.
-6. **Connections**: weather, Home Assistant, Discord and the status of AI tools, sensors and games.
-   Everything here is optional and can be done later. The weather starts off: switch on **Show weather** (*Wetter
-   anzeigen*) and then search for your place (the card says when it still waits for one). Home Assistant and Discord
-   each have a folded
-   step-by-step guide (**Guide: connect …**) and **Open the guide as its own page** for a full guide page; see
+5. **Design**: the interface design (**Classic** with solid surfaces or **Glass**), theme, light or dark, spacing,
+   animations and text size (and **Orientation** when there is only one screen and no display step). Changes are visible
+   immediately. **Animations** start at **Off** (**Aus**, reduced motion is on by default); **Calm**, **Gentle** or
+   **Lively** bring particles and motion.
+6. **Connections**: weather, Home Assistant, Discord and the status of AI tools, sensors and games. Everything here is
+   optional and can be done later. The weather starts off: switch on **Show weather** (*Wetter anzeigen*) and then
+   search for your place (the card says when it still waits for one). Home Assistant and Discord each have a folded
+   step-by-step guide (**Guide: connect …**), and **Open the guide as its own page** opens a full guide page; see
    [integrations](integrations.md).
 
    <p align="center"><img src="media/setup-connections.webp" width="80%" alt="Setup step Connections with the Home Assistant card and the opened step-by-step guide for Discord"></p>
 
-7. **All set**: check your choices, decide whether EmberDeck should **Switch views
+7. **All set**: check your answers (tap one to change it), decide whether EmberDeck should **Switch views
    automatically** (off by default; for example to Gaming while a game runs), on **Start with Windows** and how
    **Updates** arrive (**Automatic** or **Manual**), then **Start dashboard**.
 
@@ -131,9 +134,9 @@ default dashboard. You can run the setup again at any time from **Settings → H
 current dashboard is saved as a profile first.
 
 After the setup, EmberDeck offers a short **tour** of the real interface. You can pause it and continue later in
-**Help & info**. With **Phone & tablet** alone, the tour explains the device centre instead (see
-[Phone and tablet display](phone-and-tablet.md#first-start)); with **Both**, it adds the device centre after the
-panel's tour.
+**Help & info**. With **Phone & tablet** alone, the tour explains the window **Phone & tablet** instead (see
+[Phone and tablet display](phone-and-tablet.md#first-start)); with **Both**, it adds this window after the panel's
+tour.
 
 If the installer's page about the usage numbers was closed without an answer, EmberDeck asks **Support EmberDeck**
 once after the setup and the tour offer. The question ends only with one of its two answers; nothing is sent before
@@ -155,7 +158,7 @@ The menu bar at the bottom is always there:
 
 Swipe left or right to change pages, swipe down from the top edge for notifications and up from the menu bar for
 the views. You can change which buttons the menu bar shows in **Settings → Menu bar**, including single PC actions
-(lock, sleep, restart, shut down). The magnifier in the title bar of **Settings** finds any setting.
+(lock, sleep, restart, shut down). The magnifier in **Settings** finds any setting.
 
 Next: the [user guide](user-guide.md) explains widgets, editing and every setting.
 
@@ -167,10 +170,10 @@ then installs it (**Update now** starts at once, also earlier, **Later** waits 6
 the game ends. EmberDeck closes, updates in place and starts again. Your dashboards, profiles and saved connections stay. An
 installation for all users asks Windows for permission each time.
 
-Prefer to decide yourself? Choose **Manual** in **Settings → Help & info → Updates** (or untick **Install updates
-automatically** in the installer): EmberDeck still downloads the new version in the background, then shows
-**Update available** at every start until you install it; **Later** hides the card until the next start. The update
-check itself cannot be switched off.
+Prefer to decide yourself? Choose **Manual** in **Settings → Help & info → Updates** (or switch **Install updates
+automatically** off in the installer): EmberDeck still downloads the new version in the background, then shows **Update
+available** at every start until you install it; **Later** hides the card until the next start. The update check itself
+cannot be switched off.
 
 You can always update by hand, too: download and run the new setup. It finds your installation and updates it in
 place. After an update, EmberDeck shows **What's new** once. If it has not asked about the anonymous usage numbers

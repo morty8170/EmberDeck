@@ -80,8 +80,8 @@ funktioniert normal.
 EmberDeck prüft das etwa 30 Sekunden nach dem Start, nach einer Blockade, wenn sich die Intelligente App-Steuerung ändert,
 und jedes Mal, wenn du die Seite öffnest. Der Probestart legt den Prozess angehalten an und beendet ihn sofort, es läuft
 also kein Code davon; Adminrechte sind nicht nötig, und es wird nichts gesendet. Für einen nachweislich blockierten Teil
-gibt es einen Eintrag in der Mitteilungszentrale (Quelle „Windows“, kein Pop-up, außer du schaltest diese Quelle unter
-**Einstellungen → Mitteilungen** ein); er verschwindet von selbst, wenn der Teil wieder funktioniert. Startet eine
+gibt es einen Eintrag unter **Meldungen** (Quelle „Windows“, kein Pop-up, außer du schaltest diese Quelle unter
+**Einstellungen → Meldungen** ein); er verschwindet von selbst, wenn der Teil wieder funktioniert. Startet eine
 Shortcut-Kachel ein Programm, das Windows verweigert, hat die Meldung eine Taste **Details**.
 
 ## Wenn etwas nicht geht

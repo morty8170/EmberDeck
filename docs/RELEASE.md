@@ -54,15 +54,16 @@ Testkopie mit eigenem Datenordner (`--data-dir`, nie dem echten Profil) **USB-Ve
 installiertes `adb`. Erwartet: Download nur von `dl.google.com`, Größe und Prüfsumme aus dem echten
 `repository2-3.xml` passen, die Authenticode-Signatur von `adb.exe` wird als „Google LLC“ erkannt, `tools\platform-tools`
 enthält genau `adb.exe`, die zwei DLLs und `NOTICE.txt`, `remote.json` hält die drei SHA-256-Werte. Danach mit einem
-echten Android-Gerät am Kabel: Weiterleitung aktiv, der Schritt **Seite am Handy öffnen und koppeln** öffnet
-`http://127.0.0.1:<Port>` im Browser (`adb shell ss -ltn` zeigt den Port nur auf `127.0.0.1`), Kopplung mit Vergleichscode, Ausschalten entfernt die Regel und beendet den eigenen adb-Server. Ergebnis in
+echten Android-Gerät am Kabel: Weiterleitung aktiv, der Schritt **EmberDeck-App** installiert die App, **Öffnen und
+koppeln** öffnet sie (nie den Browser; `adb shell ss -ltn` zeigt den Port nur auf `127.0.0.1`), Kopplung mit Vergleichscode, Ausschalten entfernt die Regel und beendet den eigenen adb-Server. Ergebnis in
 `BUGS.md` nachtragen.
 
 **Manueller Rauchtest EmberDeck-App** (vor dem ersten Release mit der App und bei Änderungen an `android/**` oder der
 Installation, in einer Testkopie mit eigenem Datenordner): echtes Android-Handy am Kabel, im USB-Assistenten
 **App installieren** (Play Protect, Xiaomi „Über USB installieren“, Samsung „Auto Blocker“ beobachten), **Öffnen und
 koppeln** mit Vergleichscode, Vollbild und Wachhalten, Kabel ab (WLAN-Weg oder `E-APP-UNREACHABLE`) und wieder an
-(zurück ohne neue Kopplung), ein älteres APK wird mit **App automatisch aktualisieren** ersetzt. Dazu die Update-Prüfung
+(zurück ohne neue Kopplung), ein älteres APK meldet sich auch im WLAN mit dem Update-Hinweis und wird am Kabel mit **App
+automatisch aktualisieren** ersetzt, eine neue WLAN-Adresse des PCs kommt am Kabel ohne neue Kopplung an. Dazu die Update-Prüfung
 der Rechte: von der Vorversion auf den Kandidaten in einem frischen Datenordner mit (a) gekoppeltem „Nur ansehen“-Gerät,
 (b) Nutzung „Zweiter Bildschirm“ ohne Geräte, (c) ohne `remote.json` – danach alles erlaubt, Hinweis nur bei (a), ein
 zweiter Start ändert nichts mehr; einmal über den stillen In-App-Updater wiederholen. Ergebnis in `BUGS.md` nachtragen.

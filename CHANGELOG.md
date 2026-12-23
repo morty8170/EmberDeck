@@ -1,10 +1,336 @@
 # Changelog
 
-All notable changes to EmberDeck are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-and the project uses [Semantic Versioning](https://semver.org/). Until 1.0.0, a minor version (0.x.0) may change
-behaviour; a patch version (0.x.y) only fixes things.
+All notable changes to EmberDeck are listed here. The format follows [Keep a
+Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). Until
+1.0.0, a minor version (0.x.0) may change behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
+
+### Added
+
+- **Two designs: Classic and Glass.** **Settings → Themes → Interface design** (**Oberflächendesign**) switches with
+  one tap: **Classic** has calm, solid surfaces, **Glass** shows the background through the cards and bends it at their
+  edges. The choice is independent of theme, light or dark, colours and card style, and also part of the first-run
+  setup. After the update EmberDeck asks once; layout, colours and settings stay as they are, and without a choice you
+  see Classic. **Flat dark** and **Reduce transparency** stay solid in both.
+  [Themes and backgrounds](docs/user-guide.md#themes-and-backgrounds).
+- **A Christmas theme.** **Christmas Eve** (**Weihnachtsabend**) under **Settings → Themes** shows a room with a
+  decorated tree, presents, a candle arch and a snowed-in village outside the window: in the evening (dark) or on the
+  morning after (light). With **Reduce motion** switched off, snow with golden sparks falls. The scene is also available
+  on its own as the background **Christmas room** (**Weihnachtszimmer**). Both are there from 1 December to 6 January,
+  every year. After that they go by themselves, and if you use them then, the design you had before comes back.
+- **A new window for phones and tablets.** On the PC it is called **Phone & tablet** (**Handy & Tablet**): your devices
+  at the top, the widgets at the left, the device with its real page and your data in the middle, its pages at the
+  right. **Design** (**Gestalten**) arranges it, **Settings** (**Einstellungen**) sets it up. There is no edit mode and
+  no save button any more: every change counts at once, and each step in **Design** can be undone. Your PC dashboard
+  never changes. [Arranging and setting up a device](docs/phone-and-tablet.md#arranging-and-setting-up-a-device).
+- **Drag a widget onto the phone.** It lands where you let go, and the other cards make room; a tap puts it into the
+  first free place. Cards are moved, made larger or smaller, copied and dragged to another page the same way, with the
+  mouse, a finger or the keyboard.
+- **Portrait and landscape: you arrange one, EmberDeck arranges the other.** Change something on the side that arranges
+  itself, and that side is yours. Pages you arranged before this version stay as they are on both sides; **Arranges
+  itself** (**Ordnet sich von selbst**) switches a page over. [Portrait and
+  landscape](docs/phone-and-tablet.md#portrait-and-landscape).
+- **Pages of a device can be renamed and sorted**, and **Close gaps** (**Lücken schließen**) tidies one up.
+- **The shelf says what a widget needs first.** Home Assistant, a place for the weather, Discord, Codex or Claude Code
+  (all optional): a small sign on the shelf, and **Set up** (**Einrichten**) in the widget's settings. Your own widget
+  templates can be deleted right there, with **Undo** (**Rückgängig**).
+- **A design of its own for each phone or tablet:** **Phone & tablet → device → Settings → Look** (**Aussehen**) offers
+  **Same as the PC** (**Wie am PC**), **Classic** or **Glass**.
+- **The picture of a device follows the device:** iPhone, iPad, Android phone or Android tablet, in its own size in
+  portrait and in landscape, with its camera cut-out or round button and, in a browser, the browser's bars. EmberDeck
+  works it out from the screen the device reports and never learns the model.
+- **Reset settings** (**Einstellungen zurücksetzen**) sets a device up like a new one; its name and rights stay.
+- **Add tasks and notes right on the card**, from a phone or tablet too. The **+** on **Checklist** (**Checkliste**) and
+  **Notes** (**Notizen**) opens a field to type in, and a tap on a task ticks it off. On a device this needs the right
+  **Control** (**Bedienen**) and the data area **Notes**; changing, renaming, sorting and deleting stay on the PC, for a
+  card that is only on a device in **Phone & tablet** (**Edit tasks**, **Aufgaben bearbeiten**). A list or note is the
+  same one on the PC and on every device, also on a device with pages of its own.
+  [Direct controls](docs/phone-and-tablet.md#direct-controls).
+- **The widget library adds a widget at any size.** Beside the ready sizes, **Custom** (**Frei wählen**) sets width and
+  height in cells, and you see beforehand where the card lands on the page. The list shows a small picture of every
+  widget; pictures of widgets that would have to ask an online service first are drawn.
+  [The widget library](docs/user-guide.md#the-widget-library).
+- **Battery levels of more devices.** EmberDeck reads more of what Windows knows about wireless devices and asks more
+  receivers: some wireless keyboards on a 2.4 GHz receiver, the Flydigi Vader 5 Pro, Apex 5 and Apex 6, and some
+  Logitech headsets. Estimates carry a "≈". The Flydigi and keyboard queries follow community descriptions of the
+  protocols. **Ask wireless receivers for battery levels** (**Akkustand von Funkempfängern abfragen**) in the battery
+  card's settings, on by default, turns all such queries off.
+  [Which devices](docs/integrations.md#hardware-sensors).
+- **A second provider for the speed test.** **Test provider** (**Messdienst**) offers LibreSpeed on a server in
+  Frankfurt run by Clouvider, beside Cloudflare (the default). It is used only if you choose it, and EmberDeck never
+  switches by itself; the operator sees your IP address and the amount of data.
+  [Privacy](docs/PRIVACY.md#connections-to-the-outside).
+- **Phones and tablets: hardware history in the Gaming view.** The hardware card there shows graphs; **Hardware in
+  Gaming view** (**Hardware in der Gaming-Ansicht**) in the device's settings switches to **Values & bars** or
+  **Numbers**.
+- **The Android app says when it needs an update**, over Wi-Fi and on the road too, and so do the device's settings on
+  the PC. It is still updated over the USB cable only.
+- **A new Wi-Fi address of the PC reaches the Android app over the cable** the next time it is plugged in and open,
+  without pairing again.
+- **Hardware details:** **Show all sensors** (**Alle Sensoren zeigen**) lists every temperature of each part, and
+  without a sensor driver the processor's clock comes from Windows' performance counters (otherwise it is labelled as an
+  estimate).
+- **A short tour of what's new** in this version, for the panel and for phones and tablets.
+- **For contributors:** `scripts/showcase/Test-Studio.ps1` checks the window **Phone & tablet** in German and English.
+  [Tests](docs/development.md#test).
+
+### Changed
+
+- **Cards are solid without a choice of your own** (Classic). Card style, your own colours, your own background and the
+  menu bar's opacity still apply, and **Glass** brings the see-through cards back in a new form.
+- **Clear glass, readable text:** in **Glass** you can make out the background behind the cards and the menu bar. Where it
+  is very bright, a card lets less of its light through, so every text stays readable, with lively themes and your own
+  photos too. In both designs buttons and boxes in windows have a clear edge, hint cards are solid, and the figures of a
+  theme stand beside the menu bar instead of on it.
+- **Every page is in the extra fine grid now, and looks as before.** The update puts all Home pages and the pages of
+  phones and tablets into the grid of 24 × 12 cells (**24 columns · extra fine**, **24 Spalten · sehr fein**) once. Every
+  card keeps its place and its size; from now on it can be moved and sized in smaller steps. The coarser grids are still
+  under **Settings → Pages & profiles → Grid** (**Raster**). [Pages and
+  widgets](docs/user-guide.md#pages-and-widgets).
+- **Widgets can change places, even on a full page.** Drop a widget on the middle of another one and the two swap place
+  and size (**Swap**, **Tauschen**). If one of them would get too small for that, both keep their size and the others make
+  room. Drop it at the edge and it goes in beside it at its own size. On free space only the widget itself moves. You see
+  the result before you let go; if there is no room, EmberDeck says so and nothing changes. [Editing the
+  layout](docs/user-guide.md#editing-the-layout).
+- **Swap places without dragging.** If exactly one widget is in the way under **Position and size** (**Position und
+  Größe**), **Swap places** (**Plätze tauschen**) appears below the fields.
+- **Dots instead of lines** show the grid while you customise the layout on the PC, as in the window for phones and
+  tablets.
+- **Drives show their temperature without administrator rights.** The **Drives** widget (**Laufwerke**) shows it for NVMe
+  drives and, on Windows 11, for SATA drives, also on small cards where there is room; the hardware widget offers the same
+  values. With **Health and lifetime** (**Zustand und Lebensdauer**) switched on, NVMe drives also show their remaining
+  life. EmberDeck does not wake a sleeping drive for this, and when no drive has a temperature, the card says why.
+- **Notifications and requests from Claude Code and Codex** (both optional) **go away by themselves** once they are over:
+  an answered or withdrawn request at once, *limit reached* when the limit resets, a finished answer or an error once you
+  have read it, after 24 hours at the latest. A request whose outcome is unclear stays for about 10 minutes as **Outcome
+  unclear** (**Ausgang unklar**). Notifications from other sources stay as before.
+- **EmberDeck starts up to two seconds faster.** The embedded browser no longer looks for EmberDeck's own pages in the
+  network before it shows them. The picture of a device in **Phone & tablet** opens faster for the same reason.
+- **Custom widgets keep every block readable on the PC.** The arrangement you built stays as long as it fits; on a
+  flatter or narrower card the blocks move into other rows, in the same order, instead of being cut off. A single value,
+  text or ring stands large in the middle.
+- **The media card on the PC uses its whole size:** a long flat card shows cover, title, timeline and buttons in one
+  row, a tall one a large cover, and a larger card never shows less than a smaller one.
+- **Lists on the PC end below a whole entry** and use columns on wide cards: calendar, open windows, Steam friends,
+  news, prices, checklists and notifications. News tiles always show their title, prices are never shortened, and notes
+  and checklists show whole names in their tab row.
+- **Discord** and **Codex and Claude** (all optional) on the PC are laid out for their card: channels stand in whole
+  rows, a flat card shows name, channels and switches side by side, the title of a session is no longer cut in half, and
+  the usage limits stand beside it where there is room.
+- **Power plan and audio device on the PC:** narrow, high and very wide power plan cards show the other plans as well,
+  and the audio device card says in its title line how many microphones it has no room for; a click opens the mixer.
+- **Home switches** (optional) on the PC fill their card with tiles of one size: names stand whole, and names, symbols and
+  states grow with the card.
+- **Widgets fit their content to any size, and some can be smaller:** the **AI Center** from 4 × 2, **Batteries** from
+  2 × 1, and in the 24-column grid the AI Center, drives, power plan, picture frame, weather and OLED protection are as
+  low as three small rows.
+- **Small cards say more:** **Usage limits** (optional) are a small table with one row per agent and one column per
+  period (**Week**, **Woche**, written out); very flat cards show only the numbers. **Batteries** show the charge first,
+  and what cannot be read is behind a question mark. **Drives** name the drive letter at any size and leave out
+  details instead of scrolling when there is little room. **PC controls** show name and state on small cards too.
+- **Percentages follow the language:** “62 %” in German, “62%” in English.
+- **Customise layout is easier to understand.** The bar says what you are customising, and its buttons keep their names on
+  small screens too. A dashed line shows every widget you can move, a round grip on its corner changes the size, and three
+  short lines tell you how when you open it. The cards look as on the dashboard: tap one and its name, settings and bin
+  appear beside it; drag it anywhere on the card, not only by a title bar. The bin and **Remove** in a widget's settings
+  ask first and can be undone.
+- **Settings, better organised:** the five groups are on the left, their sections at the top; small panels keep the
+  overview. Opened again within five minutes, the settings are back at the same place. The menu bar is sorted by
+  dragging, with the arrow keys or by position.
+- **The settings search** puts the setting of that name first, opens the part it is folded into and also finds places by
+  their earlier names. **Fixed pages** (**Feste Seiten**) names the standby of phones and tablets and opens it, and
+  **Change port** (**Port ändern**) stands next to the status when another program uses the port.
+- **Settings of a card opened from Phone & tablet** lead back to it, to the same device, page and card. Long lists in a
+  card's settings start short; **Show all** (**Alle zeigen**) brings the rest.
+- **Connections say more clearly what works:** green is connected, red an error, neutral not set up; connected ones come
+  first. When reading the Claude limits fails (optional), the reason is named.
+- **The settings of a device stand in five groups:** **Look** (**Aussehen**), **Standby**, **Rights** (**Rechte**),
+  **Layout** and **Device** (**Gerät**), each saying what it is set to. [The settings of a
+  device](docs/phone-and-tablet.md#the-settings-of-a-device).
+- **Settings shared by several devices** name the other devices before you change anything, not only how many there are.
+  The way to a copy of its own is now called **Only for this device** (**Nur für dieses Gerät**) and offers **Undo**
+  (**Rückgängig**).
+- **What may this device do?** (**Was darf dieses Gerät?**) has three simple answers: **Allow everything** (**Alles
+  erlauben**), **View only** (**Nur ansehen**) or **Let me choose** (**Selbst wählen**), which opens every single right
+  and data area. The rights you set stay. A hint about a missing right names the way there: **Phone & tablet → device →
+  Settings → Rights** (**Handy & Tablet → Gerät → Einstellungen → Rechte**). [Rights and
+  privacy](docs/phone-and-tablet.md#rights-and-privacy).
+- **The installer asks the same simple question** for new devices, and so does **Default rights for new devices**
+  (**Standardrechte für neue Geräte**).
+- **Settings → Phone & tablet is much shorter.** Every paired device is a card, and a tap opens it in the new window.
+  What you rarely need is folded away under **More settings** (**Weitere Einstellungen**), each part with its state.
+  [Switching the mode](docs/phone-and-tablet.md#switching-the-mode).
+- **Pair a device** (**Gerät koppeln**) asks first which device you have, then shows one step at a time with a picture
+  and one sentence. An Android phone that is already on the cable goes straight on; with several on the cable the dialog
+  asks which one you mean before it installs anything. If **Phone & tablet** is off, it offers **Switch on**
+  (**Einschalten**), and your dashboard on the PC stays as it is. At the end you name the device and choose what it
+  starts with. [Pairing a device](docs/phone-and-tablet.md#pairing-a-device).
+- **The first-run setup for phones and tablets is simpler:** pictures of the devices, the same three answers for the
+  rights, one clear line that says whether the PC is ready, pairing one step at a time as in **Pair a device**, and the
+  device with its real page while you choose what it shows. It can pair another device right after the first one, and in
+  the summary a tap on an answer changes it. Afterwards the new window opens with the device you paired.
+  [First start](docs/phone-and-tablet.md#first-start).
+- **On phones and tablets every card shows its content whole, at every size.** Nothing is cut off and nothing scrolls
+  inside a card; what does not fit is one tap away behind **+N**. Each widget has one smallest size, the same in
+  portrait and in landscape. Many cards are new:
+  - Shortcuts, PC controls, PC actions, power plans and home switches (optional) are tiles of equal size that fill the
+    card and keep readable names. Mute mic, do not disturb and OLED protection are one large button each, and the whole
+    card lights up while it is on.
+  - The volume card is one large slider and every channel of the audio mixer has its own: drag for the volume, tap to
+    mute. Every audio output is a tile, a tap switches to it.
+  - Media is one player at every size; larger cards add the timeline, shuffle, repeat and the album. While nothing
+    plays, it offers the last title and the PC's music apps.
+  - Discord (optional) shows the people in the call and three buttons that never move: microphone, sound and leave.
+  - The calendar puts the next appointment first, with time and place, and adds as many further ones as fit.
+  - Drives and batteries have a bar each; network shows download, upload and ping with a graph each. Hardware values are
+    equal cells, also for sensors you picked by hand, and the graphs go on after the phone is turned.
+  - Notes, tasks, notifications, open windows, games, Steam friends, news, prices and GitHub show as many whole entries
+    as the card holds, side by side on a wide one.
+  - The AI card (optional) shows as much of an open approval as there is room for, and its buttons keep their words;
+    larger cards add the sessions and the usage limits.
+  - A clock is as large as its card allows: tall cards can put the hours above the minutes, the date is never cut off,
+    and AM/PM stays with the time. A picture fills its card, the timer's ring is its button, and the game library shows
+    covers.
+  - Custom widgets are arranged for their card: numbers grow with it, and buttons and switches share one size that a
+    finger hits.
+- **The weather uses its whole card**, on the PC as on phones and tablets: as many of the coming hours and days as fit,
+  on large cards with a line for the hours and a bar for each day. What a small card leaves out is in its tooltip on the
+  PC and one tap away on a device.
+- **New Android devices connect with the EmberDeck app.** The setup and **Pair a device** install it once over the USB
+  cable; afterwards it also runs over Wi-Fi, without pairing again. An Android browser is no longer a way to pair a new
+  device; one paired there before keeps working. iPhone and iPad stay on Wi-Fi as a Home Screen app.
+- **Allow the USB connection** (**USB-Verbindung erlauben**) is on from the start once phones and tablets are in use. A
+  saved "off" stays off, Google's Android tool is still only downloaded after you ask for it, and the settings put the
+  app on a phone only when you choose **Install app** (**App installieren**).
+- **The PC shows no Windows notification any more when a device does something.** Each start, PC action, PC control,
+  Discord action, AI answer, added task or note or switched-on microphone leaves a line in the local log instead, with a
+  shortened random device ID and never a name. Rights and confirmations are unchanged.
+  [What the PC shows](docs/phone-and-tablet.md#rights-and-privacy).
+- **The audio island is gone on phones** and has a row of its own on the PC: on Start pages without a media widget it no
+  longer lies over the cards, and nothing moves when music starts or stops. Switched off, it takes no room.
+- **The Discord Stream view shows the audio mixer.** Text channels (optional) are in the window **Servers & channels**
+  (**Server & Kanäle**).
+- **Hardware details:** the bars for the load of each core are gone; average clock and fastest core stay. Temperatures
+  are grouped by part, and the sensor you tapped comes first.
+- **Battery queries are gentler:** Windows' own value comes first; a receiver is asked only when Windows has none, every
+  5 minutes while a battery card is shown and every 30 minutes for low-battery notices.
+- **Phone and tablet pages whose landscape was only a strip of tiny cards are arranged anew once** by this update, after
+  the portrait side, which stays as it is. A note in the new window names the page and can undo it.
+- **A hardware card without a chosen look shows the graph on phones.**
+- **The menu of the icon next to the clock** has clearer words for phones and tablets: **Devices may connect** (**Geräte
+  dürfen sich verbinden**) is the switch, and **Phone & tablet…** opens the window.
+- **Confirmations can be tapped after about half a second** instead of almost one (approvals for AI agents keep their
+  longer pause); a press that began earlier or a held key never confirms. Deleting a shortcut asks first.
+- **All** on a **Shortcuts** card opens only that card's group.
+- **The guided tour leads through the new window for phones and tablets**, and its card stands beside the device instead
+  of on it. What's-new tours leave out what a window does not have.
+- **Messages on a phone** use the width of the screen instead of half of it.
+- **Setup looks and reads like EmberDeck's own first steps** and says what comes after the installation for the use you
+  chose. Its options are switches, a line sums up the chosen rights for phones and tablets, an update shows what is
+  installed instead of greyed-out choices, and the setup says why **Install** is greyed out when "for all users" needs a
+  folder under "Program Files".
+- Game covers from SteamGridDB (optional) are portrait posters where there are any, square pictures otherwise.
+- **Less processing power with an animated Discord avatar:** its frames made EmberDeck draw every card again up to 15
+  times a second, even when nothing else moved. The avatar now moves together with the theme and stands still with
+  **Reduce motion** (**Bewegung reduzieren**, the default), while gaming and while nobody is at the PC.
+
+### Fixed
+
+- **Layout editor:** widgets could not be moved on a page without free space. A widget let go outside the window stuck to
+  the pointer; it now goes back to its place. Another finger, pen or mouse no longer moves or drops the widget you are
+  holding, Escape while dragging puts it back and keeps the editor open, and the editor no longer fails when the page
+  changes during a drag.
+- **Themes keep light or dark.** Going through the themes no longer switches from dark to light or back; only **Light**
+  (**Hell**) and **Dark** (**Dunkel**) do. **Theme per view** (**Theme je Ansicht**) has the same choice for each view.
+- **Setup:** autostart, updates and "Start and set up afterwards" could be hidden behind the **Install** button; the
+  window now also fits low or strongly scaled screens, for example 1920 × 1080 at 200 %. It says clearly when there is
+  too little free space.
+- **A click on the notification area icon** hid EmberDeck when it was behind another window; it now comes to the front.
+- **Automatic updates** waited for the what's-new card when EmberDeck had started hidden in the notification area.
+- **Spotify** (optional) counted as connected although the profile had no valid client ID, and a failed attempt to
+  connect again dropped the working connection.
+- **GitHub** (optional) counted as signed in although the token was no longer accepted.
+- **Codex** (optional): the limits could show what was left for a single model instead of the account, and a message
+  EmberDeck did not know ended the connection.
+- **Steam games:** a damaged picture in Steam's folder kept a better one away, and the blurred version of a game's
+  background could be shown instead of the sharp one.
+- **Drives:** used and free space appear at once instead of after the slow details.
+- **The speed test failed on fast lines** after a few seconds with "The measurement server refused the measurement"
+  (**Der Messserver hat die Messung abgelehnt**): once a line was fast enough, EmberDeck asked Cloudflare for a download
+  size that Cloudflare refuses. It now asks only for sizes that are served, and takes a smaller one if a size is
+  refused. A single failed request no longer ends the whole test, uploads on slow lines are no longer read too high, and
+  a refusal names the provider and the reason.
+- **Connections to online services** (weather, news, prices, the speed test and others) tried only the first address of
+  a server. With an IPv6 connection that leads nowhere, as with some VPNs and routers, they failed; now the next address
+  is tried.
+- **Two graphics cards or two drives of the same model** showed the same temperature.
+- **Font size** (**Schriftgröße**) did not change the text of many cards; it now does everywhere, and small cards limit
+  it so that nothing is cut off.
+- **Small cards on low panels** cut off or left out titles, names and values, for example in the calendar, timer,
+  batteries, network, hardware, game list, audio device and PC control cards.
+- **Cards without content** cut off their text or button, for example the media card while nothing plays, or showed
+  nothing: the game library's **Add a game yourself** (**Spiel selbst hinzufügen**) lay outside its card, and in
+  **Usage limits** (optional) an agent without data now says so in its row.
+- **PC controls:** the names on the tiles stayed small beside the shortcuts and ignored the font size.
+- **Home switches** showed one switch and **+N** although a second row had room.
+- **Phones and tablets:** narrow calendar and switch cards cut names short, and low network cards cut off their arrows.
+- **Audio mixer:** a taller card could show fewer channels than a lower one.
+- **Calendar on the PC:** the list ended in the middle of an appointment, and "All day" broke into two lines at large
+  text sizes.
+- **A phone or tablet whose Wi-Fi was gone for a moment** could keep an empty card until its page was loaded again. The
+  card now says so and asks again by itself.
+- **Pairing:** the dialog kept waiting when a device was not allowed on the PC; it now says so at once and offers
+  another try.
+- **First-run setup:** running it again emptied the list of earlier what's-new tours; the question about another
+  EmberDeck app on the phone lay hidden behind it; in light designs the chosen language and the **Recommended**
+  (**Empfohlen**) marks were hard to read; with large text, descriptions ran over their cards.
+- **Tours:** **Continue tour** (**Tour fortsetzen**) in **Help & info** goes on where the tour was paused, also in a
+  repeated chapter; a step whose control is missing no longer flashes, and arrow keys no longer turn the tour's pages
+  while another control uses them.
+- **Restoring a backup:** **Undo** (**Rückgängig**) brings back exactly the state before, or says where to find it if
+  something was changed since.
+- **Exporting a profile without personal data** kept the file name of your own background picture when one of your own
+  themes uses it.
+- **Discord** (optional): joining a favourite did not work right after the phone was unlocked or the network changed.
+- **The time of a Discord call** (optional) counts from the moment you join, whatever EmberDeck is showing. Before, it
+  started when you opened the Discord view and began again after every change of the view.
+- **Usage limits of Claude Code** (optional): only the periods your plan has are shown. Claude no longer reports a 5-hour
+  limit for every plan, and its row stayed empty. A new session that has not asked Claude anything yet no longer clears
+  the known limits, an older value from another open session no longer replaces the current one, and a period that has
+  just ended says **Reset** (**Zurückgesetzt**) instead of disappearing.
+- **Sessions of Claude Code** (optional): once a session had changed its folder (`cd`), EmberDeck turned away everything
+  else it reported. Its state stood still, its notices stayed, and a task without a terminal could not use its tools any
+  more. It now goes on with its project, and an approval names the folder its command runs in. The approval of an agent
+  in the background no longer disappears when the main agent has finished, and a question that Claude asks in its own
+  window keeps its notice until it is answered there.
+- **AI card** (optional): it said "1 sessions", and a usage limit that had just started again lost its name.
+- **Less work while the mouse moves** over large windows: only the light at the pointer is drawn again, not everything
+  inside the window.
+- **Flip clock:** AM/PM was cut off when the seconds were shown.
+- **English interface:** some texts were still German: a status on small **AI Center** cards (optional), the names of
+  sensor groups in the settings and in custom widgets, the check of the Home Assistant rules (optional), a setting's
+  name in the notices a phone shows when its page does not start, and in the problem report the state of the optional
+  connections (Home Assistant, Codex, Claude Code, Discord), the sensors, audio and media. What Claude Code (optional)
+  says after your answer in EmberDeck now follows the interface's language too.
+- **Home Assistant** (optional): the check of the notification rules names every entity it cannot find; one without a
+  name of its own was only counted.
+- **Phones and tablets:** undoing a change in a device's layout brings it back exactly (small cards from older versions
+  grew or moved to a new page); the mute mic and do not disturb tiles no longer flip for a moment on a device without
+  the right and say where to allow it; after pairing, the setup names the rights the device really has.
+- **Checklists and notes on a device's own pages** stayed as they were on the day those pages were made. They now say the
+  same as on the PC, and the update brings the ones left behind up to date once.
+- **iPhone and iPad with iOS 17:** the blur behind cards and windows was missing.
+- **iPhone and iPad:** typing into a field, for example your own timer length, enlarged the whole page, and commands in
+  AI requests (optional) stood in a thin typewriter font.
+- **Details of drives, network and sensors on phones and tablets:** large values stuck to their units. With more than
+  eight pages, the dot of the current page lay outside the screen.
+- **Keyboard and contrast:** the focus ring was nearly invisible on accent-coloured buttons, Windows contrast themes hid
+  button edges and the selected option, and small text could shrink below 12 pixels at small text sizes.
+- **Screen readers and voice control:** the names of tiles and lists contain the text they show, and the menu bar
+  settings keep the keyboard focus while entries move.
+- **Hardware card with graphs:** temperature and memory are no longer cut off on flat or narrow cards, at any font size,
+  and CPU, GPU and RAM line up: names, values and graphs stand at the same height.
 
 ## [0.34.0] - 2026-12-20
 

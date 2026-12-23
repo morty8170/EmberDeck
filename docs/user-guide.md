@@ -36,11 +36,11 @@ things yourself (pages, shortcuts, widgets) stay as you wrote them.
 | **Gaming** | The running (or last played) game with its artwork, FPS with 1 % and 0.1 % lows, frame time, CPU, GPU and RAM, quick toggles and your library to start another game. |
 | **Media** | A large player for whatever plays in Windows, with a live spectrum, your music apps and the audio output. When nothing plays, it offers to continue the last track. The spectrum's style is set under **Settings → Fixed pages → Visualizer on the media page** (**Visualizer auf der Medien-Seite**): **Bars** (**Säulen**, the default), **Line** (**Linie**), **Blocks** (**Blöcke**) or **Wave** (**Welle**). |
 | **Development** | Codex and Claude Code side by side: current task, approvals waiting for you and usage limits. Only useful if you use these tools. |
-| **Discord Stream** | The voice channel you are in, who is speaking, call time, quick join and mute buttons, and **Stream to the panel** for a stream you popped out in Discord ([details](integrations.md#streams-on-the-panel)). Needs the [Discord integration](integrations.md#discord). |
+| **Discord Stream** | The voice channel you are in, who is speaking, call time, quick join and mute buttons, the audio mixer, **Servers & channels** (**Server & Kanäle**, with your [text channels](integrations.md#text-channels) if you switched them on) and **Stream to the panel** for a stream you popped out in Discord ([details](integrations.md#streams-on-the-panel)). Needs the [Discord integration](integrations.md#discord). |
 | **Standby** | What the panel shows while you are away: by default a large clock with weather, appointments, a short status and OLED protection; or one of the [Standby templates](#standby), customised with any widget. Shown after a while without activity. |
 
-The fixed views can be tuned in **Settings → Fixed pages**, for example which six values the Gaming view shows or
-how Standby looks.
+The fixed views can be tuned in **Settings → Fixed pages**, for example which values the Gaming view shows (up to six; a
+number shows the order) or how Standby looks.
 
 ### Standby
 
@@ -57,10 +57,11 @@ how Standby looks.
 | **Photo frame** (**Fotorahmen**) | Your photos as a slideshow with a small clock |
 
 A part that needs an optional integration is left out when it is not set up: the weather without a [weather
-location](integrations.md#weather), the next appointment without a calendar in [Home Assistant](integrations.md#home-assistant)
-(optional). EmberDeck never invents an appointment. **Clock + weather** keeps its weather card, which then says how to
-choose a location. **Easy on OLED** (**OLED-schonend**) marks the templates that keep an OLED screen mostly dark. The
-clock of each template is a normal **Clock & date** widget in a fitting [design](#clock-designs).
+location](integrations.md#weather), the next appointment without a calendar in [Home
+Assistant](integrations.md#home-assistant) (optional). EmberDeck never invents an appointment. **Clock + weather** keeps
+its weather card, which then says how to choose a location. **Easy on OLED** (**OLED-schonend**) marks the templates
+that keep an OLED screen mostly dark. The clock of each template is a normal **Clock & date** widget in a fitting
+[design](#clock-designs).
 
 <p align="center"><img src="media/standby-templates.webp" width="80%" alt="Settings, Fixed pages, Standby: the six templates Classic, Bedside, Clock plus weather, Info wall, Minimal OLED and Photo frame as live previews"></p>
 
@@ -85,10 +86,13 @@ Standby page can be moved; editing starts only from the settings.
 - **Drift slowly** (**Langsam wandern**, on with **Minimal OLED**): the whole content wanders a little over the minutes,
   on top of the pixel shift. The pixel shift (a few pixels every minute) and the night dimming from 10 pm to 7 am always
   run in Standby; with **Reduce motion** the drift jumps once a minute instead of gliding, like the pixel shift.
-- **When Standby comes** (**Wann Standby kommt**): **After inactivity** (**Nach Inaktivität**) and **Also turn on OLED
+- **When Standby starts** (**Wann Standby kommt**): **After inactivity** (**Nach Inaktivität**) and **Also turn on OLED
   protection**, the same switches as under [Automatic views](#automatic-views); without **Switch views automatically**
   the section says so and opens **Automatic modes**. The panel's brightness in Standby is set under **Panel brightness
   per view** just below.
+- **Phones and tablets have a standby of their own**, set with the device ([the clock
+  screensaver](phone-and-tablet.md#the-clock-screensaver)). If you use EmberDeck on them, **Open a device's standby**
+  (**Standby eines Geräts öffnen**) leads there.
 
 Standby reads only what its widgets need, and only while it is shown: the photos when it appears and every ten
 minutes, one picture per interval.
@@ -97,25 +101,28 @@ minutes, one picture per interval.
 
 ## Pages and widgets
 
-The Home view is a grid of 12 × 6 cells. **Settings → Pages & profiles → Grid** (**Raster**) offers two more:
+The Home view is a grid. **Settings → Pages & profiles → Grid** (**Raster**) offers three sizes:
 
-- **24 columns · extra fine** (**24 Spalten · sehr fein**): 24 × 12 cells, each half as wide and half as high. Widgets
-  can be placed and sized in half steps, and the clock, hardware, network, volume, mute mic and do not disturb cards
-  can be lower than before (three of the small rows instead of four). Switching converts your Start pages exactly: they
-  look the same as before until you change them.
+- **24 columns · extra fine** (**24 Spalten · sehr fein**), the default: 24 × 12 cells. Widgets can be placed and sized
+  in small steps, and many cards can be lower than on the coarser grids (three of the small rows instead of four): clock,
+  weather, hardware, network, drives, power plan, picture frame, volume, mute mic, do not disturb, OLED protection and AI
+  Center.
+- **12 columns · fine** (**12 Spalten · fein**): 12 × 6 cells, each twice as wide and twice as high.
 - **6 columns · coarse** (**6 Spalten · grob**) for very small panels.
 
-Going back from 24 columns halves the places again. Widgets that would land on half cells of the coarser grid are
-named, and **Adjust automatically** (**Automatisch anpassen**) fits them; the same happens for widgets on half cells of
-the 6-column grid, and a template with half cells switches back to 12 columns. Updating EmberDeck never changes the
-grid of existing pages. Every widget is its own instance with its own settings, so you can have two hardware widgets
-showing different sensors.
+Switching to a finer grid converts your Start pages exactly: they look the same as before until you change them. Going
+back from 24 columns halves the places again. Widgets that would land on half cells of the coarser grid are named, and
+**Adjust automatically** (**Automatisch anpassen**) fits them; the same happens for widgets on half cells of the 6-column
+grid, and a template with half cells switches back to 12 columns. Every widget is its own instance with its own settings,
+so you can have two hardware widgets showing different sensors.
+
+EmberDeck 0.35 puts the pages of earlier versions into the extra fine grid once, with every card at the same place and in
+the same size. A coarser grid you choose afterwards stays.
 
 ### Portrait screens
 
-On a screen that is taller than wide, the Home pages use their own grid of 6 × 12 cells (12 × 24 in the 24-column
-grid). EmberDeck arranges it from
-the landscape layout: top row first, each widget at half or full width. **Customise layout** in portrait moves and
+On a screen that is taller than wide, the Home pages use their own grid of 12 × 24 cells (6 × 12 in the 12-column
+grid). EmberDeck arranges it from the landscape layout: top row first, each widget at half or full width. **Customise layout** in portrait moves and
 resizes only the portrait arrangement; the landscape layout stays as it is, so one profile works on both. A dense page
 with many small tiles is arranged at their smallest widths so that every widget that fits is shown. If a widget still
 does not fit, edit mode lists it with **Settings** (**Einstellen**), so it can be removed or moved to another page.
@@ -130,11 +137,11 @@ portrait changes and arranges the pages automatically again.
 | Widget | Notes |
 | --- | --- |
 | **Clock & date** | Fourteen [designs](#clock-designs): digital, Flip, word clock, retro LED, LCD, dot matrix, minimal, outline, stacked, rings, analog (six dials), binary, day arc and world clock. Per clock: colour, font, 12 or 24 hours, seconds, a short or long date with weekday and calendar week, glow; any time zone with a place name |
-| **Weather** | Needs a location ([weather](integrations.md#weather)) |
+| **Weather** | The weather now and as many of the coming hours and days as fit whole; a large card adds a line for the hours and a bar for each day, from its lowest to its highest temperature. What a small card leaves out is in its tooltip. Needs a location ([weather](integrations.md#weather)) |
 | **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show min/max temperature** (**Min/Max-Temperatur zeigen**, off by default) adds the lowest and highest value of each temperature since EmberDeck started, for example "↓ 38 · ↑ 81"; **Reset min/max** (**Min/Max zurücksetzen**) in the same settings starts over. While no card with sensors is on screen, the sensors are read only every 15 seconds, so a short peak in between can be missed; the values are kept in memory only and start over with every start of EmberDeck. **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated. A tap on a row opens its [detail view](#hardware-details-and-speed-test) |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**). On the PC the card's title opens the network's [detail view with the speed test](#hardware-details-and-speed-test) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card). **Visualizer** (off by default) adds a live spectrum behind the title and buttons while music plays, in the colours of the cover: bars, line, blocks or wave. Like the media page's spectrum and the audio island, it also runs with **Reduce motion** |
-| **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
+| **Audio mixer** | Output, the apps you adjust and the microphone; **Choose apps in the mixer** on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap. A row is never cut off at the card's edge: a small card shows compact one-line rows, and when even those do not all fit, **+N more** (**+N weitere**) pages through the rest |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan, brightness (**Brightness**, **Helligkeit**: one slider per monitor over DDC/CI; a monitor without DDC/CI says so) |
@@ -144,10 +151,10 @@ portrait changes and arranges the pages automatically again.
 | **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), an [own time](#kitchen-timer-own-time-and-repeating-alarm) down to the second, optionally with do not disturb and a repeating alarm, or the [music sleep timer](#music-sleep-timer). The countdown runs in EmberDeck itself: it reports when it runs out even while another view or page is shown or the interface reloads, and a phone or tablet shows the same timer. No Pomodoro cycle with breaks |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
 | **Notes** | Several notes, saved as you type; a tap on the text or the pencil in the corner opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
-| **Checklist** | Several lists; tick, reorder and delete tasks, with a progress bar. On very small cards, the progress ring opens the list |
+| **Checklist** | Several lists; add, tick, reorder and delete tasks, with a progress bar. A small card has a **+** for a new task instead of the text field; on very small cards, the progress ring opens the list |
 | **Picture frame** | A folder or single pictures as a slideshow (fade, slide, zoom or none; in order or random). The pictures stay where they are |
-| **Drives** | Usage, free space, NVMe/SSD/HDD/USB, read and write speed, health, and temperature and remaining life where available; notice above a usage threshold |
-| **Batteries** | Battery level of wireless mice, keyboards, headsets and controllers that report one ([which devices](integrations.md#hardware-sensors)); notice below a threshold |
+| **Drives** | Usage, free space, NVMe/SSD/HDD/USB, read and write speed, health, and temperature and remaining life where available; notice above a usage threshold. With less room the details give way first, the temperature last (a warning stays longest), then the free space; small cards show letter, bar and percentage, the lowest ones how many more drives there are |
+| **Batteries** | Battery level of wireless mice, keyboards, headsets and controllers that report one ([which devices](integrations.md#hardware-sensors)); notice below a threshold. The widget reads what Windows knows every minute while it is shown. A wireless receiver is asked only when Windows has no value: every 5 minutes while the widget is shown, every 30 minutes for the notice, and a device that slept again soon after you are back. **Ask wireless receivers for battery levels** (**Akkustand von Funkempfängern abfragen**, on by default, for all battery cards) turns that off. "≈" marks an estimate. Small cards show the charge first; a question mark opens the list of devices that cannot be read |
 | **Power plan** | The Windows power plans; one tap switches. Small cards show the active plan and open the choice |
 | **News** | Your own RSS and Atom feeds as a list, cards or ticker; **Add feed** right on the card ([news feeds](integrations.md#news-feeds)) |
 | **Markets** | Cryptocurrencies and, with a free key, shares, ETFs and indices, with history and price alerts (checked while the widget is shown); **Choose markets** on the card searches while you type, with live prices ([market prices](integrations.md#market-prices)); for watching only |
@@ -157,7 +164,7 @@ portrait changes and arranges the pages automatically again.
 | **Notifications** | Recent notifications |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |
-| **AI Center**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace. Approvals of Claude sessions in your own terminal can optionally be answered on the panel too. **AI Center** is at least 4 × 3; lower cards leave out the task text and then the limits, the open button always stays |
+| **AI Center**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace, one row per agent and one column per period (very flat cards show only the numbers). Approvals of Claude sessions in your own terminal can optionally be answered on the panel too. **AI Center** is at least 4 × 2; lower cards leave out the task text and then the limits, the open button always stays |
 | **Custom widget** | See [the widget builder](#the-widget-builder) |
 
 If a widget's data source is missing, the widget says so and how to fix it. It never shows invented values. Widgets
@@ -167,9 +174,9 @@ its [guide page](integrations.md).
 The **Audio mixer** widget shows what people usually adjust: the output, the running game, voice chat, music players,
 browsers, anything that is playing right now and the microphone. Background programs such as RGB or wallpaper tools
 stay out. **Essentials only** (**Nur Wichtiges**) or **All apps** (**Alle Apps**) is chosen in the widget's settings;
-the gear at the top right of the widget shows or hides single apps. Strips that do not fit completely are behind
-**+N**, which opens the full mixer; the output always stays on the card, and the microphone from three strips on. The
-full mixer shows the same app choice as the widget; **Show all apps**
+**Choose apps in the mixer** (**Apps im Mixer wählen**) at the top right of the widget shows or hides single apps.
+Strips that do not fit completely are behind **+N**, which opens the full mixer; the output always stays on the card,
+and the microphone from three strips on. The full mixer shows the same app choice as the widget; **Show all apps**
 (**Alle Apps zeigen**) shows the hidden ones as well. Opened from the menu bar, it uses the choice of the mixer widget
 on the current page. An app that Windows plays on another output (set in the Windows app volume settings, for example
 Discord on a headset) has its own strip with that device below its name. Changes made outside EmberDeck (volume keys,
@@ -203,9 +210,9 @@ earlier version stay the digital clock they were until you pick another design.
 
 Options, each only where the design uses it:
 
-- **Colour** (**Farbe**): **Like theme** (**Wie Theme**), **Accent colour** (**Akzentfarbe**, the widget's own accent from
-  **Look** (**Aussehen**), else the theme's) or **Custom** (**Eigene**) with a colour picker. Light themes darken the colour, dark
-  ones lighten it, so it stays readable.
+- **Colour** (**Farbe**): **Like theme** (**Wie Theme**), **Accent colour** (**Akzentfarbe**, the widget's own accent
+  from **Look** (**Aussehen**), else the theme's) or **Custom** (**Eigene**) with a colour picker. Light themes darken
+  the colour, dark ones lighten it, so it stays readable.
 - **Font** (**Schrift**): any font installed on the PC, or **Like theme** for the theme's clock font.
 - **Time** (**Uhrzeit**): **As in the settings** (**Wie Einstellungen**, the 12/24 h choice under **Settings →
   Appearance → Formats**), **12 h** or **24 h** for this clock only.
@@ -238,26 +245,26 @@ sheet. The tabs **CPU**, **GPU**, **RAM**, **Drives** (**Laufwerke**), **Network
 and last). On a phone they stay in one row that you swipe sideways. On the PC the title of a
 **Network** card opens the network view, and **Sensor status** in the settings opens the temperatures.
 
-<p align="center"><img src="media/hardware-details.webp" width="80%" alt="Detail view Processor: load, clock, temperature, power draw, cores and threads, one bar per core and the history of the last hour"></p>
+<p align="center"><img src="media/hardware-details.webp" width="80%" alt="Detail view Processor: load, average clock and fastest core, temperature, power draw, cores and threads, and the history of the last hour"></p>
 <p align="center">
   <img src="media/hardware-details-gpu.webp" width="49%" alt="Detail view Graphics card with video memory, temperatures, clocks, power draw and fan, and the last hour as charts">
   <img src="media/hardware-details-ram.webp" width="49%" alt="Detail view Memory with the last hour and the five programs with the most memory, by name only">
 </p>
 <p align="center">
   <img src="media/hardware-details-drives.webp" width="49%" alt="Detail view Drives with usage, read and write speed, temperature and health of three demo drives">
-  <img src="media/hardware-details-temps.webp" width="49%" alt="Detail view Temperatures with every sensor's current, lowest and highest value">
+  <img src="media/hardware-details-temps.webp" width="49%" alt="Detail view Temperatures, grouped by part, with the current, lowest and highest values">
 </p>
 
 | View | Shows |
 | --- | --- |
-| **CPU** | Load, average clock and fastest core, temperature, power draw, the number of cores (and of threads where a core runs two), load per core (one bar per core, a core with two threads shows their average; many cores stay a few even rows), the last hour, the programs with the most processor load |
+| **CPU** | Load, average clock and fastest core, temperature, power draw, the number of cores (and of threads where a core runs two), the last hour, the programs with the most processor load. Without a sensor driver the clock comes from Windows' performance counter, as in the Task Manager; where that is missing too, it reads **Clock (estimate)** (**Takt (Schätzung)**) |
 | **GPU** | Load, video memory, temperature and hot spot, core and memory clock, power draw and fan; with more than one graphics adapter a choice at the top. The last hour, the programs with the most graphics load and their video memory |
 | **RAM** | Used, free and total memory and the memory type, the last hour, the programs with the most memory |
 | **Drives** | Each drive's usage and free space, read and write speed, temperature, health and remaining life where the drive reports them |
 | **Network** | Download and upload, cable or Wi-Fi, link speed, ping to the internet and to the router, packet loss, the last hour, and the speed test |
-| **Temperatures** | Every temperature sensor with its value and its lowest and highest value since EmberDeck started (or the last **Reset min/max**), and the sensor status: the last reading, why a CPU temperature is missing and **Start service** where that helps |
+| **Temperatures** | Grouped by part (parts of the same model are numbered): the main temperature of each part (graphics cards also the hot spot), the sensor you tapped first and marked, and every other sensor with **Show all sensors** (**Alle Sensoren zeigen**); each with its lowest and highest value since EmberDeck started (or the last **Reset min/max**). Below, the sensor status: the last reading, why a CPU temperature is missing and **Start service** where that helps |
 
-A value the PC does not report reads **Not available** (**Nicht verfügbar**); nothing is estimated.
+A value the PC does not report reads **Not available** (**Nicht verfügbar**), never an invented one.
 
 **The last hour.** EmberDeck keeps about an hour of these values in memory and draws them as small charts with the
 lowest, average and highest value. Where nothing was read (the PC slept, EmberDeck was closed) the line has a gap. The
@@ -275,19 +282,23 @@ shown.
 ### Speed test
 
 In the **Network** view, **Start speed test** (**Speedtest starten**) measures the PC's internet line: ping and jitter,
-download and upload (several connections at once; the data limit follows the measured speed, about 50 MB down and
-25 MB up on slower lines and up to about 250 MB down and 100 MB up on fast ones, so at most about 350 MB in total; it
-stops earlier once the speed is steady) and the ping under load. A test takes about 10 to 30 seconds and shows its phase and the current
-speed; **Cancel** (**Abbrechen**) stops it. Only one test runs at a time, and only when you start it, never on a
-schedule. On a connection that Windows counts as metered (for example a mobile hotspot), EmberDeck first asks whether to
-measure anyway (**Measure anyway**, **Trotzdem messen**).
+download and upload (several connections at once; the data limit follows the measured speed, about 50 MB down and 25 MB
+up on slower lines and up to about 250 MB down and 100 MB up on fast ones, so at most about 350 MB in total; it stops
+earlier once the speed is steady; the view always says that a test transfers up to about 350 MB) and the ping under
+load. A test takes about 10 to 30 seconds and shows its phase and the current speed; **Cancel** (**Abbrechen**) stops
+it. Only one test runs at a time, and only when you start it, never on a schedule. On a connection that Windows counts
+as metered (for example a mobile hotspot), EmberDeck first asks whether to measure anyway (**Measure anyway**,
+**Trotzdem messen**).
 
-The test runs against Cloudflare's speed test servers (`speed.cloudflare.com`): Cloudflare sees your IP address and the
-result, as the view says ([privacy](PRIVACY.md#connections-to-the-outside)). The last 50 results (time, download,
-upload, ping, jitter, ping under load, cable, Wi-Fi or mobile) are kept in `speedtest-history.json` in the data folder
-and shown below the button with a small chart. The result depends on Cloudflare's nearest server and on what else uses
-the line; as the data limit ends a direction after a few seconds on very fast lines (around 1 Gbit/s and more), they
-can still be measured somewhat lower than they are.
+**Test provider** (**Messdienst**) chooses who measures. **Cloudflare** (`speed.cloudflare.com`) is the default: it sees
+your IP address and the result. **LibreSpeed** is a public server in Frankfurt run by Clouvider
+(`fra.speedtest.clouvider.net`): the operator sees your IP address and the amount of data transferred. It is useful when
+Cloudflare refuses a test or you want a second opinion. The choice holds until you close EmberDeck; it never switches by
+itself, and a refused test names the provider and the reason ([privacy](PRIVACY.md#connections-to-the-outside)). The
+last 50 results (time, download, upload, ping, jitter, ping under load, cable, Wi-Fi or mobile, provider) are kept in
+`speedtest-history.json` in the data folder and shown below the button with a small chart. The result depends on the
+server (with LibreSpeed the way to Frankfurt) and on what else uses the line; as the data limit ends a direction after a
+few seconds on very fast lines (around 1 Gbit/s and more), they can still be measured somewhat lower than they are.
 
 <p align="center">
   <img src="media/speedtest.webp" width="49%" alt="The network view with a finished speed test: download, upload, ping, jitter and ping under load, and the recent measurements with two small charts">
@@ -297,36 +308,46 @@ can still be measured somewhat lower than they are.
 
 ## Editing the layout
 
-<p align="center"><img src="media/edit-mode.webp" width="80%" alt="Edit mode: every widget shows a title bar with a drag handle and settings, resize corners, and the bar at the bottom offers undo, redo, Widget, Page and Done"></p>
+<p align="center"><img src="media/edit-mode.webp" width="80%" alt="Edit mode: dots show the grid, a dashed line and a round grip mark every widget, the chosen one has its name, settings and bin beside it, and the bar at the bottom says Customise layout and offers Undo, Redo, Discard, Widget, Page and Done"></p>
 
-1. Open **Settings** and tap **Customise layout** (**Layout anpassen**). EmberDeck switches to the Home view. The
-   button follows how EmberDeck is used: with a second screen it opens this editor. With **Phone & tablet** alone it is
-   called **Customise phone layout** (**Handy-Layout anpassen**) and opens the device's editor in the
-   [device centre](phone-and-tablet.md#the-device-centre) (an automatic layout is copied into pages of its own first;
-   the PC's pages stay untouched); without a paired device it says to pair one first. With **Both** it is called
-   **Customise layout …** (**Layout anpassen …**) and asks **What do you want to customise?** (**Was möchtest du
-   anpassen?**): **PC screen** (**PC-Bildschirm**) or one of the devices.
-2. **Move** a widget by dragging its title bar. **Resize** it from the corner at the bottom right. On touch, simply
-   drag; there is no need to hold first. While you resize, the card snaps to the size it will get and shows its
-   content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
-   next to it (cards below move down). If there is no room, the frame turns red with **No room**.
-3. **Widget** opens the library, **Extend your dashboard** (**Dein Dashboard erweitern**). See
-   [The widget library](#the-widget-library) below.
-4. **Page** adds a page. An empty page offers to delete it again.
-5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
-   tiles: tap to add or remove, the order follows your taps), then **Look** (label, card style, accent colour, title
-   row; tap to open), **Interaction** (the long press on the card), **Position and size** (column, row, width and
-   height in steps, for the keyboard or instead of dragging) and moving to another page, which then shows that page. Changes take effect right away, also when you close the window
-   with Escape, the X or a tap beside it; **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the
-   bottom of the window. Notes, checklists and builder widgets with content are removed only after a second tap. A
-   copy or a moved widget that had to be made smaller to fit says so.
+1. Open **Settings** and tap **Customise layout** (**Layout anpassen**). EmberDeck switches to the Home view. The button
+   follows how EmberDeck is used: with a second screen it opens this editor. With **Phone & tablet** alone it is called
+   **Customise phone layout** (**Handy-Layout anpassen**) and opens the device in the window **Phone & tablet**, see
+   [arranging and setting up a device](phone-and-tablet.md#arranging-and-setting-up-a-device); nothing you do there
+   changes the PC's pages. Without a paired device it says to pair one first. With **Both** it is called **Customise
+   layout …** (**Layout anpassen …**) and asks **What do you want to customise?** (**Was möchtest du anpassen?**): **PC
+   screen** (**PC-Bildschirm**) or one of the devices. In the editor the bar at the bottom says what you are customising
+   and whether it is saved, dots show the grid, and a dashed line marks every widget you can move. Three short lines tell
+   you what to do; they go when you touch something.
+2. **Move** a widget by dragging it anywhere on the card. What lies under your finger or pointer decides: in the **middle
+   of another widget** the two swap place and size (**Swap**, **Tauschen**), or, if one of them would get too small for
+   that, both keep their size and the others make room; at its **edge** the widget goes in beside it and the others make
+   room; on **free space** only this widget moves. You see the result before you let go, and <kbd>Esc</kbd> puts
+   everything back. If there is no room, EmberDeck says so and nothing changes. **Resize** a widget with the round grip on
+   its corner at the bottom right. On touch, simply drag; there is no need to hold first. While you resize, the card snaps
+   to the size it will get and shows its content as it will look; a dashed frame follows your finger. A neighbour in the
+   way moves aside when there is room next to it (cards below move down). If there is no room, the frame turns red with
+   **No room**.
+3. **Widget** opens the library, **Add widget** (**Widget hinzufügen**). See [The widget library](#the-widget-library)
+   below.
+4. **Page** (**Seite**) adds a page. With more than one, **Delete page** (**Seite löschen**) removes the page you see; if
+   it has widgets, a second tap confirms. An empty page offers to delete it again.
+5. Tap a widget: its name, the settings icon and the bin appear beside it. The settings icon offers its options, the bin
+   removes it after a question. The widget's own choices come first (for **PC controls** the tiles: tap to add or
+   remove, the order follows your taps), then **Look** (label, card style, accent colour, title row; tap to open),
+   **Interaction** (the long press on the card), **Position and size** (column, row, width and height in steps, for the
+   keyboard or instead of dragging; if exactly one widget is in the way, **Swap places** (**Plätze tauschen**) appears
+   below) and moving to another page, which then shows that page. Changes take effect right
+   away, also when you close the window with Escape, the X or a tap beside it; **Undo** takes them back. **Remove**,
+   **Duplicate** and **Done** stay at the bottom of the window. **Remove** asks first; afterwards the message offers
+   **Undo**. A copy or a moved widget that had to be made smaller to fit says so.
 6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>. They cover the changes made
    since edit mode was opened; changes from before (an accent colour, a note) stay, and changes EmberDeck makes by
    itself are never undone. **Discard** (**Verwerfen**, second tap confirms) brings back the Home pages as they were
    when you started editing.
 7. **Done** locks the layout again. Everything is saved automatically.
 
-If there is no room where you drop or resize a widget, the layout springs back, the widget is marked red and a
+If there is no room where you resize a widget, the layout springs back, the widget is marked red and a
 message says why. Outside edit mode, widgets cannot be moved, so tapping a busy panel never rearranges it.
 
 ### The widget library
@@ -334,20 +355,24 @@ message says why. Outside edit mode, widgets cannot be moved, so tapping a busy 
 The library shows each widget before you add it, as it will look on your dashboard:
 
 - **Find a widget.** On the left are the search field (typos and other words are fine, for example "lautstarke" or
-  "sound"; opened with the mouse or the keyboard, the field takes the cursor), the categories **All** (**Alle**),
+  "sound"; opened with the mouse or the keyboard, the field takes the cursor), behind the filter button the categories
+  **All** (**Alle**),
   **Custom** (**Eigene**: your templates from the widget builder first, then **Custom widget**), **Time & info**
   (**Zeit & Info**), **System**, **Media & audio** (**Medien & Audio**), **Control** (**Steuerung**), **Smart home**
   (**Smart Home**), **Games** (**Spiele**) and **AI & development** (**KI & Entwicklung**), and the list. Widgets that use
   an optional service say so (for example **Optional: Home Assistant**). The largest free area of the page is given in
   cells of the grid you see (in portrait, of the portrait grid).
-- **See it live.** On the right is the chosen widget itself: the real widget with your own data in the current theme,
-  at the size it will get in your grid (landscape or portrait, 12 or 24 columns). It is scaled down to fit, never
-  enlarged, and you cannot tap into it. Only this one widget runs; it stops when you choose another one or close the
-  library.
+- **See it live.** The small pictures in the list read no live data; some are drawings. On the right is the chosen
+  widget itself: the real widget with your own data in the current theme, at the size it will get in your grid
+  (landscape or portrait, 12 or 24 columns). It is scaled down to fit, never enlarged, and you cannot tap into it. Only
+  this one widget runs; it stops when you choose another one or close the library.
 - **Pick a size.** **Small** (**Klein**) is the smallest size the widget works at, **Medium** (**Mittel**) its usual
   size and **Large** (**Groß**) up to half again as large, as large as the page still has room for. When only a smaller
-  size fits, **Fitting** (**Passend**) fills the free room. A size with a small page symbol goes onto a new page. The
-  small map beside the sizes shows where the widget goes, and the line under the preview says the same in words.
+  size fits, **Fitting** (**Passend**) fills the free room. **Custom** (**Frei wählen**) sets the width and height
+  yourself. Sizes are given in cells of your grid. A size with a small page symbol goes onto a new page. The small map
+  beside the sizes shows where the widget goes, and the line under the preview says the same in words. If your screen
+  stands in portrait and only the page's landscape arrangement is too full, **Add here** (**Hier hinzufügen**) says that
+  the cards there will move or shrink, and the message offers **Undo**.
 - **Quick options.** Some widgets offer one choice right there, for example **Hardware** (**Appearance**: values and
   bars, numbers or history), **Timer** (kitchen timer or music sleep timer), **AI Center** (Codex or Claude Code),
   **Usage limits**, **PC actions** (the group or one action), **Audio mixer** and **Clock & date** (the
@@ -361,10 +386,9 @@ The library shows each widget before you add it, as it will look on your dashboa
 
 Keyboard: the arrow keys move through the list (the preview follows), <kbd>Enter</kbd> adds the chosen widget, and
 <kbd>↑</kbd> on the first entry goes back to the search. On small or portrait screens (for example 800 × 480 or a panel
-in portrait) the list comes first; tapping a widget opens its preview as a page of its own with a back arrow. In the
-[device centre](phone-and-tablet.md#the-device-centre) the library adds to the device's own pages with the device's
-grid and its smallest sizes; how the widget looks on the device is shown in the device centre's preview once it is
-added.
+in portrait) the list comes first; tapping a widget opens its preview as a page of its own with a back arrow. For a
+phone or tablet you do not need the library: in the window **Phone & tablet** all widgets stand at the left, ready to
+drag onto the device, see [cards and pages](phone-and-tablet.md#cards-and-pages).
 
 <p align="center"><img src="media/widget-library.webp" width="80%" alt="Widget library: search, categories and list on the left, the chosen widget live with its sizes and quick option on the right"></p>
 <p align="center">
@@ -377,6 +401,9 @@ added.
 **Custom widget** lets you build a widget without code:
 
 - **Blocks:** text, value, ring, bar, history graph, image, button and switch.
+- **Arrangement** (**Anordnung**): **Side by side** (**Nebeneinander**), **Stacked** (**Untereinander**) or **Grid**
+  (**Raster**). It stays as long as every block can be read. On a card too flat or too narrow for it, the blocks move
+  into other rows, in the same order, instead of being cut off.
 - **Data:** sensors, media, Home Assistant, network, time, Discord, audio, the running game, EmberDeck itself,
   **System** (drive usage and free space, battery level, power plan, sleep timer) and simple formulas.
 - **Rules:** change a colour or hide a block above or below a threshold. For on/off values (playing, muted, do not
@@ -401,11 +428,25 @@ Save a widget as a template, and export or import it as `*.emberdeck-widget.json
 
 ## Themes and backgrounds
 
-**Settings → Themes** offers ten themes, each with a light and a dark variant: Ember (the default), Honey bear,
-Fireside evening, Neon horizon, Cat café, Winter magic, Cherry blossom, Deep sea, Starry night and Flat dark
-(**Schlicht**). A theme changes the whole interface: colours, the drawn background with gentle animation, particles,
-card decoration and touch feedback. Flat dark is the calm exception: near-black cards with a thin border, one orange
-accent, a black background and no glass, particles or decoration.
+**Settings → Themes** starts with **Interface design** (**Oberflächendesign**): **Classic** has calm, solid surfaces;
+**Glass** shows the background through the cards and bends it at their edges; where it is very bright, a card lets less
+light through, so the text stays readable. A tap applies it at once. The choice is independent of theme, light or dark,
+colours and card style, and your layout stays as it is. Without a choice you see **Classic**; the first-run setup offers
+the same two, and after the update to the version that brought them EmberDeck asks once. Phones and tablets follow the PC unless a device has [its own
+design](phone-and-tablet.md#arranging-and-setting-up-a-device). **Flat dark** and **Reduce transparency** (also when it
+is set in Windows) keep the cards solid in both. **Glass** with the theme's animations switched on needs noticeably more
+computing power than **Classic**; with **Reduce motion** (the default) the difference is small.
+
+Below it are ten themes, each with a light and a dark variant: Ember (the default), Honey bear, Fireside evening, Neon
+horizon, Cat café, Winter magic, Cherry blossom, Deep sea, Starry night and Flat dark (**Schlicht**). A theme changes the
+whole interface: colours, the drawn background with gentle animation, particles, card decoration and touch feedback. Flat
+dark is the calm exception: near-black cards with a thin border, one orange accent, a black background and no glass,
+particles or decoration.
+
+From 1 December to 6 January there is one more: **Christmas Eve** (**Weihnachtsabend**), with its scene as the
+background **Christmas room** (**Weihnachtszimmer**). When 6 January is over, both leave every list by themselves. If you
+use the theme then, also as a [theme per view](#automatic-views), the design you had before comes back in the brightness
+you have chosen, and a short message says so. Your own themes made from it are only hidden until the next December.
 
 <p align="center">
   <img src="media/theme-winter.webp" width="32%" alt="Overview in the Winter magic theme with a snowy forest">
@@ -430,7 +471,9 @@ wallpaper shows its preview and a GIF its first frame). Wallpaper Engine install
 you open the choice. Web wallpapers may not fetch data from the internet or your network; for one that shows online
 data (weather, news), tick **Allow online access for this web background**. Brightness, tint,
 dimming and blur are adjustable. **Appearance** sets the language, display size, text size, spacing, corner radius,
-card style (glass, solid, no fill or outline only), fonts and reduced motion or transparency.
+card style (glass, solid, no fill or outline only), fonts and reduced motion or transparency. A card style, an own card
+colour or an own background you chose goes before the design. The text size applies to every card; small cards limit it
+so that nothing is cut off.
 
 **Reduce motion** (**Bewegung reduzieren**, under **Appearance**) is **on by default**: in a new installation, after
 **Reset everything and set up again** (**Alles zurücksetzen und neu einrichten**), and once for existing profiles
@@ -507,13 +550,14 @@ On the full-screen panel, tapping or clicking the deck does not take the keyboar
 keeps its focus. Only while a text field or a window of the deck is open does the deck take the keyboard, and it gives
 it back afterwards. In window mode EmberDeck behaves like any other window: it has the normal dark Windows title bar
 with minimise, maximise and close; drag it by the title bar to move it and resize it at its edges. Window mode is the
-setup before you choose a screen, **Phone & tablet** (the device centre) and full screen switched off; full screen on
-the panel stays without a title bar and starts there directly.
+setup before you choose a screen, the window **Phone & tablet** when EmberDeck runs for phones and tablets only, and
+full screen switched off; full screen on the panel stays without a title bar and starts there directly.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
-**PC controls**, the menu bar and buttons from the widget builder. The confirm button only works after a short moment
-and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot confirm by accident. Only **Screens off**
+**PC controls**, the menu bar and buttons from the widget builder. The confirm button only works after about half a
+second and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot confirm by
+accident. Only **Displays off**
 (**Bildschirme aus**) runs at once, because any input wakes the screens. A global lock hotkey stays immediate, like
 <kbd>Win</kbd>+<kbd>L</kbd>.
 
@@ -548,15 +592,16 @@ Windows games list and games you added yourself.
   repeat and seeking appear when the player supports them. With several players at once (for example Spotify and a
   video in the browser), the Media view shows one button per player; tap one to show and control it instead of the
   one Windows picked (**Automatic** goes back). The choice lasts while that player is open. While music plays, a
-  small *audio island* at the top of
-  the Home and Gaming views gives quick access to the player. If you already use your own dynamic island, switch it
-  off under **Settings → Appearance → Audio island** (**Audio-Insel**).
+  small *audio island* at the top of the Home and Gaming views gives quick access to the player. On Start pages without
+  a media widget it has a row of its own above the cards, also while nothing plays, so nothing moves when music starts;
+  on a page with a media widget it does not appear. If you already use your own dynamic island, switch it
+  off under **Settings → Appearance → Audio island** (**Audio-Insel**); then it takes no room.
 - **Track time:** every player shows the position and the length of the track. Tap the length to see the time left
   instead (**Show time left**, **Restzeit anzeigen**); the choice applies to every player and is kept on this PC. The
   timeline of the Media view and the audio island also works with the keyboard: arrow keys jump 5 seconds, Page Up and
   Page Down 30 seconds, Home and End to the start and the end.
-- **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Delete them
-  one by one or all at once. **Do not disturb** pauses pop-ups. Sources, pop-up time and sound are set in
+- **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Those from AI
+  tasks leave the list by themselves once they are over. Delete the others one by one or all at once. **Do not disturb** pauses pop-ups. Sources, pop-up time and sound are set in
   **Settings → Notifications**. A pop-up stays while the mouse is over it; its **X** (or a swipe up) hides it and keeps
   it in the list, a swipe to the right deletes it, and **Undo** in the message at the bottom brings it back.
 - **Spotify library (optional):** with the [Spotify connection](integrations.md#spotify), the button with the list
@@ -607,12 +652,12 @@ itself after 30 minutes. Without this setting the timer rings once, as before.
 
 The moon button in the Media view, or a **Timer** widget set to **Music sleep timer**, pauses the music after a while:
 15, 30, 45, 60 or 90 minutes, an **Own time** (**Eigene Zeit**: hours and minutes, up to 12 hours, with your last five
-own times to start again with one tap) or **After this track**. While it runs you can pause it, add **10
-minutes longer** or stop it. **Fade out** (**Leiser werden**: **Off**, **1**, **3** or **5 min**, one tap on the card,
-in the picker or in the widget's settings; 1 minute by default) lowers the volume of the playing apps in the chosen time
-before the end, never longer than the timer runs, and restores it afterwards. The timer works with every player that Windows' media controls reach. On small cards, one tap starts
-30 minutes and **+** (or a tap on the running timer) opens all choices; on the narrowest cards the single button
-opens them.
+own times to start again with one tap) or **After this track**. While it runs you can pause it, add **10 minutes
+longer** or stop it. **Fade out** (**Leiser werden**: **Off**, **1**, **3** or **5 min**, one tap on the card, in the
+picker or in the widget's settings; 1 minute by default) lowers the volume of the playing apps in the chosen time before
+the end, never longer than the timer runs, and restores it afterwards. The timer works with every player that Windows'
+media controls reach. On small cards, one tap starts 30 minutes and **+** (or a tap on the running timer) opens all
+choices; on the narrowest cards the single button opens them.
 
 ## Screens, touch and OLED protection
 
@@ -625,18 +670,18 @@ cursor, monitor brightness) are hidden with the note **Only for a screen at the 
 “Both” above under “Show EmberDeck on”.**; nothing is switched off or deleted, and they come back with **Second
 screen** or **Both**.
 
-- **Phone and tablet (optional):** **Settings → Phone & tablet** (**Handy & Tablet**) turns on a local server in your
-  home network so that an iPhone, iPad or Android device can show the dashboard: switch, status with its reason,
-  address, **Pair device** (**Gerät koppeln**), paired devices, **Default rights for new devices** (**Standardrechte für
-  neue Geräte**), firewall rule, **Over USB (Android)** (**Per USB (Android)**, an Android device on a USB cable instead
-  of the Wi-Fi, with the EmberDeck app, see [Android over USB](phone-and-tablet.md#android-over-usb)), starting hidden
-  and, folded away, port and network adapter. **Open devices & layouts** (**Geräte & Layouts öffnen**) opens the device
-  centre with the live preview of each device, its layout (automatic like the PC, with widgets hidden per device, or its
-  own pages edited in the preview), its rights and data areas, and per device **Controls** (**Bedienung**: on a phone
-  the content of a card is the control, a tablet shows the buttons as on the PC, see [Direct
-  controls](phone-and-tablet.md#direct-controls)) and **Audio island** (**Audio-Insel**: same as the PC, on or off). It
-  is off by default, the Wi-Fi connection is not encrypted, and a new device may do everything you leave ticked (by
-  default all of it). Pairing, the device centre, rights and limits: [Phone and tablet display](phone-and-tablet.md).
+- **Phone and tablet (optional):** **Settings → Phone & tablet** (**Handy & Tablet**) turns on a local server on your
+  home network so that an iPhone, iPad or Android device can show the dashboard. There you see whether devices can
+  connect, and your paired devices as cards with **Pair a device** (**Gerät koppeln**) beside them. Below, folded away
+  under **More settings** (**Weitere Einstellungen**), are **Default rights for new devices** (**Standardrechte für neue
+  Geräte**), **Over USB (Android)** (**Per USB (Android)**, an Android device on a USB cable instead of the Wi-Fi, with
+  the EmberDeck app, see [Android over USB](phone-and-tablet.md#android-over-usb)), the address, the firewall rule, port
+  and network adapter, and starting hidden. **Open Phone & tablet** (**Handy & Tablet öffnen**) opens the window where
+  you arrange a device's pages on its real picture and set up the device: its look, how its cards are controlled (on a
+  phone the content of a card is the control, a tablet shows the buttons as on the PC, see [Direct
+  controls](phone-and-tablet.md#direct-controls)), Standby, rights and data areas. It is off by default, the Wi-Fi
+  connection is not encrypted, and a new device may do everything unless you restrict it. Pairing, the window, rights
+  and limits: [Phone and tablet display](phone-and-tablet.md).
 
 - **Panel brightness per view:** **Settings → Fixed pages → Panel brightness per view** (**Feste Seiten →
   Panel-Helligkeit je Ansicht**) gives single views their own hardware brightness, for example a dark Standby. When such
@@ -646,7 +691,8 @@ screen** or **Both**.
   panel; in a window (also a second EmberDeck copy) it only gives a brightness back, so the main monitor is never dimmed.
 
 - **Notification area:** EmberDeck runs from the notification area next to the clock (it may be under **Show hidden
-  icons**) instead of the taskbar. Click the icon to show or hide the deck; its menu offers **Show EmberDeck**
+  icons**) instead of the taskbar. Click the icon to show or hide the deck; a window that lies behind another one comes
+  to the front. Its menu offers **Show EmberDeck**
   (**EmberDeck anzeigen**) and **Quit EmberDeck** (**EmberDeck beenden**). **Minimise** (**Minimieren**), the minimise
   button of the title bar and the show/hide hotkey hide the deck there as well, and starting EmberDeck again brings it
   back. To keep a taskbar button, turn on **Also show in the taskbar** (**Auch in der Taskleiste anzeigen**). With
@@ -657,9 +703,10 @@ screen** or **Both**.
   as soon as Windows announces it). While the deck is hidden or Windows has turned the screens off, EmberDeck updates
   its data every 10 seconds instead of every 2 and its interface rests; showing it updates at once.
 
-- **Touch:** main controls are at least 56 pixels, small symbol buttons and the page dots at least 44. Swipe down from the top edge for notifications and up from the menu bar
-  for the views. In full screen, Windows' own edge swipes are disabled on the panel. Touching the deck leaves your
-  mouse pointer where it was, visible on the main monitor (**Mouse cursor stays on the main monitor**, on by default).
+- **Touch:** main controls are at least 56 pixels, small symbol buttons and the page dots at least 44. Swipe down from
+  the top edge for notifications and up from the menu bar for the views. In full screen, Windows' own edge swipes are
+  disabled on the panel. Touching the deck leaves your mouse pointer where it was, visible on the main monitor (**Mouse
+  pointer stays on the main monitor**, on by default).
 - **Touch on the wrong screen:** Windows sometimes maps a touch panel to the main monitor. Use
   **Help & info → Assign touch to the screen**.
 - **Autostart** starts EmberDeck when you sign in, but only if the chosen panel is connected. If the panel is unplugged
@@ -688,11 +735,11 @@ screen** or **Both**.
   the end of a day you used EmberDeck (made at the first save of the next day). Before restoring, the current state is
   saved as the profile "Before restoring …", and the message offers **Undo**. **Restore default layouts** also keeps
   the current state as an automatic profile first.
-- **Help & info** can reset the design, the home dashboard or everything; a small window asks first. The current
-  state is saved as a profile first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a restore) are marked
-  **automatic**; EmberDeck keeps the five newest, and they do not count towards the twelve own profiles. Even **Reset
-  everything** keeps connections and credentials (Home Assistant, Discord, Spotify, Steam, API keys); remove them under
-  **Settings → Integrations**.
+- **Help & info** can reset the design, the home dashboard or everything; a small window asks first. The current state
+  is saved as a profile first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a
+  restore) are marked **automatic**; EmberDeck keeps the five newest, and they do not count towards the twelve own
+  profiles. Even **Reset everything** keeps connections and credentials (Home Assistant, Discord, Spotify, Steam, API
+  keys); remove them under **Settings → Integrations**.
 - A profile, backup or import with values this version does not know (for example from a newer version) still opens:
   unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their defaults, and a message
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
@@ -706,7 +753,7 @@ screen** or **Both**.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. When the
   previous version of the file can be read, it loads that one, says so and keeps the unreadable file. Otherwise it
   offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. If the
-  interface itself could not finish starting, it saves nothing and offers **Load again**.
+  interface itself could not finish starting, it saves nothing and offers **Reload** (**Neu laden**).
 - If saving fails (for example a full disk), **Settings** in the menu bar shows a red mark until a save works again;
   EmberDeck tries again every 30 seconds.
 
@@ -734,10 +781,11 @@ screen** or **Both**.
   and does not install that version by itself again. **Update now** tries once more as a repair, using the installer it
   already checked; a newer version installs automatically as usual.
 - An update consists of the release's silent installer, its checksum list and the signature of that list. EmberDeck
-  checks them after the download and again right before it runs, and installs only when the signature matches the release key built into EmberDeck and the installer matches its
-  checksum; otherwise nothing runs and it says why. The deck then shows **Installing update** while the installer
-  runs without a window, closes EmberDeck, updates it in place and starts it again without administrator rights. An
-  installation for all users asks Windows for permission once.
+  checks them after the download and again right before it runs, and installs only when the signature matches the
+  release key built into EmberDeck and the installer matches its checksum; otherwise nothing runs and it says why. The
+  deck then shows **Update is being installed** while the installer runs without a window, closes EmberDeck, updates it
+  in place and starts it again without administrator rights. An installation for all users asks Windows for permission
+  once.
 - **View on GitHub** opens the release page with the full notes.
 - **Manual**: once the update is downloaded, a small card **Update available** on the dashboard offers **Update now**,
   **Details** and **Later**. It comes back at every start of EmberDeck until you install the version; **Later** hides
@@ -751,9 +799,9 @@ screen** or **Both**.
   numbers are counted) and **More about privacy**. EmberDeck asks once, on the installer's last page or, without an
   answer there, as a question in the app (**Support EmberDeck**); never during the first-run setup or on phones and
   tablets. 0.33.1 asks once more whoever chose **No, thanks** in 0.33.0 (in the question or on the installer's page),
-  right after the update and without a **New in EmberDeck** card; after that it does not ask again. Switching off deletes the ID on this PC and asks the counting service to delete the entry; switching on
-  again makes a new ID. Copies with their own data folder never send. Details:
-  [Privacy](PRIVACY.md#anonymous-usage-numbers).
+  right after the update and without a **New in EmberDeck** card; after that it does not ask again. Switching off
+  deletes the ID on this PC and asks the counting service to delete the entry; switching on again makes a new ID. Copies
+  with their own data folder never send. Details: [Privacy](PRIVACY.md#anonymous-usage-numbers).
 - After an update a large **New in EmberDeck** (**Neu in EmberDeck**) card in the middle of the deck sums up the
   version once, with the deck dimmed behind it; a tap beside the card closes it like **Close**. If EmberDeck still has
   to ask about the usage numbers, that question comes first. When the version adds something or moves a
@@ -782,36 +830,36 @@ after the setup, a small card offers it once by itself:
 
 ## Settings overview
 
-The magnifier in the title bar of the settings opens the search. It finds any setting, also with typos, without umlauts
-and with other words ("ton" finds the volume, "theme" the colours). A hit opens its section and highlights the
-setting; Escape closes the search. Options that every card has for itself (for example **Apps in the mixer** or the
-OLED **Emergency hotkey**) are found too: the hit names the card, opens the settings of such a card on your Start pages
-and says that the option applies to that card only. Without such a card, it says how to add one. The quick actions (**Customise layout**, named by
-the usage as described in [Editing the layout](#editing-the-layout), **Sensor status** (the temperatures of the
-[hardware details](#hardware-details-and-speed-test)), **Minimise**, **Quit EmberDeck**) sit above the list of
-sections, on small panels on the overview.
+The magnifier in the settings opens the search. It finds any setting, also with typos, without umlauts
+and with other words ("ton" finds the volume, "theme" the colours). A hit opens its section and highlights the setting;
+Escape closes the search. Options that every card has for itself (for example **Apps in the mixer** or the OLED
+**Emergency hotkey**) are found too: the hit names the card, opens the settings of such a card on your Start pages and
+says that the option applies to that card only. Without such a card, it says how to add one. The quick actions are
+**Customise layout** (named by the usage as described in [Editing the layout](#editing-the-layout)), **Sensor status**
+(the temperatures of the [hardware details](#hardware-details-and-speed-test)), **Minimise** and **Quit EmberDeck**.
 
-Closed and opened again, the settings come back to the section you left, scrolled to the same place (on small panels
-also the overview). A touch or a key while it scrolls back stops it there. This lasts until EmberDeck is closed; after a
-restart the settings start at the beginning. The tour, help links and **Report a problem** (**Problem melden**) still
-open their own section at the top.
+On a large screen the five groups are on the left and the sections of the open group at the top; on small panels an
+overview shows all of them as tiles. Closed and opened again within five minutes, the settings come back to the section
+you left, scrolled to the same place (on small panels also the overview). A touch or a key while it scrolls back stops
+it there. Later, or after a restart of EmberDeck, they start at the beginning. The tour, help links and **Report a
+problem** (**Problem melden**) still open their own section at the top.
 
-The sections are grouped under five headings:
+The groups and their sections:
 
 | Group | Section | Contents |
 | --- | --- | --- |
-| Look | Themes | Theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
+| Look | Themes | Interface design (Classic or Glass), theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
 | Look | Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
 | Look | Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
 | Dashboard | Pages & profiles | Pages, profiles, backups, export and import |
-| Dashboard | Fixed pages | What the Gaming, Media and Discord views show; the Standby's template, **Customise**, background and drift |
-| Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
-| Dashboard | Shortcuts | Programs, folders, websites, scripts |
+| Dashboard | Fixed pages | What the Gaming, Media and Discord views show, the panel's brightness per view; the Standby's template, **Customise**, background and drift |
+| Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down; sorted by dragging, with the arrow keys or by position |
+| Dashboard | Shortcuts | Programs, folders, websites, scripts; deleting one asks first (files on the PC stay) |
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
-| System | Phone & tablet | Optional, off by default: on/off, status with its reason, address, pairing, paired devices, default rights for new devices, device centre, firewall rule, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), start hidden, port and network adapter (under **Advanced**) ([guide](phone-and-tablet.md)) |
+| System | Phone & tablet | Optional, off by default: on/off, status with its reason, the way to the window **Phone & tablet**, paired devices, pairing; under **More settings**: default rights for new devices, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), on the road, address, firewall rule, port and network adapter, start hidden ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
-| Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services |
+| Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services. Green is connected, red an error, neutral not set up; connected ones come first |
 | Connections | AI agents | Claude Code (optional): **Connect local Claude**, reporting every answer, approvals of external sessions, refreshing the limits automatically; the same switches as in the AI Center |
 | Connections | Home Assistant | Address, token, entities, test |
 | Connections | Weather | **Show weather** first, then location, unit and coordinates |

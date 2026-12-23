@@ -27,7 +27,7 @@ html, body { background: transparent; font-family: var(--font); -webkit-font-smo
     0 12px 24px -12px rgb(0 0 0 / 0.5);
 }
 .panel img { display: block; width: 100%; border-radius: 14px; }
-/* The optional phone: the device centre's own capture, a generic drawn frame without any brand. The capture is the
+/* The optional phone: the capture of the window "Phone & tablet", a generic drawn frame without any brand. The capture is the
    frame's bounding box, so its rounded corners are cut out here (the page behind them would show as dark squares). */
 .phone img {
   display: block;

@@ -164,11 +164,11 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
 
 - **Phone and tablet end-to-end test (opt-in)**: `powershell -File scripts/Test-UI.ps1 -Remote` starts a Debug host of
   its own with a temporary data folder and `--no-agents` and runs only `src/ui/e2e/remote.spec.ts` against it: settings,
-  device centre, pairing through the QR address, the phone page in Chromium (the installed Microsoft Edge with a phone
-  profile) and, if Playwright's WebKit is installed (`npx playwright install webkit`), in WebKit with an iPhone profile;
-  rights, hiding a widget and removing a device. The host's phone server runs only on the loopback address through a
-  test switch that exists in Debug builds only; no firewall rule, no LAN address. The normal `Test-UI.ps1` run skips
-  this test. It does not replace a test on real phones and tablets ([BUGS.md](../BUGS.md)).
+  the window **Phone & tablet**, pairing through the QR address, the phone page in Chromium (the installed Microsoft
+  Edge with a phone profile) and, if Playwright's WebKit is installed (`npx playwright install webkit`), in WebKit with
+  an iPhone profile; rights, hiding a widget and removing a device. The host's phone server runs only on the loopback
+  address through a test switch that exists in Debug builds only; no firewall rule, no LAN address. The normal
+  `Test-UI.ps1` run skips this test. It does not replace a test on real phones and tablets ([BUGS.md](../BUGS.md)).
 - **Phone page in WebKit (opt-in)**: `npx playwright test e2e/webkit-phone.spec.ts` (in `src/ui`, after
   `npm run build`) checks the phone page in WebKit at iPhone and iPad sizes as a Home Screen web app against a built-in
   demo PC: pairing, every widget live, no app bridge, safe areas. It needs no network and uses demo data only; without
@@ -217,7 +217,9 @@ layouts (small, medium, wide, tall, large …) and renders each on 16 screens: 8
 bar panels, and 125 % to 200 % scaling. It also opens the light themes and the dialogs, and resizes a widget in edit
 mode to check that the preview while dragging, the size after release and the page after **Done** show the same
 variant (`-Only edit`). The fixed views (Media, Discord Stream, Development, Gaming, Standby) run on the same 16
-screens and report every control that their card or the window cuts off (`-Only views`). Findings (content that does
+screens and report every control that their card or the window cuts off (`-Only views`). `-Only text` puts every widget at
+its smallest and usual size on 800×480 and 1280×800 at 80, 100 and 140 % text size and fails on text that is cut off,
+overlaps or is below 12 px, on cut controls and on a drive or battery list that scrolls. Findings (content that does
 not fit, page scroll, cut text, cut controls, touch targets under 44 px) go to `artifacts/qa/<language>/summary.txt`
 and `report.json`, with a screenshot per layout and screen. Nothing is published.
 
@@ -229,9 +231,49 @@ powershell -File scripts/showcase/Test-Fit.ps1 -Target phone -Quick
 powershell -File scripts/showcase/Test-Fit.ps1 -Target phone -MinSizes    # measures each widget's smallest size on a device
 ```
 
-It renders the phone page with demo data on phone and tablet sizes (Android browser and app, iPhone and iPad Home
-Screen sizes, upright and turned, text sizes 70 %, 90 %, 100 % and 140 %; `-MinSizes` measures at 100 % and 140 % only)
-and reports cut text, half lines, inner scrolling and anything outside its card. Findings and screenshots go to `artifacts/qa/phonefit-<language>/`.
+It renders the phone page with demo data on phone and tablet sizes (Android app and earlier paired browser, iPhone and
+iPad Home Screen sizes, upright and turned, text sizes 70 %, 90 %, 100 % and 140 %; `-MinSizes` measures at 100 % and
+140 % only) and reports cut text, half lines, inner scrolling and anything outside its card. Findings and screenshots go
+to `artifacts/qa/phonefit-<language>/`.
+
+**Widget by widget**: every kind of widget, with its variants and states, at every size from its smallest one on:
+
+```powershell
+powershell -File scripts/showcase/Test-Fit.ps1 -Sweep                       # on the dashboard, in eight window sizes
+powershell -File scripts/showcase/Test-Fit.ps1 -Sweep -Kinds clock,notes    # only these; -Look adds contact sheets
+powershell -File scripts/showcase/Test-Fit.ps1 -Target phone -Sweep         # on phones and tablets
+```
+
+The check on the dashboard fails when text is cut off or broken, parts lie on each other or a control cannot be hit;
+`-Design glass`, `-Light` and `-TextSize 1.4` look at it in another style. The tables (`sweep.txt`) and pictures go to
+`artifacts/qa/panelfit-<language>/` and `artifacts/qa/phonefit-<language>/`.
+
+**Phone & tablet window**: it must look right in every size, stay still where nothing should move, and do what it says:
+
+```powershell
+powershell -File scripts/showcase/Test-Studio.ps1                      # everything, German and English; -Language de|en|both
+powershell -File scripts/showcase/Test-Studio.ps1 -SkipBuild -Quick    # a few sizes and designs only
+powershell -File scripts/showcase/Test-Studio.ps1 -SkipBuild -Only look,calm
+```
+
+It starts the real Debug host with an empty data folder and invented devices. The parts (`-Only`):
+
+- `self`: builds known faults into the window and fails when one of them goes unnoticed.
+- `look`: the window from 800×480 to 1920×1040, in both designs, dark and light, with usual and large text: cut or
+  covered text and controls, small touch targets, low contrast, text in the wrong language.
+- `calm`: nothing jumps when the device turns, a card is chosen, a menu opens or another page shows.
+- `way`: every step with the mouse, a simulated finger and the keyboard.
+- `kept`: everything a device could be set to and arranged with before there was this window, the settings page of
+  phones and tablets, and what the update arranges anew, there and back.
+- `kinds`: every widget in its three sizes on both sides of a phone and a tablet, and its settings.
+- `fluid`: how long the window works in one go while a card is dragged, and how fast it opens.
+
+Findings, a summary and a picture per case go to `artifacts/qa/studio-<language>/`. `-Shards 12 -Share 3` runs only the
+third of twelve shares, so that no run takes long; the report adds the shares up. `-Match "way mouse .* 1280x720"` runs
+only the cases whose name the expression finds. The check does not replace a test on real phones and tablets.
+
+The guided tour has a check of its own, `src/ui/showcase/tour.showcase.ts`: every step, for every use of EmberDeck, with
+and without paired devices, in German and English. The top of the file says how to start it.
 
 ### Android app
 
@@ -279,7 +321,9 @@ and its own instance lock; your profile, the Windows autostart and the installed
 `--no-agents` connects no AI agent, neither Codex nor Claude: not at start, not later and not on a command (those
 answer with an error). Both agents show as not connected, nothing else is switched off, and the start line in that
 folder's `emberdeck.log` ends with `no-agents`. `Update-Showcase.ps1` starts its host the same way. A copy started
-with only `--data-dir` (like "EmberDeck Dev") keeps the agents, so AI features can still be tried there.
+with only `--data-dir` (like "EmberDeck Dev") keeps the agents, so AI features can still be tried there, the Claude
+limits included. A copy that a program drives (`--inspect-ui`) never asks for the limits, because each question uses a
+little of your account.
 
 ## Security gate
 
@@ -327,20 +371,20 @@ proof: review every image before committing it. The demo profiles switch **Reduc
 current `settings.schema`, so the one-time migrations leave them alone): the pictures and clips show each theme's
 full look. The first-run setup pictures start from a fresh profile and show the default (animations off).
 
-The phone and tablet pictures (`-Only setup-usage,remote-settings,device-center,device-rights,phone-portrait,tablet-landscape`,
-and the clip `clip-phone`) use the shim's demo status for **Phone & tablet**: three paired devices with neutral names
-(Demo-iPhone, Demo-iPad, Demo-Pixel), the documentation address `192.0.2.10` and an invented pairing code; **Over USB
-(Android)** shows a finished state (the tool loaded earlier, Demo-Pixel on the cable, no download running;
-`remote-settings-usb`). Every `remote.*` command is answered by the shim, so the host's own server, firewall rule,
-device list and `adb` stay untouched and nothing is downloaded. The device scenes give the demo iPhone and iPad
-**Launch programs**, so every card of the demo page is live (the preview never starts anything); only `device-rights`
-shows **Control** with **PC actions** and, in its preview, the shortcut card that says where to allow **Launch
-programs**. In `clip-phone` the shim plays a device arriving after **Pair device** (as **View only**, like every new
-device): the comparison code is confirmed in a Windows dialog of the host, which a capture of the WebView cannot show,
-so the clip goes from the QR code straight to "… is paired." The phone and tablet themselves are taken from the device
-centre's live preview of the paired demo devices, the real phone page in its drawn frame (`phone-portrait`,
-`tablet-landscape`); the privacy check covers that frame too. Single-element pictures are taken at twice their size, and `Optimize-Media.ps1` scales pictures down to at
-most 1920 pixels but never up. The README banners and the social preview place `phone-portrait` beside the panel.
+The phone and tablet pictures
+(`-Only setup-usage,remote-settings,device-center,device-rights,phone-portrait,tablet-landscape`) and the clip
+`clip-phone` use the shim's demo status for **Phone & tablet**: three paired devices with neutral names (Demo-iPhone,
+Demo-iPad, Demo-Pixel), the documentation address `192.0.2.10` and an invented pairing code; **Over USB (Android)**
+shows a finished state (the tool loaded earlier, Demo-Pixel on the cable, no download running; `remote-settings-usb`).
+Every `remote.*` command is answered by the shim, so the host's own server, firewall rule, device list and `adb` stay
+untouched and nothing is downloaded. The device scenes give the demo iPhone and iPad **Start programs and shortcuts**,
+so every card of the demo page is live (the preview never starts anything). In `clip-phone` the shim plays a device
+arriving after **Pair a device**: the comparison code is confirmed in a Windows dialog of the host, which a capture of
+the WebView cannot show, so the clip goes from the QR code straight to "… is paired." The phone and tablet themselves
+are taken from the live preview in the window **Phone & tablet**: the real phone page of the paired demo devices in its
+drawn frame (`phone-portrait`, `tablet-landscape`); the privacy check covers that frame too. Single-element pictures are
+taken at twice their size, and `Optimize-Media.ps1` scales pictures down to at most 1920 pixels but never up. The README
+banners and the social preview place `phone-portrait` beside the panel.
 
 The host itself still runs normally in the background: it reads sensors and media sessions and connects to Discord if
 that is set up; none of it reaches the pictures. It is started with `--no-agents`, so it connects no AI agent (no

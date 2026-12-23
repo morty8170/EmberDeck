@@ -121,22 +121,28 @@ phone itself knows about the connection. The usual causes:
   shows as ready); **Not working?** finds it.
 - **The phone page stays empty or dark without any text:** nothing from the PC reaches the phone (firewall, network,
   isolation); **Not working?** shows whether the phone's request arrived.
-- **A VPN, a guest Wi-Fi, router client isolation, another subnet in a mesh, or mobile data:** phone and PC must be in
+- **A VPN, a guest Wi-Fi, router client isolation, another subnet in a mesh, or mobile data:** phone and PC must be on
   the same home network and reach each other.
 - **The PC sleeps or is off**, or EmberDeck is not running.
 - **Address changed** (**Adresse geändert**): the PC got a new address. The server moves to it by itself, but the
-  phone still looks for the old one: pair it again.
+  devices still look for the old one: pair an iPhone or iPad again; plug an Android phone with the EmberDeck app in by USB
+  once and open the app, then it gets the new address without a new pairing. A fixed address for the PC in the router
+  helps for good.
 - **No Wi-Fi or LAN found** (**Kein WLAN oder LAN gefunden**): EmberDeck only uses real network adapters; behind a
   Hyper-V external switch it finds no usable address.
 - **On an iPhone or iPad the page takes a few seconds longer to connect:** Safari's live connection sometimes hangs;
   the page then switches to a slower HTTP connection by itself.
 - **The EmberDeck app for Android does not install or connect:** the USB assistant and **Not working?** name the app's
   code (`E-APP-…`, for example a phone that does not allow installing over USB, Google Play Protect or another
-  EmberDeck app) and the steps; see [The app's codes](phone-and-tablet.md#the-apps-codes). **Open in the browser
-  instead** (**Stattdessen im Browser öffnen**) always works.
+  EmberDeck app) and the steps; see [The app's codes](phone-and-tablet.md#the-apps-codes).
+- **An Android browser asks for the EmberDeck app instead of pairing:** a new Android device connects through the app.
+  On the PC choose **Pair a device**, then your Android device, and plug it in when the dialog asks for it; see [The
+  EmberDeck app](phone-and-tablet.md#the-emberdeck-app-android).
+- **The phone asks to be plugged in although it works:** the PC brings a newer version of the EmberDeck app. It is only
+  installed over the USB cable, with USB debugging on; until then the old one goes on working.
 - **A widget or button on the phone says "Not shared with this device"** (**Für dieses Gerät nicht freigegeben**): the
-  right or data area is off for that device; the message names where on the PC to allow it (**Devices & layouts →
-  device → Rights** or **Data areas**).
+  right or data area is off for that device; the message names where on the PC to allow it (**Phone & tablet → device →
+  Settings → Rights**; the data areas are in the same place).
 
 The full list with fixes, and what to do for the iPhone, is in [Troubleshooting](phone-and-tablet.md#troubleshooting)
 of the phone and tablet guide.
@@ -166,7 +172,7 @@ of the phone and tablet guide.
 | Reason | Fix |
 | --- | --- |
 | The processor is neither Intel nor AMD from Zen on (older AMD processors are not read) | None at the moment |
-| The PawnIO driver is missing | Run the setup again (for all users) and tick the PawnIO option, or install PawnIO from its official page |
+| The PawnIO driver is missing | Run the setup again (for all users) and leave **Also install the driver for the CPU temperature** (*Treiber für die CPU-Temperatur mitinstallieren*) switched on under **Options**, or install PawnIO from its official page |
 | EmberDeck is installed just for you, so there is no service | Reinstall for all users (uninstall first; your data stays) |
 | The CPU sensor service is stopped (seen after an update) | In **Sensor status** choose **Start service** (*Dienst starten*) and confirm the Windows prompt; **Settings → Report a problem** offers the same button. If it stops again at once, run the setup again for all users; it repairs the installation and your data stays |
 | The CPU sensor service reports an impossible value (for example 0 °C), so the temperature stays empty | Create a report under **Settings → Report a problem** and share it with a bug report, naming your processor |
@@ -217,8 +223,9 @@ Never post a token or key in an issue. Masked values like `abcd…` are enough.
 The other screen was blacked out by OLED protection (often switched on by accident from **PC controls**). Any of these
 ends it:
 
-- Click or tap the black screen, or press <kbd>Esc</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>.
-  The black screen always shows these hints in dim, slowly drifting text, brighter when the mouse moves.
+- Click or tap the black screen, or press <kbd>Esc</kbd> or
+  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>. The black screen always shows these hints in dim, slowly
+  drifting text, brighter when the mouse moves.
 - On the deck, tap the OLED tile. If the page has no OLED tile, **End OLED protection** (**OLED-Schutz beenden**)
   appears above the menu bar; removing the widget that started it also ends it.
 - Started by Standby (**Also turn on OLED protection**): any click, tap or key ends it.
@@ -288,13 +295,18 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
 ## A battery shows no level
 
 - The **Batteries** widget lists devices that do not report a level as *Found, but not readable*, with the reason. It
-  never estimates a value.
-- **Logitech:** move the mouse or press a key so the device wakes up; the widget reads the batteries again every
-  minute while it is shown. Some Logitech headsets use their own protocol and stay unreadable.
+  never invents a value; "≈" marks a level worked out from a voltage or from coarse steps.
+- **Nothing but Bluetooth devices and controllers:** check **Ask wireless receivers for battery levels** (**Akkustand von
+  Funkempfängern abfragen**) in the widget's settings. Switched off, EmberDeck shows only what Windows knows.
+- **Logitech:** move the mouse or press a key so the device wakes up; a silent device is asked again after a minute, one
+  that answers every 5 minutes while the widget is shown. Some Logitech headsets use their own protocol and stay
+  unreadable.
+- **Flydigi controllers and wireless keyboards on a 2.4 GHz receiver:** only the [listed ones](integrations.md#hardware-sensors)
+  are read. Switch the controller on or press a key; a charging keyboard shows no percentage.
 - **Bluetooth:** EmberDeck shows the same level as **Windows Settings → Bluetooth & devices**. If Windows shows none,
   the device does not report one.
 - **Razer:** only the wireless mice listed in the [integrations guide](integrations.md#hardware-sensors) are read. Move
-  the mouse so it wakes up; a mouse that does not answer three times in a row is asked again after 15 minutes. This
+  the mouse so it wakes up; a mouse that does not answer three times in a row is asked again after 15 minutes or once you are back at the PC. This
   has not been tried with a real Razer mouse yet; please report what you see.
 - Devices of other manufacturers with their own software (for example other Razer devices, Corsair or SteelSeries
   devices) are not supported yet.

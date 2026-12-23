@@ -48,8 +48,8 @@ deine Automationen.
    Token und **Verbinden**. **Testmeldung senden** prüft den Rückweg: Sie startet das Skript `emberdeck_test` in Home
    Assistant, das EmberDecks Ereignis auslöst (siehe unten). Fehlt das Skript noch, sagt EmberDeck das und zeigt es zum
    Kopieren.
-4. Ein Widget **Home-Schalter** hinzufügen und im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen
-   wählen. Termine zeigt das Widget **Kalender**, sobald in Home Assistant ein Kalender eingerichtet ist.
+4. Ein Widget **Home-Schalter** hinzufügen und im Bearbeiten-Modus über **Konfigurieren** Lichter, Schalter oder
+   Szenen wählen. Termine zeigt das Widget **Kalender**, sobald in Home Assistant ein Kalender eingerichtet ist.
 
 **Feinsteuerung:** Langes Drücken auf ein Licht oder einen Ventilator in **Home-Schalter** öffnet die Feinsteuerung:
 Helligkeit, Farbtemperatur oder Stufe. Rollläden, Thermostate und Mediaplayer öffnen sie mit einem Tipp: öffnen,
@@ -94,7 +94,7 @@ Entitäten melden, die du unter **Einstellungen → Home Assistant** einträgst 
 **Rolle des Tokens:** Home Assistant erlaubt nur Administratoren, ein eigenes Ereignis wie `emberdeck_notification` zu
 abonnieren. Mit dem Token eines Benutzers ohne Administratorrechte funktionieren Schalter, Kalender, Zustandsregeln und
 die eingetragenen Entitäten wie gewohnt, Meldungen deiner Automationen kommen aber nicht an; EmberDeck bleibt dann
-verbunden und zeigt einmal die Mitteilung *Meldungen aus Home Assistant nicht abonniert*. Für diese Meldungen den
+verbunden und zeigt einmal die Meldung *Meldungen aus Home Assistant nicht abonniert*. Für diese Meldungen den
 Token als Administrator-Benutzer anlegen.
 
 EmberDeck verfolgt nur die Entitäten live, die es nutzt (Schalter, Szenen, Skripte, Kalender, die eingetragenen
@@ -143,6 +143,9 @@ Deshalb legst du einmal eine eigene, kostenlose Discord-Anwendung an. Das dauert
 4. Die Discord-App auf diesem PC geöffnet lassen. EmberDeck verbindet sich dann innerhalb weniger Sekunden von
    selbst, ohne Neustart.
 
+Die Gesprächsdauer zählt ab deinem Beitritt, egal was EmberDeck gerade zeigt. Discord verrät nicht, seit wann du in einem
+Gespräch bist: Lief es schon, als EmberDeck startete, zählt es ab dann.
+
 **Anleitung und Einrichtung** im Discord-Widget öffnet eine eigene Anleitungsseite mit diesen Schritten, den Feldern
 und dem Live-Status.
 
@@ -172,7 +175,7 @@ als Favorit gemerkt hast (im Discord-Widget am PC lange auf einen Sprachkanal dr
 die Leute selbst: auf dich, um das Mikrofon des PCs stummzuschalten, auf eine andere Person, um sie für dich am PC
 stummzuschalten (Discords lokale Stummschaltung; die anderen hören sie weiter), und nach dem Verlassen tritt **Wieder
 beitreten** binnen 60 Sekunden demselben Gespräch wieder bei ([direkte Bedienung](phone-and-tablet.de.md#direkte-bedienung)).
-Jede Aktion zeigt eine Mitteilung am PC.
+Der PC zeigt dafür keine Mitteilung; jede Aktion hinterlässt eine Zeile im lokalen Protokoll.
 
 ### Streams aufs Panel
 
@@ -191,19 +194,19 @@ Verschieben kann einem Spiel den Fokus nehmen.
 
 ### Textkanäle
 
-**Was du bekommst (freiwillig):** Mit **Textkanäle einschalten** auf der Karte **Textkanäle** der Discord-Ansicht
-(oder **Einstellungen → Integrationen → Discord-Textkanäle → Textkanäle in EmberDeck zeigen**) zeigt die Karte deine
-Server und ihre Textkanäle, die letzten Nachrichten des gewählten Kanals, neue Nachrichten live und Erwähnungen als
-Mitteilung. Kanäle lassen sich als Schnellzugriff anheften. Direkt nach dem Einschalten meldet sich Discord mit der
+**Was du bekommst (freiwillig):** Schalte **Einstellungen → Integrationen → Discord-Textkanäle → Textkanäle in EmberDeck
+zeigen** ein. Danach zeigt das Fenster **Server & Kanäle** der Discord-Ansicht (auch ein Tipp auf das Discord-Widget
+öffnet es) deine Server und ihre Textkanäle, die letzten Nachrichten des gewählten Kanals und neue Nachrichten live;
+Erwähnungen kommen als Meldung. Kanäle lassen sich als Schnellzugriff anheften. Direkt nach dem Einschalten meldet sich Discord mit der
 Leseberechtigung neu an; schlägt die erste Anfrage dabei fehl, fragt EmberDeck selbst noch einmal, und **Erneut
 versuchen** lädt die Kanäle neu.
 
 - **Nur lesen.** Die lokale Discord-Schnittstelle bietet Anwendungen wie deiner keinen Weg zum Senden; EmberDeck
   schreibt also nie. **In Discord antworten** öffnet den Kanal in der Discord-App.
 - Discord erlaubt das Lesen von Nachrichten (`messages.read`) nur Anwendungen, bei denen du Entwickler oder **Tester**
-  bist. Lehnt Discord ab, sagt die Karte das, statt eine leere Liste zu zeigen. Discord kann diese Regeln ändern.
+  bist. Lehnt Discord ab, sagt das Fenster das, statt eine leere Liste zu zeigen. Discord kann diese Regeln ändern.
 - Beim Einschalten fragt Discord noch einmal um Erlaubnis; ausgeschaltet gilt wieder nur der Zugang für Sprachkanäle.
-- Nichts wird gespeichert: Nachrichten erscheinen, solange die Karte offen ist, und werden weder abgelegt noch
+- Nichts wird gespeichert: Nachrichten erscheinen, solange das Fenster offen ist, und werden weder abgelegt noch
   protokolliert noch weitergegeben.
 
 **Häufige Probleme:** Die Anwendung gehört zu einem anderen Discord-Konto als dem, das in der App angemeldet ist, oder
@@ -276,7 +279,7 @@ prüft sie vor dem Speichern.
 ## Kurse
 
 **Was du bekommst:** Das Widget **Kurse** für Kryptowährungen sowie Aktien, ETFs und Indizes, mit Veränderung, Verlauf
-(1 Tag, 7 Tage, 30 Tage, 1 Jahr) und auf Wunsch Mitteilungen bei **Kurswarnung über** bzw. **Kurswarnung unter**. Nur
+(1 Tag, 7 Tage, 30 Tage, 1 Jahr) und auf Wunsch Meldungen bei **Kurswarnung über** bzw. **Kurswarnung unter**. Nur
 zum Beobachten: kein Handel, kein Konto, keine Anlageberatung. **Kurse auswählen** auf der Karte öffnet die Suche:
 Treffer erscheinen schon beim Tippen, jeweils mit aktuellem Kurs und Veränderung; **+** übernimmt einen Wert.
 
@@ -292,8 +295,8 @@ Treffer erscheinen schon beim Tippen, jeweils mit aktuellem Kurs und Veränderun
   sich ein neuer Schlüssel nicht speichern.
 - Kurswarnungen werden nur geprüft, solange das Widget angezeigt wird (auf der aktuellen Seite und Ansicht) und
   aktualisiert; sie ersetzen keine Warnung deines Brokers. Das steht auch in den Einstellungen.
-- Eine Kurswarnung erscheint als Mitteilung der Quelle **Kurse** mit normaler Priorität: als Banner (nicht bei **Nicht
-  stören**) und in der Mitteilungszentrale.
+- Eine Kurswarnung erscheint als Meldung der Quelle **Kurse** mit normaler Priorität: als Banner (nicht bei **Nicht
+  stören**) und unter **Meldungen**.
 
 ## Steam-Freunde
 

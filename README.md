@@ -11,8 +11,8 @@
   EmberDeck turns a small touchscreen or a spare monitor into a live dashboard for your Windows PC: performance,
   music, audio, games and shortcuts at a glance, each one tap or click away.
   <br>
-  <b>Also on your phone or tablet:</b> iPhone and iPad as a Home Screen app, Android with the optional EmberDeck app
-  or in the browser – in your own home network, no app store and no account.
+  <b>Also on your phone or tablet:</b> iPhone and iPad as a Home Screen app, Android with the EmberDeck app
+  – on your own home network, no app store and no account.
 </p>
 
 <p align="center">
@@ -57,19 +57,21 @@ monitor. EmberDeck gives it a job. It shows what your PC is doing right now and 
 often one tap away, without alt-tabbing out of a game or a full-screen app.
 
 - **Made for small screens, by touch or mouse.** Large touch targets, swipe gestures, a fixed menu bar and layouts
-  checked at 800 × 480, 1024 × 600 and 1280 × 720, with an own arrangement for portrait screens. Everything works with mouse and keyboard as well; tapping a touch
-  panel leaves your mouse cursor on the main screen.
+  checked at 800 × 480, 1024 × 600 and 1280 × 720, with an own arrangement for portrait screens. Everything works with
+  mouse and keyboard as well; tapping a touch panel leaves your mouse cursor on the main screen.
 - **Also in your hand.** No second monitor? Your iPhone, iPad or Android phone or tablet can show the same dashboard,
-  with its own layout and rights you choose per device. Your PC serves it only in your home network; off by default.
+  with its own layout and rights you choose per device. Your PC serves it only on your home network; off by default.
   More under [Phone and tablet](#phone-and-tablet-optional).
 - **Follows what you do, if you want.** Switch on the automatic views and EmberDeck changes on its own: Gaming while a
   game runs, Media while music plays, Development while AI coding agents work, Standby when you step away. Off by
   default; every rule can be changed, and any view can follow programs or times of day you choose.
 - **Yours to arrange.** Pick a ready-made dashboard, then move, resize and add widgets, build your own widgets
-  without code, and choose from ten themes in light and dark. Even Standby is yours to design: six templates with live
+  without code, and choose between two designs, **Classic** with calm, solid surfaces and **Glass** with light bending at
+  the edges of the cards, and ten themes in light and dark. Even Standby is yours to design: six templates with live
   previews, your own background and any widget.
 - **Local and honest.** No account, no cloud service for your data; anonymous usage numbers (a random ID and the
-  version) only if you agree. Values that are not available are shown as unavailable, never made up. Smart home, AI agents and Discord are optional add-ons, not requirements.
+  version) only if you agree. Values that are not available are shown as unavailable, never made up. Smart home, AI
+  agents and Discord are optional add-ons, not requirements.
 
 ## A look around
 
@@ -96,21 +98,22 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
   </tr>
 </table>
 
-More pictures, every theme, the clock designs, the hardware details and the setup: [screenshot gallery](docs/screenshots.md).
+More pictures, every theme, the clock designs, the hardware details and the setup: [screenshot
+gallery](docs/screenshots.md).
 
 ## Features
 
 | Area | What you get |
 | --- | --- |
-| **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid or a finer 24 × 12 grid (6 × 12 or 12 × 24 in portrait, arranged automatically or by you), plus fixed Gaming, Media, Development, Discord Stream and Standby views, which can also switch on by themselves (off by default; for example by game, program in the foreground or time of day). Undo and redo, discarding a whole editing session, position and size also by keyboard; changes save automatically. |
+| **Dashboard** | Up to 12 swipeable Home pages on a fine 24 × 12 grid (12 × 24 in portrait, arranged automatically or by you; two coarser grids to choose from), plus fixed Gaming, Media, Development, Discord Stream and Standby views, which can also switch on by themselves (off by default; for example by game, program in the foreground or time of day). Undo and redo, discarding a whole editing session, position and size also by keyboard; changes save automatically. |
 | **34 widget types** | Clock (14 designs from digital and flip to word clock and day arc, any time zone), weather, hardware sensors, drives, wireless batteries, power plans, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, shortcuts, open windows, timer (own time, repeating alarm) and music sleep timer, notes, checklists, picture frame, news (RSS/Atom), games, Steam friends, OLED protection, notifications, calendar, home switches, Discord, AI Center, usage limits, market prices, GitHub and a **widget builder** for your own. Small cards show the essentials, large ones add charts and controls. |
-| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, health, and temperature where the drive reports it and EmberDeck runs as administrator), battery levels of wireless mice, keyboards, headsets and controllers (Bluetooth, Xbox and other controllers, Logitech receivers, a list of wireless Razer mice), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds, and optionally each temperature's lowest and highest value since start. A tap on the hardware card opens detail views: the last hour, the load of every core and the programs that use the most processor, graphics or memory (by name only). A speed test in the network view, started only by you, measures your line against Cloudflare's servers. |
+| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, health, and temperature where the drive reports it; SATA drives on Windows 10 only when EmberDeck runs as administrator), battery levels of wireless mice, keyboards, headsets and controllers (whatever Windows knows, Logitech receivers, and lists of Razer mice, Flydigi controllers and wireless keyboards), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds, and optionally each temperature's lowest and highest value since start. A tap on the hardware card opens detail views: the last hour, clocks and temperatures by part, and the programs that use the most processor, graphics or memory (by name only). A speed test in the network view, started only by you, measures your line against Cloudflare's servers or, if you choose it, a LibreSpeed server in Frankfurt. |
 | **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games Windows recognises. A library view with search, filters, favourites, own names, hidden games and games added by hand; optional Steam friends. |
 | **Audio and media** | Controls any Windows media session, per-app volume, output and microphone, switches between headset and speakers with one tap, saves audio profiles (output, microphone and volumes in one tap, optionally per view), and pauses the music with a sleep timer (a time of your own, optionally fading out over 1, 3 or 5 minutes). Optional Spotify extension with queue, playlists (open one and play from any song), liked songs and devices. |
 | **Everyday** | Notes and checklists written right on the dashboard (saved in your profile and backups), a picture frame for a folder or chosen pictures, news from your own feeds. |
-| **Personalisation** | Eleven dashboard templates, ten themes with light and dark variants (among them a flat dark one without glass), a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. It starts calm: **Reduce motion** is on by default, and one switch brings particles and animations. |
+| **Personalisation** | Two designs (**Classic**, **Glass**), eleven dashboard templates, ten themes with light and dark variants (among them a flat dark one without glass) and a Christmas one from 1 December to 6 January, a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. It starts calm: **Reduce motion** is on by default, and one switch brings particles and animations. |
 | **Comfort** | English or German interface, a forgiving search in the settings and the widget library, settings that reopen where you left them, guide pages for the optional integrations, guided first-run setup with a live preview, an interactive tour (and a short one of what's new after an update), global hotkeys, runs from the notification area instead of the taskbar, autostart only when the panel is connected, OLED burn-in protection for another monitor, and a notification centre with do not disturb. |
-| **Phone & tablet** (optional, off by default) | An iPhone, iPad or Android phone or tablet in your home network can show the dashboard instead of or next to a second monitor (on a PC with one monitor the installer preselects **Phone & tablet**), paired once with a QR code (or a short code) and a comparison code you confirm on the PC. On Android, the **EmberDeck app** shows it full screen with the screen kept on; EmberDeck installs and updates the app over a USB cable and pairs it in one step (optional; iPhone and iPad use the page as a Home Screen app). Set up on the PC in a device centre with a live preview: automatic like your PC dashboard, with widgets hidden per device, or an own layout per device; every widget fits its card on a phone without scrolling inside it, and on a phone the content is the control (tap or drag the avatar, cover or lamp; what does not fit opens in a sheet; tablets keep the buttons). **A new device may do everything you leave ticked** – by default all of it, and you untick in the installer, the setup or the pairing dialog what it should not do: **Control** (music, volume, smart home), starting programs and every kind of shortcut, **PC actions** (lock, restart, shut down …), **PC controls** (brightness, do not disturb, power plan, OLED protection, kitchen timer, windows), Discord buttons (optional Discord integration), AI approvals (optional Codex or Claude Code) and every data area. Starts, PC actions, PC controls, Discord actions and AI answers from a device show a notice on the PC; music, volume and smart home act without one, as on the panel. **Not working?** (**Es klappt nicht?**) on the PC checks why a device does not connect. The Wi-Fi connection is not encrypted (with rights that act on the PC, someone who can change your Wi-Fi traffic could trigger them), and it has been tried on one iPhone and in an Android emulator only. See [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits. |
+| **Phone & tablet** (optional, off by default) | An iPhone, iPad or Android phone or tablet on your home network can show the dashboard instead of or next to a second monitor (on a PC with one monitor the installer preselects **Phone & tablet**), paired once with a comparison code you confirm on the PC. On Android, the **EmberDeck app** shows it full screen with the screen kept on; EmberDeck installs and pairs it once over a USB cable, then it also runs over Wi-Fi (updates come over the cable). iPhone and iPad pair with a QR code or a short code and use the page as a Home Screen app. You arrange it on the PC in the window **Phone & tablet**, with the device's real page in the middle: keep the pages of your PC dashboard, or drag widgets onto pages of its own. You arrange portrait or landscape, and the other one arranges itself. Look, Standby and rights are set per device. Every widget fits its card on a phone without scrolling inside it, and on a phone the content is the control (tap or drag the avatar, cover or lamp; what does not fit opens in a sheet; tablets keep the buttons). **By default a new device may do everything**, and you can allow less in the installer, the setup, when you pair it or later per device: **Control** (music, volume, smart home), starting programs and every kind of shortcut, **PC actions** (lock, restart, shut down …), **PC controls** (brightness, do not disturb, power plan, OLED protection, kitchen timer, windows), Discord buttons (optional Discord integration), AI approvals (optional Codex or Claude Code) and every data area. The PC shows no notification for what a device does; starts, PC actions, PC controls, Discord actions and AI answers leave a line in its local log. **Not working?** (**Es klappt nicht?**) on the PC checks why a device does not connect. The Wi-Fi connection is not encrypted (with rights that act on the PC, someone who can change your Wi-Fi traffic could trigger them), and it has been tried on one iPhone and in an Android emulator only. See [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits. |
 | **Updates** | Installs new releases from GitHub by itself after a short countdown (or only reports them, if you prefer), only with a valid release signature, with an update screen on the panel instead of a setup window; settings and dashboards stay. |
 
 ### Optional integrations
@@ -137,13 +140,13 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
   <img src="docs/media/clip-edit.webp" width="88%" alt="Edit mode: moving a widget, undoing the change and opening the widget library">
 </p>
 
-Open **Settings → Customise layout**, then drag widgets by their header, resize them
-from the corner and add new ones from the library. While you resize, each card already shows how it will look, and a
-neighbour in the way moves aside when there is room. The widget library shows each widget live, with your own data,
-before you add it, in three sizes and with a quick choice such as a clock's design. Markets, GitHub and news widgets are set up right on the card. In
-normal use the layout is locked, so a tap never moves anything by accident. With **Phone & tablet** alone the button
-is called **Customise phone layout** and opens the phone's own layout; with **Both**, **Customise layout …** asks
-whether you mean the PC screen or a device.
+Open **Settings → Customise layout**, then drag widgets where you want them, resize them from the corner and add new
+ones from the library. While you resize, each card already shows how it will look, and a neighbour in the way moves
+aside when there is room. The widget library shows each widget live, with your own data, before you add it, in ready
+sizes or one of your own and with a quick choice such as a clock's design. Markets, GitHub and news widgets are set up
+right on the card. In normal use the layout is locked, so a tap never moves anything by accident. With **Phone &
+tablet** alone the button is called **Customise phone layout** and opens the phone's own layout; with **Both**,
+**Customise layout …** asks whether you mean the PC screen or a device.
 
 <p align="center">
   <img src="docs/media/theme-ocean.webp" width="32%" alt="Overview in the Deep sea theme with jellyfish and light rays">
@@ -154,42 +157,48 @@ whether you mean the PC screen or a device.
 ## Phone and tablet (optional)
 
 <p align="center">
-  <img src="docs/media/phone-portrait.webp" width="24%" alt="The EmberDeck dashboard on a phone in portrait, in a generic drawn phone frame: the slim audio island above the cards, clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and shortcut tiles, all invented demo data">
-  <img src="docs/media/clip-phone.webp" width="72%" alt="Pairing in the device centre on the PC: Pair device shows a QR code and a short code, the demo phone is paired and may only look at first, and Set up shows its live preview (demo data; the comparison code is confirmed in a Windows dialog of its own, not shown)">
+  <img src="docs/media/phone-portrait.webp" width="24%" alt="The EmberDeck dashboard on a phone in portrait, in a generic drawn phone frame: clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and shortcut tiles, all invented demo data">
+  <img src="docs/media/clip-phone.webp" width="72%" alt="Pairing in the window Phone and tablet on the PC: Pair a device asks which device it is and leads through the steps, the demo phone is paired, and the window shows its real page (demo data; the comparison code is confirmed in a Windows dialog of its own, not shown)">
 </p>
 
 No second monitor, or want the dashboard in your hand as well? An iPhone, iPad or Android phone or tablet on your home
 network can show it, without an app store app, an account or a cloud service: your PC serves the page itself, only in
-your own network. It is **off by default**. iPhone and iPad use the page as a Home Screen app. On Android the optional
-**EmberDeck app** shows it full screen and keeps the screen on: EmberDeck installs and updates it over a USB cable (adb,
-only over the cable) and opens it already paired; afterwards it also works over Wi-Fi as the same device. The browser
-works as well. You pair a device once and confirm a comparison code on the PC. In **Devices & layouts** on the PC you
-see a live preview, hide widgets per device or give a device its own layout, and every widget fits its card on a phone.
+your own network. It is **off by default**. iPhone and iPad scan a QR code and use the page as a Home Screen app.
+Android uses the **EmberDeck app**, which shows it full screen and keeps the screen on: EmberDeck installs it once over
+a USB cable (adb) and pairs it; afterwards it also works over Wi-Fi as the same device, and it says when an update waits
+for the cable. You pair a device once and confirm a comparison code on the PC.
+
+You arrange and set up a device on the PC, in the window **Phone & tablet**. It shows the device with its real page:
+keep the pages of your PC dashboard, or drag widgets onto pages of its own, change their size and sort the pages. You
+arrange portrait or landscape, and the other one arranges itself. Every widget fits its card on a phone. The look,
+Standby and the rights are set per device.
+
 On a phone you control a card on its content – tap your avatar in the Discord card to mute the microphone, tap the cover
-to pause, drag on a lamp to dim it – and **+N** opens what does not fit in a sheet; tablets keep the buttons (a
-setting per device changes that). **What a device may do is up to you**: by default a new device may do everything
-– control music and smart home, start programs and every kind of shortcut, PC actions and PC controls, Discord buttons
-(optional Discord integration), AI approvals (optional Codex or Claude Code), every data area – and you untick what it
-should not do in the installer, the setup, the pairing dialog or later per device. Starts, PC actions, PC controls,
-Discord actions and answers to AI requests from a device show a notice on the PC; music, volume, the audio device, the
-sleep timer and smart home act without one, as on the panel. The setup asks which device you connect and shows the way
-that fits; if a device does not connect, **Not working?** (**Es klappt nicht?**) on the PC checks the usual causes and
-names the next step.
+to pause, drag on a lamp to dim it – and **+N** opens what does not fit in a sheet; tablets keep the buttons (a setting
+per device changes that). **What a device may do is up to you**: by default a new device may do everything – control
+music and smart home, start programs and every kind of shortcut, PC actions and PC controls, Discord buttons (optional
+Discord integration), AI approvals (optional Codex or Claude Code), every data area. **View only** or a choice of your
+own is one tap in the installer, the setup and later per device; when you pair, you confirm the rights on the PC. The PC
+shows no notification for what a device does: starts, PC actions, PC controls, Discord actions and answers to AI
+requests leave a line in its local log with a shortened device ID. The setup asks which device you connect and shows the
+way that fits; if a device does not connect, **Not working?** (**Es klappt nicht?**) on the PC checks the usual causes
+and names the next step.
 
 **Away from home (optional, off by default).** Under **Settings → Phone & tablet → On the road (via Tailscale)**,
 switch on **Reachable on the road too**, and the devices you already paired reach EmberDeck through your own private
 Tailscale network, with the same pairing and the same rights. You install Tailscale and sign in on the PC and the
 phone yourself; EmberDeck never installs or calls it, opens no port in your router, and answers only on your Tailscale
-network through a firewall rule of its own. The Android app learns the way by itself, a browser needs one tap on
+network through a firewall rule of its own. The Android app learns the way by itself, an iPhone or iPad needs one tap on
 **Use on the road too** at home. So far this was checked with automated tests only, not with a real phone over a VPN.
 See [Remote access](docs/remote-access.md).
 
-Limits: the Wi-Fi connection is not encrypted (plain HTTP in your home network) – with rights that act on the PC,
-someone who can read and change your Wi-Fi traffic could trigger them, so use it only in your own network or over the
-cable. In a browser the screen is not kept awake automatically over Wi-Fi. Checklists and notes are read-only on a
-device. So far a pre-release build was tried on one iPhone and the Android way, including the app, in an Android
-emulator only (otherwise automated tests, also for the direct controls); a real Android device has not been tried yet.
-Requirements, rights and all limits: [Phone and tablet display](docs/phone-and-tablet.md).
+Limits: the Wi-Fi connection is not encrypted (plain HTTP on your home network) – with rights that act on the PC,
+someone who can read and change your Wi-Fi traffic could trigger them, so use it only on your own network or over the
+cable. An iPhone or iPad stays awake only with its own auto-lock setting. On a device you can tick off tasks and add
+tasks and notes; editing and deleting them stays on the PC. So far a pre-release build was tried on one iPhone and the
+Android way, including the app, in an Android emulator only (otherwise automated tests, also for the direct controls); a
+real Android device has not been tried yet. Requirements, rights and all limits: [Phone and tablet
+display](docs/phone-and-tablet.md).
 
 ## Installation
 
@@ -200,12 +209,12 @@ Edge WebView2 Runtime and offers to install it. A touchscreen is optional; mouse
    [latest release](../../releases/latest), together with the release notes.
 2. Run it. **Deutsch | English** at the top right picks the language. Keep **For all users**: Windows asks once for
    administrator rights, and a small EmberDeck service then measures FPS and, on Intel and AMD Ryzen processors, the CPU
-   temperature. For the temperature the setup also downloads the signed PawnIO driver from its official source if it
-   is missing (pre-selected; untick it under **Options**). Or choose **Just for me** under **Options** to install
-   without administrator rights. **Cancel** stops the installation; a new installation removes the files it already
-   copied.
-3. EmberDeck starts with a short setup: language, screen and orientation, your interests and a dashboard template. You can skip it
-   and run it again later from **Settings → Help & info**.
+   temperature. For the temperature the setup also downloads the signed PawnIO driver from its official source if it is
+   missing (on by default; you can switch it off under **Options**). Or choose **Just for me** under **Options** to
+   install without administrator rights. **Cancel** stops the installation; a new installation removes the files it
+   already copied.
+3. EmberDeck starts with a short setup: language, screen and orientation, your interests and a dashboard template. You
+   can skip it and run it again later from **Settings → Help & info**.
 
 > [!IMPORTANT]
 > The setup is not code-signed yet. Your browser may say the file is not commonly downloaded, and Windows SmartScreen
@@ -224,23 +233,24 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 
 ## Privacy and security
 
-- Everything runs on your PC. There is no account, no cloud service for your data and no advertising. EmberDeck
-  sends nothing to the project unless you agree to the anonymous usage numbers: then a random installation ID and the
-  version, every 30 minutes, so active installations can be counted. It asks once (on the installer's last page,
-  otherwise in the app; 0.33.1 asks once more whoever said no in 0.33.0); until you say yes, nothing is sent. Change it any time under
-  **Settings → Help & info → Usage numbers**; the community numbers shown with the question are fetched without any
-  ID ([details](docs/PRIVACY.md#anonymous-usage-numbers)).
-  The optional [phone and tablet display](docs/phone-and-tablet.md) is a local server in your own network, off by
-  default; on the road it is reachable only if you switch on the optional [remote access](docs/remote-access.md) over
-  your own Tailscale network; the optional EmberDeck app for Android collects nothing and talks only to your PC (its WebView's Safe
-  Browsing lookups and metrics are off).
-- Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in Claude Code
-  or Codex, checked only while shown; a tiny Claude request on **Refresh** or, if you switch it on, every 15 minutes;
-  covers of your Steam games), from the speed test only when you start it (Cloudflare's speed test servers see your IP
-  address and the result), from a network latency check (a ping to
-  `1.1.1.1` or a ping target you choose, every 5 seconds, only while a ping is on screen) and from the update check on GitHub (about every 12 hours) with the download of a new version.
-  News, market prices, GitHub, Steam friends and Spotify only connect once you add them to a widget or set them up,
-  and only while needed. The full list is in [docs/PRIVACY.md](docs/PRIVACY.md).
+- Everything runs on your PC. There is no account, no cloud service for your data and no advertising. EmberDeck sends
+  nothing to the project unless you agree to the anonymous usage numbers: then a random installation ID and the version,
+  every 30 minutes, so active installations can be counted. It asks once (on the installer's last page, otherwise in the
+  app; 0.33.1 asks once more whoever said no in 0.33.0); until you say yes, nothing is sent. Change it any time under
+  **Settings → Help & info → Usage numbers**; the community numbers shown with the question are fetched without any ID
+  ([details](docs/PRIVACY.md#anonymous-usage-numbers)). The optional [phone and tablet
+  display](docs/phone-and-tablet.md) is a local server on your own network, off by default; on the road it is reachable
+  only if you switch on the optional [remote access](docs/remote-access.md) over your own Tailscale network; the
+  optional EmberDeck app for Android collects nothing and talks only to your PC (its WebView's Safe Browsing lookups and
+  metrics are off).
+- Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in
+  Claude Code or Codex, checked only while shown; a tiny Claude request on **Refresh** or, if you switch it on, every 15
+  minutes; covers of your Steam games), from the speed test only when you start it (Cloudflare, or Clouvider in
+  Frankfurt if you choose LibreSpeed, sees your IP address and the measurement), from a network latency check (a ping to
+  `1.1.1.1` or a ping target you choose, every 5 seconds, only while a ping is on screen) and from the update check on
+  GitHub (about every 12 hours) with the download of a new version. News, market prices, GitHub, Steam friends and
+  Spotify only connect once you add them to a widget or set them up, and only while needed. The full list is in
+  [docs/PRIVACY.md](docs/PRIVACY.md).
 - Tokens and keys are stored with Windows DPAPI or the Windows Credential Manager, never in your profile, exports,
   logs or reports. A profile export leaves out personal data by default (**Leave out personal data**), and
   **Settings → Help & info → Remove EmberDeck completely** takes back EmberDeck's Windows changes before uninstalling.
@@ -257,23 +267,25 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
 - The interface is available in English and German; other languages are not translated yet.
 - Touch is tested on a real panel. OLED protection across two monitors and other screen sizes and scaling have only
   been tried on one setup. The interface is checked with automated tests in the real Windows app.
-- Some rough edges in the interface are known, for example the music island covering widgets at the top of Home pages.
+- The design **Glass** with the theme's animations switched on needs noticeably more computing power than **Classic**;
+  with **Reduce motion** (the default) the difference is small.
 - The portrait layout and the CPU temperature on AMD Ryzen are not yet tried on a real portrait panel or AMD processor
   by the developer.
 - Discord voice features need your own Discord application, because Discord restricts its local API. Text channels can
   only be read; Discord offers no allowed way for EmberDeck to send messages.
 - Battery levels come only from devices that report them to Windows (Bluetooth, controllers), speak Logitech's HID++ or
-  are on a list of wireless Razer mice (from public protocol descriptions, not yet tried with a real mouse); other
-  wireless gear (for example other Razer devices, Corsair, SteelSeries) is listed as not readable instead of guessed.
+  are on a list of Razer mice, Flydigi controllers and wireless keyboards (queries from community descriptions of the
+  protocols, tried with few real devices); other wireless gear (for example other Razer devices, Corsair, SteelSeries) is
+  listed as not readable instead of guessed.
 - The new widgets and integrations were checked with automated layout tests and demo data; GitHub, feeds, market data,
   Steam, Spotify and Discord text channels still need checks with real accounts (see [BUGS.md](BUGS.md)).
 - Releases are not code-signed yet (a publicly trusted certificate is being worked on, no date yet). With Smart App
   Control on, Windows may block EmberDeck; [Windows security and EmberDeck](docs/windows-security.md) explains it.
 - Phone and tablet display (optional): so far tried on one iPhone and in an Android emulator only, also the EmberDeck
-  app (otherwise automated tests); the Wi-Fi connection is unencrypted (plain HTTP in your home network), also for the
+  app (otherwise automated tests); the Wi-Fi connection is unencrypted (plain HTTP on your home network), also for the
   rights that act on the PC, which a new device has by default; the app is installed and updated only over a USB
-  cable; no automatic keep-awake over Wi-Fi in a browser; no full screen on the iPhone; needs iOS or iPadOS 17, or
-  Chrome 122 (the app: Android System WebView 122) on Android 10. Details: [Limits](docs/phone-and-tablet.md#limits).
+  cable; an iPhone or iPad stays awake only with its own auto-lock setting; no full screen on the iPhone; needs iOS or
+  iPadOS 17, or Android 10 with Android System WebView 122. Details: [Limits](docs/phone-and-tablet.md#limits).
 - On the road through Tailscale (optional): so far checked with automated tests only, not with a real phone over a
   VPN; an iPhone's Home Screen app may need one pairing with the short code over the VPN address; only Tailscale is
   supported. Details: [Limits](docs/remote-access.md#limits).
@@ -289,7 +301,7 @@ The full list is in [BUGS.md](BUGS.md). Questions: [FAQ](docs/faq.md).
 | [Getting started](docs/getting-started.md) | Download, install, first setup |
 | [User guide](docs/user-guide.md) | Views, widgets and the widget library, clock designs, hardware details and speed test, editing, themes, settings, touch |
 | [Integrations](docs/integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games, sensors, GitHub, news, markets, Steam friends, Spotify |
-| [Phone and tablet](docs/phone-and-tablet.md) · [Deutsch](docs/phone-and-tablet.de.md) | Optional display on an iPhone, iPad or Android device: setup, pairing, device centre, rights, limits |
+| [Phone and tablet](docs/phone-and-tablet.md) · [Deutsch](docs/phone-and-tablet.de.md) | Optional display on an iPhone, iPad or Android device: setup, pairing, arranging and setting up a device, rights, limits |
 | [Remote access](docs/remote-access.md) | Optional: your paired devices on the road through your own Tailscale network, with the honest limits |
 | [Troubleshooting](docs/troubleshooting.md) | Common problems and how to fix them |
 | [FAQ](docs/faq.md) | Short answers |
@@ -309,7 +321,8 @@ already a member ([details](docs/user-guide.md#community)).
 
 EmberDeck is released under the [MIT License](LICENSE). It builds on .NET, WPF and WebView2, React, TypeScript,
 GridStack, Lucide icons, LibreHardwareMonitor, NAudio, TraceEvent and Inno Setup; weather data comes from
-[Open-Meteo](https://open-meteo.com/) (CC BY 4.0). All third-party licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Open-Meteo](https://open-meteo.com/) (CC BY 4.0). All third-party licences:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 EmberDeck is an independent project and is not affiliated with Microsoft, Valve, Epic Games, Discord, Home
 Assistant, OpenAI or Anthropic. Product names are used only to describe compatibility.

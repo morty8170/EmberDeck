@@ -9,15 +9,16 @@ No. EmberDeck is designed for small touch panels but works with mouse and keyboa
 main screen if you just want to try it.
 
 **Can I use EmberDeck without a second monitor?**
-Yes. An iPhone, iPad or Android phone or tablet in the same home network can show the dashboard instead: choose
+Yes. An iPhone, iPad or Android phone or tablet on the same home network can show the dashboard instead: choose
 **Phone & tablet** (**Handy & Tablet**) in the installer or the setup, or later under **Settings → Display & devices →
-Show EmberDeck on**. It is optional and off by default. The PC window then becomes the device centre, where you pair
-the device and see a live preview of what it shows. On Android the optional EmberDeck app, which EmberDeck installs
-over a USB cable, shows it full screen and keeps the screen on. A new device may do everything you leave ticked (by
-default all of it, from music to shortcuts, PC actions and AI approvals); you untick what it should not do in the
-installer, the setup, the pairing dialog or later per device. The Wi-Fi connection is not encrypted (with rights that
-act on the PC, someone who can change your Wi-Fi traffic could trigger them), the browser cannot keep the screen awake
-over Wi-Fi, and it has not been tried on real phones and tablets beyond one iPhone yet. See
+Show EmberDeck on**. It is optional and off by default. On the PC you then pair the device and arrange what it shows, in
+the window **Phone & tablet** with the device's real page in the middle. Android uses the EmberDeck app, which EmberDeck
+installs once over a USB cable; it shows the dashboard full screen, keeps the screen on and afterwards runs over Wi-Fi.
+iPhone and iPad use the page as a Home Screen app over Wi-Fi. By default a new device may do everything, from music to
+shortcuts, PC actions and AI approvals; you can choose less in the installer, the setup, the pairing dialog or later per
+device. The Wi-Fi connection is not encrypted (with rights that act on the PC, someone who can change your Wi-Fi traffic
+could trigger them), an iPhone or iPad stays awake only with its own auto-lock setting, and it has not been tried on
+real phones and tablets beyond one iPhone yet. See
 [Phone and tablet display](phone-and-tablet.md). You can also run EmberDeck as a normal window on your main screen.
 
 **Which screens work best?**
@@ -37,15 +38,17 @@ news feeds, market prices, Steam friends and Spotify: each is set up only if you
 picture frame, drives, batteries, power plans and the sleep timer need no account at all.
 
 **Can EmberDeck show the battery of my mouse or headset?**
-If the device reports it: Bluetooth devices whose level Windows shows, controllers, and Logitech devices on their
-receivers or by cable. Devices that only their own manufacturer software can read are listed as not readable instead
-of getting an invented value. See [hardware sensors](integrations.md#hardware-sensors).
+If the device reports it: devices whose level Windows knows (Bluetooth, controllers), Logitech devices on their
+receivers or by cable, and a list of Razer mice, Flydigi controllers and wireless keyboards. Devices that only their own
+manufacturer software can read are listed as not readable instead of getting an invented value. EmberDeck asks receivers
+rarely and only when Windows has no value, and you can switch that off. See
+[hardware sensors](integrations.md#hardware-sensors).
 
 **Does EmberDeck slow down my games?**
 EmberDeck pauses particles, decorative animation and video or web wallpapers while you play and in Standby; a web
 wallpaper then shows its preview picture. The motion also pauses on battery and after five minutes without input at
-the PC. On a PC whose frame rate stays low, the cards switch to simple glass by themselves (**Settings → Themes**
-says so and offers the full glass again). Sensors are read every 2 seconds only while something shows them (otherwise
+the PC. The design **Classic** (the default) has solid cards without glass effects; with **Glass**, a PC whose frame rate
+stays low switches to simple glass by itself (**Settings → Themes** says so and offers the full glass again). Sensors are read every 2 seconds only while something shows them (otherwise
 every 15 seconds for the warnings), and while the deck is hidden or the screens are off EmberDeck updates every
 10 seconds. Graphics events for the FPS are only counted while a game runs or a program is in full screen. How much it
 costs depends on your PC, your theme and the background (a
@@ -58,7 +61,7 @@ Since 0.20.0 the automatic view switch (for example to Gaming while a game runs)
 setups, because it surprised people. Switch it on under **Settings → Automatic modes → Switch views automatically**.
 
 **How do I find a setting?**
-Tap the magnifier in the title bar of **Settings** and type; typos and other words are fine ("ton", "theme",
+Tap the magnifier in **Settings** and type; typos and other words are fine ("ton", "theme",
 "helligkeit").
 
 **Does EmberDeck send data anywhere?**

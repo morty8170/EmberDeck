@@ -45,8 +45,8 @@ the hardware widget and the media widget's **Visualizer** (all optional, off by 
 | **Media** | **AI & development** |
 | ![Minimal template with a large clock, weather and music](media/preset-minimal.webp) | ![Everyday template with analog clock, notes, checklist, picture frame, drives and batteries](media/preset-daily.webp) |
 | **Minimal** | **Everyday** |
-| ![Theme settings](media/settings-themes.webp) | |
-| Theme settings | |
+| ![Theme settings](media/settings-themes.webp) | ![Appearance settings with the language choice](media/settings.webp) |
+| Theme settings | Settings → Appearance |
 
 ## Themes
 
@@ -56,14 +56,14 @@ the hardware widget and the media widget's **Visualizer** (all optional, off by 
 | **Neon horizon** | **Cherry blossom**, light |
 | ![Deep sea theme](media/theme-ocean.webp) | ![Winter magic theme](media/theme-winter.webp) |
 | **Deep sea** | **Winter magic** |
-| ![Light Honey bear theme](media/theme-bear-light.webp) | ![Appearance settings with the language choice](media/settings.webp) |
-| **Honey bear**, light | Settings → Appearance |
+| ![Light Honey bear theme](media/theme-bear-light.webp) | ![Christmas Eve theme](media/theme-xmas.webp) |
+| **Honey bear**, light | **Christmas Eve**, from 1 December to 6 January |
 
 ## Editing
 
 | | |
 | --- | --- |
-| ![Edit mode with drag handles, resize corners and the edit bar](media/edit-mode.webp) | ![Widget library](media/widget-library.webp) |
+| ![Edit mode: dots show the grid, every widget has a dashed line and a round grip, the chosen one its tools beside it, with the edit bar below](media/edit-mode.webp) | ![Widget library](media/widget-library.webp) |
 | **Customise layout** | The widget library |
 
 ## Widget library, clock designs and hardware details
@@ -76,7 +76,7 @@ The hardware values, drive names and speed test results are invented demonstrati
 | [The widget library](user-guide.md#the-widget-library): the chosen widget live, its sizes and quick option | A widget that needs a connection says so and offers **Set up** |
 | ![Twelve clock designs side by side](media/clock-designs.webp) | ![The clock's settings with the design picker](media/clock-editor.webp) |
 | [Clock designs](user-guide.md#clock-designs) | A clock's settings: a small preview of every design |
-| ![Processor detail view with load per core and the last hour](media/hardware-details.webp) | ![Network view with a finished speed test and the recent measurements](media/speedtest.webp) |
+| ![Processor detail view with clock, temperature, the top programs and the last hour](media/hardware-details.webp) | ![Network view with a finished speed test and the recent measurements](media/speedtest.webp) |
 | [Hardware details](user-guide.md#hardware-details-and-speed-test): CPU, GPU, RAM, drives, network, temperatures | The **Speed test** in the network view |
 | ![The library on a small 800 by 480 panel with the preview as a page of its own](media/widget-library-small.webp) | ![The processor details in a phone's sheet](media/phone-hardware-sheet.webp) |
 | The library on a small panel | The same details on a phone |
@@ -91,7 +91,7 @@ The hardware values, drive names and speed test results are invented demonstrati
 | **Bedside** | **Clock + weather** |
 | ![Standby with the Info wall template](media/standby-infowall.webp) | ![Standby with the Minimal OLED template](media/standby-oled.webp) |
 | **Info wall** | **Minimal OLED** |
-| ![Standby with the Photo frame template and a drawn demo picture](media/standby-photo.webp) | ![The clock screensaver of a phone in the device centre with its clock choices and preview](media/phone-screensaver.webp) |
+| ![Standby with the Photo frame template and a drawn demo picture](media/standby-photo.webp) | ![The clock screensaver of a phone, set up on the PC under Standby with its clock designs and its picture](media/phone-screensaver.webp) |
 | **Photo frame** | [The clock screensaver](phone-and-tablet.md#the-clock-screensaver) of a phone or tablet |
 
 ## First-run setup
@@ -117,22 +117,21 @@ The hardware values, drive names and speed test results are invented demonstrati
 
 The phone and tablet pictures show the optional [phone and tablet display](phone-and-tablet.md) with invented devices
 (Demo-iPhone, Demo-iPad, Demo-Pixel) and the documentation address `192.0.2.10`; the QR code and the short code are
-demo values that open nothing. The phone and the tablet are the device centre's live preview of a paired demo device:
-the real phone page in the generic frame drawn for a paired device (no brand), not a photo of a real device. For these
-pictures the demo devices have **Launch programs**, so every card is live, the shortcut tiles too, and the demo Home
-page has the volume tile and the audio device in place of the media card and mute mic in place of the PC controls, so
-the phone shows its audio island in the strip above the cards (with a media card on the page the island stays hidden,
-as on the panel). A card that a right keeps from a device says where to allow it (see **Rights** below). The
-connection dot and **Unencrypted (Wi-Fi)** appear only on a real phone or tablet, not in the preview.
+demo values that open nothing. The phone and the tablet are the live preview of a paired demo device in the window
+**Phone & tablet**: the real phone page in the generic frame drawn for a paired device (no brand), not a photo of a real
+device. For these pictures the demo devices have **Start programs and shortcuts**, so every card is live, the shortcut
+tiles too, and the demo Home page has the volume tile and the audio device in place of the media card and mute mic in
+place of the PC controls. Only a tablet has the audio island (not on a page with a media card). The connection dot and
+**Unencrypted (Wi-Fi)** appear only on a real phone or tablet, not in the preview.
 
 | | |
 | --- | --- |
-| ![The EmberDeck dashboard on a phone in portrait in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and the shortcut tiles in two columns](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
-| Phone, portrait (automatic layout like the PC; demo level **Launch programs**) | Tablet, landscape |
-| ![Device centre with three demo devices, the live preview of the chosen phone and its name, connection, level and settings](media/device-center.webp) | ![Device centre, Rights of the demo iPhone: Control chosen, Launch programs offered, Home Assistant scripts off, PC actions on with the note that the Wi-Fi connection is unencrypted; the preview's shortcut card says where to allow it](media/device-rights.webp) |
-| The device centre (**Phone & tablet** alone: the PC window) | **Rights** per device (demo state: **Control** with **PC actions**; the shortcut card in the preview says where to allow **Launch programs**) |
-| ![Settings area Phone and tablet: ready, the address for the device's browser, the note that Wi-Fi is unencrypted, Pair device and the paired devices](media/remote-settings.webp) | ![Pairing dialog with QR code, time left, address, the short code for the iPhone's Home Screen app, the hint for pairing over a USB cable and its button](media/remote-settings-pair.webp) |
-| **Settings → Phone & tablet** | **Pair device** (demo QR code and code) |
+| ![The EmberDeck dashboard on a phone in portrait in a generic phone frame: clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and the shortcut tiles](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
+| Phone, portrait (**Same as the PC**) | Tablet, landscape |
+| ![The window Phone and tablet with three demo devices at the top, the widgets to add at the left, the phone with its real page in the middle and its pages at the right](media/device-center.webp) | ![The window Phone and tablet, settings of the demo phone with the group Rights open and its three answers](media/device-rights.webp) |
+| [Arranging a device](phone-and-tablet.md#arranging-and-setting-up-a-device) in the window **Phone & tablet**, half **Design** | **Rights** in the settings of a device (demo state) |
+| ![Settings area Phone and tablet: the switch with the state Ready, Open phone and tablet, the paired demo devices as cards and the first parts of More settings](media/remote-settings.webp) | ![Pairing dialog for an iPhone, step Scan the code: the QR code with the time left, and the address to type instead](media/remote-settings-pair.webp) |
+| **Settings → Phone & tablet** | **Pair a device**, first step for an iPhone (demo QR code) |
 | ![Settings section Over USB (Android): the USB connection allowed, ready, and the checklist done with Demo-Pixel connected over USB](media/remote-settings-usb.webp) | ![Setup step How do you want to use EmberDeck with Phone and tablet marked](media/setup-usage.webp) |
 | **Over USB (Android)**, the USB assistant finished (demo state) | The setup's first question |
 
@@ -151,4 +150,4 @@ Short videos (MP4, no sound) of the same flows as the animated pictures in the R
 [changing the theme](media/clip-themes.mp4) ·
 [the setup](media/clip-setup.mp4) ·
 [pairing a phone](media/clip-phone.mp4) (the comparison code is confirmed in a Windows dialog of its own, which the
-clip does not show; the phone appears in the device centre's live preview)
+clip does not show; the phone then appears with its real page in the window **Phone & tablet**)

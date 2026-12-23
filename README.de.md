@@ -11,8 +11,8 @@
   EmberDeck macht aus einem kleinen Touchscreen oder einem übrigen Monitor ein Live-Dashboard für deinen Windows-PC:
   Leistung, Musik, Audio, Spiele und Shortcuts auf einen Blick, alles nur einen Tipp entfernt.
   <br>
-  <b>Auch auf Handy und Tablet:</b> iPhone und iPad als Home-Bildschirm-App, Android mit der optionalen EmberDeck-App
-  oder im Browser – nur in deinem Heimnetz, ohne App Store und ohne Konto.
+  <b>Auch auf Handy und Tablet:</b> iPhone und iPad als Home-Bildschirm-App, Android mit der EmberDeck-App
+  – nur in deinem Heimnetz, ohne App Store und ohne Konto.
 </p>
 
 <p align="center">
@@ -48,7 +48,8 @@
 > [!NOTE]
 > EmberDeck ist eine **öffentliche Vorschau** (Version 0.x), kostenlos und quelloffen. Die App spricht **Deutsch und
 > Englisch**; die Sprache wählst du gleich im ersten Schritt der Einrichtung. Die ausführliche Dokumentation unter
-> `docs/` ist auf Englisch und nennt die englischen Bedienelemente; die Bilder zeigen die englische Oberfläche.
+> `docs/` ist auf Englisch und nennt die englischen Bedienelemente; einige Anleitungen gibt es auch auf Deutsch. Die
+> Bilder zeigen die englische Oberfläche.
 
 ## Warum EmberDeck
 
@@ -56,9 +57,9 @@ Viele haben neben dem Monitor einen kleinen zweiten Bildschirm: ein 7- oder 10-Z
 oder einen alten Monitor. EmberDeck gibt ihm eine Aufgabe. Es zeigt, was dein PC gerade tut, und legt das, wonach du
 am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine Vollbild-App verlassen zu müssen.
 
-- **Für kleine Bildschirme, per Touch oder Maus.** Große Bedienflächen, Wischgesten, eine feste Menüleiste und
-  Layouts, geprüft bei 800 × 480, 1024 × 600 und 1280 × 720, mit eigener Anordnung für Hochformat-Bildschirme. Alles geht genauso mit Maus und Tastatur; beim Antippen
-  eines Touchpanels bleibt der Mauszeiger auf dem Hauptbildschirm.
+- **Für kleine Bildschirme, per Touch oder Maus.** Große Bedienflächen, Wischgesten, eine feste Menüleiste und Layouts,
+  geprüft bei 800 × 480, 1024 × 600 und 1280 × 720, mit eigener Anordnung für Hochformat-Bildschirme. Alles geht genauso
+  mit Maus und Tastatur; beim Antippen eines Touchpanels bleibt der Mauszeiger auf dem Hauptbildschirm.
 - **Auch in deiner Hand.** Kein zweiter Monitor? Dein iPhone, iPad oder Android-Handy oder -Tablet kann dasselbe
   Dashboard zeigen, mit eigenem Layout und Rechten, die du pro Gerät festlegst. Dein PC stellt es nur im Heimnetz
   bereit; standardmäßig aus. Mehr unter [Handy und Tablet](#handy-und-tablet-freiwillig).
@@ -66,10 +67,12 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   wenn ein Spiel läuft, Medien bei Musik, Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist.
   Standardmäßig aus; jede Regel lässt sich ändern, und jede Ansicht kann Programmen oder Uhrzeiten deiner Wahl folgen.
 - **Ganz nach deinem Geschmack.** Fertige Vorlage wählen, dann Widgets verschieben, vergrößern und ergänzen, eigene
-  Widgets ohne Code bauen und aus zehn Themes in Hell und Dunkel wählen. Auch Standby gestaltest du selbst: sechs
+  Widgets ohne Code bauen und zwischen zwei Designs wählen, **Classic** mit ruhigen, deckenden Flächen und **Glass** mit
+  Lichtbrechung am Kartenrand, dazu zehn Themes in Hell und Dunkel. Auch Standby gestaltest du selbst: sechs
   Vorlagen mit Live-Vorschau, eigener Hintergrund und jedes Widget.
-- **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst für deine Daten; anonyme Nutzungszahlen (eine zufällige ID
-  und die Version) nur, wenn du zustimmst. Fehlende Werte werden als nicht verfügbar gezeigt, nie erfunden. Smart Home, KI-Agenten und Discord sind freiwillige Erweiterungen.
+- **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst für deine Daten; anonyme Nutzungszahlen (eine zufällige ID und
+  die Version) nur, wenn du zustimmst. Fehlende Werte werden als nicht verfügbar gezeigt, nie erfunden. Smart Home,
+  KI-Agenten und Discord sind freiwillige Erweiterungen.
 
 ## Einblicke
 
@@ -96,21 +99,22 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   </tr>
 </table>
 
-Weitere Bilder, alle Themes, die Uhrendesigns, die Hardware-Details und die Einrichtung: [Bildergalerie](docs/screenshots.md).
+Weitere Bilder, alle Themes, die Uhrendesigns, die Hardware-Details und die Einrichtung:
+[Bildergalerie](docs/screenshots.md).
 
 ## Funktionen
 
 | Bereich | Was du bekommst |
 | --- | --- |
-| **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster oder im feineren 24 × 12-Raster (im Hochformat 6 × 12 bzw. 12 × 24, automatisch oder selbst angeordnet), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby, die auch von selbst wechseln können (standardmäßig aus; etwa nach Spiel, Programm im Vordergrund oder Uhrzeit). Rückgängig/Wiederholen, ganze Bearbeitung verwerfen, Position und Größe auch per Tastatur; automatisches Speichern. |
-| **34 Widget-Arten** | Uhr (14 Designs von digital und Flip bis Wortuhr und Tagesbogen, jede Zeitzone), Wetter, Hardware-Sensoren, Laufwerke, Akkus kabelloser Geräte, Energiepläne, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer (eigene Zeit, wiederholter Alarm) und Musik-Sleep-Timer, Notizen, Checklisten, Bilderrahmen, Nachrichten (RSS/Atom), Spiele, Steam-Freunde, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, KI-Center, Nutzungslimits, Kurse, GitHub und ein **Widget-Baukasten** für eigene. Kleine Karten zeigen das Wichtigste, große zusätzlich Verläufe und Bedienung. |
-| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Zustand, Temperatur, soweit das Laufwerk sie meldet und EmberDeck als Administrator läuft), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (Bluetooth, Xbox- und andere Controller, Logitech-Empfänger, eine Liste kabelloser Razer-Mäuse), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen, auf Wunsch mit Tiefst- und Höchstwert jeder Temperatur seit dem Start. Ein Tipp auf die Hardware-Karte öffnet Detailansichten: die letzte Stunde, die Last jedes Kerns und die Programme mit der größten Prozessor-, Grafik- oder Speicherlast (nur mit Namen). Ein Speedtest in der Netzwerk-Ansicht, den nur du startest, misst deinen Anschluss gegen die Server von Cloudflare. |
+| **Dashboard** | Bis zu 12 wischbare Start-Seiten im feinen 24 × 12-Raster (im Hochformat 12 × 24, automatisch oder selbst angeordnet; zwei gröbere Raster zur Wahl), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby, die auch von selbst wechseln können (standardmäßig aus; etwa nach Spiel, Programm im Vordergrund oder Uhrzeit). Rückgängig/Wiederholen, ganze Bearbeitung verwerfen, Position und Größe auch per Tastatur; automatisches Speichern. |
+| **34 Widget-Arten** | Uhr (14 Designs von digital und Flip bis Wortuhr und Tagesbogen, jede Zeitzone), Wetter, Hardware-Sensoren, Laufwerke, Akkus kabelloser Geräte, Energiepläne, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer (eigene Zeit, wiederholter Alarm) und Musik-Sleep-Timer, Notizen, Checklisten, Bilderrahmen, Nachrichten (RSS/Atom), Spiele, Steam-Freunde, OLED-Schutz, Meldungen, Kalender, Home-Schalter, Discord, KI-Center, Nutzungslimits, Kurse, GitHub und ein **Widget-Baukasten** für eigene. Kleine Karten zeigen das Wichtigste, große zusätzlich Verläufe und Bedienung. |
+| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Zustand, Temperatur, soweit das Laufwerk sie meldet; SATA-Laufwerke unter Windows 10 nur, wenn EmberDeck als Administrator läuft), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (alles, was Windows kennt, Logitech-Empfänger sowie Listen von Razer-Mäusen, Flydigi-Controllern und Funktastaturen), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen, auf Wunsch mit Tiefst- und Höchstwert jeder Temperatur seit dem Start. Ein Tipp auf die Hardware-Karte öffnet Detailansichten: die letzte Stunde, Takt und Temperaturen je Bauteil und die Programme mit der größten Prozessor-, Grafik- oder Speicherlast (nur mit Namen). Ein Speedtest in der Netzwerk-Ansicht, den nur du startest, misst deinen Anschluss gegen die Server von Cloudflare oder, wenn du es wählst, einen LibreSpeed-Server in Frankfurt. |
 | **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet Spiele aus Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und von Windows erkannte Spiele. Bibliotheksansicht mit Suche, Filtern, Favoriten, eigenen Namen, ausgeblendeten und selbst hinzugefügten Spielen; optional Steam-Freunde. |
 | **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern; speichert Audioprofile (Ausgabe, Mikrofon und Lautstärken mit einem Tipp, auf Wunsch je Ansicht); ein Sleep-Timer pausiert die Musik (mit eigener Zeit, auf Wunsch über 1, 3 oder 5 Minuten langsam leiser). Optionale Spotify-Erweiterung mit Warteschlange, Playlists (öffnen und ab jedem Titel abspielen), Lieblingssongs und Geräten. |
 | **Alltag** | Notizen und Checklisten direkt auf dem Dashboard (im Profil und in den Sicherungen gespeichert), ein Bilderrahmen für einen Ordner oder ausgewählte Bilder, Nachrichten aus eigenen Feeds. |
-| **Individualisierung** | Elf Dashboard-Vorlagen, zehn Themes in Hell und Dunkel (darunter ein schlichtes, flaches ohne Glas), ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. Der Start ist ruhig: „Bewegung reduzieren“ ist standardmäßig an, ein Schalter bringt Partikel und Animationen. |
-| **Komfort** | Oberfläche auf Deutsch oder Englisch, fehlertolerante Suche in Einstellungen und Widget-Bibliothek, Einstellungen öffnen dort, wo du sie verlassen hast, Anleitungsseiten für die optionalen Integrationen, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour (und eine kurze zu den Neuheiten nach einem Update), globale Tastenkürzel, läuft im Infobereich statt in der Taskleiste, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, Mitteilungszentrale mit Nicht stören. |
-| **Handy & Tablet** (freiwillig, standardmäßig aus) | Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz kann das Dashboard statt oder neben einem zweiten Monitor zeigen (auf einem PC mit nur einem Monitor wählt der Installer **Handy & Tablet** vor), einmal per QR-Code (oder kurzem Code) und einem Vergleichscode gekoppelt, den du am PC bestätigst. Unter Android zeigt die **EmberDeck-App** es im Vollbild und hält den Bildschirm an; EmberDeck installiert und aktualisiert die App per USB-Kabel und koppelt sie in einem Schritt (freiwillig; iPhone und iPad nutzen die Seite als Home-Bildschirm-App). Eingerichtet wird am PC in einer Gerätezentrale mit Live-Vorschau: automatisch wie dein PC-Dashboard, mit je Gerät ausgeblendeten Widgets, oder mit eigenem Layout je Gerät; jedes Widget passt auf dem Handy in seine Karte, ohne darin zu scrollen, und auf dem Handy ist der Inhalt der Knopf (Avatar, Cover oder Lampe antippen und ziehen; was nicht passt, öffnet sich in einem Blatt; Tablets behalten die Knöpfe). **Ein neues Gerät darf alles, was du angehakt lässt** – standardmäßig alles, und du wählst in Installer, Einrichtung oder Kopplungsdialog ab, was es nicht darf: **Bedienen** (Musik, Lautstärke, Smart Home), Programme und jede Art Shortcut starten, **PC-Aktionen** (Sperren, Neu starten, Herunterfahren …), **PC-Steuerung** (Helligkeit, Nicht stören, Energiesparplan, OLED-Schutz, Küchentimer, Fenster), Discord-Knöpfe (freiwillige Discord-Anbindung), KI-Freigaben (freiwillig: Codex oder Claude Code) und jeden Datenbereich. Starts, PC-Aktionen, PC-Steuerung, Discord-Aktionen und KI-Antworten eines Geräts zeigen eine Mitteilung am PC; Musik, Lautstärke und Smart Home wirken wie am Panel ohne. **Es klappt nicht?** prüft am PC, warum sich ein Gerät nicht verbindet. Die WLAN-Verbindung ist nicht verschlüsselt (mit Rechten, die am PC wirken, könnte jemand sie auslösen, der deinen WLAN-Verkehr verändern kann), und ausprobiert ist es bisher nur auf einem iPhone und in einem Android-Emulator. Voraussetzungen und Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md). |
+| **Individualisierung** | Zwei Designs (**Classic**, **Glass**), elf Dashboard-Vorlagen, zehn Themes in Hell und Dunkel (darunter ein schlichtes, flaches ohne Glas) und ein weihnachtliches vom 1. Dezember bis 6. Januar, ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. Der Start ist ruhig: „Bewegung reduzieren“ ist standardmäßig an, ein Schalter bringt Partikel und Animationen. |
+| **Komfort** | Oberfläche auf Deutsch oder Englisch, fehlertolerante Suche in Einstellungen und Widget-Bibliothek, Einstellungen öffnen dort, wo du sie verlassen hast, Anleitungsseiten für die optionalen Integrationen, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour (und eine kurze zu den Neuheiten nach einem Update), globale Tastenkürzel, läuft im Infobereich statt in der Taskleiste, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, eigene Meldungen mit Nicht stören. |
+| **Handy & Tablet** (freiwillig, standardmäßig aus) | Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz kann das Dashboard statt oder neben einem zweiten Monitor zeigen (auf einem PC mit nur einem Monitor wählt der Installer **Handy & Tablet** vor), einmal gekoppelt mit einem Vergleichscode, den du am PC bestätigst. Unter Android zeigt die **EmberDeck-App** es im Vollbild und hält den Bildschirm an; EmberDeck installiert und koppelt sie einmal per USB-Kabel, danach läuft sie auch über WLAN (Updates kommen über das Kabel). iPhone und iPad koppelst du per QR-Code oder kurzem Code, sie nutzen die Seite als Home-Bildschirm-App. Gestaltet wird am PC im Fenster **Handy & Tablet**, mit der echten Seite des Geräts in der Mitte: Du behältst die Seiten deines PC-Dashboards oder ziehst Widgets auf eigene Seiten. Hoch- oder Querformat ordnest du an, das andere ordnet sich von selbst. Aussehen, Standby und Rechte stellst du je Gerät ein. Jedes Widget passt auf dem Handy in seine Karte, ohne darin zu scrollen, und auf dem Handy ist der Inhalt der Knopf (Avatar, Cover oder Lampe antippen und ziehen; was nicht passt, öffnet sich in einem Blatt; Tablets behalten die Knöpfe). **Standardmäßig darf ein neues Gerät alles**, und du kannst im Installer, in der Einrichtung, beim Koppeln oder später je Gerät weniger erlauben: **Bedienen** (Musik, Lautstärke, Smart Home), Programme und jede Art Shortcut starten, **PC-Aktionen** (Sperren, Neu starten, Herunterfahren …), **PC-Steuerung** (Helligkeit, Nicht stören, Energiesparplan, OLED-Schutz, Küchentimer, Fenster), Discord-Knöpfe (freiwillige Discord-Anbindung), KI-Freigaben (freiwillig: Codex oder Claude Code) und jeden Datenbereich. Der PC zeigt keine Mitteilung, wenn ein Gerät etwas auslöst; Starts, PC-Aktionen, PC-Steuerung, Discord-Aktionen und KI-Antworten hinterlassen eine Zeile in seinem lokalen Protokoll. **Es klappt nicht?** prüft am PC, warum sich ein Gerät nicht verbindet. Die WLAN-Verbindung ist nicht verschlüsselt (mit Rechten, die am PC wirken, könnte jemand sie auslösen, der deinen WLAN-Verkehr verändern kann), und ausprobiert ist es bisher nur auf einem iPhone und in einem Android-Emulator. Voraussetzungen und Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md). |
 | **Updates** | Installiert neue Releases von GitHub nach einem kurzen Countdown selbst (oder meldet sie nur, wenn du willst), nur mit gültiger Release-Signatur, mit Update-Bildschirm auf dem Panel statt Setup-Fenster; Einstellungen und Dashboards bleiben. |
 
 ### Freiwillige Integrationen
@@ -138,13 +142,13 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
   <img src="docs/media/clip-edit.webp" width="88%" alt="Bearbeitungsmodus: Widget verschieben, Änderung rückgängig machen und Widget-Bibliothek öffnen">
 </p>
 
-**Einstellungen → Layout anpassen** öffnen, dann Widgets am Kopf ziehen, an der Ecke vergrößern und neue aus der
-Bibliothek hinzufügen. Beim Vergrößern zeigt jede Karte schon, wie sie danach aussieht, und ein Nachbar-Widget rückt
-zur Seite, wenn dort Platz ist. Die Widget-Bibliothek zeigt jedes Widget vor dem Hinzufügen live mit deinen eigenen
-Daten, in drei Größen und mit einer Schnellauswahl wie dem Design einer Uhr. Kurse, GitHub und Nachrichten richtest du direkt auf der Karte ein. Im normalen Betrieb
-ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas. Bei **Handy & Tablet** allein heißt der Knopf
-**Handy-Layout anpassen** und öffnet das eigene Layout des Handys; bei **Beides** fragt **Layout anpassen …**, ob du den
-PC-Bildschirm oder ein Gerät meinst.
+**Einstellungen → Layout anpassen** öffnen, dann Widgets an ihren Platz ziehen, an der Ecke vergrößern und neue aus der
+Bibliothek hinzufügen. Beim Vergrößern zeigt jede Karte schon, wie sie danach aussieht, und ein Nachbar-Widget rückt zur
+Seite, wenn dort Platz ist. Die Widget-Bibliothek zeigt jedes Widget vor dem Hinzufügen live mit deinen eigenen Daten,
+in fertigen Größen oder deiner eigenen und mit einer Schnellauswahl wie dem Design einer Uhr. Kurse, GitHub und
+Nachrichten richtest du direkt auf der Karte ein. Im normalen Betrieb ist das Layout gesperrt, ein Tipp verschiebt also
+nie aus Versehen etwas. Bei **Handy & Tablet** allein heißt der Knopf **Handy-Layout anpassen** und öffnet das eigene
+Layout des Handys; bei **Beides** fragt **Layout anpassen …**, ob du den PC-Bildschirm oder ein Gerät meinst.
 
 <p align="center">
   <img src="docs/media/theme-ocean.webp" width="32%" alt="Übersicht im Theme Tiefsee mit Quallen und Lichtstrahlen">
@@ -155,60 +159,66 @@ PC-Bildschirm oder ein Gerät meinst.
 ## Handy und Tablet (freiwillig)
 
 <p align="center">
-  <img src="docs/media/phone-portrait.webp" width="24%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen: schmale Audio-Insel über den Karten, Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Hardware, Mikro stumm und Shortcut-Kacheln, alles erfundene Demodaten (englische Oberfläche)">
-  <img src="docs/media/clip-phone.webp" width="72%" alt="Koppeln in der Gerätezentrale am PC: Gerät koppeln zeigt QR-Code und kurzen Code, das Demo-Handy ist gekoppelt und darf erst nur ansehen, Einrichten zeigt seine Live-Vorschau (Demodaten; der Vergleichscode wird in einem eigenen Windows-Dialog bestätigt, nicht im Bild; englische Oberfläche)">
+  <img src="docs/media/phone-portrait.webp" width="24%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen: Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Hardware, Mikro stumm und Shortcut-Kacheln, alles erfundene Demodaten (englische Oberfläche)">
+  <img src="docs/media/clip-phone.webp" width="72%" alt="Koppeln im Fenster Handy und Tablet am PC: Gerät koppeln fragt, welches Gerät es ist, und führt durch die Schritte, das Demo-Handy ist gekoppelt, und das Fenster zeigt seine echte Seite (Demodaten; der Vergleichscode wird in einem eigenen Windows-Dialog bestätigt, nicht im Bild; englische Oberfläche)">
 </p>
 
 Kein zweiter Monitor, oder das Dashboard auch in der Hand? Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz
 kann es zeigen, ohne App aus dem Store, ohne Konto und ohne Cloud-Dienst: Dein PC liefert die Seite selbst, nur im
-eigenen Netz. Standardmäßig ist es **aus**. iPhone und iPad nutzen die Seite als Home-Bildschirm-App. Unter Android
-zeigt die freiwillige **EmberDeck-App** sie im Vollbild und hält den Bildschirm an: EmberDeck installiert und
-aktualisiert sie per USB-Kabel (adb, nur über das Kabel) und öffnet sie schon gekoppelt; danach geht sie als dasselbe
-Gerät auch über WLAN. Der Browser geht ebenso. Ein Gerät koppelst du einmal und bestätigst am PC einen Vergleichscode.
-In **Geräte & Layouts** am PC siehst du eine Live-Vorschau, blendest Widgets je Gerät aus oder gibst einem Gerät ein
-eigenes Layout, und jedes Widget passt auf dem Handy in seine Karte. Auf dem Handy bedienst du eine Karte an ihrem
-Inhalt – auf deinen Avatar in der Discord-Karte tippen schaltet das Mikrofon stumm, aufs Cover tippen pausiert, auf
-einer Lampe ziehen dimmt sie –, und **+N** öffnet, was nicht passt, in einem Blatt; Tablets behalten die Knöpfe
-(eine Einstellung je Gerät ändert das). **Was ein Gerät darf, legst du fest**:
+eigenen Netz. Standardmäßig ist es **aus**. iPhone und iPad scannen einen QR-Code und nutzen die Seite als
+Home-Bildschirm-App. Android nutzt die **EmberDeck-App**; sie zeigt das Dashboard im Vollbild und hält den Bildschirm
+an: EmberDeck installiert sie einmal per USB-Kabel (adb) und koppelt sie; danach geht sie als dasselbe Gerät auch über
+WLAN und sagt Bescheid, wenn ein Update auf das Kabel wartet. Ein Gerät koppelst du einmal und bestätigst am PC einen
+Vergleichscode.
+
+Gestalten und einstellen kannst du ein Gerät am PC, im Fenster **Handy & Tablet**. Es zeigt das Gerät mit seiner echten
+Seite: Du behältst die Seiten deines PC-Dashboards oder ziehst Widgets auf eigene Seiten, änderst ihre Größe und
+sortierst die Seiten. Hoch- oder Querformat ordnest du an, das andere ordnet sich von selbst. Jedes Widget passt auf dem
+Handy in seine Karte. Aussehen, Standby und Rechte stellst du je Gerät ein.
+
+Auf dem Handy bedienst du eine Karte an ihrem Inhalt – auf deinen Avatar in der Discord-Karte tippen schaltet das
+Mikrofon stumm, aufs Cover tippen pausiert, auf einer Lampe ziehen dimmt sie –, und **+N** öffnet, was nicht passt, in
+einem Blatt; Tablets behalten die Knöpfe (eine Einstellung je Gerät ändert das). **Was ein Gerät darf, legst du fest**:
 Standardmäßig darf ein neues Gerät alles – Musik und Smart Home bedienen, Programme und jede Art Shortcut starten,
 PC-Aktionen und PC-Steuerung, Discord-Knöpfe (freiwillige Discord-Anbindung), KI-Freigaben (freiwillig: Codex oder
-Claude Code), jeden Datenbereich –, und du wählst in Installer, Einrichtung, Kopplungsdialog oder später je Gerät ab,
-was es nicht darf. Starts, PC-Aktionen, PC-Steuerung, Discord-Aktionen und Antworten auf KI-Anfragen eines Geräts
-zeigen eine Mitteilung am PC; Musik, Lautstärke, Audiogerät, Sleep-Timer und Smart Home wirken wie am Panel ohne. Die
-Einrichtung fragt, welches Gerät du verbindest, und zeigt den passenden Weg; verbindet sich ein Gerät nicht,
-prüft **Es klappt nicht?** am PC die üblichen Ursachen und nennt den nächsten Schritt.
+Claude Code), jeden Datenbereich. **Nur ansehen** oder eine eigene Auswahl ist im Installer, in der Einrichtung und
+später je Gerät ein Tipp; beim Koppeln bestätigst du die Rechte am PC. Der PC zeigt keine Mitteilung, wenn ein Gerät
+etwas auslöst: Starts, PC-Aktionen, PC-Steuerung, Discord-Aktionen und Antworten auf KI-Anfragen hinterlassen eine Zeile
+in seinem lokalen Protokoll, mit gekürzter Geräte-Kennung. Die Einrichtung fragt, welches Gerät du verbindest, und zeigt
+den passenden Weg; verbindet sich ein Gerät nicht, prüft **Es klappt nicht?** am PC die üblichen Ursachen und nennt den
+nächsten Schritt.
 
-**Unterwegs (freiwillig, standardmäßig aus).** Unter **Einstellungen → Handy & Tablet → Unterwegs (über Tailscale)**
-den Schalter **Auch unterwegs erreichbar** einschalten, dann erreichen die schon gekoppelten Geräte EmberDeck über dein
+**Unterwegs (freiwillig, standardmäßig aus).** Unter **Einstellungen → Handy & Tablet → Unterwegs (über Tailscale)** den
+Schalter **Auch unterwegs erreichbar** einschalten, dann erreichen die schon gekoppelten Geräte EmberDeck über dein
 eigenes, privates Tailscale-Netz, mit derselben Kopplung und denselben Rechten. Tailscale installierst und meldest du
 selbst am PC und am Handy an; EmberDeck installiert und ruft es nie auf, öffnet keinen Port im Router und antwortet nur
-im Tailscale-Netz, über eine eigene Firewall-Regel. Die Android-App lernt den Weg von selbst, ein Browser braucht zu
-Hause einen Tipp auf **Auch unterwegs nutzen**. Bisher ist das nur mit automatischen Tests geprüft, nicht mit einem
-echten Handy über ein VPN. Siehe [Fernzugriff](docs/remote-access.md) (Englisch).
+im Tailscale-Netz, über eine eigene Firewall-Regel. Die Android-App lernt den Weg von selbst, ein iPhone oder iPad
+braucht zu Hause einen Tipp auf **Auch unterwegs nutzen**. Bisher ist das nur mit automatischen Tests geprüft, nicht mit
+einem echten Handy über ein VPN. Siehe [Fernzugriff](docs/remote-access.md) (Englisch).
 
 Grenzen: Die WLAN-Verbindung ist nicht verschlüsselt (einfaches HTTP im Heimnetz) – mit Rechten, die am PC wirken,
-könnte jemand sie auslösen, der deinen WLAN-Verkehr mitlesen und verändern kann; nutze sie also nur im eigenen Netz
-oder per Kabel. Im Browser wird der Bildschirm über WLAN nicht automatisch wach gehalten. Checklisten und Notizen sind
-auf einem Gerät nur lesend. Ausprobiert ist bisher nur eine Vorabversion auf einem iPhone und der Android-Weg samt App
-in einem Android-Emulator (sonst automatische Tests, auch für die direkte Bedienung); ein echtes Android-Gerät noch
-nicht. Voraussetzungen, Rechte und alle Grenzen:
-[Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md).
+könnte jemand sie auslösen, der deinen WLAN-Verkehr mitlesen und verändern kann; nutze sie also nur im eigenen Netz oder
+per Kabel. Ein iPhone oder iPad bleibt nur mit seiner eigenen Einstellung zur Bildschirmsperre wach. Aufgaben abhaken
+und neue Aufgaben und Notizen hinzufügen geht auch am Gerät, bearbeiten und löschen nur am PC. Ausprobiert ist bisher
+nur eine Vorabversion auf einem iPhone und der Android-Weg samt App in einem Android-Emulator (sonst automatische Tests,
+auch für die direkte Bedienung); ein echtes Android-Gerät noch nicht. Voraussetzungen, Rechte und alle Grenzen: [Handy
+und Tablet als Anzeige](docs/phone-and-tablet.de.md).
 
 ## Installation
 
 **Voraussetzungen:** Windows 10 ab Version 2004 oder Windows 11, 64 Bit (x64). Das Setup prüft die Microsoft Edge
 WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; Maus und Tastatur funktionieren überall.
 
-1. Oben auf **Download for Windows** (Für Windows herunterladen) klicken: Das Setup wird sofort heruntergeladen. Es liegt auch im
-   [aktuellen Release](../../releases/latest), zusammen mit den Versionshinweisen.
-2. Starten. Oben rechts wählt **Deutsch | English** die Sprache. **Für alle Benutzer** beibehalten: Windows fragt
-   einmal nach Adminrechten, danach misst ein kleiner
-   EmberDeck-Dienst die FPS und bei Intel- und AMD-Ryzen-Prozessoren die CPU-Temperatur. Dafür lädt das Setup bei Bedarf den signierten
-   PawnIO-Treiber von der offiziellen Quelle (vorausgewählt, abwählbar unter **Optionen**). Oder unter **Optionen**
-   **Nur für mich** wählen, um ohne Adminrechte zu installieren. **Abbrechen** stoppt die Installation; eine
-   Neuinstallation entfernt dabei die schon kopierten Dateien wieder.
-3. EmberDeck startet mit einer kurzen Einrichtung: Sprache, Bildschirm und Ausrichtung, Interessen und Dashboard-Vorlage wählen. Überspringen
-   geht, wiederholen jederzeit unter **Einstellungen → Hilfe & Info**.
+1. Oben auf **Download for Windows** (Für Windows herunterladen) klicken: Das Setup wird sofort heruntergeladen. Es
+   liegt auch im [aktuellen Release](../../releases/latest), zusammen mit den Versionshinweisen.
+2. Starten. Oben rechts wählt **Deutsch | English** die Sprache. **Für alle Benutzer** beibehalten: Windows fragt einmal
+   nach Adminrechten, danach misst ein kleiner EmberDeck-Dienst die FPS und bei Intel- und AMD-Ryzen-Prozessoren die
+   CPU-Temperatur. Dafür lädt das Setup bei Bedarf den signierten PawnIO-Treiber von der offiziellen Quelle
+   (standardmäßig an; du kannst es unter **Optionen** ausschalten). Oder unter **Optionen** **Nur für mich** wählen, um
+   ohne Adminrechte zu installieren. **Abbrechen** stoppt die Installation; eine Neuinstallation entfernt dabei die
+   schon kopierten Dateien wieder.
+3. EmberDeck startet mit einer kurzen Einrichtung: Sprache, Bildschirm und Ausrichtung, Interessen und Dashboard-Vorlage
+   wählen. Überspringen geht, wiederholen jederzeit unter **Einstellungen → Hilfe & Info**.
 
 > [!IMPORTANT]
 > Das Setup ist noch nicht signiert. Der Browser meldet eventuell, dass die Datei selten heruntergeladen wird, und
@@ -217,33 +227,36 @@ WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; M
 > *Intelligente App-Steuerung* aktiv, lassen sich unsignierte Programme gar nicht installieren, und ein installiertes
 > EmberDeck kann beim nächsten Start blockiert werden. Setup und **Einstellungen → Sicherheit & Kompatibilität** prüfen
 > das und zeigen, was Windows wirklich blockiert; EmberDeck ändert nie selbst eine Windows-Sicherheitseinstellung. Bitte
-> SmartScreen oder den Virenschutz nicht abschalten. Details: [Windows-Sicherheit und EmberDeck](docs/windows-security.de.md).
+> SmartScreen oder den Virenschutz nicht abschalten. Details: [Windows-Sicherheit und
+> EmberDeck](docs/windows-security.de.md).
 
 Spätere Versionen installieren sich selbst: EmberDeck lädt das neue Release im Hintergrund, prüft Signatur und
-Prüfsumme, zählt 60 Sekunden herunter (mit **Später**) und installiert es. Im Installer oder unter
-**Einstellungen → Hilfe & Info** lässt sich das auf **Manuell** stellen: Der Download wird genauso vorbereitet, und
-ein Hinweis fragt bei jedem Start, bis du installierst. Die Update-Prüfung selbst lässt sich nicht abschalten. Schritt für Schritt mit Bildern: [Erste Schritte](docs/getting-started.md).
+Prüfsumme, zählt 60 Sekunden herunter (mit **Später**) und installiert es. Im Installer oder unter **Einstellungen →
+Hilfe & Info** lässt sich das auf **Manuell** stellen: Der Download wird genauso vorbereitet, und ein Hinweis fragt bei
+jedem Start, bis du installierst. Die Update-Prüfung selbst lässt sich nicht abschalten. Schritt für Schritt mit
+Bildern: [Erste Schritte](docs/getting-started.md).
 
 ## Datenschutz und Sicherheit
 
-- Alles läuft auf deinem PC. Es gibt kein Konto, keinen Cloud-Dienst für deine Daten und keine Werbung. EmberDeck
-  sendet nichts an das Projekt, außer du stimmst den anonymen Nutzungszahlen zu: dann eine zufällige Installations-ID
-  und die Version, alle 30 Minuten, damit aktive Installationen gezählt werden können. EmberDeck fragt einmal (auf der
-  letzten Seite des Installers, sonst in der App; 0.33.1 fragt alle, die in 0.33.0 Nein gesagt haben, noch einmal);
-  bis du Ja sagst, wird nichts gesendet. Ändern jederzeit unter
-  **Einstellungen → Hilfe & Info → Nutzungszahlen**; die Community-Zahlen bei der Frage werden ohne ID abgerufen
-  ([Details](docs/PRIVACY.de.md#anonyme-nutzungszahlen)). Die freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem
-  eigenen Netz, standardmäßig aus; unterwegs ist sie nur erreichbar, wenn du den freiwilligen
-  [Fernzugriff](docs/remote-access.md) über dein eigenes Tailscale-Netz einschaltest; die freiwillige EmberDeck-App für Android sammelt nichts und spricht nur mit deinem
-  PC (Safe-Browsing-Abfragen und Nutzungsdaten ihrer WebView sind aus).
-- Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
-  (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, nur geprüft, solange sie zu sehen ist; eine
-  winzige Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner
-  Steam-Spiele), durch den Speedtest nur, wenn du ihn startest (Cloudflares Speedtest-Server sehen deine IP-Adresse und
-  das Ergebnis), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein gewähltes Ping-Ziel alle
-  5 Sekunden, nur solange ein Ping angezeigt wird) und durch die Update-Prüfung bei GitHub (etwa alle 12 Stunden) samt Download einer neuen Version.
-  Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst, wenn du sie einem Widget hinzufügst oder
-  einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste: [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
+- Alles läuft auf deinem PC. Es gibt kein Konto, keinen Cloud-Dienst für deine Daten und keine Werbung. EmberDeck sendet
+  nichts an das Projekt, außer du stimmst den anonymen Nutzungszahlen zu: dann eine zufällige Installations-ID und die
+  Version, alle 30 Minuten, damit aktive Installationen gezählt werden können. EmberDeck fragt einmal (auf der letzten
+  Seite des Installers, sonst in der App; 0.33.1 fragt alle, die in 0.33.0 Nein gesagt haben, noch einmal); bis du Ja
+  sagst, wird nichts gesendet. Ändern jederzeit unter **Einstellungen → Hilfe & Info → Nutzungszahlen**; die
+  Community-Zahlen bei der Frage werden ohne ID abgerufen ([Details](docs/PRIVACY.de.md#anonyme-nutzungszahlen)). Die
+  freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem eigenen Netz,
+  standardmäßig aus; unterwegs ist sie nur erreichbar, wenn du den freiwilligen [Fernzugriff](docs/remote-access.md)
+  über dein eigenes Tailscale-Netz einschaltest; die freiwillige EmberDeck-App für Android sammelt nichts und spricht
+  nur mit deinem PC (Safe-Browsing-Abfragen und Nutzungsdaten ihrer WebView sind aus).
+- Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt (Anzeige
+  der Nutzungslimits eines angemeldeten Claude Code oder Codex, nur geprüft, solange sie zu sehen ist; eine winzige
+  Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner Steam-Spiele), durch
+  den Speedtest nur, wenn du ihn startest (Cloudflare oder, wenn du LibreSpeed wählst, Clouvider in Frankfurt sieht
+  deine IP-Adresse und die Messung), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein gewähltes
+  Ping-Ziel alle 5 Sekunden, nur solange ein Ping angezeigt wird) und durch die Update-Prüfung bei GitHub (etwa alle 12
+  Stunden) samt Download einer neuen Version. Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst,
+  wenn du sie einem Widget hinzufügst oder einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste:
+  [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
 - Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in
   Exporten, Logs oder Berichten. Ein Profil-Export lässt Persönliches standardmäßig weg (**Persönliches
   weglassen**), und **Einstellungen → Hilfe & Info → EmberDeck vollständig entfernen** nimmt EmberDecks Änderungen an
@@ -263,15 +276,16 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
 - Touch ist auf einem echten Panel getestet. OLED-Schutz über zwei Monitore sowie andere Bildschirmgrößen und
   Skalierungen wurden erst an einem Aufbau ausprobiert. Die Oberfläche wird mit automatischen Tests in der echten
   Windows-App geprüft.
-- Einige Ecken der Oberfläche sind bekannt unrund, etwa die Musik-Insel, die oben auf Start-Seiten Widgets verdeckt.
+- Das Design **Glass** braucht mit eingeschalteten Animationen des Themes deutlich mehr Rechenleistung als **Classic**;
+  mit „Bewegung reduzieren“ (Standard) ist der Unterschied klein.
 - Hochformat-Anordnung und CPU-Temperatur bei AMD Ryzen hat der Entwickler noch nicht an einem echten Hochformat-Panel
   bzw. AMD-Prozessor ausprobiert.
 - Discord-Sprachfunktionen brauchen eine eigene Discord-Anwendung, weil Discord seine lokale Schnittstelle begrenzt.
   Textkanäle lassen sich nur lesen; einen erlaubten Weg zum Senden bietet Discord für EmberDeck nicht.
 - Akkustände kommen nur von Geräten, die sie Windows melden (Bluetooth, Controller), die Logitechs HID++ sprechen oder
-  auf einer Liste kabelloser Razer-Mäuse stehen (nach öffentlicher Protokollbeschreibung, noch nicht mit echter Maus
-  geprüft); andere Funkgeräte (etwa weitere Razer-Geräte, Corsair, SteelSeries) erscheinen als „nicht lesbar“, statt
-  geschätzt zu werden.
+  auf einer Liste von Razer-Mäusen, Flydigi-Controllern und Funktastaturen stehen (Abfragen nach Protokollbeschreibungen
+  aus der Community, erst mit wenigen echten Geräten geprüft); andere Funkgeräte (etwa weitere Razer-Geräte, Corsair,
+  SteelSeries) erscheinen als „nicht lesbar“, statt geschätzt zu werden.
 - Die neuen Widgets und Integrationen sind mit automatischen Layout-Tests und Demodaten geprüft; GitHub, Feeds, Kurse,
   Steam, Spotify und Discord-Textkanäle brauchen noch Prüfungen mit echten Konten (siehe [BUGS.md](BUGS.md)).
 - Releases sind noch nicht signiert (ein öffentlich vertrauenswürdiges Zertifikat ist in Arbeit, noch ohne Termin). Mit
@@ -280,8 +294,8 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
 - Handy- und Tablet-Anzeige (freiwillig): bisher nur auf einem iPhone und in einem Android-Emulator ausprobiert, auch
   die EmberDeck-App (sonst automatische Tests); die WLAN-Verbindung ist unverschlüsselt (einfaches HTTP im Heimnetz),
   auch für die Rechte, die am PC wirken und die ein neues Gerät standardmäßig hat; die App wird nur per USB-Kabel
-  installiert und aktualisiert; im Browser kein automatisches Wachhalten über WLAN; kein Vollbild auf dem iPhone;
-  braucht iOS bzw. iPadOS 17 oder Chrome 122 (die App: Android System WebView 122) unter Android 10. Details:
+  installiert und aktualisiert; ein iPhone oder iPad bleibt nur mit seiner eigenen Einstellung wach; kein Vollbild auf dem
+  iPhone; braucht iOS bzw. iPadOS 17 oder Android 10 mit Android System WebView 122. Details:
   [Grenzen](docs/phone-and-tablet.de.md#grenzen).
 - Unterwegs über Tailscale (freiwillig): bisher nur mit automatischen Tests geprüft, nicht mit einem echten Handy über
   ein VPN; die Home-Bildschirm-App eines iPhones braucht eventuell eine Kopplung mit dem kurzen Code über die
@@ -299,13 +313,14 @@ Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (
 | [Erste Schritte](docs/getting-started.md) | Herunterladen, installieren, Einrichtung |
 | [Benutzerhandbuch](docs/user-guide.md) | Ansichten, Widgets und Widget-Bibliothek, Uhrendesigns, Hardware-Details und Speedtest, Bearbeiten, Themes, Einstellungen, Touch |
 | [Integrationen](docs/integrations.de.md) | Home Assistant, Discord, SteamGridDB, GitHub, Nachrichten, Kurse, Steam-Freunde, Spotify; Wetter, KI-Agenten, Spiele und Sensoren [auf Englisch](docs/integrations.md) |
-| [Handy und Tablet](docs/phone-and-tablet.de.md) | Freiwillige Anzeige auf iPhone, iPad oder Android: Einrichtung, Koppeln, Gerätezentrale, Rechte, Grenzen |
+| [Handy und Tablet](docs/phone-and-tablet.de.md) | Freiwillige Anzeige auf iPhone, iPad oder Android: Einrichtung, Koppeln, Gestalten und Einstellen, Rechte, Grenzen |
 | [Fernzugriff](docs/remote-access.md) | Freiwillig: gekoppelte Geräte unterwegs über dein eigenes Tailscale-Netz, mit den ehrlichen Grenzen |
 | [Fehlerbehebung](docs/troubleshooting.md) | Häufige Probleme und Lösungen |
 | [FAQ](docs/faq.md) | Kurze Antworten |
 | [Entwicklung](docs/development.md) | Bauen, testen, Architektur, Releases |
 
-Die Anleitungen sind auf Englisch.
+Auf Deutsch gibt es die Anleitungen zu Integrationen, Handy und Tablet, Windows-Sicherheit und Datenschutz, die übrigen
+auf Englisch.
 
 ## Mitmachen und Hilfe
 
@@ -321,7 +336,8 @@ sieht, dass du schon Mitglied bist ([Details](docs/user-guide.md#community), Eng
 
 EmberDeck steht unter der [MIT-Lizenz](LICENSE). Es baut auf .NET, WPF und WebView2, React, TypeScript, GridStack,
 Lucide-Symbolen, LibreHardwareMonitor, NAudio, TraceEvent und Inno Setup auf; Wetterdaten kommen von
-[Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Alle Drittanbieter-Lizenzen: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Alle Drittanbieter-Lizenzen:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 EmberDeck ist ein unabhängiges Projekt ohne Verbindung zu Microsoft, Valve, Epic Games, Discord, Home Assistant,
 OpenAI oder Anthropic. Produktnamen dienen nur der Beschreibung der Kompatibilität.

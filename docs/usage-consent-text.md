@@ -29,9 +29,9 @@ Deutsche Datenschutzerklärung: [PRIVACY.de.md](PRIVACY.de.md#anonyme-nutzungsza
 | First button | Nein, danke | No, thanks |
 | Second button, in the accent colour | Ja, gerne unterstützen | Yes, happy to support |
 
-Both buttons have the same size and font; neither is preselected or answers the Enter key. Both finish the
-installation and start EmberDeck if **Start and set up afterwards** (**Danach starten und einrichten**) was ticked.
-Closing the window records no decision.
+Both buttons have the same size and font; neither is preselected or answers the Enter key. Both finish the installation
+and start EmberDeck if **Start and set up afterwards** (**Danach starten und einrichten**) is on. Closing the window
+records no decision.
 
 ## EmberDeck: one-time question
 
