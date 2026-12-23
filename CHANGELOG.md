@@ -6,6 +6,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic 
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-23
+
 ### Added
 
 - **Two designs: Classic and Glass.** **Settings → Themes → Interface design** (**Oberflächendesign**) switches with
@@ -1691,7 +1693,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.35.0
 [0.34.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.34.0
 [0.33.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.33.1
 [0.33.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.33.0
