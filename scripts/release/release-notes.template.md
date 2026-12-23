@@ -37,7 +37,8 @@ Step-by-step guide: [Getting started](https://github.com/{{REPO}}/blob/v{{VERSIO
 ## Known limitations
 
 - The interface is fully available in English and German. The complete documentation is in English; in German there
-  are so far the README, the guide to the optional integrations, the privacy notes and the Windows security page.
+  are so far the README, the guides to phones and tablets and to the optional integrations, the privacy notes and the
+  Windows security page.
 - Touch is tested on a real panel. OLED protection across two monitors and other screen sizes and scaling have only
   been tried on one setup. Reports from other setups are very welcome.
 - The portrait layout and the CPU temperature on AMD Ryzen are not yet tried on a real portrait panel or AMD processor
@@ -45,9 +46,9 @@ Step-by-step guide: [Getting started](https://github.com/{{REPO}}/blob/v{{VERSIO
 - Several parts are tested automatically but not yet live, among them saving before closing, Home Assistant over HTTPS,
   approvals of external Claude sessions, audio profiles and removing EmberDeck from the app.
 - Phone and tablet display (optional, off by default): the connection over Wi-Fi is unencrypted, so use it only in
-  your own home network. So far a pre-release build was tried on one iPhone, and pairing over Wi-Fi and the USB cable
-  was checked in an Android emulator with Chrome; real Android phones, Samsung Internet, iPads and other tablets are not
-  tried yet, and Safari/WebKit is not part of the automated tests.
+  your own home network. So far a pre-release build was tried on one iPhone, and the EmberDeck app for Android in the
+  Android emulator. Real Android phones, iPads and other tablets are not tried yet. The page was also checked in
+  Safari's engine (WebKit), but not in Safari on a device.
 - Discord voice features need your own Discord application.
 - The release files are not code-signed yet (a publicly trusted certificate is being worked on, no date yet).
   **Settings → Security & compatibility** shows whether Windows blocks any part of EmberDeck.
