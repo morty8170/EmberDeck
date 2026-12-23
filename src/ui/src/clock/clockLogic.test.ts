@@ -1,7 +1,7 @@
 // Logic of the clock designs (0.34): the word clock in both languages for every five-minute step of twelve hours (with
 // the regional German), the binary columns, 12/24 h, the world clock's offsets, the sun on the day arc (polar day and
 // night, missing times), the validation of the new fields and the mapping of older clocks. Pure functions, Node.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clockDesignIds, clockOptions, designOf, faceOf, repairClockConfig, validClockFields, withDesign, withFace } from "./clockConfig";
 import { calendarWeek, dateSteps, dateText, offsetText, timeParts, utcOffsetMinutes, worldPlaces } from "./clockTime";
 import { arcPoint, binaryColumns, matrixDigits, minutesOf, sevenSegments, sunFromWeather, sunState } from "./clockMath";
@@ -138,6 +138,9 @@ describe("12 and 24 hours", () => {
 
 describe("dates", () => {
   const day = new Date(2026, 11, 14, 10, 0);
+  /** English as the region of Windows writes it (locale()), whatever the region of the machine that runs the tests. */
+  const english = (region: string) => { setLanguage("en"); vi.spyOn(navigator, "language", "get").mockReturnValue(region); };
+  afterEach(() => { vi.restoreAllMocks(); setLanguage("de"); });
   it("writes the date long, short, with or without weekday and calendar week", () => {
     setLanguage("de");
     expect(dateText(day, { date: "long", weekday: true, week: false })).toBe("Montag, 14. Dezember");
@@ -145,9 +148,10 @@ describe("dates", () => {
     expect(dateText(day, { date: "short", weekday: false, week: false })).toBe("14.12.");
     expect(dateText(day, { date: "long", weekday: true, week: true })).toBe(`Montag, 14. Dezember · KW ${calendarWeek(day)}`);
     expect(dateText(day, { date: "off", weekday: true, week: true })).toBe("");
-    setLanguage("en");
-    expect(dateText(day, { date: "long", weekday: false, week: true })).toBe("14 December · Week 51");
-    setLanguage("de");
+    for (const [region, date] of [["en-GB", "14 December"], ["en-US", "December 14"], ["fr-FR", "14 December"]]) {
+      english(region);
+      expect(dateText(day, { date: "long", weekday: false, week: true }), region).toBe(`${date} · Week 51`);
+    }
   });
   it("offers the date step by step for a small card, in whole words and as the language writes it", () => {
     const long = { date: "long", weekday: true, week: false } as const;
@@ -159,12 +163,13 @@ describe("dates", () => {
     expect(dateSteps(day, { ...long, weekday: false })).toEqual([{ part: "least", lines: [["14. Dez."]] }, { part: "whole", lines: [["14. Dezember"]] }]);
     expect(dateSteps(day, { ...long, date: "short" })).toEqual([{ part: "least", lines: [["14.12."]] }, { part: "brief", lines: [["Mo., 14.12."], ["Mo", "14.12."]] }]);
     expect(dateSteps(day, { ...long, date: "off" })).toEqual([]);
-    setLanguage("en");
     // The last step is the date line itself, the first one the day and the month alone.
-    const english = dateSteps(day, long);
-    expect(english.at(-1)!.lines).toEqual([[dateText(day, long)], ["Monday", "14 December"]]);
-    expect(english[0].lines).toEqual([["14 Dec"]]);
-    setLanguage("de");
+    for (const [region, whole, least] of [["en-GB", "14 December", "14 Dec"], ["en-US", "December 14", "Dec 14"]]) {
+      english(region);
+      const steps = dateSteps(day, long);
+      expect(steps.at(-1)!.lines, region).toEqual([[dateText(day, long)], ["Monday", whole]]);
+      expect(steps[0].lines, region).toEqual([[least]]);
+    }
   });
 });
 

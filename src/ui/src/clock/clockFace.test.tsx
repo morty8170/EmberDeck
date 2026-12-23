@@ -13,6 +13,8 @@ import { clockDesigns } from "./clockConfig";
 import { ClockFace } from "./ClockFace";
 import { ClockSettings } from "./ClockSettings";
 
+// This PC stands in Berlin, whatever the place of the machine that runs the tests.
+vi.stubEnv("TZ", "Europe/Berlin");
 const at = new Date(2026, 11, 14, 14, 35, 7);
 const profileWith = (change: (p: Profile) => void) => { const p = defaultProfile(); change(p); return p; };
 beforeEach(() => { fakeDeck.reset(); setLanguage("de"); });
@@ -126,6 +128,17 @@ describe("clock faces", () => {
     expect([...host.querySelectorAll(".wp-time")].map((n) => n.textContent)).toEqual(["23:30", "07:30"]);
     expect(host.querySelectorAll(".wp-meta")[1].textContent).toBe("Morgen · +8 h");
     expect(host.querySelector(".cf")!.getAttribute("aria-label")).toBe("Berlin 23:30, Tokio 07:30");
+  });
+
+  it("count the world clock's offsets from this PC's place", async () => {
+    try {
+      for (const [place, offset] of [["UTC", "Morgen · +9 h"], ["America/New_York", "Morgen · +14 h"], ["Asia/Seoul", "Heute"]]) {
+        vi.stubEnv("TZ", place);
+        const host = await render(<ClockFace config={{ clockDesign: "world", timeZone: "Europe/Berlin", clockZones: [{ zone: "Asia/Tokyo" }] }} time={new Date("2026-12-14T22:30:00Z")} />);
+        expect(host.querySelectorAll(".wp-meta")[1].textContent, place).toBe(offset);
+        cleanup();
+      }
+    } finally { vi.stubEnv("TZ", "Europe/Berlin"); }
   });
 });
 

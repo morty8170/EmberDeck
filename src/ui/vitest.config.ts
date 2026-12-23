@@ -9,13 +9,15 @@ import { defineConfig } from 'vitest/config';
 // default 5 s fired on load, not on a hang; one late test then left the rest of its file failing (React's act() of the
 // late test still open). A limit only in the files that failed was tried and did not hold: two load rounds later, tests
 // that came with new features (the device layout editors, the phone page's entry) ran into the same 5 s. These tests
-// measure no time, so 30 s for all of them only bounds a real hang. The logic tests have the same limit since 0.35: some go
-// through every size of a card in both languages and at every text size (up to 3 s on an idle PC, 11 s beside other work).
+// measure no time, so a high limit for all of them only bounds a real hang. The logic tests have the same limit since 0.35: some go
+// through every size of a card in both languages and at every text size (up to 4 s on an idle PC, 11 s beside other work).
+// GitHub's machine, which also counts the coverage, needs about ten times as long for these (38 s for one of them): 120 s.
+const limit = 120_000;
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: 'logic', include: ['src/**/*.test.ts'], environment: 'node', testTimeout: 30_000 } },
-      { test: { name: 'components', include: ['src/**/*.test.tsx'], environment: 'happy-dom', testTimeout: 30_000, hookTimeout: 30_000 } },
+      { test: { name: 'logic', include: ['src/**/*.test.ts'], environment: 'node', testTimeout: limit } },
+      { test: { name: 'components', include: ['src/**/*.test.tsx'], environment: 'happy-dom', testTimeout: limit, hookTimeout: limit } },
     ],
     coverage: {
       provider: 'v8',
